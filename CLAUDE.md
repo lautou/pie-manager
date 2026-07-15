@@ -355,11 +355,12 @@ rewrite. Revolut/Portfolio 1 was corrected this way, to the user-confirmed real 
 across brokers — do not assume one, and do not invent one under pressure to "fix" a reported
 gap.** Two formulas were each individually confirmed correct for *different* brokers in the same
 investigation, and each was *wrong* for the other:
-- Revolut/Portfolio 1: `cash_balance_eur` was negative (wrong).
-  `SUM(total_amount_eur) WHERE currency='EUR'` matched the user-confirmed real EUR wallet exactly (right, by luck of Revolut's
+- Revolut/Portfolio 1: `cash_balance_eur` was negative (wrong). `SUM(total_amount_eur) WHERE
+  currency='EUR'` matched the user-confirmed real EUR wallet exactly (right, by luck of Revolut's
   fully-segregated EUR/JPY wallet architecture).
-- IBKR/Portfolio 1: real EUR balance (user-confirmed) = `cash_balance_eur` exactly (right, this
-  time). `SUM(total_amount_eur) WHERE currency='EUR'` was off by tens of euros (wrong here).
+- IBKR/Portfolio 1: `cash_balance_eur` matched the user-confirmed real EUR balance exactly
+  (right, this time). `SUM(total_amount_eur) WHERE currency='EUR'` was off by tens of euros
+  (wrong here).
 
 This means the two brokers settle currency activity differently in ways this app's data model
 doesn't cleanly capture, and no single query safely tells you which broker behaves which way.

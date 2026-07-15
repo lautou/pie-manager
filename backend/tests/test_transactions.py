@@ -1185,8 +1185,8 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
     Regression test: a broker (account_id) shared by two portfolios must NOT
     leak balance_eur between them when computing the running balance.
 
-    Scenario (real bug): Degiro used by both Portfolio 1 (portfolio 1) and Portfolio 2
-    (portfolio 2). Portfolio 1's most recent transaction has balance_eur=35.56€.
+    Scenario (real bug): Degiro used by both Portfolio 1 and Portfolio 2.
+    Portfolio 1's most recent transaction has balance_eur=41.27€.
     Portfolio 2's own last known balance is 1.38€. Depositing 1850€ into
     Portfolio 2's Degiro account must yield 1.38 + 1850 = 1851.38€ — NOT
     41.27 + 1850 = 1891.27€ (Portfolio 1's balance leaking into Portfolio 2).
@@ -1215,7 +1215,7 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR"))
     await db_session.flush()
 
-    # Portfolio A (Portfolio 1-like): larger, more recent balance on the shared broker
+    # Portfolio A (Portfolio-1-like): larger, more recent balance on the shared broker
     db_session.add(TxModel(
         portfolio_id=pid_a, account_id=aid, date=date(2026, 6, 10), type="Frais",
         ticker="FRAIS.COURTAGE.EUR", currency="EUR", exchange_rate=1.0,
@@ -1223,7 +1223,7 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
         total_amount=-3.0, total_amount_eur=-3.0,
         balance_eur=41.27, balance_currency=41.27,
     ))
-    # Portfolio B (Portfolio 2-like): smaller, older balance on the SAME broker
+    # Portfolio B (Portfolio-2-like): smaller, older balance on the SAME broker
     db_session.add(TxModel(
         portfolio_id=pid_b, account_id=aid, date=date(2026, 3, 23), type="Frais",
         ticker="FRAIS.COURTAGE.EUR", currency="EUR", exchange_rate=1.0,

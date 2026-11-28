@@ -6,7 +6,7 @@ name: pie-manager-dev
 
 services:
   postgres:
-    image: docker.io/library/postgres:18-alpine@sha256:63bdc97d67b5133bf0e5ebd500bec6d046fa851dc81340d838f0347e616107e8
+    image: docker.io/library/postgres:19-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pie}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pie_password}

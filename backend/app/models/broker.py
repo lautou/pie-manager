@@ -20,6 +20,8 @@ class Broker(Base):
     is_cto: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     commission_schedule: Mapped[list | None] = mapped_column(JSON, nullable=True)
     allowed_tickers: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Fee products pre-filled as linked fee lines on a new trade (issue #173); None = form default
+    default_fee_tickers: Mapped[list | None] = mapped_column(JSON, nullable=True)
     withdrawal_fee_eur: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     withdrawal_first_free: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     commission_profile: Mapped[str | None] = mapped_column(sa.String(50), nullable=True)

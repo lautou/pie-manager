@@ -332,7 +332,7 @@ describe('TransactionsPage — fractional order executions, operation type switc
     expect(screen.getByText('Transactions')).toBeInTheDocument();
   }, 10000);
 
-  it('clicking Attribution button switches to grant mode, defaults price to 0 but keeps it editable, and locks courtage/TTF to 0', async () => {
+  it('clicking Attribution button switches to grant mode, defaults price to 0 but keeps it editable, and hides the fee lines', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -344,10 +344,7 @@ describe('TransactionsPage — fractional order executions, operation type switc
     // attributions carry a fair-value price the user wants to record
     const unitPriceInput = document.getElementById('tx-unit-price') as HTMLInputElement;
     expect(unitPriceInput.disabled).toBe(false);
-    const courtageInput = document.getElementById('tx-courtage') as HTMLInputElement;
-    expect(courtageInput.disabled).toBe(true);
-    const ttfInput = document.getElementById('tx-ttf') as HTMLInputElement;
-    expect(ttfInput.disabled).toBe(true);
+    expect(screen.queryByText('Frais liés')).not.toBeInTheDocument();
   }, 10000);
 
   it('typing a price for an Attribution does not auto-compute courtage from the account commission schedule', async () => {
@@ -375,8 +372,8 @@ describe('TransactionsPage — fractional order executions, operation type switc
     const unitPriceInput = document.getElementById('tx-unit-price') as HTMLInputElement;
     fireEvent.change(unitPriceInput, { target: { value: '500' } });
 
-    const courtageInput = document.getElementById('tx-courtage') as HTMLInputElement;
-    expect(courtageInput.value).toBe('0');
+    // No fee line exists in grant mode, so no estimated courtage can be sent.
+    expect(screen.queryByRole('spinbutton', { name: 'Montant du frais' })).not.toBeInTheDocument();
   }, 10000);
 
   it('submitting an Attribution grant transaction sends operation="Attribution" with the entered unit price', async () => {

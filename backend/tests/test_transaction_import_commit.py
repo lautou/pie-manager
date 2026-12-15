@@ -20,13 +20,17 @@ from app.models import Broker, Portfolio, PortfolioAccount, Product, Transaction
 from app.services.import_service import TRANSACTION_COLUMNS
 
 
-def _make_xlsx(rows: list[dict]) -> bytes:
+# A file made from the pre-#173 template, with the legacy fee columns.
+LEGACY_COLUMNS = TRANSACTION_COLUMNS + ["Courtage (EUR)", "TTF (EUR)"]
+
+
+def _make_xlsx(rows: list[dict], columns: list[str] = TRANSACTION_COLUMNS) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Transactions"
-    ws.append(TRANSACTION_COLUMNS)
+    ws.append(columns)
     for row in rows:
-        ws.append([row.get(col) for col in TRANSACTION_COLUMNS])
+        ws.append([row.get(col) for col in columns])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -363,14 +367,14 @@ async def test_commit_reorders_unsorted_rows_chronologically(client, db_session)
 
 @pytest.mark.asyncio
 async def test_commit_achat_with_courtage_and_ttf_creates_linked_frais(client, db_session):
-    """Proves the import path reuses create_transaction_core's existing fee-auto-linking
-    logic rather than a parallel reimplementation."""
+    """A file using the legacy Courtage (EUR)/TTF (EUR) columns still imports unchanged
+    (issue #173), through create_transaction_core's fee linking, not a parallel one."""
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", fee_type="Courtage", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.TTF.EUR", name="TTF", category="Frais", fee_type="TTF", currency="EUR"))
     await db_session.flush()
-    content = _make_xlsx([_row(portfolio, broker, product, **{"Courtage (EUR)": 2.5, "TTF (EUR)": 1.8})])
+    content = _make_xlsx([_row(portfolio, broker, product, **{"Courtage (EUR)": 2.5, "TTF (EUR)": 1.8})], LEGACY_COLUMNS)
     files, data = _upload(content, [2])
 
     r = await client.post("/api/transactions/import/commit", files=files, data=data)
@@ -416,3 +420,52 @@ async def test_commit_zero_rows_does_not_trigger_snapshot(client, db_session):
     assert r.status_code == 200
     assert r.json()["imported_count"] == 0
     mock_queries.enqueue.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_commit_frais_lie_rows_become_linked_fees_of_their_transaction(client, db_session):
+    """Issue #173: "Frais lié" rows are imported as their parent's linked fees, never as
+    standalone transactions, and only when the parent itself is included."""
+    suffix = id(db_session)
+    portfolio, broker, product = await _seed_basic(db_session, suffix)
+    db_session.add(Product(ticker=f"FRAIS.C.{suffix}", name="Courtage", category="Frais", fee_type="Courtage", currency="EUR"))
+    db_session.add(Product(ticker=f"FRAIS.T.{suffix}", name="Taxe", category="Frais", fee_type="Impôts", currency="EUR"))
+    await db_session.flush()
+    fee = {"Sens": "Frais lié", "Quantité": 1, "Devise": "EUR"}
+    content = _make_xlsx([
+        _row(portfolio, broker, product),
+        {**fee, "Ticker": f"FRAIS.C.{suffix}", "Prix unitaire": 2.5},
+        {**fee, "Ticker": f"FRAIS.T.{suffix}", "Prix unitaire": 0.4},
+        _row(portfolio, broker, product, Sens="Vente", Quantité=2, **{"Prix unitaire": 50.0}),
+        {**fee, "Ticker": f"FRAIS.C.{suffix}", "Prix unitaire": 1.0},
+    ])
+    files, data = _upload(content, [2, 3, 4, 5, 6])
+    r = await client.post("/api/transactions/import/commit", files=files, data=data)
+    assert r.status_code == 200, r.text
+    ids = r.json()["created_transaction_ids"]
+    assert len(ids) == 2
+    for parent_id, expected in zip(ids, ([(f"FRAIS.C.{suffix}", -2.5), (f"FRAIS.T.{suffix}", -0.4)], [(f"FRAIS.C.{suffix}", -1.0)])):
+        linked = (await db_session.execute(
+            select(Transaction).where(Transaction.linked_transaction_id == parent_id).order_by(Transaction.id)
+        )).scalars().all()
+        assert [(t.ticker, t.total_amount) for t in linked] == expected
+
+
+@pytest.mark.asyncio
+async def test_validate_flags_frais_lie_rows_as_duplicates_with_their_transaction(client, db_session):
+    suffix = id(db_session)
+    portfolio, broker, product = await _seed_basic(db_session, suffix)
+    db_session.add(Product(ticker=f"FRAIS.C.{suffix}", name="Courtage", category="Frais", fee_type="Courtage", currency="EUR"))
+    await db_session.flush()
+    rows = [_row(portfolio, broker, product),
+            {"Sens": "Frais lié", "Ticker": f"FRAIS.C.{suffix}", "Quantité": 1, "Prix unitaire": 2.5, "Devise": "EUR"}]
+    files, data = _upload(_make_xlsx(rows), [2, 3])
+    assert (await client.post("/api/transactions/import/commit", files=files, data=data)).status_code == 200
+
+    files = {"file": ("import.xlsx", io.BytesIO(_make_xlsx(rows)),
+                      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
+    body = (await client.post("/api/transactions/import/validate", files=files)).json()
+    assert [r["status"] for r in body["rows"]] == ["duplicate", "duplicate"]
+    assert body["rows"][1]["duplicate_of"] == body["rows"][0]["duplicate_of"]
+    assert body["rows"][1]["resolved"]["linked_to_row"] == 2
+    assert body["rows"][0]["resolved"]["fees"] == [{"ticker": f"FRAIS.C.{suffix}", "amount": 2.5, "currency": "EUR"}]

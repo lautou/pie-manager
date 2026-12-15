@@ -15,7 +15,7 @@ from app.models import Portfolio, Broker, PortfolioAccount, Pool, PoolProduct, P
 from app.models.price import AssetPrice
 from app.utils.datetime_utils import to_utc_iso
 from app.api.deps import get_or_404
-from app.services.transaction_service import TransactionCreate, create_transaction_core, trigger_snapshot_recompute
+from app.services.transaction_service import FeeLine, TransactionCreate, create_transaction_core, trigger_snapshot_recompute
 
 router = APIRouter(tags=["portfolios"])
 
@@ -150,7 +150,7 @@ async def _seed_asset_transactions(
                 portfolio_id=portfolio_id, account_id=broker.id, date=today - timedelta(days=days_ago),
                 type="Actif", operation="Achat", ticker=product.ticker, currency=product.currency,
                 exchange_rate=1.0, quantity=-1.0, unit_price=lot_eur,
-                courtage_eur=_estimate_commission(broker, lot_eur),
+                fees=[FeeLine(ticker="FRAIS.COURTAGE.EUR", amount=_estimate_commission(broker, lot_eur))],
             ), db)
         return
 
@@ -166,7 +166,7 @@ async def _seed_asset_transactions(
             portfolio_id=portfolio_id, account_id=broker.id, date=today - timedelta(days=days_ago),
             type="Actif", operation="Achat", ticker=product.ticker, currency=product.currency,
             exchange_rate=1.0, quantity=-qty, unit_price=price,
-            courtage_eur=_estimate_commission(broker, amount),
+            fees=[FeeLine(ticker="FRAIS.COURTAGE.EUR", amount=_estimate_commission(broker, amount))],
         ), db)
 
     if with_sell:
@@ -176,7 +176,7 @@ async def _seed_asset_transactions(
             portfolio_id=portfolio_id, account_id=broker.id, date=today - timedelta(days=15),
             type="Actif", operation="Vente", ticker=product.ticker, currency=product.currency,
             exchange_rate=1.0, quantity=sell_qty, unit_price=sell_price,
-            courtage_eur=_estimate_commission(broker, sell_qty * sell_price),
+            fees=[FeeLine(ticker="FRAIS.COURTAGE.EUR", amount=_estimate_commission(broker, sell_qty * sell_price))],
         ), db)
 
 

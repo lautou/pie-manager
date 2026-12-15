@@ -47,6 +47,7 @@ export interface Broker {
   weekend_rate: number | null;
   color?: string | null;
   is_cto: boolean;
+  default_fee_tickers?: string[] | null;
 }
 
 export interface AccountPosition {

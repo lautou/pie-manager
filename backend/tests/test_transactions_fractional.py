@@ -51,7 +51,7 @@ async def test_create_fractional_order_creates_siblings(client, db_session):
         "date": _TODAY, "type": "Actif", "ticker": "ETF.FRAC",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -60.0, "unit_price": 52.37,
-        "courtage_eur": 3.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 3.0}],
         "additional_executions": [
             {"date": _TODAY, "quantity": -5.0, "unit_price": 52.37},
             {"date": _TODAY, "quantity": -5.0, "unit_price": 52.41},
@@ -235,7 +235,7 @@ async def test_fractional_with_courtage_links_to_parent(client, db_session):
         "date": _TODAY, "type": "Actif", "ticker": "ETF.FRAC4",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -85.0, "unit_price": 19.62,
-        "courtage_eur": 1.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.0}],
         "additional_executions": [
             {"date": _TODAY, "quantity": -230.0, "unit_price": 19.66},
         ],
@@ -421,7 +421,7 @@ async def test_auto_frais_get_balance_eur(client, db_session):
         "date": _TODAY, "type": "Actif", "ticker": "ETF.BTEST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -100.0, "unit_price": 10.0,
-        "courtage_eur": 3.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 3.0}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]

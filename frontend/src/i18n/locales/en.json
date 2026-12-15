@@ -188,8 +188,6 @@
       "quantity": "Quantity",
       "unitPrice": "Unit price",
       "linkedTransaction": "Linked transaction",
-      "brokerage": "Brokerage (EUR)",
-      "ttf": "TTF (EUR)",
       "fractionalOrder": "Fractional order",
       "totalAmount": "Total amount (EUR)",
       "additionalExecutions": "Additional executions",
@@ -213,7 +211,6 @@
     "selectAccount": "-- Select an account --",
     "selectProduct": "-- Select a product --",
     "fractionalFeeNote": "1 brokerage fee for all executions",
-    "withdrawalFee": "Withdrawal fee:",
     "firstWithdrawalFree": "1st withdrawal this month — free",
     "subsequentWithdrawal": "2nd+ withdrawal this month",
     "flatFee": "💶 Flat fee",
@@ -226,9 +223,19 @@
     "firstExec": "1st exec.",
     "fractionalParentNote": "⚠️ Fractional execution — brokerage fees are managed on the parent order only and will not be modified here.",
     "totalCost": "Total cost:",
-    "brokerageAutoNote": "Brokerage and TTF created automatically as fees linked to this transaction.",
+    "brokerageAutoNote": "Enter each fee in its own currency, exactly as the broker shows it. EUR brokerage is estimated automatically when the broker has a commission schedule.",
     "weekendFXNote": "⚠️ NY weekend — FX fee applies ({{rate}}%)",
-    "fxVolumeNote": "{{volume}}€ exchanged this month / {{limit}}€ free"
+    "fxVolumeNote": "{{volume}}€ exchanged this month / {{limit}}€ free",
+    "feeLines": {
+      "title": "Linked fees",
+      "add": "+ Add a fee",
+      "remove": "Remove fee",
+      "product": "Fee product",
+      "amount": "Fee amount",
+      "selectProduct": "-- Fee product --",
+      "eurEquivalent": "≈ {{amount}}",
+      "empty": "No fees"
+    }
   },
   "import": {
     "title": "Transaction import",
@@ -251,8 +258,7 @@
       "quantity": "Quantity",
       "unitPrice": "Unit price",
       "currency": "Currency",
-      "brokerage": "Brokerage",
-      "ttf": "TTF",
+      "fees": "Fees",
       "error": "Error"
     },
     "status": {
@@ -263,7 +269,8 @@
     "successMessage": "{{count}} transaction(s) imported successfully.",
     "errorMessage": "Import failed: {{message}}",
     "duplicateOfDb": "Duplicate of transaction #{{id}}",
-    "duplicateOfFile": "Duplicate of row {{row}} in the file"
+    "duplicateOfFile": "Duplicate of row {{row}} in the file",
+    "linkedTo": "Fee of row {{row}}"
   },
   "brokers": {
     "title": "Brokers",
@@ -279,7 +286,9 @@
       "isCto": "CTO",
       "isCtoLabel": "Ordinary securities account (CTO)",
       "isCtoHelp": "When checked, realized gains on this broker are counted on the Taxation page.",
-      "color": "Color"
+      "color": "Color",
+      "defaultFees": "Default fees",
+      "defaultFeesHelp": "Fee lines offered when entering a transaction on this broker (amounts left to fill in)."
     },
     "cashBalance": "Cash balance (EUR)",
     "updateCashBalance": "Update balance"

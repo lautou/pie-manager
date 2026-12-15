@@ -198,8 +198,6 @@
       "quantity": "Quantité",
       "unitPrice": "Prix unitaire",
       "linkedTransaction": "Transaction liée",
-      "brokerage": "Courtage (EUR)",
-      "ttf": "TTF (EUR)",
       "fractionalOrder": "Ordre fractionné",
       "totalAmount": "Montant total (EUR)",
       "additionalExecutions": "Exécutions supplémentaires",
@@ -223,7 +221,6 @@
     "selectAccount": "-- Sélectionner un compte --",
     "selectProduct": "-- Sélectionner un produit --",
     "fractionalFeeNote": "1 courtage pour l'ensemble des exécutions",
-    "withdrawalFee": "Frais de retrait :",
     "firstWithdrawalFree": "1er retrait du mois — gratuit",
     "subsequentWithdrawal": "2ème retrait+ du mois",
     "flatFee": "💶 Forfait",
@@ -236,9 +233,19 @@
     "firstExec": "1ère exec.",
     "fractionalParentNote": "⚠️ Exécution fractionnée — les frais de courtage sont gérés sur l'ordre parent uniquement et ne seront pas modifiés ici.",
     "totalCost": "Coût total :",
-    "brokerageAutoNote": "Courtage et TTF créés automatiquement comme frais liés à cette transaction.",
+    "brokerageAutoNote": "Saisissez chaque frais dans sa devise, tel que le courtier l'affiche. Le courtage en EUR est estimé automatiquement quand le broker a un barème.",
     "weekendFXNote": "⚠️ Week-end NY — change payant ({{rate}}%)",
-    "fxVolumeNote": "{{volume}}€ échangés ce mois / {{limit}}€ gratuits"
+    "fxVolumeNote": "{{volume}}€ échangés ce mois / {{limit}}€ gratuits",
+    "feeLines": {
+      "title": "Frais liés",
+      "add": "+ Ajouter un frais",
+      "remove": "Retirer le frais",
+      "product": "Produit de frais",
+      "amount": "Montant du frais",
+      "selectProduct": "-- Produit de frais --",
+      "eurEquivalent": "≈ {{amount}}",
+      "empty": "Aucun frais"
+    }
   },
   "import": {
     "title": "Import de transactions",
@@ -261,8 +268,7 @@
       "quantity": "Quantité",
       "unitPrice": "Prix unitaire",
       "currency": "Devise",
-      "brokerage": "Courtage",
-      "ttf": "TTF",
+      "fees": "Frais",
       "error": "Erreur"
     },
     "status": {
@@ -273,7 +279,8 @@
     "successMessage": "{{count}} transaction(s) importée(s) avec succès.",
     "errorMessage": "Échec de l'import : {{message}}",
     "duplicateOfDb": "Doublon de la transaction #{{id}}",
-    "duplicateOfFile": "Doublon de la ligne {{row}} du fichier"
+    "duplicateOfFile": "Doublon de la ligne {{row}} du fichier",
+    "linkedTo": "Frais de la ligne {{row}}"
   },
   "brokers": {
     "title": "Brokers",
@@ -289,7 +296,9 @@
       "isCto": "CTO",
       "isCtoLabel": "Compte-titres ordinaire (CTO)",
       "isCtoHelp": "Si coché, les plus-values réalisées sur ce broker sont comptées dans la page Fiscalité.",
-      "color": "Couleur"
+      "color": "Couleur",
+      "defaultFees": "Frais par défaut",
+      "defaultFeesHelp": "Lignes de frais proposées à la saisie d'une transaction sur ce broker (montants à compléter)."
     },
     "cashBalance": "Solde espèces (EUR)",
     "updateCashBalance": "Mettre à jour le solde"

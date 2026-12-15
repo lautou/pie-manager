@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
-import { createBrokerAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerPortfoliosAPI } from '../api/queries';
+import { createBrokerAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerPortfoliosAPI, updateBrokerDefaultFeesAPI } from '../api/queries';
 import type { Broker, User } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
 
@@ -18,6 +18,8 @@ interface BrokerForm {
   currency: string;
   color: string;
   is_cto: boolean;
+  // Fee products offered as empty fee lines on a new trade for this broker (issue #173).
+  default_fee_tickers: string[];
 }
 
 export function useBrokerCrud(portfolios: User[]) {
@@ -25,7 +27,7 @@ export function useBrokerCrud(portfolios: User[]) {
   const qc = useQueryClient();
 
   const [brokerModal, setBrokerModal] = useState<'new' | 'edit' | null>(null);
-  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', color: '#1890FF', is_cto: false });
+  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
   const [brokerSaving, setBrokerSaving] = useState(false);
   const [brokerError, setBrokerError] = useState('');
   const [brokerEditingId, setBrokerEditingId] = useState<number | null>(null);
@@ -34,28 +36,36 @@ export function useBrokerCrud(portfolios: User[]) {
   const [deleteBrokerError, setDeleteBrokerError] = useState<string | null>(null);
 
   const openNewBroker = () => {
-    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', color: '#1890FF', is_cto: false });
+    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
     setBrokerError(''); setBrokerModal('new');
   };
   const openEditBroker = (acc: Broker) => {
-    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', color: acc.color ?? '#1890FF', is_cto: acc.is_cto });
+    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', color: acc.color ?? '#1890FF', is_cto: acc.is_cto, default_fee_tickers: acc.default_fee_tickers ?? [] });
     setBrokerError(''); setBrokerEditingId(acc.id); setBrokerModal('edit');
   };
   const closeBrokerModal = () => { setBrokerModal(null); setBrokerEditingId(null); setBrokerError(''); };
   const toggleBrokerPortfolio = (pid: number) => setBrokerForm(f => ({
     ...f, portfolio_ids: f.portfolio_ids.includes(pid) ? f.portfolio_ids.filter(x => x !== pid) : [...f.portfolio_ids, pid],
   }));
+  const toggleDefaultFee = (ticker: string) => setBrokerForm(f => ({
+    ...f, default_fee_tickers: f.default_fee_tickers.includes(ticker)
+      ? f.default_fee_tickers.filter(x => x !== ticker) : [...f.default_fee_tickers, ticker],
+  }));
   const handleSaveBroker = async () => {
     if (!brokerForm.name.trim()) { setBrokerError(t('pools.nameRequired')); return; }
     setBrokerSaving(true); setBrokerError('');
     try {
       if (brokerModal === 'new') {
-        await createBrokerAPI({ name: brokerForm.name.trim(), currency: brokerForm.currency.toUpperCase(), color: brokerForm.color, is_cto: brokerForm.is_cto, portfolio_ids: brokerForm.portfolio_ids });
+        const created = await createBrokerAPI({ name: brokerForm.name.trim(), currency: brokerForm.currency.toUpperCase(), color: brokerForm.color, is_cto: brokerForm.is_cto, portfolio_ids: brokerForm.portfolio_ids });
+        if (brokerForm.default_fee_tickers.length > 0) {
+          await updateBrokerDefaultFeesAPI(created.id, brokerForm.default_fee_tickers);
+        }
       } else {
         /* v8 ignore next -- @preserve */
         if (brokerEditingId !== null) {
           await updateBrokerAPI(brokerEditingId, { name: brokerForm.name.trim(), color: brokerForm.color, is_cto: brokerForm.is_cto });
           await updateBrokerPortfoliosAPI(brokerEditingId, brokerForm.portfolio_ids);
+          await updateBrokerDefaultFeesAPI(brokerEditingId, brokerForm.default_fee_tickers);
         }
       }
       qc.invalidateQueries({ queryKey: ['brokers'] });
@@ -85,7 +95,7 @@ export function useBrokerCrud(portfolios: User[]) {
     brokerModal, brokerForm, setBrokerForm, brokerSaving, brokerError,
     brokerEditingId, brokerDeleteTarget, setBrokerDeleteTarget, isDeletingBroker,
     deleteBrokerError,
-    openNewBroker, openEditBroker, closeBrokerModal, toggleBrokerPortfolio,
+    openNewBroker, openEditBroker, closeBrokerModal, toggleBrokerPortfolio, toggleDefaultFee,
     handleSaveBroker, handleDeleteBroker, handleConfirmDeleteBroker,
   };
 }

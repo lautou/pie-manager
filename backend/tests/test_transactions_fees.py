@@ -21,7 +21,7 @@ _TODAY = date.today().isoformat()
 
 @pytest.mark.asyncio
 async def test_create_actif_with_courtage_creates_linked_frais(client, db_session):
-    """POST with courtage_eur creates 3 transactions: parent Actif + 1 Frais."""
+    """POST with a EUR courtage fee line creates the parent Actif + 1 linked Frais."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -50,7 +50,7 @@ async def test_create_actif_with_courtage_creates_linked_frais(client, db_sessio
         "date": _TODAY, "type": "Actif", "ticker": "STKB.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -9.0, "unit_price": 77.42,
-        "courtage_eur": 0.99,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.99}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
@@ -74,7 +74,7 @@ async def test_create_actif_with_courtage_creates_linked_frais(client, db_sessio
 
 @pytest.mark.asyncio
 async def test_create_actif_with_courtage_and_ttf(client, db_session):
-    """POST with courtage_eur and ttf_eur creates 3 transactions."""
+    """POST with courtage + TTF fee lines creates 3 transactions."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -105,7 +105,7 @@ async def test_create_actif_with_courtage_and_ttf(client, db_session):
         "date": _TODAY, "type": "Actif", "ticker": "STKA.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -5.0, "unit_price": 180.0,
-        "courtage_eur": 1.90, "ttf_eur": 3.60,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.90}, {"ticker": "FRAIS.TTF.EUR", "amount": 3.60}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
@@ -177,7 +177,7 @@ async def test_create_actif_with_courtage_propagates_fee_to_subsequent_transacti
         "date": yesterday, "type": "Actif", "ticker": "STKB.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -1.0, "unit_price": 50.0,
-        "courtage_eur": 1.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.0}],
     })
     assert r.status_code == 201, r.text
 
@@ -220,7 +220,7 @@ async def test_delete_actif_also_deletes_linked_frais(client, db_session):
         "date": _TODAY, "type": "Actif", "ticker": "STKC.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -10.0, "unit_price": 270.0,
-        "courtage_eur": 2.90, "ttf_eur": 10.80,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 2.90}, {"ticker": "FRAIS.TTF.EUR", "amount": 10.80}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
@@ -250,8 +250,9 @@ async def test_delete_actif_also_deletes_linked_frais(client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_create_non_actif_with_courtage_ignored(client, db_session):
-    """Frais transactions with courtage_eur>0 do not create linked sub-Frais (only Actif triggers it)."""
+async def test_create_non_actif_with_fee_lines_is_rejected(client, db_session):
+    """Only an Actif transaction carries linked fees (issue #173): a fee line on a Frais row is a
+    400, never silently dropped (the old courtage_eur field was silently ignored there)."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -278,21 +279,17 @@ async def test_create_non_actif_with_courtage_ignored(client, db_session):
         "date": _TODAY, "type": "Frais", "ticker": "FRAIS.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -1.0, "unit_price": 5.0,
-        "courtage_eur": 9.99,  # should be ignored for non-Actif
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 9.99}],
     })
-    assert r.status_code == 201
-    parent_id = r.json()["id"]
-
-    # No linked Frais should be created
-    res = await db_session.execute(
-        select(TxModel).where(TxModel.linked_transaction_id == parent_id)
-    )
-    assert len(res.scalars().all()) == 0
+    assert r.status_code == 400
+    assert "only allowed on an Actif" in r.json()["detail"]
+    res = await db_session.execute(select(TxModel).where(TxModel.portfolio_id == uid))
+    assert res.scalars().all() == []
 
 
 @pytest.mark.asyncio
 async def test_update_actif_replaces_linked_frais(client, db_session):
-    """PUT with courtage_eur+ttf_eur deletes old linked Frais and creates new ones."""
+    """PUT with new fee lines replaces the linked Frais whose amount changed."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -324,7 +321,7 @@ async def test_update_actif_replaces_linked_frais(client, db_session):
         "date": _TODAY, "type": "Actif", "ticker": "STKD.UPDATE",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -2.0, "unit_price": 400.0,
-        "courtage_eur": 1.90, "ttf_eur": 3.20,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.90}, {"ticker": "FRAIS.TTF.EUR", "amount": 3.20}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
@@ -339,7 +336,7 @@ async def test_update_actif_replaces_linked_frais(client, db_session):
 
     # Now update: change courtage to 2.50€, remove TTF (0€)
     r2 = await client.put(f"/api/transactions/{parent_id}", json={
-        "courtage_eur": 2.50, "ttf_eur": 0.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 2.50}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.0}],
     })
     assert r2.status_code == 200
 
@@ -408,7 +405,7 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
         "date": _TODAY, "type": "Actif", "ticker": "STKB.BALFIX",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -3.0, "unit_price": 60.17,
-        "courtage_eur": 0.80, "ttf_eur": 0.99,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.75}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.73}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
@@ -416,7 +413,7 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     # Correct the unit_price, leaving courtage/ttf unchanged (frontend always sends them)
     r2 = await client.put(f"/api/transactions/{parent_id}", json={
         "unit_price": 61.07,
-        "courtage_eur": 0.80, "ttf_eur": 0.99,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.75}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.73}],
     })
     assert r2.status_code == 200
     # Parent balance_eur = 184.40 - 3*61.07 = 1.19
@@ -437,7 +434,7 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
 
 @pytest.mark.asyncio
 async def test_update_without_frais_fields_leaves_linked_frais_unchanged(client, db_session):
-    """PUT without courtage_eur/ttf_eur leaves linked Frais untouched."""
+    """PUT without a fees list leaves linked Frais untouched."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -465,12 +462,12 @@ async def test_update_without_frais_fields_leaves_linked_frais_unchanged(client,
         "date": _TODAY, "type": "Actif", "ticker": "STKC.UPDATE",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -3.0, "unit_price": 270.0,
-        "courtage_eur": 1.90,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.90}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
 
-    # Update price only — no courtage_eur/ttf_eur → linked Frais must stay
+    # Update price only — no fees list → linked Frais must stay
     await client.put(f"/api/transactions/{parent_id}", json={"unit_price": 275.0})
 
     res = await db_session.execute(

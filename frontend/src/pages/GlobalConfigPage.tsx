@@ -71,9 +71,10 @@ function CommissionManager() {
     brokerModal, brokerForm, setBrokerForm, brokerSaving, brokerError,
     brokerEditingId, brokerDeleteTarget, setBrokerDeleteTarget, isDeletingBroker,
     deleteBrokerError,
-    openNewBroker, openEditBroker, closeBrokerModal, toggleBrokerPortfolio,
+    openNewBroker, openEditBroker, closeBrokerModal, toggleBrokerPortfolio, toggleDefaultFee,
     handleSaveBroker, handleDeleteBroker, handleConfirmDeleteBroker,
   } = brokerCrud;
+  const feeProducts = allProducts.filter(p => p.category === 'Frais');
   const [rowActionError, setRowActionError] = useState<string | null>(null);
 
   const commissionEditor = useCommissionEditor(allProducts);
@@ -124,6 +125,19 @@ function CommissionManager() {
               {t('brokers.fields.isCtoLabel')}
             </label>
             <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: 2 }}>{t('brokers.fields.isCtoHelp')}</div>
+          </div>
+          <div>
+            <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 2 }}>{t('brokers.fields.defaultFees')}</label>
+            <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginBottom: 4 }}>{t('brokers.fields.defaultFeesHelp')}</div>
+            <div style={{ maxHeight: 160, overflowY: 'auto', border: '1px solid #eee', borderRadius: 4, padding: '4px 8px' }}>
+              {feeProducts.map(p => (
+                <label key={p.ticker} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={brokerForm.default_fee_tickers.includes(p.ticker)} onChange={() => toggleDefaultFee(p.ticker)} />
+                  <span style={{ fontFamily: 'monospace' }}>{p.ticker}</span>
+                  <span style={{ color: '#6A6E73' }}>{p.name}</span>
+                </label>
+              ))}
+            </div>
           </div>
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('common.portfolio')}</label>

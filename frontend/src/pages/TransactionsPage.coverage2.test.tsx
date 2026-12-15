@@ -872,56 +872,6 @@ describe('TransactionsPage — coverage2: fractional-child banner and Cash unit_
   }, 10000);
 });
 
-describe('TransactionsPage — coverage2: courtage and TTF input focus/display behaviour', () => {
-  // Line 956: onFocus=(e) => e.target.select() on courtage input
-  // Line 969: onFocus=(e) => e.target.select() on TTF input
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
-  });
-
-  it('courtage input selects its text on focus', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-    await openAddModal(user);
-
-    const courtageInput = document.getElementById('tx-courtage') as HTMLInputElement | null;
-    if (courtageInput) {
-      const selectSpy = vi.fn();
-      courtageInput.select = selectSpy;
-      fireEvent.focus(courtageInput);
-      expect(selectSpy).toHaveBeenCalled();
-
-      // courtage_eur || '' when value is 0 (line 955)
-      fireEvent.change(courtageInput, { target: { value: '0' } });
-    }
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  }, 10000);
-
-  it('TTF input selects its text on focus', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-    await openAddModal(user);
-
-    const ttfInput = document.getElementById('tx-ttf') as HTMLInputElement | null;
-    if (ttfInput) {
-      const selectSpy = vi.fn();
-      ttfInput.select = selectSpy;
-      fireEvent.focus(ttfInput);
-      expect(selectSpy).toHaveBeenCalled();
-
-      // ttf_eur || '' when value is 0 (line 967)
-      fireEvent.change(ttfInput, { target: { value: '0' } });
-    }
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  }, 10000);
-});
-
 describe('TransactionsPage — coverage2: Dépôt/Retrait quantity sign on submit', () => {
   // The retrait sub-branch of the isDepotRetraitType ternary:
   //   direction === 'depot' ? Math.abs(form.quantity) : -Math.abs(form.quantity)

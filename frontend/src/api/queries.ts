@@ -114,6 +114,10 @@ export async function updateBrokerAPI(brokerId: number, body: { name?: string; c
   return (await apiClient.put<Broker>(`/api/brokers/${brokerId}`, body)).data;
 }
 
+export async function updateBrokerDefaultFeesAPI(brokerId: number, tickers: string[]): Promise<Broker> {
+  return (await apiClient.put<Broker>(`/api/brokers/${brokerId}/default-fees`, { default_fee_tickers: tickers })).data;
+}
+
 export async function deleteBrokerAPI(brokerId: number): Promise<void> {
   await apiClient.delete(`/api/brokers/${brokerId}`);
 }
@@ -192,6 +196,11 @@ export interface ExecutionItem {
   exchange_rate?: number;
 }
 
+export interface FeeLinePayload {
+  ticker: string;
+  amount: number;
+}
+
 export interface TransactionPayload {
   portfolio_id: number;
   account_id: number;
@@ -205,8 +214,9 @@ export interface TransactionPayload {
   balance_currency?: number;
   balance_eur?: number;
   operation?: string;
-  courtage_eur?: number;
-  ttf_eur?: number;
+  // Linked fee lines, each in its fee product's own currency (EUR or the transaction's
+  // currency). On update, omitting the field leaves existing linked fees untouched.
+  fees?: FeeLinePayload[];
   additional_executions?: ExecutionItem[];
 }
 
@@ -267,8 +277,14 @@ export interface ImportRowResolved {
   exchange_rate: number;
   quantity: number;
   unit_price: number;
-  courtage_eur: number;
-  ttf_eur: number;
+  fees: ImportResolvedFee[];
+  linked_to_row: number | null;
+}
+
+export interface ImportResolvedFee {
+  ticker: string;
+  amount: number;
+  currency: string;
 }
 
 export interface ImportDuplicateRef {

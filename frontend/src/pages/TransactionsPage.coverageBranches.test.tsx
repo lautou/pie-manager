@@ -160,10 +160,9 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
     const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
     if (editBtn) {
       await user.click(editBtn);
-      // Courtage/TTF stay locked to 0 for a grant (unlike unit_price, which is
-      // editable — see the dedicated Attribution tests above)
-      const courtageInput = document.getElementById('tx-courtage') as HTMLInputElement;
-      expect(courtageInput.disabled).toBe(true);
+      // A grant never carries fees: the fee lines section is not shown at all
+      // (unlike unit_price, which stays editable — see the Attribution tests)
+      expect(screen.queryByText('Frais liés')).not.toBeInTheDocument();
     }
   }, 10000);
 

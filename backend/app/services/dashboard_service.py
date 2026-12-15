@@ -39,31 +39,43 @@ async def get_holdings(
         .where(*where_clauses)
         .group_by(Transaction.ticker, Product.instrument_type)
     )
-    raw: dict[str, float] = {}
+    cash_tickers: list[str] = []
     holdings: dict[str, float] = {}
     for row in result.all():
         ticker, qty, instrument_type = row.ticker, float(row.qty or 0), row.instrument_type
         if instrument_type == "Cash":
-            raw[ticker] = qty
+            cash_tickers.append(ticker)
         held = held_quantity(qty, instrument_type)
         if held > 0:
             holdings[ticker] = held
 
-    # Adjust forex holdings for fees paid in, and income credited in, the foreign currency.
-    # Example: FRAIS.COURTAGE.JPY (type=Frais, currency=JPY, total_amount=-165) reduces the
-    # JPYEUR=X held position — the quantity=-1 in fee rows is the number of fee events, not
-    # JPY units; total_amount holds the actual amount. Interest booked as a Revenu row on
-    # JPYEUR=X raises it. Every Cash ticker is passed, not only the held ones: a position
-    # whose Actif rows net to zero or below can still be held thanks to its income.
-    if raw:
-        adjustments = await get_forex_position_adjustments(db, portfolio_id, list(raw), as_of)
-        for ticker, adj in adjustments.items():
-            if not adj:
-                continue
-            adjusted = max(0.0, holdings[ticker] + adj) \
-                if ticker in holdings else held_quantity(raw[ticker] + adj, "Cash")
-            if ticker in holdings or adjusted > 0:
-                holdings[ticker] = adjusted
+    # Forex positions (JPYEUR=X...) are rebuilt broker by broker, then summed: fees paid in,
+    # and income credited in, that currency adjust the position *at the same broker* only
+    # (issue #173) — a tax withheld in USD at one broker must never reduce a USD position held
+    # at another, and one broker's small negative residue no longer offsets another's
+    # position. Example: FRAIS.COURTAGE.JPY (type=Frais, currency=JPY, total_amount=-165)
+    # reduces the JPYEUR=X position at its broker — quantity=-1 in fee rows is the number of
+    # fee events, not JPY units; interest booked as a Revenu row on JPYEUR=X raises it. Every
+    # Cash ticker is passed, not only the held ones: a position whose Actif rows net to zero
+    # or below can still be held thanks to its income.
+    if cash_tickers:
+        adjustments = await get_forex_position_adjustments(
+            db, portfolio_id, cash_tickers, as_of, group_by_account=True,
+        )
+        forex_tickers = {ticker for _, ticker in adjustments}
+        if forex_tickers:
+            per_account = await db.execute(
+                select(Transaction.account_id, Transaction.ticker, func.sum(Transaction.quantity).label("qty"))
+                .where(*where_clauses, Transaction.ticker.in_(forex_tickers))
+                .group_by(Transaction.account_id, Transaction.ticker)
+            )
+            totals = dict.fromkeys(forex_tickers, 0.0)
+            for row in per_account.all():
+                adj = adjustments.get((row.account_id, row.ticker), 0.0)
+                totals[row.ticker] += held_quantity(float(row.qty or 0) + adj, "Cash")
+            for ticker, total in totals.items():
+                if ticker in holdings or total > 0:
+                    holdings[ticker] = total
 
     return holdings
 

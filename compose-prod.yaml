@@ -61,7 +61,9 @@ services:
 
   haproxy:
     restart: unless-stopped
-    image: docker.io/library/haproxy:alpine@sha256:ac78ddd4921742360f533c28d24ecd0a003ea8065e2bfd5697c565ce1427f4b0
+    # Pinned to the 3.4 branch tag, not the floating `alpine` tag, so Dependabot only offers
+    # 3.4.x patch releases. Moving to a newer HAProxy branch is a deliberate change.
+    image: docker.io/library/haproxy:3.4-alpine@sha256:6e95fb84d945cac83ce618e2223dee6ce2fca126f87c20e5186cd131c773d642
     ports:
       - "${APP_PORT:-14943}:8080"
     volumes:

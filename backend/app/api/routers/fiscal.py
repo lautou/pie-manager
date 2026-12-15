@@ -120,6 +120,10 @@ class FiscalPvDetail(BaseModel):
     qty_sold: float
     realized_pv: float
     account_id: int
+    # Execution price of the sale, in its own currency and at the broker's contractual rate.
+    sell_price: float
+    sell_currency: str
+    sell_price_eur: float
 
 
 class FiscalLossCandidate(BaseModel):
@@ -130,6 +134,12 @@ class FiscalLossCandidate(BaseModel):
     cump: float
     current_value_eur: float
     unrealized_pv: float
+    # The latest known quote the loss estimate is based on: the native price is what the
+    # user types into the broker's order form, the date shows whether the quote is stale.
+    price: float
+    price_currency: str
+    price_eur: float
+    price_date: date
 
 
 class FiscalCurrentYearPv(BaseModel):
@@ -156,7 +166,7 @@ async def _get_loss_harvesting_candidates(
     whose own commission schedule/fee must be attributable to that exact account —
     a cross-broker blended row would make that impossible downstream.
     """
-    from app.services.dashboard_service import _get_latest_prices, _get_spot_rates
+    from app.services.dashboard_service import _get_latest_price_rows, _get_spot_rates
     from app.services.price_service import _to_eur, r2
     from app.services.pv_service import compute_capital_gains
 
@@ -179,16 +189,16 @@ async def _get_loss_harvesting_candidates(
     if not per_account:
         return []
 
-    prices = await _get_latest_prices(db, list(all_tickers))
+    price_rows = await _get_latest_price_rows(db, list(all_tickers))
     spot_rates = await _get_spot_rates(db)
 
     candidates: list[FiscalLossCandidate] = []
     for entry in per_account:
         ticker = entry["ticker"]
-        if ticker not in prices:
+        price_row = price_rows.get(ticker)
+        if price_row is None:
             continue
-        native_price, currency = prices[ticker]
-        price_eur = _to_eur(native_price, currency, spot_rates)
+        price_eur = _to_eur(price_row.price, price_row.currency, spot_rates)
         current_value_eur = r2(entry["qty_held"] * price_eur)
         unrealized_pv = r2(current_value_eur - entry["cost_basis_eur"])
         if unrealized_pv < 0:
@@ -202,6 +212,10 @@ async def _get_loss_harvesting_candidates(
                 cump=round(cump, 6),
                 current_value_eur=current_value_eur,
                 unrealized_pv=unrealized_pv,
+                price=price_row.price,
+                price_currency=price_row.currency,
+                price_eur=round(price_eur, 6),
+                price_date=price_row.date,
             ))
 
     candidates.sort(key=lambda c: c.unrealized_pv)
@@ -257,6 +271,9 @@ async def get_current_year_pv(
                     qty_sold=ev.qty_sold,
                     realized_pv=ev.realized_pv,
                     account_id=ev.account_id,
+                    sell_price=ev.sell_price,
+                    sell_currency=ev.sell_currency,
+                    sell_price_eur=ev.sell_price_eur,
                 ))
 
     details.sort(key=lambda d: d.date, reverse=True)

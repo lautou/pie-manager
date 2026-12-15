@@ -3,6 +3,16 @@ import type { FiscalLossCandidate } from '../api/queries';
 import type { Broker } from '../types';
 import { computeCommission } from './commission';
 
+/** A quote older than this many calendar days is flagged as stale: a Friday close read
+ * on Monday (3 days) or after a Monday holiday (4 days) is still normal. */
+export const STALE_QUOTE_DAYS = 4;
+
+/** Whole calendar days between a YYYY-MM-DD quote date and today (YYYY-MM-DD). */
+export function quoteAgeDays(priceDate: string, today: string): number {
+  const msPerDay = 86_400_000;
+  return Math.round((Date.parse(today) - Date.parse(priceDate)) / msPerDay);
+}
+
 export interface LossHarvestingLine {
   ticker: string;
   product_name: string;

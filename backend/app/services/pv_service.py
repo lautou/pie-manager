@@ -50,6 +50,8 @@ class CapitalGainsEvent:
     sell_price_eur: float
     realized_pv: float
     account_id: int
+    sell_price: float       # execution price in the transaction's own currency
+    sell_currency: str
 
 
 @dataclass
@@ -240,6 +242,8 @@ async def compute_capital_gains(
                     sell_price_eur=tx.unit_price_eur,
                     realized_pv=pv,
                     account_id=tx.account_id,
+                    sell_price=tx.unit_price,
+                    sell_currency=tx.currency,
                 )
             )
             qty_held -= qty_sold

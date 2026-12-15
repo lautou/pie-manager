@@ -577,7 +577,7 @@ async def test_current_year_pv_deducts_disposal_fee(client, db_session):
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": 5, "unit_price": 120.0, "unit_price_eur": 120.0,
         "total_amount": 600.0, "total_amount_eur": 600.0,
-        "courtage_eur": 3.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 3.0}],
     })
     assert r.status_code == 201, r.text
 
@@ -622,7 +622,7 @@ async def test_current_year_pv_includes_acquisition_fee_in_cump(client, db_sessi
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -10, "unit_price": 100.0, "unit_price_eur": 100.0,
         "total_amount": -1000.0, "total_amount_eur": -1000.0,
-        "courtage_eur": 3.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 3.0}],
     })
     assert r.status_code == 201, r.text
 
@@ -675,7 +675,7 @@ async def test_loss_harvesting_candidate_cump_includes_acquisition_fee(client, d
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -10, "unit_price": 100.0, "unit_price_eur": 100.0,
         "total_amount": -1000.0, "total_amount_eur": -1000.0,
-        "courtage_eur": 3.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 3.0}],
     })
     assert r.status_code == 201, r.text
 

@@ -67,6 +67,7 @@ vi.mock('../api/queries', () => ({
   updateBrokerAPI: vi.fn().mockResolvedValue({}),
   deleteBrokerAPI: vi.fn().mockResolvedValue(undefined),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
+  updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
   createProduct: vi.fn().mockResolvedValue({}),
   updateProduct: vi.fn().mockResolvedValue({}),
   deleteProduct: vi.fn().mockResolvedValue(undefined),
@@ -1034,6 +1035,73 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
     await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'New CTO', is_cto: true }),
     ));
+  }, 10000);
+});
+
+describe('GlobalConfigPage — broker default fees (#173)', () => {
+  const FEE_PRODUCTS = [
+    ...MOCK_PRODUCTS,
+    { ticker: 'FRAIS.COURTAGE.USD', name: 'Commission USD', category: 'Frais', fee_type: 'Courtage', currency: 'USD', is_ttf_eligible: false },
+    { ticker: 'FRAIS.BOURSE.USD', name: 'SEC fee', category: 'Frais', fee_type: 'Bourse', currency: 'USD', is_ttf_eligible: false },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupBrokerMocks();
+    mockUseProducts.mockReturnValue({ data: FEE_PRODUCTS, refetch: vi.fn() });
+  });
+
+  const saveModal = async (user: ReturnType<typeof userEvent.setup>) => {
+    const actions = within(screen.getByTestId('modal')).getByTestId('modal-actions');
+    await user.click(within(actions).getByRole('button', { name: 'Enregistrer' }));
+  };
+
+  it('lists only fee products, pre-checks the saved ones and saves the toggled list', async () => {
+    const { updateBrokerDefaultFeesAPI } = await import('../api/queries');
+    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, default_fee_tickers: ['FRAIS.COURTAGE.USD'] }], isLoading: false });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
+
+    const modal = within(screen.getByTestId('modal'));
+    expect(modal.queryByText('AAPL')).not.toBeInTheDocument();
+    const courtage = modal.getByRole('checkbox', { name: /FRAIS\.COURTAGE\.USD/ }) as HTMLInputElement;
+    const bourse = modal.getByRole('checkbox', { name: /FRAIS\.BOURSE\.USD/ }) as HTMLInputElement;
+    expect(courtage.checked).toBe(true);
+    expect(bourse.checked).toBe(false);
+    await user.click(courtage);
+    await user.click(bourse);
+    await saveModal(user);
+
+    await rtlWaitFor(() => expect(updateBrokerDefaultFeesAPI).toHaveBeenCalledWith(1, ['FRAIS.BOURSE.USD']));
+  }, 10000);
+
+  it('a broker with no saved default fees starts with nothing checked', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
+    const box = within(screen.getByTestId('modal')).getByRole('checkbox', { name: /FRAIS\.BOURSE\.USD/ }) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+  }, 10000);
+
+  it('a new broker saves its default fees once created, and skips the call when none are picked', async () => {
+    const { createBrokerAPI, updateBrokerDefaultFeesAPI } = await import('../api/queries');
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+
+    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
+    await user.type(within(screen.getByTestId('modal')).getAllByRole('textbox')[0], 'Plain');
+    await saveModal(user);
+    await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledTimes(1));
+    expect(updateBrokerDefaultFeesAPI).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
+    const modal = within(screen.getByTestId('modal'));
+    await user.type(modal.getAllByRole('textbox')[0], 'Morgan');
+    await user.click(modal.getByRole('checkbox', { name: /FRAIS\.BOURSE\.USD/ }));
+    await saveModal(user);
+    // createBrokerAPI's mock resolves with id 99.
+    await rtlWaitFor(() => expect(updateBrokerDefaultFeesAPI).toHaveBeenCalledWith(99, ['FRAIS.BOURSE.USD']));
   }, 10000);
 });
 

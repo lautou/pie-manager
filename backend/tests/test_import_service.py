@@ -65,7 +65,8 @@ def test_achat_accept(base_ref):
     assert r.status == "ok"
     assert r.resolved.type == "Actif" and r.resolved.operation == "Achat"
     assert r.resolved.quantity == -10.0 and r.resolved.unit_price == 45.2
-    assert r.resolved.courtage_eur == 2.5
+    assert [(f.ticker, f.amount, f.currency) for f in r.resolved.fees] == [("FRAIS.COURTAGE.EUR", 2.5, "EUR")]
+    assert r.resolved.has_legacy_fees
 
 
 def test_vente_accept(base_ref):
@@ -119,7 +120,7 @@ def test_retrait_accept_with_withdrawal_fee(base_ref):
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "ok", r.errors
     assert r.resolved.quantity == -200.0
-    assert r.resolved.courtage_eur == 5.0
+    assert [(f.ticker, f.amount) for f in r.resolved.fees] == [("FRAIS.COURTAGE.EUR", 5.0)]
 
 
 def test_revenu_accept(base_ref):

@@ -65,6 +65,7 @@ vi.mock('../api/queries', () => ({
   updateBrokerAPI: vi.fn().mockResolvedValue({}),
   deleteBrokerAPI: vi.fn().mockResolvedValue(undefined),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
+  updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
   createProduct: vi.fn().mockResolvedValue({}),
   updateProduct: vi.fn().mockResolvedValue({}),
   deleteProduct: vi.fn().mockResolvedValue(undefined),

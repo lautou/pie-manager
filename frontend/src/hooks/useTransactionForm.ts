@@ -12,6 +12,10 @@ import type { Transaction } from '../types';
 import { computeCommission, TTF_RATE, isWeekendNewYork, computeMonthlyLimitFXCommission } from '../utils/commission';
 import { localDateStr } from '../utils/format';
 import { LIQUIDITE_TICKER } from '../utils/transactionConstants';
+import {
+  type FeeLine, COURTAGE_FEE_TICKER, TTF_FEE_TICKER,
+  setFeeAmount, feeLinesFromLinked, defaultFeeLines, feeLinesPayload, eligibleFeeProducts,
+} from '../utils/feeLines';
 
 export interface ExecutionRow {
   date: string;
@@ -30,8 +34,7 @@ export interface FormState {
   quantity: number;
   unit_price: number;
   linked_transaction_id: number | null;
-  courtage_eur: number;
-  ttf_eur: number;
+  fees: FeeLine[];
   fractional_order: boolean;
   additional_executions: ExecutionRow[];
 }
@@ -46,8 +49,7 @@ export const emptyForm = (): FormState => ({
   quantity: 0,
   unit_price: 0,
   linked_transaction_id: null,
-  courtage_eur: 0,
-  ttf_eur: 0,
+  fees: [],
   fractional_order: false,
   additional_executions: [],
 });
@@ -105,12 +107,6 @@ export function useTransactionForm(
   const isDepotRetrait = (tx: Transaction | null) =>
     tx?.type === 'Actif' && tx?.ticker === LIQUIDITE_TICKER;
 
-  // Pre-fill courtage/TTF from existing linked Frais amounts
-  const initFees = (frais: Transaction[]) => {
-    const amounts = frais.map(f => Math.abs(f.total_amount_eur)).sort((a, b) => a - b);
-    return { courtage_eur: amounts[0] ?? 0, ttf_eur: amounts[1] ?? 0 };
-  };
-
   const [form, setForm] = useState<FormState>(() => {
     if (editingTx) {
       return {
@@ -123,7 +119,7 @@ export function useTransactionForm(
         quantity: Math.abs(editingTx.quantity),
         unit_price: editingTx.unit_price,
         linked_transaction_id: editingTx.linked_transaction_id,
-        ...initFees(linkedFees),
+        fees: feeLinesFromLinked(linkedFees),
         fractional_order: false,
         additional_executions: [],
       };
@@ -132,6 +128,15 @@ export function useTransactionForm(
   });
 
   const [error, setError] = useState<string | null>(null);
+
+  // Sets one fee line's amount (adding the line if needed), without re-rendering when
+  // nothing changes — some callers run from effects that fire on every render.
+  const applyFeeAmount = useCallback((ticker: string, amount: number) => {
+    setForm((prev) => {
+      const fees = setFeeAmount(prev.fees, ticker, amount);
+      return fees === prev.fees ? prev : { ...prev, fees };
+    });
+  }, []);
 
   // Reset form whenever modal opens or editingTx changes
   useEffect(() => {
@@ -157,7 +162,7 @@ export function useTransactionForm(
         quantity: Math.abs(editingTx.quantity),
         unit_price: editingTx.unit_price,
         linked_transaction_id: editingTx.linked_transaction_id,
-        ...initFees(linkedFees),
+        fees: feeLinesFromLinked(linkedFees),
         fractional_order: false,
         additional_executions: [],
       });
@@ -197,14 +202,25 @@ export function useTransactionForm(
     const newTTF = opType === 'buy' && product?.is_ttf_eligible
       ? Math.round(amount * TTF_RATE * 100) / 100
       : 0;
-    setForm((prev) => ({ ...prev, courtage_eur: newCourtage, ttf_eur: newTTF }));
-  }, [accounts, products]);
+    // Only the EUR courtage/TTF lines are ever estimated; a fee in another currency is
+    // always typed as the broker shows it.
+    applyFeeAmount(COURTAGE_FEE_TICKER, newCourtage);
+    applyFeeAmount(TTF_FEE_TICKER, newTTF);
+  }, [accounts, products, applyFeeAmount]);
 
   // Do not recalculate in edit mode (fees are managed via initFees)
   // and never for a fractional sibling (it has no fees of its own)
   const isFractionalTx = isEditing && (
     !!editingTx?.fractional_parent_id || linkedFees.length === 0 && !!editingTx?.fractional_parent_id
   );
+  // A new trade starts from the broker's default fee lines (amounts to fill in). Declared
+  // before the estimate below so the estimate fills those lines rather than being wiped.
+  useEffect(() => {
+    if (isEditing || form.type !== 'Actif') return;
+    const broker = accounts.find((a) => a.id === Number(form.account_id)) ?? null;
+    setForm((prev) => ({ ...prev, fees: defaultFeeLines(broker) }));
+  }, [form.account_id, form.type]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (isEditing || isFractionalTx) return;
     recomputeFees(form.quantity, form.unit_price, form.exchange_rate,
@@ -233,8 +249,10 @@ export function useTransactionForm(
   );
 
   // Auto-fill retrait fee when conditions change
+  // Never in edit mode: a recorded fee is what the broker charged, and this month's
+  // withdrawal count says nothing about an older withdrawal.
   useEffect(() => {
-    if (!isRetrait || !selectedAccount) return;
+    if (isEditing || !isRetrait || !selectedAccount) return;
     /* v8 ignore next -- @preserve */
     const feeStd = selectedAccount.withdrawal_fee_eur;
     /* v8 ignore next -- @preserve */
@@ -245,8 +263,14 @@ export function useTransactionForm(
       tx => tx.account_id === Number(form.account_id) && tx.quantity < 0
     ).length;
     const fee = firstFree && withdrawalsThisMonth === 0 ? 0 : feeStd;
-    setForm(prev => ({ ...prev, courtage_eur: fee }));
+    applyFeeAmount(COURTAGE_FEE_TICKER, fee);
   }, [isRetrait, form.account_id, monthWithdrawals, selectedAccount]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Switching a new withdrawal back to a deposit drops the auto-filled withdrawal fee.
+  useEffect(() => {
+    if (isEditing || form.type !== 'Dépôt/Retrait' || direction !== 'deposit') return;
+    applyFeeAmount(COURTAGE_FEE_TICKER, 0);
+  }, [direction]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Generic monthly-limit FX: any account with monthly_free_eur set + forex ticker
   const isRevolutFX = (selectedAccount?.monthly_free_eur ?? null) !== null && form.ticker === 'JPYEUR=X';
@@ -259,19 +283,16 @@ export function useTransactionForm(
 
   // Auto-fill Revolut FX commission
   useEffect(() => {
-    if (!isRevolutFX) return;
-    // In edit mode, only auto-fill if fees were already recorded for this transaction.
-    // Otherwise the original "no fees" state would be silently overridden.
-    if (isEditing && linkedFees.length === 0) return;
+    // Never in edit mode: re-saving must keep the recorded fee, and this month's FX volume
+    // says nothing about an older conversion.
+    if (!isRevolutFX || isEditing) return;
     /* v8 ignore next -- @preserve */
     const amount = Math.abs(form.quantity * form.unit_price * form.exchange_rate);
     /* v8 ignore next -- @preserve */
     if (amount === 0) return;
-    // Previous volume this month (excluding any editing tx)
+    // Previous volume this month (a new transaction, so none of it is this one)
     /* v8 ignore next -- @preserve */
     const prevVolume = monthFXTxs
-    /* v8 ignore next -- @preserve */
-      .filter(tx => !editingTx || tx.id !== editingTx.id)
     /* v8 ignore next -- @preserve */
       .reduce((sum, tx) => sum + Math.abs(tx.total_amount_eur), 0);
     /* v8 ignore next -- @preserve */
@@ -288,7 +309,7 @@ export function useTransactionForm(
       selectedAccount?.weekend_rate ?? null,
     );
     /* v8 ignore next -- @preserve */
-    setForm(prev => ({ ...prev, courtage_eur: fee }));
+    applyFeeAmount(COURTAGE_FEE_TICKER, fee);
   }, [isRevolutFX, form.quantity, form.unit_price, form.exchange_rate, monthFXTxs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Derived: products filtered by type and by account whitelist
@@ -322,10 +343,10 @@ export function useTransactionForm(
       setForm((prev) => ({
         ...prev, type: value,
         ticker: LIQUIDITE_TICKER, currency: 'EUR', exchange_rate: 1.0,
-        unit_price: 1.0, courtage_eur: 0, ttf_eur: 0,
+        unit_price: 1.0, fees: [],
       }));
     } else {
-      setForm((prev) => ({ ...prev, type: value, ticker: '', currency: '', unit_price: 0, courtage_eur: 0, ttf_eur: 0 }));
+      setForm((prev) => ({ ...prev, type: value, ticker: '', currency: '', unit_price: 0, fees: [] }));
       if (value === 'Frais') setFlatFee(true);
       if (value === 'Actif') setOperationType('buy');
     }
@@ -388,8 +409,8 @@ export function useTransactionForm(
           : /* v8 ignore next -- @preserve */ form.quantity;
 
       const dbType = isDepotRetraitType ? 'Actif' : form.type;
+      const feesApply = isDepotRetraitType || (form.type === 'Actif' && operationType !== 'grant');
       const dbTicker = isDepotRetraitType ? LIQUIDITE_TICKER : form.ticker;
-      const withdrawalFee = isDepotRetraitType && direction === 'withdrawal' ? form.courtage_eur : 0;
       // Achat/Vente/Attribution only applies to real financial instruments (not
       // cash direct movements or Dépôt/Retrait, which use the direction toggle)
       const operation = form.type === 'Actif' && !isCashDirectDeposit
@@ -408,11 +429,10 @@ export function useTransactionForm(
         unit_price: isDepotRetraitType ? 1.0 : form.unit_price,
         linked_transaction_id: form.linked_transaction_id,
         operation,
-        // Never send courtage/ttf for fractional transactions (parent with siblings or sibling)
-        courtage_eur: isDepotRetraitType ? withdrawalFee
-          : (form.type === 'Actif' && !editingTx?.fractional_parent_id ? form.courtage_eur : 0),
-        ttf_eur: form.type === 'Actif' && operationType === 'buy' && !editingTx?.fractional_parent_id
-          ? form.ttf_eur : 0,
+        // Fractional executions: omitted, so their fees are left as they are. A grant never
+        // carries fees; other non-trade types have none to send.
+        fees: editingTx?.fractional_parent_id ? undefined
+          : feesApply ? feeLinesPayload(form.fees) : [],
         additional_executions: form.type === 'Actif' && form.fractional_order && !isEditing
           ? form.additional_executions.map(e => ({
               date: e.date,
@@ -438,9 +458,14 @@ export function useTransactionForm(
 
   const isLoading = mutation.isPending;
 
+  // Fee lines can use EUR products or products in the transaction's own currency.
+  const txCurrency = form.type === 'Dépôt/Retrait' ? (selectedAccount?.currency || 'EUR') : form.currency;
+  const feeProducts = useMemo(() => eligibleFeeProducts(products, txCurrency), [products, txCurrency]);
+  const setFees = (fees: FeeLine[]) => setForm((prev) => ({ ...prev, fees }));
+
   return {
     form, setForm, setField, error, isEditing, isLoading,
-    accounts, selectedAccount, filteredProducts,
+    accounts, selectedAccount, filteredProducts, products, feeProducts, setFees,
     flatFee, setFlatFee,
     direction, setDirection,
     operationType, setOperationType,

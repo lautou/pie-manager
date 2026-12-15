@@ -383,10 +383,27 @@ longer exist. Two dedicated sub-classification fields carry that detail instead:
 etc. all have `category='Actif', instrument_type='Cash'`. There is no separate "Cash"
 category value.
 
-**Auto-linked fee transactions use dedicated `FRAIS.*` tickers, not the parent's ticker.**
-`create_transaction_core`/`update_transaction_core` in `transaction_service.py` create linked
-courtage/TTF `Frais` rows with `ticker='FRAIS.COURTAGE.EUR'` / `ticker='FRAIS.TTF.EUR'` (not
-`ticker=tx.ticker`). This was a regression at some point (git history predates the public
+**Linked fees are fee lines, each entered in its own currency (issue #173).** A transaction
+carries `fees: list[FeeLine{ticker, amount}]` (`transaction_service.py`), replacing the old
+`courtage_eur`/`ttf_eur` fields. Rules:
+- A line's currency is its fee product's currency, which must be EUR or the transaction's own
+  currency. Its EUR equivalent is `amount × tx.exchange_rate`, so a broker's USD fee is typed
+  exactly as shown, never converted by hand.
+- Only an `Actif` transaction that isn't an Attribution may carry fees (deposits and
+  withdrawals included). `FRAIS.COURTAGE.EUR`/`FRAIS.TTF.EUR` are auto-created if missing,
+  since no migration seeds them.
+- On update, `fees=None` leaves linked fees alone. A list is synced diff-based: a fee matching
+  a line (ticker, amount, date, and parent rate unchanged for a non-EUR fee) is never
+  rewritten. Prod data holds fees recorded at slightly different rates or roundings, and
+  re-saving must keep them byte-identical. The form therefore loads each fee by its own ticker
+  and `unit_price` (the native amount, `quantity` is always -1).
+- `update_transaction_core` recomputes derived EUR amounts only when `exchange_rate`,
+  `quantity` or `unit_price` actually changed, not merely because they were resent.
+- A broker's `default_fee_tickers` (`PUT /api/brokers/{id}/default-fees`, set in the broker
+  modal) pre-fills empty lines on a new trade. The commission estimate only ever fills the EUR
+  courtage/TTF lines. In edit mode, the withdrawal-fee and Revolut FX auto-fills never run.
+
+Linked fees use dedicated `FRAIS.*` tickers, never the parent's ticker. This was a regression at some point (git history predates the public
 squash, exact commit unknown) — 2024 production data already used dedicated tickers; a
 window of transactions created after the regression reused the parent asset's ticker.
 Migration `mm66nn77oo88` retargets the affected historical rows (verified: exactly 9 rows,
@@ -427,9 +444,13 @@ A forex position (e.g. `JPYEUR=X`) is moved by two kinds of row besides its own 
   type=Revenu, ticker=`JPYEUR=X`, currency=JPY) is added to it (issue #179). A dividend on a
   share is never matched: only `instrument_type='Cash'` tickers are adjusted.
 
+A fee linked to a non-Cash parent (e.g. a JPY commission on a share trade) is excluded: the
+broker charges it on the trade, not by drawing on the forex position (issue #173).
+
 `price_service.get_forex_position_adjustments()` computes both amounts;
-`dashboard_service.get_holdings()` (pooled across brokers) and `brokers.py`'s summary (per
-account) apply them. Both pass zero-sum and negative Cash positions to it too, since a
+`dashboard_service.get_holdings()` and `brokers.py`'s summary (per account) apply them. The
+Dashboard computes each broker's position separately, clamps it at 0, then sums, so one
+broker's leftover fees can't eat into another broker's holding. Both pass zero-sum and negative Cash positions to it too, since a
 position whose Actif rows net to zero can still be held thanks to its income alone.
 
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule

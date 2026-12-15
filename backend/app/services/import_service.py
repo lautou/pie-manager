@@ -64,7 +64,16 @@ SENS_RULES: dict[str, SensRule] = {
     "Retrait": SensRule("Actif", None, -1, None, "forced_one", True, False, "cash"),
     "Revenu": SensRule("Revenu", None, 1, None, "as_entered", False, False, "asset"),
     "Frais": SensRule("Frais", None, -1, 1, "as_entered", False, False, "frais"),
+    # A fee linked to the transaction row just above it (issue #173): never created as a row
+    # of its own, it becomes one of that transaction's linked fee lines at commit.
+    "Frais lié": SensRule("Frais", None, -1, 1, "as_entered", False, False, "frais"),
 }
+
+LINKED_FEE_SENS = "Frais lié"
+# Transaction Sens values that can carry linked fees (never an Attribution, Revenu or Frais).
+FEE_PARENT_SENS = {"Achat", "Vente", "Achat Or physique", "Vente Or physique", "Dépôt", "Retrait"}
+# Legacy fee columns, still accepted as EUR fee lines so existing files import unchanged.
+LEGACY_FEE_COLUMNS = (("Courtage (EUR)", "FRAIS.COURTAGE.EUR"), ("TTF (EUR)", "FRAIS.TTF.EUR"))
 
 TICKER_KIND_LABELS = {
     "asset": "ETF / SICAV/FCP / Action / Obligation",
@@ -72,6 +81,13 @@ TICKER_KIND_LABELS = {
     "cash": "Cash",
     "frais": "Frais",
 }
+
+
+@dataclass
+class ResolvedFee:
+    ticker: str
+    amount: float          # in the fee product's own currency, as on the broker statement
+    currency: str
 
 
 @dataclass
@@ -88,8 +104,13 @@ class ResolvedTransaction:
     exchange_rate: float
     quantity: float
     unit_price: float
-    courtage_eur: float
-    ttf_eur: float
+    # Linked fee lines: from the legacy Courtage (EUR)/TTF (EUR) columns, then from the
+    # "Frais lié" rows below this one (attached by validate_import).
+    fees: list[ResolvedFee] = field(default_factory=list)
+    # Set on a "Frais lié" row: the row number of the transaction it is linked to.
+    linked_to_row: Optional[int] = None
+    # True when `fees` came from the legacy columns (mixing them with "Frais lié" rows is refused).
+    has_legacy_fees: bool = False
 
 
 @dataclass
@@ -332,6 +353,11 @@ def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
     if errors:
         return RowResult(row_number=row_number, status="error", sens=sens, errors=errors, warnings=warnings)
 
+    fees = [
+        ResolvedFee(ticker=fee_ticker, amount=amount, currency="EUR")
+        for amount, (_, fee_ticker) in zip((courtage_input, ttf_input), LEGACY_FEE_COLUMNS)
+        if amount > 0
+    ]
     resolved = ResolvedTransaction(
         portfolio_id=portfolio.id,
         account_id=broker.id,
@@ -345,8 +371,8 @@ def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
         exchange_rate=rate_input,
         quantity=rule.qty_sign * abs(quantity_input),
         unit_price=price_input,
-        courtage_eur=courtage_input,
-        ttf_eur=ttf_input,
+        fees=fees,
+        has_legacy_fees=bool(fees),
     )
     return RowResult(row_number=row_number, status="ok", sens=sens, resolved=resolved, warnings=warnings)
 
@@ -384,13 +410,83 @@ async def _find_db_duplicate(db: AsyncSession, key: tuple) -> Optional[int]:
     return None
 
 
+def _inherit_from_parent(raw_rows: list[dict]) -> list[dict]:
+    """A "Frais lié" row may leave Portefeuille, Compte and Date blank: they come from the
+    transaction row it follows. So may Taux de change when the fee is in that transaction's
+    own currency (the fee is always converted at the transaction's rate). Returns copies,
+    the uploaded rows are left untouched."""
+    out, parent = [], None
+    for raw in raw_rows:
+        raw = dict(raw)
+        if _clean_str(raw.get("Sens")) != LINKED_FEE_SENS:
+            parent = raw
+        elif parent is not None:
+            for col in ("Portefeuille", "Compte", "Date"):
+                if raw.get(col) in (None, ""):
+                    raw[col] = parent.get(col)
+            if raw.get("Taux de change") in (None, "") and _clean_str(raw.get("Devise")) == _clean_str(parent.get("Devise")):
+                raw["Taux de change"] = parent.get("Taux de change")
+        out.append(raw)
+    return out
+
+
+def _attach_linked_fees(results: list[RowResult]) -> None:
+    """Attaches every resolved "Frais lié" row to the transaction row right above it (the
+    closest preceding non-"Frais lié" row), as one of its linked fee lines. A fee row that
+    cannot be attached is an error, and so is its transaction: importing the transaction
+    without one of its fees would silently drop that fee."""
+    def fail(row: RowResult, message: str) -> None:
+        if row.status != "error":
+            row.status, row.resolved, row.duplicate_of = "error", None, None
+        row.errors.append(message)
+
+    parent: Optional[RowResult] = None
+    for r in results:
+        if r.sens != LINKED_FEE_SENS:
+            parent = r
+            continue
+        if parent is None or parent.sens not in FEE_PARENT_SENS:
+            fail(r, "Une ligne 'Frais lié' doit suivre directement une transaction qui accepte des frais "
+                    f"({', '.join(sorted(FEE_PARENT_SENS))}).")
+            continue
+        errors = []
+        if parent.status == "error":
+            errors.append(f"La transaction de la ligne {parent.row_number} est en erreur.")
+        elif r.status != "error":
+            fee, tx = r.resolved, parent.resolved
+            if (fee.portfolio_id, fee.account_id) != (tx.portfolio_id, tx.account_id):
+                errors.append(f"Le frais lié doit être sur le même portefeuille et compte que la ligne {parent.row_number}.")
+            if fee.date != tx.date:
+                errors.append(f"Le frais lié doit avoir la même date que la ligne {parent.row_number} (ou une date vide).")
+            if fee.currency not in ("EUR", tx.currency):
+                errors.append(f"Un frais lié doit être en EUR ou dans la devise de sa transaction ({tx.currency}).")
+            elif fee.currency != "EUR" and abs(fee.exchange_rate - tx.exchange_rate) > 1e-9:
+                errors.append(
+                    f"Taux de change du frais lié différent de celui de la ligne {parent.row_number} : "
+                    "laissez-le vide, le frais est converti au taux de sa transaction."
+                )
+            if tx.has_legacy_fees:
+                errors.append(
+                    f"La ligne {parent.row_number} utilise déjà les colonnes Courtage (EUR)/TTF (EUR) : "
+                    "n'ajoutez pas aussi de lignes 'Frais lié', le frais serait compté deux fois."
+                )
+        for message in errors:
+            fail(r, message)
+        if r.status == "error":
+            fail(parent, f"Son frais lié (ligne {r.row_number}) est en erreur.")
+            continue
+        r.resolved.linked_to_row = parent.row_number
+        parent.resolved.fees.append(ResolvedFee(ticker=r.resolved.ticker, amount=r.resolved.unit_price, currency=r.resolved.currency))
+
+
 async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateResult:
     ref = await load_reference_data(db)
-    results = [resolve_row(i, row, ref) for i, row in enumerate(raw_rows, start=2)]
+    results = [resolve_row(i, row, ref) for i, row in enumerate(_inherit_from_parent(raw_rows), start=2)]
+    _attach_linked_fees(results)
 
     seen_keys: dict[tuple, int] = {}
     for r in results:
-        if r.status != "ok":
+        if r.status != "ok" or r.sens == LINKED_FEE_SENS:
             continue
         key = _dedup_key(r.resolved)
         matched_key = next((k for k in seen_keys if _keys_match(k, key)), None)
@@ -401,12 +497,21 @@ async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateRes
             seen_keys[key] = r.row_number
 
     for r in results:
-        if r.status != "ok":
+        if r.status != "ok" or r.sens == LINKED_FEE_SENS:
             continue
         db_match = await _find_db_duplicate(db, _dedup_key(r.resolved))
         if db_match is not None:
             r.status = "duplicate"
             r.duplicate_of = DuplicateRef(kind="db", transaction_id=db_match)
+
+    # A linked fee follows its transaction: flagged as a duplicate along with it, and
+    # imported (as one of its fee lines) exactly when it is.
+    by_row = {r.row_number: r for r in results}
+    for r in results:
+        if r.status == "ok" and r.sens == LINKED_FEE_SENS:
+            parent = by_row[r.resolved.linked_to_row]
+            if parent.status == "duplicate":
+                r.status, r.duplicate_of = "duplicate", parent.duplicate_of
 
     summary = ImportSummary(
         total_rows=len(results),
@@ -417,9 +522,11 @@ async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateRes
     return ValidateResult(rows=results, summary=summary)
 
 
+# Fees are "Frais lié" rows (issue #173); the legacy Courtage (EUR)/TTF (EUR) columns are
+# still read when present (LEGACY_FEE_COLUMNS) but no longer part of the template.
 TRANSACTION_COLUMNS = [
     "Portefeuille", "Compte", "Sens", "Ticker", "Date", "Quantité",
-    "Prix unitaire", "Devise", "Taux de change", "Courtage (EUR)", "TTF (EUR)",
+    "Prix unitaire", "Devise", "Taux de change",
 ]
 
 
@@ -488,22 +595,35 @@ def _build_example_rows(ref: ReferenceData) -> list[dict]:
     rows: list[dict] = []
 
     def add(sens: str, product: Product, quantity: float, price: float,
-            currency: Optional[str] = None, rate: float = 1.0,
-            courtage: float = 0.0, ttf: float = 0.0) -> None:
+            currency: Optional[str] = None, rate: float = 1.0) -> None:
         rows.append({
             "Portefeuille": portfolio.name, "Compte": broker.name, "Sens": sens,
             "Ticker": product.ticker, "Date": today,
             "Quantité": quantity, "Prix unitaire": price,
             "Devise": currency or product.currency, "Taux de change": rate,
-            "Courtage (EUR)": courtage, "TTF (EUR)": ttf,
+        })
+
+    def add_linked_fee(amount: float, currency: str) -> None:
+        """A "Frais lié" row under the last added row, in `currency` if a fee product exists
+        in it, else in EUR. Date and rate are left blank: they come from that transaction."""
+        fee = _pick_product(ref, lambda p: p.category == "Frais" and p.currency == currency) \
+            or _pick_product(ref, lambda p: p.category == "Frais" and p.currency == "EUR")
+        if fee is None:
+            return
+        rows.append({
+            "Portefeuille": portfolio.name, "Compte": broker.name, "Sens": LINKED_FEE_SENS,
+            "Ticker": fee.ticker, "Date": None, "Quantité": 1, "Prix unitaire": amount,
+            "Devise": fee.currency, "Taux de change": None if fee.currency != "EUR" else 1.0,
         })
 
     eur_asset = _pick_product(
         ref, lambda p: p.category == "Actif" and p.instrument_type in ASSET_INSTRUMENT_TYPES and p.currency == "EUR"
     )
     if eur_asset:
-        add("Achat", eur_asset, 10, 45.20, courtage=2.5)
-        add("Vente", eur_asset, 5, 47.10, courtage=2.5)
+        add("Achat", eur_asset, 10, 45.20)
+        add_linked_fee(2.5, "EUR")
+        add("Vente", eur_asset, 5, 47.10)
+        add_linked_fee(2.5, "EUR")
         add("Attribution", eur_asset, 3, 0.0)
         add("Revenu", eur_asset, 12, 1.35)
 
@@ -511,7 +631,8 @@ def _build_example_rows(ref: ReferenceData) -> list[dict]:
         ref, lambda p: p.category == "Actif" and p.instrument_type in ASSET_INSTRUMENT_TYPES and p.currency != "EUR"
     )
     if non_eur_asset:
-        add("Achat", non_eur_asset, 8, 120.0, currency=non_eur_asset.currency, rate=0.92, courtage=3.0)
+        add("Achat", non_eur_asset, 8, 120.0, currency=non_eur_asset.currency, rate=0.92)
+        add_linked_fee(3.0, non_eur_asset.currency)
 
     cash_eur = _pick_product(
         ref, lambda p: p.category == "Actif" and p.instrument_type == CASH_INSTRUMENT_TYPE
@@ -519,7 +640,8 @@ def _build_example_rows(ref: ReferenceData) -> list[dict]:
     )
     if cash_eur:
         add("Dépôt", cash_eur, 1000, 1.0, currency="EUR")
-        add("Retrait", cash_eur, 200, 1.0, currency="EUR", courtage=5.0)
+        add("Retrait", cash_eur, 200, 1.0, currency="EUR")
+        add_linked_fee(5.0, "EUR")
 
     forex_cash = _pick_product(
         ref, lambda p: p.category == "Actif" and p.instrument_type == CASH_INSTRUMENT_TYPE
@@ -556,19 +678,26 @@ _INSTRUCTIONS_LINES = [
      "représente la VALEUR TOTALE payée/reçue, pas un prix au gramme/once. Exemple : achat d'un "
      "lingot pour 1 850,00 € -> Quantité = 1, Prix unitaire = 1850.", False),
     ("Attribution — don d'actions gratuit. Prix unitaire optionnel (valeur de marché ou 0). "
-     "Courtage et TTF doivent être nuls.", False),
+     "Jamais de frais.", False),
     ("Dépôt / Retrait — mouvement de cash (compte espèces ou position devise). Prix unitaire "
-     "toujours 1.0. Un Retrait peut porter un Courtage (frais de retrait broker) ; jamais de TTF.", False),
+     "toujours 1.0. Peut porter des frais (lignes 'Frais lié').", False),
     ("Revenu — dividende ou revenu perçu sur un actif détenu.", False),
     ("Frais — frais isolé non lié à un achat/vente (ex. tenue de compte). Quantité toujours 1 "
      "(ou vide), Prix unitaire = montant du frais.", False),
+    ("Frais lié — un frais de la transaction juste au-dessus (Achat, Vente, Or physique, Dépôt, "
+     "Retrait) : une ligne par frais, autant que nécessaire (ex. commission + taxe). Ticker = le "
+     "produit de frais, Prix unitaire = le montant et Devise = la devise, exactement comme sur le "
+     "relevé du courtier : EUR ou la devise de la transaction, jamais de conversion à faire. "
+     "Portefeuille, Compte, Date et Taux de change peuvent rester vides : ceux de la transaction "
+     "s'appliquent, et le frais est converti en euros à son taux. Une transaction signalée en "
+     "doublon emporte ses frais liés.", False),
     ("", False),
     ("Devise — cas particulier des positions de change (ex. JPYEUR=X) : la devise attendue est "
      "le préfixe à 3 lettres du ticker (JPY), pas la devise de référence du produit (EUR).", False),
     ("Taux de change — obligatoire et strictement positif pour toute devise non-EUR ; doit "
      "valoir 1.0 en EUR.", False),
-    ("Courtage (EUR) / TTF (EUR) — recopiez les montants réels de votre relevé broker ; jamais "
-     "recalculés automatiquement par l'application.", False),
+    ("Anciennes colonnes Courtage (EUR) / TTF (EUR) — toujours acceptées pour les fichiers "
+     "existants (frais en euros), mais pas sur une transaction qui a aussi des lignes 'Frais lié'.", False),
     ("", False),
     ("Le fichier n'a pas besoin d'être trié par date — l'application réordonne automatiquement "
      "avant l'import.", False),

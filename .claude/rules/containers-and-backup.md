@@ -55,20 +55,19 @@ or memory, and nothing else in the app writes to disk at all since Celery's remo
 This also sidesteps host/container UID mismatches on the dev bind-mount (`./backend:/app:z`),
 since reading it only relies on standard "other" read permission bits, not an exact UID match.
 
-**`frontend/Containerfile` runs `node:24-alpine`** (matches CI's `node-version: '24'` in
-`ci.yml`; `git log --grep CVE-2026-45447`). Bumped from `node:20-alpine` after Node 20 reached
-EOL and Docker Hub stopped rebuilding it, freezing its baked-in Alpine OpenSSL packages
-pre-fix. If a future CVE report on this image assumes "just rebuild it", check the base tag's
-actual last-push date on Docker Hub first — an EOL runtime's official image can silently stop
-receiving any OS-level security rebuilds.
+**`frontend/Containerfile` runs `node:26-alpine`**, matching `node-version: '26'` in both
+`ci.yml` and `build-installer.yml` (the Windows MSIX job builds the frontend with it) — keep all
+three on the same major. Node only serves the Vite dev server, builds and tests here; the app
+itself runs in the browser, so a Node major bump is a support-lifecycle move, not a feature one.
+Track Active LTS lines only (https://github.com/nodejs/Release): Node 26 moved to Active LTS on
+2026-10-28 (#57), after Node 24 entered Maintenance on 2026-10-20. Don't take an odd-numbered or
+pre-LTS "Current" line into this image, since it's the published production image.
 
-**Do not bump `node:24-alpine` → `node:26-alpine` before Node 26 reaches Active LTS
-(2026-10-28) — tracked in #57.** Dependabot PR #29 proposing this was closed (not
-`@dependabot ignore`d) rather than merged: the bump itself builds and runs cleanly (verified
-live), but Node 24 is Active LTS until 2026-10-20 / Maintenance until 2028-04-30, while Node 26
-is still on the less battle-tested "Current" release line until its LTS date. No urgency to
-take on that risk early. Dependabot's own weekly scan will re-propose an equivalent PR on its
-own — merge it once Node 26 is actually Active LTS, don't defer indefinitely.
+History: bumped from `node:20-alpine` (`git log --grep CVE-2026-45447`) after Node 20 reached
+EOL and Docker Hub stopped rebuilding it, freezing its baked-in Alpine OpenSSL packages pre-fix.
+If a future CVE report on this image assumes "just rebuild it", check the base tag's actual
+last-push date on Docker Hub first — an EOL runtime's official image can silently stop receiving
+any OS-level security rebuilds.
 
 **`frontend/Containerfile` is a multi-stage build** (`builder` → `runtime`; `git log --grep
 'multi-stage frontend'`, closes #13), mirroring the backend's #20 refactor: `builder` runs
@@ -78,7 +77,7 @@ and the app source; `runtime` starts fresh from the same base+digest, deletes th
 own bundled npm CLI (`rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm
 /usr/local/bin/npx`) before copying in `builder`'s `/app`. This structurally removes a class of
 Trivy finding `package.json` has no lever to fix: HIGH/CRITICAL CVEs in npm's own vendored
-`tar`/`brace-expansion`/`ip-address`/`undici` (pre-installed in the `node:24-alpine` base image
+`tar`/`brace-expansion`/`ip-address`/`undici` (pre-installed in the `node:26-alpine` base image
 under `/usr/local/lib/node_modules/npm/node_modules/`, not `app/node_modules/`). Safe to remove
 because the dev server is invoked via its own binary (`node_modules/.bin/vite`, both in the
 Containerfile's `CMD` and in `compose.yaml`'s dev override), never via `npm run` — `node`

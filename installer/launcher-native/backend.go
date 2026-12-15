@@ -53,7 +53,7 @@ func buildAlembicArgs() []string {
 // buildPgqueuerArgs invokes PgQueuer the same way this module already invokes uvicorn/alembic —
 // via "-m modulename", not a generated Scripts/pgq.exe wrapper (see buildUvicornArgs/
 // buildAlembicArgs above) — pgqueuer ships a real __main__.py, confirmed for the pinned
-// pgqueuer==1.3.2. app.tasks.pgq_app:main registers all 6 real task handlers (price sync, ETF
+// pgqueuer==1.5.0. app.tasks.pgq_app:main registers all 6 real task handlers (price sync, ETF
 // holdings, macro indicators, country performance, daily/monthly snapshots).
 func buildPgqueuerArgs() []string {
 	return []string{"-m", "pgqueuer", "run", "app.tasks.pgq_app:main"}
@@ -161,7 +161,7 @@ func recordSpawnedPid(path string, pid int) error {
 // cmd.Dir must be backendAppDir — pgqueuer's own factory-loading code
 // (adapters/cli/factories.py's load_factory) resolves "app.tasks.pgq_app:main" via
 // sys.path.insert(0, os.getcwd()), not an --app-dir-style flag the way uvicorn's own CLI
-// supports (confirmed against the installed pgqueuer==1.3.2 source — there is no equivalent
+// supports (confirmed against the installed pgqueuer==1.5.0 source — there is no equivalent
 // flag). Without an explicit working directory, the launcher's own default CWD has no reason to
 // contain the "app" package, and the import would fail.
 //

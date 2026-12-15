@@ -8,7 +8,7 @@
  *  - ACTIVE:   tax_year >= 2016   (normal, counted in totals)
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 
@@ -625,9 +625,9 @@ describe('TaxPage', () => {
           year: 2026,
           net_realized_pv: 300,
           details: [
-            { date: '2026-03-10', ticker: 'AAA', product_name: 'Product A', qty_sold: 10, realized_pv: 500, account_id: 1 },
-            { date: '2026-02-05', ticker: 'BBB', product_name: 'Product B', qty_sold: 5, realized_pv: -200, account_id: 1 },
-            { date: '2026-01-01', ticker: 'CCC', product_name: 'Product C', qty_sold: 2, realized_pv: 0, account_id: 1 },
+            { date: '2026-03-10', ticker: 'AAA', product_name: 'Product A', qty_sold: 10, realized_pv: 500, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
+            { date: '2026-02-05', ticker: 'BBB', product_name: 'Product B', qty_sold: 5, realized_pv: -200, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
+            { date: '2026-01-01', ticker: 'CCC', product_name: 'Product C', qty_sold: 2, realized_pv: 0, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
           ],
         },
         isLoading: false,
@@ -1008,3 +1008,96 @@ describe('TaxPage — CTO broker disclaimer (#172)', () => {
     expect(screen.getByText(/Aucun broker marqué CTO pour ce portefeuille/)).toBeInTheDocument();
   });
 });
+
+describe('TaxPage — quote behind the loss estimate (#174)', () => {
+  // The file-level beforeEach pins today to 2026-06-15.
+  const quoteCandidate = (overrides: Record<string, unknown>) => ({
+    account_id: 5, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 10, cump: 100,
+    current_value_eur: 800, unrealized_pv: -200,
+    price: 80, price_currency: 'EUR', price_eur: 80, price_date: '2026-06-12',
+    ...overrides,
+  });
+  const renderWith = (candidate: Record<string, unknown>, netRealizedPv = 100) => {
+    mockUseFiscalCurrentYearPv.mockReturnValue({
+      data: { year: 2026, net_realized_pv: netRealizedPv, details: [], loss_harvesting_candidates: [candidate] },
+      isLoading: false,
+    });
+    render(<TaxPage />);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseBrokers.mockReturnValue({ data: [{ id: 5, name: 'Degiro', is_cto: true, commission_schedule: null }] });
+  });
+
+  it('shows the EUR quote and its date in both the positions table and the plan', () => {
+    renderWith(quoteCandidate({}));
+    expect(screen.getAllByText('Cours utilisé')).toHaveLength(2);
+    expect(screen.getAllByText(/^80,00\s€$/)).toHaveLength(2);
+    const dates = screen.getAllByText('au 12/06/2026');
+    expect(dates).toHaveLength(2);
+    // 3 days old (a Friday close read on Monday): not flagged as stale.
+    dates.forEach((d) => expect(d).not.toHaveAttribute('title'));
+    // No EUR equivalent for a quote that is already in EUR.
+    expect(screen.queryByText(/≈/)).toBeNull();
+  });
+
+  it('shows a foreign quote in its own currency with its EUR equivalent', () => {
+    renderWith(quoteCandidate({ ticker: 'LOSS.US', price: 80, price_currency: 'USD', price_eur: 72 }));
+    expect(screen.getAllByText(/^80,00\sUSD$/)).toHaveLength(2);
+    expect(screen.getAllByText(/\(≈ 72,00\s€\)/)).toHaveLength(2);
+  });
+
+  it('flags a quote older than the staleness threshold', () => {
+    renderWith(quoteCandidate({ price_date: '2026-06-10' }));
+    const dates = screen.getAllByText('au 10/06/2026');
+    expect(dates).toHaveLength(2);
+    dates.forEach((d) => expect(d).toHaveAttribute(
+      'title', "Cours de plus de 4 jours : vérifiez le cours actuel avant de passer l'ordre",
+    ));
+  });
+
+  it('shows the quote column in the positions table even without a plan to display', () => {
+    renderWith(quoteCandidate({}), -50); // no taxable surplus: the plan section is hidden
+    expect(screen.getAllByText('Cours utilisé')).toHaveLength(1);
+    expect(screen.getByText('au 12/06/2026')).toBeInTheDocument();
+  });
+});
+
+describe('TaxPage — sale price in the realized disposals detail (#174)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseBrokers.mockReturnValue({ data: [] });
+  });
+
+  it('shows each sale price in its own currency, with the EUR price for a foreign sale', () => {
+    mockUseFiscalCurrentYearPv.mockReturnValue({
+      data: {
+        year: 2026,
+        net_realized_pv: 300,
+        details: [
+          { date: '2026-11-12', ticker: 'IBM', product_name: 'IBM', qty_sold: 45.191, realized_pv: 475.47, account_id: 1,
+            sell_price: 245.965, sell_currency: 'USD', sell_price_eur: 218.7787 },
+          { date: '2026-10-09', ticker: 'STN.PA', product_name: 'Energy ETF', qty_sold: 6, realized_pv: -175.47, account_id: 1,
+            sell_price: 322.05, sell_currency: 'EUR', sell_price_eur: 322.05 },
+        ],
+        loss_harvesting_candidates: [],
+      },
+      isLoading: false,
+    });
+    render(<TaxPage />);
+    fireEvent.click(screen.getByText('Voir le détail'));
+
+    expect(screen.getAllByText('Prix de cession')).toHaveLength(2); // gains table + losses table
+    const ibmRow = screen.getByText('IBM', { selector: 'strong' }).closest('tr')!;
+    expect(within(ibmRow).getByText(/245,965\sUSD/)).toBeInTheDocument();
+    expect(within(ibmRow).getByText(/\(218,7787\s€\)/)).toBeInTheDocument();
+    const stnRow = screen.getByText('STN.PA').closest('tr')!;
+    expect(within(stnRow).getByText(/^322,05\s€$/)).toBeInTheDocument();
+    // An EUR sale shows no separate EUR price.
+    expect(within(stnRow).queryByText(/\(/)).toBeNull();
+  });
+});
+

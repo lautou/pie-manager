@@ -32,8 +32,8 @@ import {
   useDeleteCarryForward,
   useBrokers,
 } from '../api/queries';
-import { formatEUR, formatDate } from '../utils/format';
-import { computeLossHarvestingPlan } from '../utils/lossHarvesting';
+import { formatEUR, formatDate, formatUnitPrice, localDateStr } from '../utils/format';
+import { computeLossHarvestingPlan, quoteAgeDays, STALE_QUOTE_DAYS } from '../utils/lossHarvesting';
 import { parseNumericInput } from '../utils/numericInput';
 import type { FiscalCarryForward, Broker } from '../types';
 import type { FiscalPvDetail, FiscalLossCandidate } from '../api/queries';
@@ -325,6 +325,7 @@ function DisposalTable({ rows }: { rows: FiscalPvDetail[] }) {
           <Th>{t('capitalGains.ticker')}</Th>
           <Th>{t('capitalGains.productNameHistory')}</Th>
           <Th>{t('capitalGains.eventQtySold')}</Th>
+          <Th>{t('capitalGains.eventSellPrice')}</Th>
           <Th>{t('capitalGains.realizedPV')}</Th>
         </Tr>
       </Thead>
@@ -336,6 +337,13 @@ function DisposalTable({ rows }: { rows: FiscalPvDetail[] }) {
             <Td>{d.product_name}</Td>
             <Td>{d.qty_sold.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
             <Td>
+              {formatUnitPrice(d.sell_price, d.sell_currency)}
+              {/* Converted at the broker's own rate, so an exact figure, not an estimate. */}
+              {d.sell_currency !== 'EUR' && (
+                <span style={{ color: '#6A6E73' }}> ({formatUnitPrice(d.sell_price_eur)})</span>
+              )}
+            </Td>
+            <Td>
               <span style={{ color: d.realized_pv >= 0 ? '#137333' : '#c00', fontWeight: 500 }}>
                 {d.realized_pv > 0 ? '+' : ''}{formatEUR(d.realized_pv)}
               </span>
@@ -344,6 +352,27 @@ function DisposalTable({ rows }: { rows: FiscalPvDetail[] }) {
         ))}
       </Tbody>
     </Table>
+  );
+}
+
+/** The quote a loss estimate is based on: native price (what goes into the broker's
+ * order form), its EUR equivalent when not EUR, and its date, flagged when stale. */
+function QuoteCell({ candidate }: { candidate: FiscalLossCandidate }) {
+  const { t } = useTranslation();
+  const isStale = quoteAgeDays(candidate.price_date, localDateStr()) > STALE_QUOTE_DAYS;
+  return (
+    <>
+      <strong>{formatUnitPrice(candidate.price, candidate.price_currency)}</strong>
+      {candidate.price_currency !== 'EUR' && (
+        <span style={{ color: '#6A6E73' }}> (≈ {formatUnitPrice(candidate.price_eur)})</span>
+      )}
+      <div
+        style={{ fontSize: '0.78rem', color: isStale ? '#C46100' : '#6A6E73', fontWeight: isStale ? 600 : undefined }}
+        title={isStale ? t('taxation.quoteStale', { days: STALE_QUOTE_DAYS }) : undefined}
+      >
+        {t('taxation.quoteDate', { date: formatDate(candidate.price_date) })}
+      </div>
+    </>
   );
 }
 
@@ -373,6 +402,7 @@ function LossHarvestingSection({
               <Th>{t('common.account')}</Th>
               <Th>{t('taxation.qtyHeld')}</Th>
               <Th>{t('capitalGains.cump')}</Th>
+              <Th>{t('taxation.quoteUsed')}</Th>
               <Th>{t('capitalGains.currentValue')}</Th>
               <Th>{t('capitalGains.unrealizedPV')}</Th>
             </Tr>
@@ -385,6 +415,7 @@ function LossHarvestingSection({
                 <Td>{brokersById.get(c.account_id)?.name ?? c.account_id}</Td>
                 <Td>{c.qty_held.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
                 <Td>{formatEUR(c.cump)}</Td>
+                <Td><QuoteCell candidate={c} /></Td>
                 <Td>{formatEUR(c.current_value_eur)}</Td>
                 {/* Always a loss — the API only ever returns candidates with unrealized_pv < 0 */}
                 <Td><span style={{ color: '#c00', fontWeight: 500 }}>{formatEUR(c.unrealized_pv)}</span></Td>
@@ -412,6 +443,8 @@ function LossHarvestingPlanSection({
   if (target <= 0 || candidates.length === 0) return null;
 
   const plan = computeLossHarvestingPlan(candidates, target, fractionable, brokersById);
+  const lineKey = (accountId: number, ticker: string) => `${accountId}-${ticker}`;
+  const candidatesByKey = new Map(candidates.map((c) => [lineKey(c.account_id, c.ticker), c]));
 
   return (
     <div style={{ marginTop: '1rem' }}>
@@ -435,16 +468,19 @@ function LossHarvestingPlanSection({
             <Th>{t('capitalGains.productName')}</Th>
             <Th>{t('common.account')}</Th>
             <Th>{t('taxation.planQtyToSell')}</Th>
+            <Th>{t('taxation.quoteUsed')}</Th>
             <Th>{t('taxation.planEstimatedLoss')}</Th>
           </Tr>
         </Thead>
         <Tbody>
           {plan.lines.map((line) => (
-            <Tr key={`${line.account_id}-${line.ticker}`}>
+            <Tr key={lineKey(line.account_id, line.ticker)}>
               <Td><strong>{line.ticker}</strong></Td>
               <Td>{line.product_name}</Td>
               <Td>{brokersById.get(line.account_id)?.name ?? line.account_id}</Td>
               <Td>{line.qty.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
+              {/* Every plan line comes from a candidate, so the lookup always hits. */}
+              <Td><QuoteCell candidate={candidatesByKey.get(lineKey(line.account_id, line.ticker))!} /></Td>
               <Td><span style={{ color: '#c00', fontWeight: 500 }}>{formatEUR(-line.estimated_loss)}</span></Td>
             </Tr>
           ))}

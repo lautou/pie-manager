@@ -119,6 +119,13 @@ function CommissionManager() {
             </div>
           </div>
           <div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
+              <input type="checkbox" checked={brokerForm.is_cto} onChange={e => setBrokerForm(f => ({ ...f, is_cto: e.target.checked }))} />
+              {t('brokers.fields.isCtoLabel')}
+            </label>
+            <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: 2 }}>{t('brokers.fields.isCtoHelp')}</div>
+          </div>
+          <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('common.portfolio')}</label>
             <div style={{ display: 'flex', gap: 12 }}>
               {portfolios.map(p => (
@@ -153,6 +160,7 @@ function CommissionManager() {
             <th style={{ ...thSt, width: 14 }}></th>
             <th style={accTh('name')} onClick={() => toggleAcc('name')}>{t('common.broker')}{accInd('name')}</th>
             <th style={{ ...thSt, whiteSpace: 'nowrap', color: '#6A6E73' }}>{t('brokers.fields.currency')}</th>
+            <th style={{ ...thSt, textAlign: 'center' as const }} title={t('brokers.fields.isCtoHelp')}>{t('brokers.fields.isCto')}</th>
             <th style={thSt}>Commission achat</th>
             <th style={thSt}>Comm. vente %</th>
             <th style={{ ...thSt, textAlign: 'center' as const }}>
@@ -171,6 +179,7 @@ function CommissionManager() {
               </td>
               <td style={{ ...tdSt, fontWeight: 500 }}>{acc.name}</td>
               <td style={{ ...tdSt, fontFamily: 'monospace', fontSize: '0.85rem' }}>{acc.currency}</td>
+              <td style={{ ...tdSt, textAlign: 'center' as const }}>{acc.is_cto ? '✓' : ''}</td>
               <td style={{ ...tdSt, color: '#6A6E73', fontSize: '0.85rem' }}>{formatScheduleSummary(acc.commission_schedule)}</td>
               <td style={{ ...tdSt, fontSize: '0.85rem' }}>
                 {acc.commission_sale_rate > 0 ? (

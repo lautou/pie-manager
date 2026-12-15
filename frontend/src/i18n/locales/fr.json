@@ -287,6 +287,8 @@
       "minCommission": "Commission minimum (EUR)",
       "allowedTickers": "Tickers autorisés",
       "isCto": "CTO",
+      "isCtoLabel": "Compte-titres ordinaire (CTO)",
+      "isCtoHelp": "Si coché, les plus-values réalisées sur ce broker sont comptées dans la page Fiscalité.",
       "color": "Couleur"
     },
     "cashBalance": "Solde espèces (EUR)",
@@ -418,7 +420,8 @@
     "remainingLossStock": "Total PV/MV à déclarer",
     "taxableGainsAlert": "⚠️ PV imposables estimées : {{amount}} — votre stock de MV est épuisé pour {{year}}.",
     "lossStockAvailableAlert": "✓ Il vous reste {{amount}} de moins-values reportables disponibles pour {{year}}.",
-    "disclaimer": "Hors JPYEUR=X (biens meubles) · Comptes CTO uniquement (Degiro, IBKR) · Estimation — à valider lors de votre déclaration",
+    "disclaimer": "Hors JPYEUR=X (biens meubles) · Comptes CTO uniquement ({{brokers}}) · Estimation — à valider lors de votre déclaration",
+    "disclaimerNoCto": "Hors JPYEUR=X (biens meubles) · Aucun broker marqué CTO pour ce portefeuille · Estimation — à valider lors de votre déclaration",
     "amountPositive": "Le montant doit être positif.",
     "creationError": "Erreur lors de la création.",
     "clickToEdit": "Cliquer pour modifier",

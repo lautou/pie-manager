@@ -277,6 +277,8 @@
       "minCommission": "Minimum commission (EUR)",
       "allowedTickers": "Allowed tickers",
       "isCto": "CTO",
+      "isCtoLabel": "Ordinary securities account (CTO)",
+      "isCtoHelp": "When checked, realized gains on this broker are counted on the Taxation page.",
       "color": "Color"
     },
     "cashBalance": "Cash balance (EUR)",
@@ -407,7 +409,8 @@
     "remainingLossStock": "Net P&L to declare",
     "taxableGainsAlert": "⚠️ Estimated taxable gains: {{amount}} — your loss carry is exhausted for {{year}}.",
     "lossStockAvailableAlert": "✓ You still have {{amount}} of carry-forward losses available for {{year}}.",
-    "disclaimer": "Excludes JPYEUR=X (movable assets) · CTO accounts only (Degiro, IBKR) · Estimate — verify at tax filing",
+    "disclaimer": "Excludes JPYEUR=X (movable assets) · CTO accounts only ({{brokers}}) · Estimate — verify at tax filing",
+    "disclaimerNoCto": "Excludes JPYEUR=X (movable assets) · No broker flagged as CTO for this portfolio · Estimate — verify at tax filing",
     "amountPositive": "Amount must be positive.",
     "creationError": "Error creating entry.",
     "clickToEdit": "Click to edit",

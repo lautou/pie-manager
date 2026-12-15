@@ -481,6 +481,8 @@ export default function TaxPage() {
   const { data: entries = [], isLoading, isError } = useFiscalCarryForwards(portfolioIdStr);
   const { data: currentYearPv } = useFiscalCurrentYearPv(portfolioIdStr);
   const { data: brokers = [] } = useBrokers(portfolioId);
+  // Only CTO-flagged brokers count toward realized gains (fiscal.py filters on is_cto).
+  const ctoBrokerNames = brokers.filter((b) => b.is_cto).map((b) => b.name);
   const brokersById = new Map(brokers.map((b) => [b.id, b]));
 
   // Years usable for a new row (not already in DB, not future)
@@ -676,7 +678,9 @@ export default function TaxPage() {
             </div>
           )}
           <div style={{ marginTop: '0.75rem', fontSize: '0.78rem', color: '#6A6E73' }}>
-            {t('taxation.disclaimer')}
+            {ctoBrokerNames.length > 0
+              ? t('taxation.disclaimer', { brokers: ctoBrokerNames.join(', ') })
+              : t('taxation.disclaimerNoCto')}
           </div>
 
           <LossHarvestingSection candidates={lossCandidates} brokersById={brokersById} />

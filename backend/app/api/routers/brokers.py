@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 from typing import Any, Optional
 from datetime import date
 
@@ -32,6 +32,7 @@ class BrokerCreate(BaseModel):
     name: str
     currency: str = "EUR"
     color: Optional[str] = None
+    is_cto: bool = False
     portfolio_ids: list[int] = []
 
 
@@ -52,6 +53,7 @@ class BrokerOut(BaseModel):
     above_monthly_rate: float = 0.0
     weekend_rate: Optional[float] = None
     color: Optional[str] = None
+    is_cto: bool = False
     portfolio_ids: list[int] = []
 
 
@@ -59,6 +61,16 @@ class BrokerUpdate(BaseModel):
     name: Optional[str] = None
     currency: Optional[str] = None
     color: Optional[str] = None
+    is_cto: Optional[bool] = None
+
+    @field_validator("is_cto")
+    @classmethod
+    def _is_cto_not_null(cls, v: Optional[bool]) -> bool:
+        # Omitting is_cto leaves it unchanged (exclude_unset); an explicit null would
+        # hit the column's NOT NULL constraint, so reject it as a 422 instead of a 500.
+        if v is None:
+            raise ValueError("is_cto cannot be null")
+        return v
 
 
 class CommissionScheduleUpdate(BaseModel):

@@ -17,6 +17,7 @@ interface BrokerForm {
   name: string;
   currency: string;
   color: string;
+  is_cto: boolean;
 }
 
 export function useBrokerCrud(portfolios: User[]) {
@@ -24,7 +25,7 @@ export function useBrokerCrud(portfolios: User[]) {
   const qc = useQueryClient();
 
   const [brokerModal, setBrokerModal] = useState<'new' | 'edit' | null>(null);
-  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', color: '#1890FF' });
+  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', color: '#1890FF', is_cto: false });
   const [brokerSaving, setBrokerSaving] = useState(false);
   const [brokerError, setBrokerError] = useState('');
   const [brokerEditingId, setBrokerEditingId] = useState<number | null>(null);
@@ -33,11 +34,11 @@ export function useBrokerCrud(portfolios: User[]) {
   const [deleteBrokerError, setDeleteBrokerError] = useState<string | null>(null);
 
   const openNewBroker = () => {
-    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', color: '#1890FF' });
+    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', color: '#1890FF', is_cto: false });
     setBrokerError(''); setBrokerModal('new');
   };
   const openEditBroker = (acc: Broker) => {
-    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', color: acc.color ?? '#1890FF' });
+    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', color: acc.color ?? '#1890FF', is_cto: acc.is_cto });
     setBrokerError(''); setBrokerEditingId(acc.id); setBrokerModal('edit');
   };
   const closeBrokerModal = () => { setBrokerModal(null); setBrokerEditingId(null); setBrokerError(''); };
@@ -49,15 +50,18 @@ export function useBrokerCrud(portfolios: User[]) {
     setBrokerSaving(true); setBrokerError('');
     try {
       if (brokerModal === 'new') {
-        await createBrokerAPI({ name: brokerForm.name.trim(), currency: brokerForm.currency.toUpperCase(), color: brokerForm.color, portfolio_ids: brokerForm.portfolio_ids });
+        await createBrokerAPI({ name: brokerForm.name.trim(), currency: brokerForm.currency.toUpperCase(), color: brokerForm.color, is_cto: brokerForm.is_cto, portfolio_ids: brokerForm.portfolio_ids });
       } else {
         /* v8 ignore next -- @preserve */
         if (brokerEditingId !== null) {
-          await updateBrokerAPI(brokerEditingId, { name: brokerForm.name.trim(), color: brokerForm.color });
+          await updateBrokerAPI(brokerEditingId, { name: brokerForm.name.trim(), color: brokerForm.color, is_cto: brokerForm.is_cto });
           await updateBrokerPortfoliosAPI(brokerEditingId, brokerForm.portfolio_ids);
         }
       }
-      qc.invalidateQueries({ queryKey: ['brokers'] }); closeBrokerModal();
+      qc.invalidateQueries({ queryKey: ['brokers'] });
+      // is_cto decides which brokers count toward realized gains on the Tax page.
+      qc.invalidateQueries({ queryKey: ['fiscal-current-year-pv'] });
+      closeBrokerModal();
     } catch (e) { setBrokerError(extractApiErrorMessage(e, 'Erreur')); }
     finally { setBrokerSaving(false); }
   };

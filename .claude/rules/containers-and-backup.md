@@ -183,7 +183,7 @@ informational failure instead of being root-caused). Fixed by adding `psql` to t
 ## PostgreSQL major-version bumps (16→18 done in #58 — template for any future bump)
 
 **A PostgreSQL major-version bump is never a simple image-tag swap — never merge one via
-Dependabot without redoing this whole exercise** (the `.github/dependabot.yml` `postgres`
+Dependabot without redoing this whole exercise** (the `.github/dependabot.yml` `library/postgres`
 ignore rule blocks the next major version specifically so this can't happen by accident;
 `git log --grep '#58'` for the full #58 walkthrough). Three independent problems, each needing
 its own fix:

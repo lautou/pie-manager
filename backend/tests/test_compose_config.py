@@ -99,6 +99,21 @@ class TestComposeHealthcheck:
         if isinstance(worker_deps, dict):
             assert "condition" not in worker_deps["backend"]
 
+    def test_backend_applies_migrations_before_serving(self):
+        """The dev backend runs `alembic upgrade head` before uvicorn, like
+        compose-prod.yaml. Without it a fresh dev volume never gets its schema: every
+        endpoint returns 500 and pgq-worker exits on its missing tables."""
+        command = _load_compose()["services"]["backend"]["command"]
+        assert "alembic upgrade head &&" in command
+        assert command.index("alembic upgrade head") < command.index("uvicorn")
+
+    @pytest.mark.parametrize("service", ["backend", "pgq-worker"])
+    def test_backend_and_worker_restart_after_startup_race(self, service):
+        """depends_on doesn't wait for readiness (see the two tests above), so the
+        backend can start before postgres accepts connections and the worker before
+        the migrations have created its tables. A restart policy lets both recover."""
+        assert _load_compose()["services"][service]["restart"] == "unless-stopped"
+
 
 # ---------------------------------------------------------------------------
 # CI workflow — postgres healthcheck

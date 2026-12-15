@@ -174,14 +174,14 @@ Les images sont versionnées et publiées sur Quay.io (`quay.io/ltourreau/pie-ma
 ## Développement
 
 ```bash
-# Démarrer tous les services en mode développement
-podman compose up -d
+# Démarrer tous les services en mode développement (le backend applique les migrations au démarrage)
+podman-compose up -d
 
 # Reconstruire le backend après une modification
-podman compose up -d --build backend
+podman-compose up -d --build backend
 
-# Accéder à la base de données
-podman exec pie-manager_postgres_1 psql -U pie -d pie_db
+# Accéder à la base de données de développement
+podman exec pie-manager-dev_postgres_1 psql -U pie -d pie_db
 ```
 
 Frontend accessible sur `http://localhost:5173`, backend sur `http://localhost:8000`.

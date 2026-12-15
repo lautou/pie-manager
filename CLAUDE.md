@@ -31,6 +31,11 @@ back to update them. Distinguish:
 - For PgQueuer tasks (`app/tasks/pgq_app.py`): exercise the `@pgq.schedule`/`@pgq.entrypoint`
   handler directly via `PgQueuer.in_memory()` (see `test_pgq_app.py`) — real Postgres for
   `job_runs` writes, no reason to mock straightforward DB code
+- Those in-memory tests never start the real `pgq run` CLI. `ci.yml`'s `integration-tests` job
+  has a smoke step that starts the worker for 15s and fails if it exits. It exists because
+  typer 0.29 broke `pgq run` at startup on Python 3.14 while every test stayed green
+  (janbjorge/pgqueuer#1097, fixed only in pgqueuer 2.1.0). `typer` stays pinned below 0.29 in
+  `requirements.txt` until pgqueuer is on 2.1+.
 
 ### Installer test coverage policy
 

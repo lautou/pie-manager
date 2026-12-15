@@ -24,7 +24,7 @@ describe('types/index', () => {
     const product: Product = { ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false };
     expect(product.ticker).toBe('AAPL');
 
-    const account: Broker = { id: 1, portfolio_ids: [1], name: 'PEA', currency: 'EUR', commission_schedule: null, allowed_tickers: null, withdrawal_fee_eur: 0, withdrawal_first_free: false, commission_profile: null, commission_sale_rate: 0, include_fees_in_cump: true, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null };
+    const account: Broker = { id: 1, portfolio_ids: [1], name: 'PEA', currency: 'EUR', commission_schedule: null, allowed_tickers: null, withdrawal_fee_eur: 0, withdrawal_first_free: false, commission_profile: null, commission_sale_rate: 0, include_fees_in_cump: true, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null, is_cto: false };
     expect(account.id).toBe(1);
 
     const accountPosition: AccountPosition = {

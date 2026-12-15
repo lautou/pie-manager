@@ -979,3 +979,32 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
     await rtlWaitFor2(() => expect(screen.getByText('Duplicate entry')).toBeInTheDocument());
   });
 });
+
+describe('TaxPage — CTO broker disclaimer (#172)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseFiscalCurrentYearPv.mockReturnValue({
+      data: { year: 2026, net_realized_pv: 0, details: [], loss_harvesting_candidates: [] },
+      isLoading: false,
+    });
+  });
+
+  it('lists the CTO-flagged brokers of the portfolio, not a hardcoded list', () => {
+    mockUseBrokers.mockReturnValue({
+      data: [
+        { id: 1, name: 'Degiro', is_cto: true },
+        { id: 2, name: 'Revolut', is_cto: false },
+        { id: 3, name: 'NewBroker', is_cto: true },
+      ],
+    });
+    render(<TaxPage />);
+    expect(screen.getByText(/Comptes CTO uniquement \(Degiro, NewBroker\)/)).toBeInTheDocument();
+  });
+
+  it('says no broker is flagged when none is CTO', () => {
+    mockUseBrokers.mockReturnValue({ data: [{ id: 2, name: 'Revolut', is_cto: false }] });
+    render(<TaxPage />);
+    expect(screen.getByText(/Aucun broker marqué CTO pour ce portefeuille/)).toBeInTheDocument();
+  });
+});

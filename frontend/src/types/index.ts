@@ -46,6 +46,7 @@ export interface Broker {
   above_monthly_rate: number;
   weekend_rate: number | null;
   color?: string | null;
+  is_cto: boolean;
 }
 
 export interface AccountPosition {

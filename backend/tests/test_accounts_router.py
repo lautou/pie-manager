@@ -70,6 +70,47 @@ async def test_create_broker(client, db_session):
     assert data["name"] == "IB"
     assert data["currency"] == "USD"
     assert "id" in data
+    assert data["is_cto"] is False
+
+
+@pytest.mark.asyncio
+async def test_create_broker_with_is_cto(client, db_session):
+    uid = await _create_portfolio(client, f"AccCreateCto-{id(db_session)}")
+    r = await client.post("/api/brokers/", json={
+        "name": "CTO broker", "is_cto": True, "portfolio_ids": [uid],
+    })
+    assert r.status_code == 201
+    assert r.json()["is_cto"] is True
+
+
+@pytest.mark.asyncio
+async def test_update_broker_toggles_is_cto_and_omitting_it_keeps_it(client, db_session):
+    uid = await _create_portfolio(client, f"AccUpdCto-{id(db_session)}")
+    broker_id = (await client.post("/api/brokers/", json={
+        "name": "Toggle", "portfolio_ids": [uid],
+    })).json()["id"]
+
+    r = await client.put(f"/api/brokers/{broker_id}", json={"is_cto": True})
+    assert r.status_code == 200
+    assert r.json()["is_cto"] is True
+
+    # A name/color-only update must not reset the flag.
+    r = await client.put(f"/api/brokers/{broker_id}", json={"name": "Renamed"})
+    assert r.status_code == 200
+    assert r.json()["is_cto"] is True
+
+    listed = (await client.get("/api/brokers/", params={"portfolio_id": uid})).json()
+    assert [b["is_cto"] for b in listed] == [True]
+
+
+@pytest.mark.asyncio
+async def test_update_broker_rejects_null_is_cto(client, db_session):
+    uid = await _create_portfolio(client, f"AccUpdCtoNull-{id(db_session)}")
+    broker_id = (await client.post("/api/brokers/", json={
+        "name": "NullCto", "portfolio_ids": [uid],
+    })).json()["id"]
+    r = await client.put(f"/api/brokers/{broker_id}", json={"is_cto": None})
+    assert r.status_code == 422
 
 
 # ---------------------------------------------------------------------------

@@ -33,6 +33,7 @@ function broker(id: number, commission_schedule: CommissionTier[] | null): Broke
     monthly_free_eur: null,
     above_monthly_rate: 0,
     weekend_rate: null,
+    is_cto: false,
   };
 }
 

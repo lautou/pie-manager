@@ -297,6 +297,9 @@ already maps 1:1 to the host caller instead of chowning anything.
 
 - **`brokers`** — global entity per financial institution (Degiro, IBKR, Revolut…)
   - Holds shared config: commissions, allowed_tickers, FX params, color, `is_cto`
+  - `is_cto` decides which brokers count toward realized capital gains (`fiscal.py` filters on
+    it) and feeds the Tax page disclaimer's broker list — set from the broker create/edit modal
+    in Configuration générale, never by hand in the DB (issue #172)
   - One record per real broker (e.g. a single "Degiro" row for both Portfolio 1 AND Portfolio 2)
   - API: `GET/POST/PUT/DELETE /api/brokers/`
   - Python model: `app.models.broker.Broker`

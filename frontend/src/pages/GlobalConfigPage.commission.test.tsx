@@ -19,8 +19,9 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
 }));
 
+const { mockInvalidateQueries } = vi.hoisted(() => ({ mockInvalidateQueries: vi.fn() }));
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
 vi.mock('@patternfly/react-core', () => ({
@@ -915,16 +916,14 @@ describe('GlobalConfigPage — CommissionManager broker CRUD', () => {
   it('can toggle portfolio checkbox in new broker modal', async () => {
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    const newBrokerBtn = screen.getAllByRole('button').find((b: HTMLElement) => b.textContent?.includes('Nouveau broker'));
-    if (newBrokerBtn) {
-      await user.click(newBrokerBtn);
-      const portfolioCheckboxes = screen.getAllByRole('checkbox');
-      // Find Portfolio 1 checkbox
-      if (portfolioCheckboxes.length > 0) {
-        await user.click(portfolioCheckboxes[0]);
-        expect(screen.getByText(/Portfolio 1/)).toBeInTheDocument();
-      }
-    }
+    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
+    // Select by label, not position: the modal also holds the CTO checkbox.
+    const portfolioCheckbox = within(screen.getByTestId('modal')).getByLabelText('Portfolio 1') as HTMLInputElement;
+    expect(portfolioCheckbox.checked).toBe(true); // new broker defaults to every portfolio
+    await user.click(portfolioCheckbox);
+    expect(portfolioCheckbox.checked).toBe(false);
+    await user.click(portfolioCheckbox);
+    expect(portfolioCheckbox.checked).toBe(true);
   }, 10000);
 
   it('close modal via Annuler in new broker modal', async () => {
@@ -974,6 +973,67 @@ describe('GlobalConfigPage — CommissionManager broker CRUD', () => {
       await user.click(screen.getByText('Supprimer'));
       await rtlWaitFor(() => expect(screen.getByText('Has transactions')).toBeInTheDocument());
     }
+  }, 10000);
+});
+
+describe('GlobalConfigPage — broker CTO flag (#172)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupBrokerMocks();
+  });
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const saveModal = async (user: ReturnType<typeof userEvent.setup>) => {
+    const actions = within(screen.getByTestId('modal')).getByTestId('modal-actions');
+    await user.click(within(actions).getByRole('button', { name: 'Enregistrer' }));
+  };
+
+  it('shows a check mark in the CTO column only for a CTO-flagged broker', () => {
+    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, is_cto: false }], isLoading: false });
+    const { unmount } = render(<GlobalConfigPage />);
+    const before = screen.queryAllByText('✓').length;
+    unmount();
+
+    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, is_cto: true }], isLoading: false });
+    render(<GlobalConfigPage />);
+    expect(screen.queryAllByText('✓').length).toBe(before + 1);
+  });
+
+  it('edit modal pre-fills the CTO checkbox and sends the toggled value', async () => {
+    const { updateBrokerAPI } = await import('../api/queries');
+    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, is_cto: true }], isLoading: false });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
+
+    const checkbox = within(screen.getByTestId('modal')).getByLabelText('Compte-titres ordinaire (CTO)') as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    await user.click(checkbox);
+    await saveModal(user);
+
+    await rtlWaitFor(() => expect(updateBrokerAPI).toHaveBeenCalledWith(1, { name: 'Degiro', color: '#ff0000', is_cto: false }));
+    // The Tax page's realized gains depend on is_cto, so its cached figures must be refetched.
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['brokers'] });
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['fiscal-current-year-pv'] });
+  }, 10000);
+
+  it('new broker modal defaults CTO to unchecked and sends is_cto when checked', async () => {
+    const { createBrokerAPI } = await import('../api/queries');
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
+
+    const modal = screen.getByTestId('modal');
+    const checkbox = within(modal).getByLabelText('Compte-titres ordinaire (CTO)') as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    await user.type(within(modal).getAllByRole('textbox')[0], 'New CTO');
+    await user.click(checkbox);
+    await saveModal(user);
+
+    await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'New CTO', is_cto: true }),
+    ));
   }, 10000);
 });
 

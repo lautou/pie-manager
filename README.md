@@ -177,8 +177,9 @@ Les images sont versionnées et publiées sur Quay.io (`quay.io/ltourreau/pie-ma
 # Démarrer tous les services en mode développement (le backend applique les migrations au démarrage)
 podman-compose up -d
 
-# Reconstruire le backend après une modification
-podman-compose up -d --build backend
+# Reconstruire l'image backend après une modification et recréer les conteneurs qui l'utilisent
+# (sans --force-recreate, les conteneurs restent sur l'ancienne image)
+podman-compose up -d --build --force-recreate backend pgq-worker
 
 # Accéder à la base de données de développement
 podman exec pie-manager-dev_postgres_1 psql -U pie -d pie_db

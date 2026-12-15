@@ -243,8 +243,9 @@ breakpoint.
 # Development — start all services (the backend applies migrations on start)
 podman-compose up -d
 
-# Rebuild backend after code change
-podman-compose up -d --build backend
+# Rebuild the backend image after a change, and recreate the containers that use it
+# (--build alone keeps the running containers on the old image)
+podman-compose up -d --build --force-recreate backend pgq-worker
 
 # Logs
 podman logs pie-manager-dev_backend_1

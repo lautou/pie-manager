@@ -42,7 +42,11 @@ services:
       - ./backend:/app:z
     depends_on:
       - postgres
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # Apply migrations before serving, like compose-prod.yaml: without this a fresh dev
+    # volume stays schema-less (every endpoint 500s, pgq-worker exits on missing tables).
+    # restart covers postgres not accepting connections yet on the very first start.
+    restart: unless-stopped
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   pgq-worker:
     image: pie-manager-dev-backend:latest
@@ -54,6 +58,9 @@ services:
       - ./backend:/app:z
     depends_on:
       - backend
+    # depends_on only waits for backend to start, not for its migrations to finish:
+    # the worker exits until the pgqueuer tables exist, then comes back on restart.
+    restart: unless-stopped
     command: pgq run app.tasks.pgq_app:main
 
   frontend:

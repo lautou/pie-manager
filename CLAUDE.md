@@ -233,18 +233,27 @@ breakpoint.
 ## Key commands
 
 ```bash
-# Development — start all services
-podman compose up -d
+# Development — start all services (the backend applies migrations on start)
+podman-compose up -d
 
 # Rebuild backend after code change
-podman compose up -d --build backend
+podman-compose up -d --build backend
 
 # Logs
-podman logs pie-manager_backend_1
+podman logs pie-manager-dev_backend_1
 
-# Access DB
-podman exec pie-manager_postgres_1 psql -U pie -d pie_db
+# Access the dev DB
+podman exec pie-manager-dev_postgres_1 psql -U pie -d pie_db
 ```
+
+**Use `podman-compose` (hyphen), never `podman compose` (space), for the dev stack.** The
+space form hands off to whatever compose provider is on `PATH`; on a machine that has a
+`docker-compose` binary but no Docker daemon it fails with "Cannot connect to the Docker
+daemon". The installer picks its own compose command per platform (`detectComposeCmd`), so
+end-user docs for the production install are a separate matter.
+
+**Dev containers are `pie-manager-dev_*`; `pie-manager_*` belongs to the production install**
+(`~/.local/share/pie-manager/`, see the `name:` keys in both compose files).
 
 **`pie-manager_postgres_1` holds real personal portfolio data — never experiment against it.**
 Beyond a read-only `SELECT`, use an isolated throwaway container instead (see

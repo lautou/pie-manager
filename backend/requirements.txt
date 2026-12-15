@@ -8,7 +8,7 @@ pgqueuer==1.5.0
 # (janbjorge/pgqueuer#1097, fixed only in pgqueuer 2.1.0). Keep below 0.29 until then.
 typer==0.28.0
 croniter==6.2.4
-pydantic==2.13.5
+pydantic==2.14.4
 pydantic-settings==2.15.0
 python-dotenv==1.2.4
 httpx==0.28.1

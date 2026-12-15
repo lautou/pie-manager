@@ -352,8 +352,10 @@ L'option `--volumes` supprime également les volumes de données (base de donné
 ```bash
 podman rmi quay.io/ltourreau/pie-manager-backend:latest
 podman rmi quay.io/ltourreau/pie-manager-frontend:latest
-podman rmi postgres:18-alpine haproxy:alpine
+grep -oE 'docker\.io/library/(postgres|haproxy):[^[:space:]"]+' ~/.local/share/pie-manager/compose-prod.yaml | xargs -r podman rmi
 ```
+
+La dernière commande supprime exactement les images PostgreSQL et HAProxy épinglées (tag + digest) dans `compose-prod.yaml`. Les autres images `postgres`/`haproxy` présentes sur la machine pour d'autres projets ne sont pas touchées. À lancer avant de supprimer les fichiers installés (section suivante).
 
 ### Supprimer les fichiers installés
 

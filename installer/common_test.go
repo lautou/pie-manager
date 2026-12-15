@@ -200,6 +200,48 @@ func TestComposePostgresMajor_NoMatchReturnsEmpty(t *testing.T) {
 	}
 }
 
+// --- composeImageRef ---
+
+func TestComposeImageRef(t *testing.T) {
+	compose := []byte(`services:
+  postgres:
+    image: docker.io/library/postgres:18-alpine@sha256:aaa
+  exporter:
+    image: docker.io/library/postgres-exporter:1.0
+  haproxy:
+    image: "docker.io/library/haproxy:3.4-alpine@sha256:bbb"
+`)
+	cases := []struct {
+		repo, want string
+	}{
+		{"postgres", "docker.io/library/postgres:18-alpine@sha256:aaa"},
+		{"haproxy", "docker.io/library/haproxy:3.4-alpine@sha256:bbb"}, // stops at the quote
+		{"redis", ""},
+	}
+	for _, c := range cases {
+		if got := composeImageRef(compose, c.repo); got != c.want {
+			t.Errorf("composeImageRef(%q) = %q, want %q", c.repo, got, c.want)
+		}
+	}
+}
+
+// The real compose-prod.yaml must give pullImages a digest-pinned reference for each image
+// it pre-pulls, and keep HAProxy off the floating `alpine` tag.
+func TestComposeImageRef_RealComposeProdIsPinned(t *testing.T) {
+	compose, err := os.ReadFile(filepath.Join("..", "compose-prod.yaml"))
+	if err != nil {
+		t.Fatalf("reading compose-prod.yaml: %v", err)
+	}
+	for _, repo := range []string{"postgres", "haproxy"} {
+		if ref := composeImageRef(compose, repo); !strings.Contains(ref, "@sha256:") {
+			t.Errorf("%s: got %q, want a digest-pinned reference", repo, ref)
+		}
+	}
+	if ref := composeImageRef(compose, "haproxy"); strings.HasPrefix(ref, "docker.io/library/haproxy:alpine") {
+		t.Errorf("haproxy still on the floating alpine tag: %q", ref)
+	}
+}
+
 // --- postgresMajorMismatch ---
 
 func TestPostgresMajorMismatch(t *testing.T) {

@@ -42,11 +42,13 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
 - Fully testable, in `common.go` (no build constraint, shared by Linux/macOS — see
   `.claude/rules/distribution.md`): `findAvailablePort`, `readAppPort`, `readInstalledVersion`,
   `updateEnvPort`, `detectComposeCmd`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
-  `composePostgresMajor`, `postgresMajorMismatch` (the PostgreSQL major-version mismatch guard,
-  see `.claude/rules/containers-and-backup.md`), `writeInstallConfig`, `selfUpdateBinary`,
-  `shouldRemoveImageTag`. Tested in `install_test.go`/`common_test.go`. `pullImages` derives its
-  Postgres image tag from `composePostgresMajor` rather than a hardcoded version literal, so a
-  future major-version bump can't drift between the compose file and this pre-pull step.
+  `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch` (the PostgreSQL
+  major-version mismatch guard, see `.claude/rules/containers-and-backup.md`),
+  `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`. Tested in
+  `install_test.go`/`common_test.go`. `pullImages` pre-pulls the exact Postgres and HAProxy
+  references (tag + `@sha256:` digest) parsed from the embedded `compose-prod.yaml` by
+  `composeImageRef`, never a hand-written tag: a floating tag like `haproxy:alpine` pulled an
+  image compose never started, while the pinned one was fetched again at `compose up`.
 - Untestable (exec `podman`/OS directly — covered by the CI `go build + ./pie-manager version`
   smoke test): `runInstall`, `runStartWithCompose`, `forceRecreate`, `notify`,
   `podmanImageExists`, `focusExistingWindow`, `openBrowser`, `pgDataVolumeName`, `pgVersionMajor`,

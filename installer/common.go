@@ -298,6 +298,15 @@ func composePostgresMajor(compose []byte) string {
 	return string(m[1])
 }
 
+// composeImageRef returns the full reference an embedded compose-prod.yaml uses for a
+// docker.io/library image, tag and digest pin included (e.g. "haproxy" ->
+// "docker.io/library/haproxy:3.4-alpine@sha256:..."), or "" if the compose file has none.
+// pullImages pre-pulls exactly this reference, so the image already on disk is the one
+// compose will start, not whatever a floating tag happens to point at that day.
+func composeImageRef(compose []byte, repo string) string {
+	return string(regexp.MustCompile(`docker\.io/library/` + regexp.QuoteMeta(repo) + `:[^\s"']+`).Find(compose))
+}
+
 // postgresMajorMismatch reports whether an existing data volume's Postgres major version
 // differs from the version a new compose file is about to start. PostgreSQL major versions
 // are not binary-compatible — starting a newer major against an older on-disk format
@@ -356,8 +365,8 @@ func checkPostgresUpgradeCompatibility(existingVersion string) error {
 // is fatal, since there is no previous version to fall back to.
 func pullImages(existingVersion string) (string, error) {
 	images := append(versionedImages(Version),
-		"docker.io/library/postgres:"+composePostgresMajor(composeProd)+"-alpine",
-		"docker.io/library/haproxy:alpine",
+		composeImageRef(composeProd, "postgres"),
+		composeImageRef(composeProd, "haproxy"),
 	)
 	for _, img := range images {
 		if podmanImageExists(img) {

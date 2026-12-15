@@ -35,7 +35,7 @@ back to update them. Distinguish:
   has a smoke step that starts the worker for 15s and fails if it exits. It exists because
   typer 0.29 broke `pgq run` at startup on Python 3.14 while every test stayed green
   (janbjorge/pgqueuer#1097, fixed only in pgqueuer 2.1.0). `typer` stays pinned below 0.29 in
-  `requirements.txt` until pgqueuer is on 2.1+.
+  `requirements.txt` (and ignored in `dependabot.yml`) until pgqueuer is on 2.1+ (#193).
 
 ### Installer test coverage policy
 

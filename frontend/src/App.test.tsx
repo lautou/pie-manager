@@ -49,6 +49,10 @@ function withWindowWidth(px: number, run: () => void) {
   }
 }
 
+/** The sidebar's open-state inline transform. App.tsx sets `translateX(0)`; jsdom 31+
+ *  serializes it as `translateX(0px)`, the way browsers do, so accept both spellings. */
+const SIDEBAR_OPEN_TRANSFORM = /^translateX\(0(px)?\)$/;
+
 // Mock PatternFly — use shared stubs, override Button and FormSelect to capture callbacks
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
@@ -329,7 +333,7 @@ describe('App', () => {
     // Starts open — also pushes the main content aside (issue #118 follow-up: PatternFly's
     // own CSS treats the sidebar as an off-canvas overlay below its xl breakpoint by default,
     // which covered the dashboard content with no way to interact with it).
-    expect(sidebar.style.transform).toBe('translateX(0)');
+    expect(sidebar.style.transform).toMatch(SIDEBAR_OPEN_TRANSFORM);
     expect(sidebar.getAttribute('data-sidebar-open')).toBe('true');
     expect(sidebar.className).toContain('pie-sidebar-pushing');
     await user.click(toggle);
@@ -337,7 +341,7 @@ describe('App', () => {
     expect(sidebar.getAttribute('data-sidebar-open')).toBe('false');
     expect(sidebar.className).not.toContain('pie-sidebar-pushing');
     await user.click(toggle);
-    expect(sidebar.style.transform).toBe('translateX(0)');
+    expect(sidebar.style.transform).toMatch(SIDEBAR_OPEN_TRANSFORM);
     expect(sidebar.className).toContain('pie-sidebar-pushing');
   });
 
@@ -360,7 +364,7 @@ describe('App', () => {
       expect(sidebar.getAttribute('style')).toBeFalsy();
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
       act(() => { fireEvent(window, new Event('resize')); });
-      expect(sidebar.style.transform).toBe('translateX(0)');
+      expect(sidebar.style.transform).toMatch(SIDEBAR_OPEN_TRANSFORM);
     });
   });
 
@@ -378,7 +382,7 @@ describe('App', () => {
       Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
       act(() => { vi.advanceTimersByTime(30000); });
       sidebar = document.querySelector('[data-testid="sidebar"]') as HTMLElement;
-      expect(sidebar.style.transform).toBe('translateX(0)');
+      expect(sidebar.style.transform).toMatch(SIDEBAR_OPEN_TRANSFORM);
     });
     vi.useRealTimers();
   });

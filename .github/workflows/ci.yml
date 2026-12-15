@@ -190,6 +190,25 @@ jobs:
           DATABASE_URL: postgresql+asyncpg://pie:pie_password@localhost:5432/pie_test
         run: alembic upgrade head
 
+      # The unit tests drive pgq_app's handlers in memory and never start the real CLI, so a
+      # dependency that breaks `pgq run` itself (typer 0.29, janbjorge/pgqueuer#1097) stayed
+      # green. Start the worker for real: still running after 15s (timeout's 124) means it
+      # got past CLI parsing, factory loading and its schema check.
+      - name: Smoke-test that the PgQueuer worker starts
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql+asyncpg://pie:pie_password@localhost:5432/pie_test
+        run: |
+          set +e
+          timeout 15 pgq run app.tasks.pgq_app:main > /tmp/pgq-worker.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/pgq-worker.log
+          if [ "$rc" -ne 124 ]; then
+            echo "::error::pgq worker exited after less than 15s (exit code $rc)"
+            exit 1
+          fi
+
       - name: Run all backend tests + coverage
         working-directory: backend
         env:

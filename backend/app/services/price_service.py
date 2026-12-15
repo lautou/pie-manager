@@ -86,27 +86,33 @@ def position_value_eur(held: float, price_eur: float, instrument_type: str | Non
     return r2(held * price_eur)
 
 
-async def get_forex_fee_adjustments(
+async def get_forex_position_adjustments(
     db: AsyncSession,
     portfolio_id: int,
     held_tickers: list[str],
     as_of: Optional[date] = None,
     group_by_account: bool = False,
 ) -> dict:
-    """Returns the EUR-independent fee amount to add to each held Cash/forex position, for
-    fees paid in that position's own currency — e.g. FRAIS.COURTAGE.JPY (type=Frais,
-    currency=JPY, total_amount=-165) reduces the JPYEUR=X position; its quantity=-1 is a
-    fee-event count, not JPY units, so total_amount carries the real deduction.
+    """Returns the amount (in the position's own currency) to add to each held Cash/forex
+    position, on top of its Actif quantity. Two kinds of row move a forex position without
+    being Actif rows:
+
+    - Fees paid in that position's currency — e.g. FRAIS.COURTAGE.JPY (type=Frais,
+      currency=JPY, total_amount=-165) reduces the JPYEUR=X position; its quantity=-1 is a
+      fee-event count, not JPY units, so total_amount carries the real deduction.
+    - Income booked on the forex ticker itself — e.g. interest credited in JPY (type=Revenu,
+      ticker=JPYEUR=X, currency=JPY, total_amount=50) increases the JPYEUR=X position.
 
     Only Product.instrument_type == 'Cash' tickers are matched — a foreign-currency
     equity/ETF must never be adjusted just because its currency happens to match a fee's
-    currency (that would subtract a EUR/USD/... fee amount from a *share count*).
+    currency (that would subtract a EUR/USD/... fee amount from a *share count*), and a
+    dividend booked on a share ticker never changes its share count.
 
     Returns {ticker: adjustment} normally, or {(account_id, ticker): adjustment} when
-    group_by_account=True (fees are matched to the position in the *same* account, never
-    pooled across accounts). Callers are responsible for applying the adjustment to their
-    own holdings dict (each has a different shape/timing relative to held_quantity()) — this
-    function only computes the amounts.
+    group_by_account=True (fees and income are matched to the position in the *same*
+    account, never pooled across accounts). Callers are responsible for applying the
+    adjustment to their own holdings dict (each has a different shape/timing relative to
+    held_quantity()) — this function only computes the amounts.
     """
     if not held_tickers:
         return {}
@@ -133,34 +139,42 @@ async def get_forex_fee_adjustments(
     if not ticker_rows:
         return {}
 
-    foreign_currencies = list({r.currency for r in ticker_rows})
-
-    fee_clauses = [
-        Transaction.portfolio_id == portfolio_id,
-        Transaction.type == "Frais",
-        Transaction.currency.in_(foreign_currencies),
-    ]
-    if as_of is not None:
-        fee_clauses.append(Transaction.date <= as_of)
-
-    fee_columns = [Transaction.currency, func.sum(Transaction.total_amount).label("adj")]
-    fee_group_by = [Transaction.currency]
-    if group_by_account:
-        fee_columns.insert(0, Transaction.account_id)
-        fee_group_by.insert(0, Transaction.account_id)
+    def _sum_by(type_: str, key_column, keys: list[str]) -> dict:
+        clauses = [
+            Transaction.portfolio_id == portfolio_id,
+            Transaction.type == type_,
+            key_column.in_(keys),
+        ]
+        if as_of is not None:
+            clauses.append(Transaction.date <= as_of)
+        group_by = [key_column, Transaction.currency]
+        if group_by_account:
+            group_by.insert(0, Transaction.account_id)
+        return select(*group_by, func.sum(Transaction.total_amount).label("adj")) \
+            .where(*clauses).group_by(*group_by)
 
     fee_rows = (await db.execute(
-        select(*fee_columns).where(*fee_clauses).group_by(*fee_group_by)
+        _sum_by("Frais", Transaction.currency, list({r.currency for r in ticker_rows}))
+    )).all()
+    income_rows = (await db.execute(
+        _sum_by("Revenu", Transaction.ticker, list({r.ticker for r in ticker_rows}))
     )).all()
 
-    if group_by_account:
-        fee_by_key = {(r.account_id, r.currency): float(r.adj or 0) for r in fee_rows}
-        return {
-            (r.account_id, r.ticker): fee_by_key.get((r.account_id, r.currency), 0.0)
-            for r in ticker_rows
-        }
-    fee_by_currency = {r.currency: float(r.adj or 0) for r in fee_rows}
-    return {r.ticker: fee_by_currency.get(r.currency, 0.0) for r in ticker_rows}
+    def _key(r, *fields):
+        prefix = (r.account_id,) if group_by_account else ()
+        return prefix + tuple(getattr(r, f) for f in fields)
+
+    fee_by_key = {_key(r, "currency"): float(r.adj or 0) for r in fee_rows}
+    # Income only counts when booked in the position's own currency (a EUR-denominated
+    # credit on a JPY position is not JPY units).
+    income_by_key = {_key(r, "ticker", "currency"): float(r.adj or 0) for r in income_rows}
+
+    result = {}
+    for r in ticker_rows:
+        adj = fee_by_key.get(_key(r, "currency"), 0.0) \
+            + income_by_key.get(_key(r, "ticker", "currency"), 0.0)
+        result[(r.account_id, r.ticker) if group_by_account else r.ticker] = adj
+    return result
 
 
 def _to_eur(price: float, currency: str, spot_rates: dict[str, float]) -> float:

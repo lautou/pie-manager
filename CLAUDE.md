@@ -417,20 +417,20 @@ dropped the 2-fee group's TTF leg there.
   `subcategory` field on `Transaction` — that was tried and reverted (see "Fee subcategory"
   design decision below); the typing lives on `Product`, not `Transaction`.
 
-## Forex fee adjustment — critical business rule
+## Forex position adjustment (fees and income) — critical business rule
 
-Fees denominated in a foreign currency (e.g. `FRAIS.COURTAGE.JPY`, type=Fee, currency=JPY)
-must be deducted from the forex position held in that currency (e.g. `JPYEUR=X`).
+A forex position (e.g. `JPYEUR=X`) is moved by two kinds of row besides its own Actif rows:
+- Fees denominated in that currency (e.g. `FRAIS.COURTAGE.JPY`, type=Frais, currency=JPY)
+  are deducted from it. In fee rows `quantity` is the number of fee events, not currency
+  units; `total_amount` holds the actual amount.
+- Income booked on the forex ticker itself in that currency (interest credited in JPY:
+  type=Revenu, ticker=`JPYEUR=X`, currency=JPY) is added to it (issue #179). A dividend on a
+  share is never matched: only `instrument_type='Cash'` tickers are adjusted.
 
-In fee transactions the `quantity` field holds the number of fee events (not currency units);
-`total_amount` holds the actual fee amount in the foreign currency.
-
-`dashboard_service.get_holdings()` applies this adjustment: for each held forex ticker it
-sums `total_amount` of all fee transactions whose currency matches the forex currency, then
-subtracts that amount from the held quantity. This keeps the displayed JPY (or USD, etc.)
-position accurate after paying broker commissions in that currency.
-
-The same logic is mirrored in `brokers.py` for broker-level position display.
+`price_service.get_forex_position_adjustments()` computes both amounts;
+`dashboard_service.get_holdings()` (pooled across brokers) and `brokers.py`'s summary (per
+account) apply them. Both pass zero-sum and negative Cash positions to it too, since a
+position whose Actif rows net to zero can still be held thanks to its income alone.
 
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule
 

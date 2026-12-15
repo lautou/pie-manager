@@ -694,7 +694,7 @@ async def test_holdings_forex_deducts_foreign_currency_fees(client, db_session):
 async def test_holdings_history_forex_deducts_foreign_currency_fees(client, db_session):
     """
     Regression: get_holdings_at_date used to hand-roll its own quantity query and never
-    applied get_forex_fee_adjustments, unlike the live /holdings endpoint (see
+    applied get_forex_position_adjustments, unlike the live /holdings endpoint (see
     test_holdings_forex_deducts_foreign_currency_fees above) — a historical snapshot's
     JPYEUR=X quantity was missing the fee deduction the live endpoint already applied.
     """
@@ -750,7 +750,7 @@ async def test_holdings_foreign_equity_not_confused_with_forex_position(client, 
     Regression guard: a held foreign-currency EQUITY (instrument_type='Action', not 'Cash')
     must never be adjusted by a fee denominated in that same currency — the forex-fee
     adjustment is only meant for genuine Cash/forex positions (e.g. JPYEUR=X). Before
-    get_forex_fee_adjustments() added the Product.instrument_type == 'Cash' filter to
+    get_forex_position_adjustments() added the Product.instrument_type == 'Cash' filter to
     dashboard_service.get_holdings() (it was already present in brokers.py's own version),
     a USD-denominated fee could have silently subtracted dollars from a held stock's *share
     count* instead of leaving it untouched.
@@ -806,7 +806,7 @@ async def test_holdings_forex_position_with_no_matching_fee_is_unadjusted(client
     """
     A genuine Cash/forex position (instrument_type='Cash') held with zero Frais
     transactions in its own currency must be returned unadjusted — covers
-    get_forex_fee_adjustments's ticker_rows branch where the computed adjustment is 0
+    get_forex_position_adjustments's ticker_rows branch where the computed adjustment is 0
     (no matching fee currency), as opposed to the ticker being absent from the held set
     entirely.
     """

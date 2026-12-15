@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -49,12 +49,37 @@ export default function SystemAdminPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { data: syncStatus } = useSyncStatus();
 
+  // Every delayed callback (task polling, post-sync refresh) goes through schedule(), so
+  // leaving the page cancels them. Without this, a recompute poll kept rescheduling itself
+  // forever after unmount (issue #180) — and in tests, past jsdom's own teardown.
+  const mountedRef = useRef(true);
+  const timersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    mountedRef.current = true;
+    const timers = timersRef.current;
+    return () => {
+      mountedRef.current = false;
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
+  const schedule = (fn: () => void, ms: number) => {
+    // An await that resolves after unmount (e.g. an in-flight status request) must not
+    // start a new timer.
+    if (!mountedRef.current) return;
+    const id = setTimeout(() => {
+      timersRef.current.delete(id);
+      fn();
+    }, ms);
+    timersRef.current.add(id);
+  };
+
   const handleManualSync = async () => {
     setIsSyncing(true);
     try {
       await apiClient.post('/api/admin/refresh-prices');
       // Give the worker a few seconds then refresh status + data
-      setTimeout(() => {
+      schedule(() => {
         REFRESH_KEYS.forEach((key) => qc.invalidateQueries({ queryKey: [key] }));
         setIsSyncing(false);
       }, 4000);
@@ -129,12 +154,12 @@ export default function SystemAdminPage() {
         const status = await getTaskStatus(taskId);
         setTaskStatus(status);
         if (status.state === 'PROGRESS' || status.state === 'PENDING') {
-          setTimeout(poll, 2000);
+          schedule(poll, 2000);
         } else {
           setIsRunning(false);
         }
       };
-      setTimeout(poll, 1000);
+      schedule(poll, 1000);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : String(e));
       setIsRunning(false);

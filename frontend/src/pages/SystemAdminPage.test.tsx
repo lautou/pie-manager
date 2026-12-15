@@ -753,3 +753,71 @@ describe('SystemAdminPage — recompute task PROGRESS state with a date', () => 
     vi.useRealTimers();
   }, 15000);
 });
+
+// ── Issue #180: delayed callbacks are cancelled when the page unmounts ───────
+describe('SystemAdminPage — timers are cleared on unmount (#180)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 0, succeeded: 0 } });
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Advances fake time (0 = none), then lets pending promise callbacks (mock
+   *  resolutions, awaits in handlers) run, all inside act(). */
+  const flush = async (ms = 0) => {
+    const { act: actRtl } = await import('@testing-library/react');
+    await actRtl(async () => {
+      if (ms) vi.advanceTimersByTime(ms);
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    });
+  };
+
+  it('stops polling a still-PENDING recompute task once the page unmounts', async () => {
+    mockTriggerRecompute.mockResolvedValue('task-unmount');
+    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-unmount', state: 'PENDING', current: 0, total: 0 });
+    const { unmount } = render(<SystemAdminPage />);
+
+    fireEvent.click(screen.getByText('Lancer le recalcul'));
+    await flush();
+    await flush(1000); // first poll
+    expect(mockGetTaskStatus).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1); // next poll scheduled
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    await flush(10_000);
+    expect(mockGetTaskStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not schedule a new poll when a status request resolves after unmount', async () => {
+    mockTriggerRecompute.mockResolvedValue('task-late');
+    let resolveStatus!: (v: unknown) => void;
+    mockGetTaskStatus.mockReturnValue(new Promise((r) => { resolveStatus = r; }));
+    const { unmount } = render(<SystemAdminPage />);
+
+    fireEvent.click(screen.getByText('Lancer le recalcul'));
+    await flush();
+    await flush(1000); // poll starts, request in flight
+    unmount();
+    resolveStatus({ task_id: 'task-late', state: 'PENDING', current: 0, total: 0 });
+    await flush();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels the post-sync refresh once the page unmounts', async () => {
+    const apiClientMock = (await import('../api/client')).default;
+    vi.mocked(apiClientMock.post).mockResolvedValueOnce({});
+    const { unmount } = render(<SystemAdminPage />);
+
+    fireEvent.click(screen.getByText('Synchroniser maintenant'));
+    await flush();
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

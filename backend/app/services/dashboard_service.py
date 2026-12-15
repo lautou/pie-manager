@@ -6,7 +6,7 @@ from datetime import date
 from typing import Optional
 
 from app.models import AssetPrice, Transaction, Product, PortfolioAccount
-from app.services.price_service import r2, held_quantity, get_forex_fee_adjustments
+from app.services.price_service import r2, held_quantity, get_forex_position_adjustments
 
 
 async def get_holdings(
@@ -39,22 +39,31 @@ async def get_holdings(
         .where(*where_clauses)
         .group_by(Transaction.ticker, Product.instrument_type)
     )
+    raw: dict[str, float] = {}
     holdings: dict[str, float] = {}
     for row in result.all():
         ticker, qty, instrument_type = row.ticker, float(row.qty or 0), row.instrument_type
+        if instrument_type == "Cash":
+            raw[ticker] = qty
         held = held_quantity(qty, instrument_type)
         if held > 0:
             holdings[ticker] = held
 
-    # Adjust forex holdings for fees paid in the foreign currency.
-    # Example: FRAIS.COURTAGE.JPY (type=Frais, currency=JPY, total_amount=-165)
-    # reduces the JPYEUR=X held position — the quantity=-1 in fee rows is the
-    # number of fee events, not JPY units; total_amount holds the actual amount.
-    if holdings:
-        adjustments = await get_forex_fee_adjustments(db, portfolio_id, list(holdings.keys()), as_of)
+    # Adjust forex holdings for fees paid in, and income credited in, the foreign currency.
+    # Example: FRAIS.COURTAGE.JPY (type=Frais, currency=JPY, total_amount=-165) reduces the
+    # JPYEUR=X held position — the quantity=-1 in fee rows is the number of fee events, not
+    # JPY units; total_amount holds the actual amount. Interest booked as a Revenu row on
+    # JPYEUR=X raises it. Every Cash ticker is passed, not only the held ones: a position
+    # whose Actif rows net to zero or below can still be held thanks to its income.
+    if raw:
+        adjustments = await get_forex_position_adjustments(db, portfolio_id, list(raw), as_of)
         for ticker, adj in adjustments.items():
-            if adj and ticker in holdings:
-                holdings[ticker] = max(0.0, holdings[ticker] + adj)
+            if not adj:
+                continue
+            adjusted = max(0.0, holdings[ticker] + adj) \
+                if ticker in holdings else held_quantity(raw[ticker] + adj, "Cash")
+            if ticker in holdings or adjusted > 0:
+                holdings[ticker] = adjusted
 
     return holdings
 

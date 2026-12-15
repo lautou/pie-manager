@@ -147,7 +147,7 @@ async def get_holdings_at_date(
     """Returns portfolio holdings as they were on snap_date, using prices <= snap_date.
 
     Held quantities (including the forex-fee adjustment — see
-    price_service.get_forex_fee_adjustments) are delegated to dashboard_service.get_holdings,
+    price_service.get_forex_position_adjustments) are delegated to dashboard_service.get_holdings,
     the same as the live /holdings endpoint, rather than re-summing transactions here."""
     holdings = await get_portfolio_holdings(db, portfolio_id, as_of=snap_date)
     holdings.pop("LIQUIDITE.EURO", None)

@@ -9,7 +9,7 @@ from datetime import date
 
 from app.core.database import get_db
 from app.models import Broker, Transaction, Product, PortfolioAccount
-from app.services.price_service import _to_eur, r2, held_quantity, get_forex_fee_adjustments, position_value_eur
+from app.services.price_service import _to_eur, r2, held_quantity, get_forex_position_adjustments, position_value_eur
 from app.api.routers.dashboard import _get_spot_rates
 from app.services.dashboard_service import _get_latest_price_rows
 from app.api.deps import get_or_404, ensure_unreferenced
@@ -298,21 +298,26 @@ async def get_accounts_summary(
             Transaction.ticker != "LIQUIDITE.EURO",
         )
         .group_by(Transaction.account_id, Transaction.ticker)
-        .having(func.sum(Transaction.quantity) != 0)
     )
     raw_positions: dict[int, dict[str, float]] = {}
     for row in qty_result.all():
         raw_positions.setdefault(row.account_id, {})[row.ticker] = float(row.qty)
 
-    # Adjust forex holdings for fees paid in the foreign currency — per account, since a fee
-    # incurred on one account must never adjust another account's forex position.
-    all_held_tickers = {t for tickers in raw_positions.values() for t in tickers}
-    adjustments = await get_forex_fee_adjustments(
-        db, portfolio_id, list(all_held_tickers), group_by_account=True,
+    # Adjust forex holdings for fees paid in, and income credited in, the foreign currency —
+    # per account, since a fee or interest on one account must never adjust another
+    # account's forex position. Zero-sum tickers are kept until here: a forex position
+    # whose Actif rows net to zero can still be held thanks to its income.
+    all_tickers_seen = {t for tickers in raw_positions.values() for t in tickers}
+    zero_sum = {(a, t) for a, tickers in raw_positions.items() for t, q in tickers.items() if q == 0}
+    adjustments = await get_forex_position_adjustments(
+        db, portfolio_id, list(all_tickers_seen), group_by_account=True,
     )
     for (account_id, ticker), adj in adjustments.items():
-        if adj and ticker in raw_positions.get(account_id, {}):
+        if adj:
             raw_positions[account_id][ticker] = max(0.0, raw_positions[account_id][ticker] + adj)
+    for account_id, ticker in zero_sum:
+        if raw_positions[account_id][ticker] == 0:
+            del raw_positions[account_id][ticker]
 
     # 3. Product metadata
     all_tickers: set[str] = set()

@@ -1068,17 +1068,11 @@ async def test_summary_forex_deducts_foreign_currency_fees(client, db_session):
 @pytest.mark.asyncio
 async def test_summary_forex_fee_with_fully_sold_position(client, db_session):
     """
-    get_forex_fee_adjustments scopes its ticker search to currently-held tickers across
-    *all* accounts (group_by_account=True still takes one combined ticker list) — so this
-    branch (adj != 0 for an account whose own position in that ticker is fully closed) only
-    reproduces with the SAME ticker held in one account and fully closed in another, not a
-    single account acting alone (a lone closed position is excluded before the ticker search
-    even runs, since it never appears in any account's held-ticker set).
-
     Broker A holds JPYEUR=X (still open). Broker B bought and fully sold the same ticker,
-    with a fee booked against broker B after the position was closed. Broker B's fee-
-    adjustment branch (`if adj and ticker in raw_positions.get(account_id, {})`) must skip
-    it without error or without leaking into broker A's own position.
+    with a fee booked against broker B after the position was closed. Since #179 the
+    summary keeps zero-sum (account, ticker) pairs until the forex adjustment has run (a
+    position can be held thanks to its income alone); broker B's fee must clamp its closed
+    position at 0, drop it from the summary, and never leak into broker A's own position.
     """
     from datetime import date
 

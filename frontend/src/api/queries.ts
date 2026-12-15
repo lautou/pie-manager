@@ -781,6 +781,11 @@ export interface FiscalPvDetail {
   qty_sold: number;
   realized_pv: number;
   account_id: number;
+  /** Execution price, in the sale's own currency. */
+  sell_price: number;
+  sell_currency: string;
+  /** The same price at the broker's contractual exchange rate. */
+  sell_price_eur: number;
 }
 
 export interface FiscalLossCandidate {
@@ -791,6 +796,13 @@ export interface FiscalLossCandidate {
   cump: number;
   current_value_eur: number;
   unrealized_pv: number;
+  /** Latest known quote behind the estimate, in the instrument's quote currency. */
+  price: number;
+  price_currency: string;
+  /** The same quote in EUR — the exact price the loss estimate uses. */
+  price_eur: number;
+  /** YYYY-MM-DD */
+  price_date: string;
 }
 
 export interface FiscalCurrentYearPv {

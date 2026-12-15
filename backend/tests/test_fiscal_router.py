@@ -230,6 +230,10 @@ async def test_current_year_pv_with_cto_account_and_transactions(client, db_sess
     # TST.DE: buy 10@100, sell 5@120 → CUMP=100, realized PV = 5*(120-100) = 100
     assert body["net_realized_pv"] == pytest.approx(100.0, abs=1.0)
     assert len(body["details"]) >= 1
+    sale = body["details"][0]
+    assert sale["sell_price"] == pytest.approx(120.0)
+    assert sale["sell_currency"] == "EUR"
+    assert sale["sell_price_eur"] == pytest.approx(120.0)
 
     # Calling with a different year (e.g. 2030) covers the FALSE branch of the
     # year filter (ev_year != year_str → 174->172) — no sell events for 2030
@@ -238,6 +242,35 @@ async def test_current_year_pv_with_cto_account_and_transactions(client, db_sess
     assert r2.status_code == 200
     assert r2.json()["net_realized_pv"] == 0.0
     assert r2.json()["details"] == []
+
+
+async def test_current_year_pv_detail_reports_foreign_sale_price(client, db_session):
+    """A USD sale reports its execution price in USD and in EUR at the broker's own
+    contractual rate (the transaction's unit_price_eur), not a market spot rate."""
+    from datetime import date
+    pid = await create_portfolio(client, "Fiscal-Sale-Usd")
+    acc_id = await _make_cto_account(client, db_session, pid, "IBKR")
+    await create_product(client, "SALE.US", name="US Stock", category="Actif", currency="USD")
+
+    def tx(day: str, qty: float, price: float, rate: float) -> dict:
+        return {
+            "portfolio_id": pid, "account_id": acc_id, "date": day, "type": "Actif",
+            "ticker": "SALE.US", "currency": "USD", "exchange_rate": rate,
+            "quantity": qty, "unit_price": price, "unit_price_eur": price * rate,
+            "total_amount": qty * price, "total_amount_eur": qty * price * rate,
+        }
+
+    r = await client.post("/api/transactions/", json=tx("2024-01-15", -10, 100.0, 0.9))
+    assert r.status_code == 201, r.text
+    r = await client.post("/api/transactions/", json=tx(f"{date.today().year}-03-01", 4, 245.965, 0.889471))
+    assert r.status_code == 201, r.text
+
+    r = await client.get("/api/fiscal/current-year-pv/", params={"portfolio_id": pid})
+    assert r.status_code == 200
+    sale = r.json()["details"][0]
+    assert sale["sell_price"] == pytest.approx(245.965)
+    assert sale["sell_currency"] == "USD"
+    assert sale["sell_price_eur"] == pytest.approx(245.965 * 0.889471)
 
 
 async def test_current_year_pv_excludes_jpyeur(client, db_session):
@@ -309,12 +342,13 @@ async def _buy(client, portfolio_id: int, account_id: int, ticker: str,
     assert r.status_code == 201, r.text
 
 
-async def _seed_price(db_session, ticker: str, price: float, currency: str = "EUR") -> None:
+async def _seed_price(db_session, ticker: str, price: float, currency: str = "EUR",
+                      on: str = "2024-06-01") -> None:
     from datetime import date as date_cls
     from app.models.price import AssetPrice
 
     db_session.add(AssetPrice(
-        ticker=ticker, date=date_cls(2024, 6, 1), price=price, currency=currency, source="manual",
+        ticker=ticker, date=date_cls.fromisoformat(on), price=price, currency=currency, source="manual",
     ))
     await db_session.flush()
 
@@ -339,6 +373,36 @@ async def test_loss_harvesting_candidate_appears_for_unrealized_loss(client, db_
     assert c["cump"] == pytest.approx(100.0, rel=1e-4)
     assert c["current_value_eur"] == pytest.approx(800.0, abs=0.01)
     assert c["unrealized_pv"] == pytest.approx(-200.0, abs=0.01)
+    # The quote the estimate is based on, for the user to check before placing the order.
+    assert c["price"] == pytest.approx(80.0)
+    assert c["price_currency"] == "EUR"
+    assert c["price_eur"] == pytest.approx(80.0)
+    assert c["price_date"] == "2024-06-01"
+
+
+async def test_loss_harvesting_candidate_quote_uses_latest_price_and_native_currency(client, db_session):
+    """A USD-quoted position reports its latest USD quote, its date, and the EUR
+    equivalent the loss estimate actually uses (native price x latest spot rate)."""
+    pid = await create_portfolio(client, "Fiscal-Loss-Usd")
+    acc_id = await _make_cto_account(client, db_session, pid, "IBKR")
+    await create_product(client, "LOSS.US", name="US Stock", category="Actif")
+    await create_product(client, "USDEUR=X", name="USD/EUR", category="Actif", instrument_type="Cash")
+
+    await _buy(client, pid, acc_id, "LOSS.US", qty=10, unit_price=100.0)
+    await _seed_price(db_session, "LOSS.US", price=90.0, currency="USD", on="2024-06-01")
+    await _seed_price(db_session, "LOSS.US", price=80.0, currency="USD", on="2024-06-03")
+    await _seed_price(db_session, "USDEUR=X", price=0.9, on="2024-06-03")
+
+    r = await client.get("/api/fiscal/current-year-pv/", params={"portfolio_id": pid})
+    assert r.status_code == 200
+    c = r.json()["loss_harvesting_candidates"][0]
+    assert c["price"] == pytest.approx(80.0)
+    assert c["price_currency"] == "USD"
+    assert c["price_eur"] == pytest.approx(72.0)
+    assert c["price_date"] == "2024-06-03"
+    # Same EUR price as the one behind the loss estimate: 10 x 72 = 720 vs a 1000 cost basis.
+    assert c["current_value_eur"] == pytest.approx(720.0, abs=0.01)
+    assert c["unrealized_pv"] == pytest.approx(-280.0, abs=0.01)
 
 
 async def test_loss_harvesting_excludes_unrealized_gain(client, db_session):

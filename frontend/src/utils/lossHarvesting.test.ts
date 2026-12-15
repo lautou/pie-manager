@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
-import { computeLossHarvestingPlan } from './lossHarvesting';
+import { computeLossHarvestingPlan, quoteAgeDays } from './lossHarvesting';
 import type { FiscalLossCandidate } from '../api/queries';
 import type { Broker, CommissionTier } from '../types';
 
@@ -13,6 +13,10 @@ function candidate(overrides: Partial<FiscalLossCandidate>): FiscalLossCandidate
     cump: 10,
     current_value_eur: 900,
     unrealized_pv: -100,
+    price: 9,
+    price_currency: 'EUR',
+    price_eur: 9,
+    price_date: '2026-06-15',
     ...overrides,
   };
 }
@@ -177,5 +181,16 @@ describe('computeLossHarvestingPlan', () => {
       const plan = computeLossHarvestingPlan([candidate({ ticker: 'A', account_id: 999 })], 100, false, NO_BROKERS);
       expect(plan.lines).toEqual([{ account_id: 999, ticker: 'A', product_name: 'Some ETF', qty: 100, estimated_loss: 100 }]);
     });
+  });
+});
+
+describe('quoteAgeDays', () => {
+  it.each([
+    ['2026-12-15', '2026-12-15', 0],
+    ['2026-12-11', '2026-12-14', 3], // Friday close read on Monday
+    ['2026-12-10', '2026-12-15', 5],
+    ['2026-03-28', '2026-03-30', 2], // across the spring DST change
+  ])('a quote dated %s read on %s is %i days old', (priceDate, today, expected) => {
+    expect(quoteAgeDays(priceDate, today)).toBe(expected);
   });
 });

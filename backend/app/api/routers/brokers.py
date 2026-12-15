@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -44,6 +44,7 @@ class BrokerOut(BaseModel):
     currency: str
     commission_schedule: Optional[list[Any]] = None
     allowed_tickers: Optional[list[str]] = None
+    default_fee_tickers: Optional[list[str]] = None
     withdrawal_fee_eur: float = 0.0
     withdrawal_first_free: bool = False
     commission_profile: Optional[str] = None
@@ -79,6 +80,10 @@ class CommissionScheduleUpdate(BaseModel):
 
 class AllowedTickersUpdate(BaseModel):
     allowed_tickers: Optional[list[str]] = None
+
+
+class DefaultFeesUpdate(BaseModel):
+    default_fee_tickers: Optional[list[str]] = None
 
 
 class CommissionSaleRateUpdate(BaseModel):
@@ -259,6 +264,30 @@ async def update_allowed_tickers(
 ):
     broker = await get_or_404(db, Broker.id, broker_id, "Broker not found")
     broker.allowed_tickers = body.allowed_tickers
+    await db.commit()
+    await db.refresh(broker)
+    return await _broker_out(broker, db)
+
+
+@router.put("/{broker_id}/default-fees", response_model=BrokerOut)
+async def update_default_fees(
+    broker_id: int,
+    body: DefaultFeesUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    """Fee products pre-filled as linked fee lines when a trade is entered on this broker
+    (issue #173). Each must be an existing fee product; an empty list is stored as None
+    (no setting, the transaction form keeps its default lines)."""
+    broker = await get_or_404(db, Broker.id, broker_id, "Broker not found")
+    tickers = body.default_fee_tickers or []
+    if tickers:
+        known = set((await db.execute(
+            select(Product.ticker).where(Product.ticker.in_(tickers), Product.category == "Frais")
+        )).scalars().all())
+        unknown = [t for t in tickers if t not in known]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Unknown fee product(s): {', '.join(unknown)}")
+    broker.default_fee_tickers = tickers or None
     await db.commit()
     await db.refresh(broker)
     return await _broker_out(broker, db)

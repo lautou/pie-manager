@@ -60,15 +60,27 @@ need to trigger once per portfolio.
 signed quantity or pick an internal `type`/`operation`; a single human-friendly "Sens" column
 drives all three, per `SENS_RULES` in `import_service.py`:
 
-| Sens | `type` | `operation` | Ticker requis | Quantité | Prix unitaire | Courtage | TTF |
-|---|---|---|---|---|---|---|---|
-| Achat | Actif | Achat | ETF/SICAV-FCP/Action/Obligation | signe `-` | tel quel | ✓ | ✓ (achat seul) |
-| Vente | Actif | Vente | idem | signe `+` | tel quel | ✓ | ✗ |
-| Achat/Vente Or physique | Actif | Achat/Vente | Or physique | forcé `∓1` | **valeur totale**, pas un prix unitaire | ✓ | achat seul |
-| Attribution | Actif | Attribution | idem Achat | signe `-` | optionnel (0 par défaut) | ✗ (rejet si >0) | ✗ |
-| Dépôt/Retrait | Actif | `None` | Cash (`LIQUIDITE.*`, `*EUR=X`) | signe `+`/`-` | forcé `1.0` | Retrait seul (frais de retrait broker réel) | ✗ |
-| Revenu | Revenu | `None` | idem Achat | signe `+` | tel quel | ✗ | ✗ |
-| Frais | Frais | `None` | `category='Frais'` | forcé `-1` | montant du frais | n/a | n/a |
+| Sens | `type` | `operation` | Ticker requis | Quantité | Prix unitaire | "Frais lié" rows |
+|---|---|---|---|---|---|---|
+| Achat | Actif | Achat | ETF/SICAV-FCP/Action/Obligation | signe `-` | tel quel | ✓ |
+| Vente | Actif | Vente | idem | signe `+` | tel quel | ✓ |
+| Achat/Vente Or physique | Actif | Achat/Vente | Or physique | forcé `∓1` | **valeur totale**, pas un prix unitaire | ✓ |
+| Attribution | Actif | Attribution | idem Achat | signe `-` | optionnel (0 par défaut) | ✗ (rejet) |
+| Dépôt/Retrait | Actif | `None` | Cash (`LIQUIDITE.*`, `*EUR=X`) | signe `+`/`-` | forcé `1.0` | ✓ |
+| Revenu | Revenu | `None` | idem Achat | signe `+` | tel quel | ✗ |
+| Frais | Frais | `None` | `category='Frais'` | forcé `-1` | montant du frais | ✗ |
+| Frais lié | (fee line of the row above) | — | `category='Frais'`, EUR or the parent's currency | — | montant du frais, in the product's currency | n/a |
+
+**"Frais lié" rows (issue #173)** attach to the nearest preceding non-"Frais lié" row as one of
+its fee lines, entered exactly as the broker statement shows them (a Morgan Stanley USD sale
+gets its USD commission and SEC fee as two "Frais lié" rows, no conversion). Blank
+Portefeuille, Compte, Date (and the rate, when the fee is in the parent's currency) are
+inherited from the parent. A rejected fee row also rejects its parent, a fee row mirrors its
+parent's duplicate status, and commit never imports a fee row as a transaction of its own: it
+goes in with its parent, so the preview's checkbox for it just mirrors the parent's. The
+legacy "Courtage (EUR)"/"TTF (EUR)" columns are still accepted (an old filled-in template
+keeps working), but mixing them with "Frais lié" rows in one file is an error; the template no
+longer has them.
 
 Confirmed against real code/tests before writing this table (not assumed): Attribution's
 `quantity` sign matches Achat's (`test_transactions_cash_balance.py:440-481`, `quantity=-3.0`); Revenu's
@@ -76,11 +88,9 @@ Confirmed against real code/tests before writing this table (not assumed): Attri
 `test_pv_service.py:255-264`); Or physique's `quantity` is always `±1` with `unit_price`
 holding the total transaction value, never a per-unit price (`test_accounts_router.py:
 209-217`, `holdings.py:122`'s `value_eur = price if instrument_type == "Or physique" else
-qty * price`). Retrait allows a non-zero Courtage (a real broker withdrawal fee, already
-supported by the manual UI via `TransactionsPage.tsx`'s `withdrawalFee` — excluding it from
-import would silently drop real relevé data) while every other non-Achat/Vente Sens rejects
-the row with a validation error if Courtage/TTF is entered non-zero (not silently forced to 0
-— an omitted/blank cell is what defaults to 0).
+qty * price`). Dépôt and Retrait both accept fee lines (a real broker withdrawal or deposit
+fee — excluding it would silently drop real relevé data), while Attribution, Revenu and Frais
+reject the row with a validation error rather than silently dropping the fee.
 
 **Forex-ticker Devise special case**: for a ticker matching `^[A-Z]{3}[A-Z]{3}=X$` (e.g.
 `JPYEUR=X`), the expected Devise is the ticker's own 3-letter prefix (`JPY`), never
@@ -90,7 +100,7 @@ a forex position.
 
 **Duplicate detection key** (both in-DB and in-file):
 `(portfolio_id, account_id, date, ticker, operation, quantity, unit_price, currency)`
-with a `0.005` float tolerance, deliberately excluding `courtage_eur`/`ttf_eur`/
+with a `0.005` float tolerance, deliberately excluding fees and
 `exchange_rate` — the question is "does this exact trade already exist", not "with identical
 fees", so re-importing the same trade with a corrected fee still flags as a duplicate for the
 user to review rather than silently creating a second transaction.

@@ -18,12 +18,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pgq import get_pgq_queries
 from app.services.transaction_service import (
+    FeeLine,
     TransactionCreate,
     trigger_snapshot_recompute,
     create_transaction_core,
 )
 from app.core.database import get_db
 from app.services.import_service import (
+    LINKED_FEE_SENS,
     RowResult,
     build_template_workbook,
     load_reference_data,
@@ -32,6 +34,12 @@ from app.services.import_service import (
 )
 
 router = APIRouter(tags=["transaction-import"])
+
+
+class ResolvedFeeOut(BaseModel):
+    ticker: str
+    amount: float
+    currency: str
 
 
 class ResolvedOut(BaseModel):
@@ -47,8 +55,8 @@ class ResolvedOut(BaseModel):
     exchange_rate: float
     quantity: float
     unit_price: float
-    courtage_eur: float
-    ttf_eur: float
+    fees: list[ResolvedFeeOut] = []
+    linked_to_row: Optional[int] = None
 
 
 class DuplicateOut(BaseModel):
@@ -101,8 +109,8 @@ def _row_result_to_out(r: RowResult) -> RowResultOut:
             exchange_rate=r.resolved.exchange_rate,
             quantity=r.resolved.quantity,
             unit_price=r.resolved.unit_price,
-            courtage_eur=r.resolved.courtage_eur,
-            ttf_eur=r.resolved.ttf_eur,
+            fees=[ResolvedFeeOut(ticker=f.ticker, amount=f.amount, currency=f.currency) for f in r.resolved.fees],
+            linked_to_row=r.resolved.linked_to_row,
         )
     duplicate_out = None
     if r.duplicate_of is not None:
@@ -186,7 +194,10 @@ async def commit_import_file(
                 "; ".join(row.errors) if row is not None else "ligne introuvable dans le fichier."
             )
             raise HTTPException(status_code=422, detail=detail)
-        included.append(row)
+        # A "Frais lié" row is never a transaction of its own: it is imported as one of its
+        # parent's fee lines, exactly when that parent is included.
+        if row.sens != LINKED_FEE_SENS:
+            included.append(row)
 
     included.sort(key=lambda r: (r.resolved.portfolio_id, r.resolved.account_id, r.resolved.date, r.row_number))
 
@@ -199,7 +210,7 @@ async def commit_import_file(
                 portfolio_id=r.portfolio_id, account_id=r.account_id, date=r.date,
                 type=r.type, ticker=r.ticker, currency=r.currency, exchange_rate=r.exchange_rate,
                 quantity=r.quantity, unit_price=r.unit_price, operation=r.operation,
-                courtage_eur=r.courtage_eur, ttf_eur=r.ttf_eur,
+                fees=[FeeLine(ticker=f.ticker, amount=f.amount) for f in r.fees],
             )
             tx = await create_transaction_core(body, db)
             created_ids.append(tx.id)

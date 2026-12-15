@@ -332,7 +332,7 @@ async def test_fee_linked_to_forex_position_still_changes_cash_balance(client, d
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
         "currency": "JPY", "exchange_rate": 0.006102,
         "quantity": 117333.0, "unit_price": 1.0,
-        "courtage_eur": 5.0,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 5.0}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]

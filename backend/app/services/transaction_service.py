@@ -24,7 +24,7 @@ from pydantic import BaseModel, model_validator
 from sqlalchemy import select, func as sa_func, cast, Numeric, update as sa_update, case as sa_case
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Transaction, Broker, PortfolioAccount
+from app.models import Transaction, Broker, PortfolioAccount, Product
 from app.services.price_service import r2
 
 
@@ -34,6 +34,13 @@ class ExecutionItem(BaseModel):
     quantity: float
     unit_price: float
     exchange_rate: float = 1.0
+
+
+class FeeLine(BaseModel):
+    """One linked fee as the broker shows it: a fee product (its currency is the product's,
+    EUR or the transaction's own currency) and the amount in that currency (issue #173)."""
+    ticker: str
+    amount: float
 
 
 class TransactionCreate(BaseModel):
@@ -51,9 +58,9 @@ class TransactionCreate(BaseModel):
     linked_transaction_id: Optional[int] = None
     # Sub-classification for type='Actif': Achat / Vente / Attribution (free grant)
     operation: Optional[str] = None
-    # Auto-created linked fee transactions (brokerage + TTF); ignored for non-Actif types
-    courtage_eur: float = 0.0
-    ttf_eur: float = 0.0
+    # Linked fee lines, each in its own product's currency (issue #173). Actif only, never
+    # on an Attribution. A zero amount is skipped (an empty pre-filled line).
+    fees: list[FeeLine] = []
     # Fractional order: additional executions after the first
     additional_executions: list[ExecutionItem] = []
 
@@ -83,9 +90,9 @@ class TransactionUpdate(BaseModel):
     linked_transaction_id: Optional[int] = None
     # Sub-classification for type='Actif': Achat / Vente / Attribution (free grant)
     operation: Optional[str] = None
-    # When provided, linked fee transactions (brokerage + TTF) are replaced with new values
-    courtage_eur: Optional[float] = None
-    ttf_eur: Optional[float] = None
+    # When provided, the linked fees are synced to this list (unchanged lines are left
+    # untouched, see _sync_linked_fees); None leaves them as they are.
+    fees: Optional[list[FeeLine]] = None
 
 
 def _no_neg_zero(v: float) -> float:
@@ -241,42 +248,171 @@ async def _update_account_cash_balance(
         pa.cash_balance_eur = r2((pa.cash_balance_eur or 0.0) + delta)
 
 
+async def _propagate_balance_currency_delta(
+    db: AsyncSession, account_id: int, portfolio_id: int, currency: str, after_date: Date, after_id: int,
+    delta: float,
+) -> None:
+    """Adds `delta` (native currency units) to balance_currency of every later transaction in
+    `currency` on this account — the non-EUR counterpart of _propagate_balance_eur_delta,
+    which only keeps EUR rows' balance_currency in sync."""
+    await db.execute(
+        sa_update(Transaction)
+        .where(
+            Transaction.account_id == account_id,
+            Transaction.portfolio_id == portfolio_id,
+            Transaction.currency == currency,
+            Transaction.balance_currency.isnot(None),
+            Transaction.id != after_id,
+            (Transaction.date > after_date) |
+            ((Transaction.date == after_date) & (Transaction.id > after_id)),
+        )
+        .values(balance_currency=sa_func.round(cast(Transaction.balance_currency + delta, Numeric), 2))
+    )
+
+
+# The two fee products the transaction form has always been able to use without the user
+# creating them first: no migration seeds them, so a fresh install gets them on first use,
+# exactly as before issue #173 (when their tickers were hard-coded here).
+_STANDARD_FEE_PRODUCTS = {
+    "FRAIS.COURTAGE.EUR": ("Frais de courtage EUR", "Courtage"),
+    "FRAIS.TTF.EUR": ("Taxe sur les transactions financières", "TTF"),
+}
+
+
+async def _resolve_fee_lines(
+    db: AsyncSession, fees: list[FeeLine], tx_type: str, operation: Optional[str], tx_currency: str,
+) -> list[tuple[str, float, str]]:
+    """Validates linked fee lines and returns them as (ticker, amount, currency), skipping
+    zero amounts. A fee product must exist with category 'Frais', and its currency must be
+    EUR or the transaction's own currency: any other currency would need a second exchange
+    rate. Only an Actif transaction other than an Attribution carries fees."""
+    lines = []
+    for fee in fees:
+        if fee.amount < 0:
+            raise HTTPException(status_code=400, detail=f"Fee amount must be positive ({fee.ticker})")
+        if fee.amount > 0:
+            lines.append(fee)
+    if not lines:
+        return []
+    if tx_type != "Actif" or operation == "Attribution":
+        raise HTTPException(status_code=400, detail="Linked fees are only allowed on an Actif transaction other than an Attribution")
+    tickers = {f.ticker for f in lines}
+    existing = set((await db.execute(select(Product.ticker).where(Product.ticker.in_(tickers)))).scalars().all())
+    for ticker in sorted(tickers & _STANDARD_FEE_PRODUCTS.keys() - existing):
+        name, fee_type = _STANDARD_FEE_PRODUCTS[ticker]
+        db.add(Product(ticker=ticker, name=name, category="Frais", currency="EUR", fee_type=fee_type))
+    await db.flush()
+    currency_by_ticker = dict((await db.execute(
+        select(Product.ticker, Product.currency).where(Product.ticker.in_(tickers), Product.category == "Frais")
+    )).all())
+    resolved = []
+    for fee in lines:
+        currency = currency_by_ticker.get(fee.ticker)
+        if currency is None:
+            raise HTTPException(status_code=400, detail=f"Unknown fee product: {fee.ticker}")
+        if currency not in ("EUR", tx_currency):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Fee {fee.ticker} is in {currency}: a linked fee must be in EUR or in the transaction's currency ({tx_currency})",
+            )
+        resolved.append((fee.ticker, fee.amount, currency))
+    return resolved
+
+
 async def _create_fee_transaction(
-    db: AsyncSession, tx: Transaction, fee_amount: float, fee_ticker: str,
+    db: AsyncSession, tx: Transaction, fee_ticker: str, fee_amount: float, fee_currency: str,
 ) -> Transaction:
-    """Create and balance-stamp an auto-linked courtage/TTF Frais transaction for `tx`, then
-    apply its cash impact. Shared by create_transaction_core (initial creation) and
-    update_transaction_core (fee recreation on edit) — identical shape in both; only the
-    calling loop's fee-amount/ticker tuple construction differs (Optional-vs-required fields)."""
+    """Create and balance-stamp a linked Frais transaction for `tx`, then apply its cash
+    impact. The amount is in the fee's own currency (EUR or tx's currency); its EUR
+    equivalent uses tx's own exchange rate, never another rate, so "fee deducted before
+    conversion" and "fee converted on its own" give the same EUR result (issue #173)."""
+    rate = 1.0 if fee_currency == "EUR" else tx.exchange_rate
+    fee_eur = fee_amount * rate
     fee_tx = Transaction(
         portfolio_id=tx.portfolio_id,
         account_id=tx.account_id,
         date=tx.date,
         type="Frais",
         ticker=fee_ticker,
-        currency="EUR",
-        exchange_rate=1.0,
+        currency=fee_currency,
+        exchange_rate=rate,
         quantity=-1,
         unit_price=fee_amount,
-        unit_price_eur=fee_amount,
+        unit_price_eur=fee_eur,
         total_amount=-fee_amount,
-        total_amount_eur=-fee_amount,
+        total_amount_eur=-fee_eur,
         linked_transaction_id=tx.id,
     )
     db.add(fee_tx)
     await db.flush()
     prev_fee_balance = await _prev_balance_eur(db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.date, fee_tx.id)
     if prev_fee_balance is not None:
-        fee_tx.balance_eur = _no_neg_zero(r2(prev_fee_balance - fee_amount))
-        fee_tx.balance_currency = fee_tx.balance_eur
-    await _update_account_cash_balance(db, tx.account_id, tx.portfolio_id, -fee_amount, fee_tx.type, fee_tx.ticker, fee_tx.operation)
+        fee_tx.balance_eur = _no_neg_zero(r2(prev_fee_balance - fee_eur))
+        if fee_currency == "EUR":
+            fee_tx.balance_currency = fee_tx.balance_eur
+        else:
+            prev_curr = await _prev_balance_currency(
+                db, fee_tx.account_id, fee_tx.portfolio_id, fee_currency, fee_tx.date, fee_tx.id,
+            )
+            if prev_curr is not None:
+                fee_tx.balance_currency = _no_neg_zero(r2(prev_curr - fee_amount))
+    await _update_account_cash_balance(db, tx.account_id, tx.portfolio_id, -fee_eur, fee_tx.type, fee_tx.ticker, fee_tx.operation)
     # Retroactive update: a fee entered for a backfilled past transaction must shift the
     # running balance_eur/balance_currency of every already-existing later transaction too —
-    # same as the main transaction's own propagation a few lines up in the caller. Without
-    # this, a courtage fee recorded for a date earlier than transactions already in the
-    # ledger silently never reaches their displayed "Contrevaleur solde EUR".
-    await _propagate_balance_eur_delta(db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.date, fee_tx.id, -fee_amount)
+    # same as the main transaction's own propagation in the caller. Without this, a fee
+    # recorded for a date earlier than transactions already in the ledger silently never
+    # reaches their displayed "Contrevaleur solde EUR".
+    await _propagate_balance_eur_delta(db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.date, fee_tx.id, -fee_eur)
+    if fee_currency != "EUR":
+        await _propagate_balance_currency_delta(
+            db, fee_tx.account_id, fee_tx.portfolio_id, fee_currency, fee_tx.date, fee_tx.id, -fee_amount,
+        )
     return fee_tx
+
+
+async def _remove_fee_transaction(db: AsyncSession, fee_tx: Transaction) -> None:
+    """Exact reverse of _create_fee_transaction: restores the cash balance and shifts every
+    later running balance back, then deletes the row."""
+    await _update_account_cash_balance(db, fee_tx.account_id, fee_tx.portfolio_id, -fee_tx.total_amount_eur, fee_tx.type, fee_tx.ticker, fee_tx.operation)
+    await _propagate_balance_eur_delta(
+        db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.date, fee_tx.id, -fee_tx.total_amount_eur,
+        synchronize_session=False,
+    )
+    if fee_tx.currency != "EUR":
+        await _propagate_balance_currency_delta(
+            db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.currency, fee_tx.date, fee_tx.id, -fee_tx.total_amount,
+        )
+    await db.delete(fee_tx)
+
+
+async def _sync_linked_fees(
+    db: AsyncSession, tx: Transaction, lines: list[tuple[str, float, str]], rate_changed: bool,
+) -> None:
+    """Makes tx's linked fees match `lines`. A linked fee that already matches a line (same
+    ticker and amount, same date as tx, and tx's rate unchanged for a non-EUR fee) is left
+    completely untouched — re-saving a transaction without changing its fees must never
+    rewrite them, whatever rate or rounding they were originally recorded with. Every other
+    existing fee is removed (fully reversed) and every unmatched line is created."""
+    existing = list((await db.execute(
+        select(Transaction).where(Transaction.linked_transaction_id == tx.id).order_by(Transaction.id)
+    )).scalars().all())
+    to_create = []
+    for ticker, amount, currency in lines:
+        match = next((
+            f for f in existing
+            if f.ticker == ticker and abs(f.unit_price - amount) < 0.005 and f.date == tx.date
+            and not (rate_changed and f.currency != "EUR")
+        ), None)
+        if match is not None:
+            existing.remove(match)
+        else:
+            to_create.append((ticker, amount, currency))
+    for fee_tx in existing:
+        await _remove_fee_transaction(db, fee_tx)
+    if existing:
+        await db.flush()
+    for ticker, amount, currency in to_create:
+        await _create_fee_transaction(db, tx, ticker, amount, currency)
 
 
 async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> Transaction:
@@ -302,7 +438,9 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
             detail="Broker does not belong to the specified portfolio",
         )
 
-    tx = Transaction(**body.model_dump(exclude={"courtage_eur", "ttf_eur", "additional_executions"}))
+    fee_lines = await _resolve_fee_lines(db, body.fees, body.type, body.operation, body.currency)
+
+    tx = Transaction(**body.model_dump(exclude={"fees", "additional_executions"}))
     db.add(tx)
     await db.flush()  # get tx.id before updating account and balance
 
@@ -337,18 +475,8 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
     # Retroactive update for non-EUR balance_currency: propagate to subsequent
     # transactions in the same currency on the same account.
     if tx.currency != "EUR" and tx.balance_currency is not None and tx.total_amount != 0 and _contributes_to_ledger(tx.operation):
-        await db.execute(
-            sa_update(Transaction)
-            .where(
-                Transaction.account_id == tx.account_id,
-                Transaction.portfolio_id == tx.portfolio_id,
-                Transaction.currency == tx.currency,
-                Transaction.balance_currency.isnot(None),
-                Transaction.id != tx.id,
-                (Transaction.date > tx.date) |
-                ((Transaction.date == tx.date) & (Transaction.id > tx.id)),
-            )
-            .values(balance_currency=sa_func.round(cast(Transaction.balance_currency + tx.total_amount, Numeric), 2))
+        await _propagate_balance_currency_delta(
+            db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id, tx.total_amount,
         )
 
     # Any transaction affects the account cash balance (deposit, buy, sell, fee, dividend)
@@ -392,16 +520,10 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
                         sibling.balance_currency = _no_neg_zero(r2(prev_sib_curr_balance + sibling.total_amount))
         await _update_account_cash_balance(db, tx.account_id, tx.portfolio_id, sibling.total_amount_eur, sibling.type, sibling.ticker, sibling.operation)
 
-    # Auto-create linked fee transactions (brokerage + TTF) for Actif buys/sells.
-    # Dedicated FRAIS.* tickers (not the parent asset's ticker) so fee_type can be
-    # derived uniformly from the product, matching historical pre-regression data.
-    if body.type == "Actif":
-        for fee_amount, fee_ticker in (
-            (body.courtage_eur, "FRAIS.COURTAGE.EUR"),
-            (body.ttf_eur, "FRAIS.TTF.EUR"),
-        ):
-            if fee_amount > 0:
-                await _create_fee_transaction(db, tx, fee_amount, fee_ticker)
+    # Linked fee rows, each on its own FRAIS.* product (never the parent asset's ticker) so
+    # fee_type is derived uniformly from the product.
+    for ticker, amount, currency in fee_lines:
+        await _create_fee_transaction(db, tx, ticker, amount, currency)
 
     return tx
 
@@ -412,15 +534,22 @@ async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: 
     the router stays a thin wrapper for every mutating endpoint, not just create."""
     old_total_eur = tx.total_amount_eur
     old_date = tx.date
+    old_rate = tx.exchange_rate
 
-    updates = body.model_dump(exclude_unset=True)
+    updates = body.model_dump(exclude_unset=True, exclude={"fees"})
     date_changed = "date" in updates and updates["date"] != old_date
+    # Only a real change counts: the edit form resends every field, and recomputing the
+    # derived EUR amounts of an untouched row would silently rewrite historical values stored
+    # with a different rounding (and shift every later running balance by that difference).
+    amounts_changed = any(
+        f in updates and updates[f] != getattr(tx, f) for f in ("exchange_rate", "quantity", "unit_price")
+    )
 
     for field, value in updates.items():
         setattr(tx, field, value)
 
     # Recompute derived fields if price/qty/rate changed
-    if any(f in updates for f in ("exchange_rate", "quantity", "unit_price")):
+    if amounts_changed:
         tx.unit_price_eur = tx.unit_price * tx.exchange_rate
         tx.total_amount = tx.quantity * tx.unit_price
         tx.total_amount_eur = tx.total_amount * tx.exchange_rate
@@ -506,33 +635,15 @@ async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: 
 
             await _update_account_cash_balance(db, tx.account_id, tx.portfolio_id, delta, tx.type, tx.ticker, tx.operation)
 
-    # Update linked fee transactions (brokerage + TTF) if new values are provided
-    # Skip if transaction is a fractional sibling (it never owns fees)
-    # or if it's a fractional parent with siblings (fees managed at order creation)
-    has_siblings = (await db.execute(
-        select(Transaction.id).where(Transaction.fractional_parent_id == tx.id).limit(1)
-    )).scalar_one_or_none() is not None
-    is_fractional = tx.fractional_parent_id is not None or has_siblings
-
-    if (body.courtage_eur is not None or body.ttf_eur is not None) and not is_fractional:
-        # Delete existing linked Frais and reverse their cash impact
-        children_result = await db.execute(
-            select(Transaction).where(Transaction.linked_transaction_id == tx.id)
-        )
-        for child in children_result.scalars().all():
-            await _update_account_cash_balance(db, child.account_id, child.portfolio_id, -child.total_amount_eur, child.type, child.ticker, child.operation)
-            await db.delete(child)
-        # Recreate with new values. Dedicated FRAIS.* tickers (not the parent asset's
-        # ticker) so fee_type can be derived uniformly from the product.
-        for fee_amount, fee_ticker in (
-            (body.courtage_eur or 0, "FRAIS.COURTAGE.EUR"),
-            (body.ttf_eur or 0, "FRAIS.TTF.EUR"),
-        ):
-            if fee_amount > 0:
-                # Same logic as auto-created fees on create_transaction (via
-                # _create_fee_transaction) — otherwise it stays null and masks the
-                # parent's balance in the UI (highest id per day/currency wins).
-                await _create_fee_transaction(db, tx, fee_amount, fee_ticker)
+    # Sync linked fees when a list is provided. Skipped for a fractional sibling (it never
+    # owns fees) or a fractional parent with siblings (fees managed at order creation).
+    if body.fees is not None:
+        has_siblings = (await db.execute(
+            select(Transaction.id).where(Transaction.fractional_parent_id == tx.id).limit(1)
+        )).scalar_one_or_none() is not None
+        if tx.fractional_parent_id is None and not has_siblings:
+            lines = await _resolve_fee_lines(db, body.fees, tx.type, tx.operation, tx.currency)
+            await _sync_linked_fees(db, tx, lines, rate_changed=tx.exchange_rate != old_rate)
 
     return tx
 

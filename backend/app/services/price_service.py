@@ -4,6 +4,7 @@ from datetime import date
 from typing import Optional
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import aliased
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,7 +100,8 @@ async def get_forex_position_adjustments(
 
     - Fees paid in that position's currency — e.g. FRAIS.COURTAGE.JPY (type=Frais,
       currency=JPY, total_amount=-165) reduces the JPYEUR=X position; its quantity=-1 is a
-      fee-event count, not JPY units, so total_amount carries the real deduction.
+      fee-event count, not JPY units, so total_amount carries the real deduction. A fee
+      linked to a share trade is excluded (issue #173), see not_linked_to_a_security.
     - Income booked on the forex ticker itself — e.g. interest credited in JPY (type=Revenu,
       ticker=JPYEUR=X, currency=JPY, total_amount=50) increases the JPYEUR=X position.
 
@@ -139,11 +141,12 @@ async def get_forex_position_adjustments(
     if not ticker_rows:
         return {}
 
-    def _sum_by(type_: str, key_column, keys: list[str]) -> dict:
+    def _sum_by(type_: str, key_column, keys: list[str], *extra_clauses):
         clauses = [
             Transaction.portfolio_id == portfolio_id,
             Transaction.type == type_,
             key_column.in_(keys),
+            *extra_clauses,
         ]
         if as_of is not None:
             clauses.append(Transaction.date <= as_of)
@@ -153,8 +156,21 @@ async def get_forex_position_adjustments(
         return select(*group_by, func.sum(Transaction.total_amount).label("adj")) \
             .where(*clauses).group_by(*group_by)
 
+    # A fee linked to a non-Cash parent (a commission on a share trade) never touches a forex
+    # position: it is already deducted from that trade's realized PV, and the trade itself
+    # never moves a forex position. Standalone fees and fees linked to a forex trade still do.
+    parent = aliased(Transaction)
+    parent_product = aliased(Product)
+    not_linked_to_a_security = or_(
+        Transaction.linked_transaction_id.is_(None),
+        select(parent.id)
+        .join(parent_product, parent_product.ticker == parent.ticker)
+        .where(parent.id == Transaction.linked_transaction_id, parent_product.instrument_type == "Cash")
+        .exists(),
+    )
+
     fee_rows = (await db.execute(
-        _sum_by("Frais", Transaction.currency, list({r.currency for r in ticker_rows}))
+        _sum_by("Frais", Transaction.currency, list({r.currency for r in ticker_rows}), not_linked_to_a_security)
     )).all()
     income_rows = (await db.execute(
         _sum_by("Revenu", Transaction.ticker, list({r.ticker for r in ticker_rows}))

@@ -42,6 +42,8 @@ import { isWeekendNewYork } from '../utils/commission';
 import { parseNumericInput } from '../utils/numericInput';
 import { TRANSACTION_TYPES, LIQUIDITE_TICKER } from '../utils/transactionConstants';
 import { useTransactionForm, defaultExecRow } from '../hooks/useTransactionForm';
+import FeeLinesEditor from '../components/FeeLinesEditor';
+import { totalFeesEur } from '../utils/feeLines';
 
 // Use centralized fr-FR formatters
 const formatQty = (val: number) => fmtQty(val);
@@ -62,7 +64,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
   const { t } = useTranslation();
   const {
     form, setForm, setField, error, isEditing, isLoading,
-    accounts, selectedAccount, filteredProducts,
+    accounts, selectedAccount, filteredProducts, products, feeProducts, setFees,
     flatFee, setFlatFee,
     direction, setDirection,
     operationType, setOperationType,
@@ -194,7 +196,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
                 <Button variant={operationType === 'grant' ? 'primary' : 'control'} size="sm"
                   onClick={() => {
                     setOperationType('grant');
-                    setForm((prev) => ({ ...prev, unit_price: 0, courtage_eur: 0, ttf_eur: 0 }));
+                    setForm((prev) => ({ ...prev, unit_price: 0 }));
                   }}>🎁 {t('transactions.direction.grant')}</Button>
               </div>
             </FormGroup>
@@ -279,27 +281,18 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
             onChange={(e) => setField('quantity', parseNumericInput(e.target.value))}
             style={{ width: '160px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
           />
-          {/* Retrait fee — auto-filled */}
-          {direction === 'withdrawal' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.5rem' }}>
-              <span style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{t('transactions.withdrawalFee')}</span>
-              <input
-                type="number" min={0} step={0.01}
-                value={form.courtage_eur}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => setField('courtage_eur', parseNumericInput(e.target.value))}
-                style={{ width: '90px', padding: '4px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.9rem' }}
-              />
-              <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>€</span>
-              {selectedAccount?.withdrawal_first_free && (
-                <span style={{ fontSize: '0.78rem', color: '#0066CC' }}>
-                  {monthWithdrawals.filter(tx => tx.quantity < 0).length === 0
-                    ? t('transactions.firstWithdrawalFree')
-                    /* v8 ignore next -- @preserve */
-                    : t('transactions.subsequentWithdrawal')
-                  }
-                </span>
-              )}
+          {/* Linked fees — a withdrawal's broker fee is auto-filled on the EUR courtage line */}
+          <div style={{ marginTop: '0.75rem' }}>
+            <FeeLinesEditor lines={form.fees} onChange={setFees} feeProducts={feeProducts}
+              products={products} exchangeRate={form.exchange_rate} />
+          </div>
+          {direction === 'withdrawal' && selectedAccount?.withdrawal_first_free && (
+            <div style={{ fontSize: '0.78rem', color: '#0066CC', marginTop: '0.25rem' }}>
+              {monthWithdrawals.filter(tx => tx.quantity < 0).length === 0
+                ? t('transactions.firstWithdrawalFree')
+                /* v8 ignore next -- @preserve */
+                : t('transactions.subsequentWithdrawal')
+              }
             </div>
           )}
         </FormGroup>
@@ -574,40 +567,17 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
         />
       </FormGroup>}
 
-      {/* Courtage + TTF — uniquement pour les Actifs (pas Dépôt/Retrait) */}
-      {form.type === 'Actif' && (
+      {/* Linked fees — Actif only (a grant never carries fees), each in its own currency */}
+      {form.type === 'Actif' && operationType !== 'grant' && (
         <div style={{ background: '#f5f5f5', borderRadius: 6, padding: '0.75rem 1rem', marginBottom: '1rem' }}>
           <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <FormGroup label={t('transactions.fields.brokerage')} fieldId="tx-courtage" style={{ margin: 0 }}>
-              <input
-                id="tx-courtage"
-                type="number"
-                min={0}
-                step={0.01}
-                value={form.courtage_eur}
-                disabled={operationType === 'grant'}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => setField('courtage_eur', parseNumericInput(e.target.value))}
-                style={{ width: '100px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem', opacity: operationType === 'grant' ? 0.5 : 1 }}
-              />
-            </FormGroup>
-            <FormGroup label={t('transactions.fields.ttf')} fieldId="tx-ttf" style={{ margin: 0 }}>
-              <input
-                id="tx-ttf"
-                type="number"
-                min={0}
-                step={0.01}
-                value={form.ttf_eur}
-                disabled={operationType === 'sell' || operationType === 'grant'}
-                onFocus={(e) => e.target.select()}
-                onChange={(e) => setField('ttf_eur', parseNumericInput(e.target.value))}
-                style={{ width: '100px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem', opacity: (operationType === 'sell' || operationType === 'grant') ? 0.5 : 1 }}
-              />
-            </FormGroup>
+            <FeeLinesEditor lines={form.fees} onChange={setFees} feeProducts={feeProducts}
+              products={products} exchangeRate={form.exchange_rate}
+              disabled={!!editingTx?.fractional_parent_id} />
             <div style={{ fontSize: '0.85rem', color: '#6A6E73', paddingBottom: '0.35rem' }}>
               {t('transactions.totalCost')}{' '}
               <strong>
-                {formatEUR(Math.abs(form.quantity * form.unit_price * form.exchange_rate) + form.courtage_eur + (operationType === 'buy' ? form.ttf_eur : 0))}
+                {formatEUR(Math.abs(form.quantity * form.unit_price * form.exchange_rate) + totalFeesEur(form.fees, products, form.exchange_rate))}
               </strong>
             </div>
           </div>

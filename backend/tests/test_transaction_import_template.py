@@ -32,6 +32,8 @@ async def _seed_full_reference_data(db_session, uid_suffix):
         Product(ticker="JPYEUR=X", name="JPY", category="Actif", instrument_type="Cash", currency="EUR"),
         Product(ticker=f"OR.{uid_suffix}", name="Or physique", category="Actif", instrument_type="Or physique", currency="EUR"),
         Product(ticker=f"FRAIS.{uid_suffix}", name="Tenue de compte", category="Frais", fee_type="Tenue de compte", currency="EUR"),
+        # A USD fee product, so the template's USD purchase gets a USD "Frais lié" example row.
+        Product(ticker=f"FRAIS.USD.{uid_suffix}", name="Courtage USD", category="Frais", fee_type="Courtage", currency="USD"),
     ]
     for p in products:
         db_session.add(p)

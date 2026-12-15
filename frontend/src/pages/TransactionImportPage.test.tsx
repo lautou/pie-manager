@@ -31,7 +31,7 @@ const okRow = {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
     date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'FLXC.DE',
     currency: 'EUR', exchange_rate: 1, quantity: -10, unit_price: 45.2,
-    courtage_eur: 2.5, ttf_eur: 0,
+    fees: [{ ticker: 'FRAIS.COURTAGE.EUR', amount: 2.5, currency: 'EUR' }], linked_to_row: null,
   },
   errors: [], warnings: [], duplicate_of: null,
 };
@@ -47,7 +47,7 @@ const dbDuplicateRow = {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
     date: '2026-01-06', type: 'Actif', operation: 'Vente', ticker: 'FLXC.DE',
     currency: 'EUR', exchange_rate: 1, quantity: 5, unit_price: 47.1,
-    courtage_eur: 0, ttf_eur: 0,
+    fees: [], linked_to_row: null,
   },
   errors: [], warnings: [], duplicate_of: { kind: 'db', transaction_id: 42, row_number: null },
 };
@@ -58,7 +58,7 @@ const fileDuplicateRow = {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
     date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'FLXC.DE',
     currency: 'EUR', exchange_rate: 1, quantity: -10, unit_price: 45.2,
-    courtage_eur: 2.5, ttf_eur: 0,
+    fees: [{ ticker: 'FRAIS.COURTAGE.EUR', amount: 2.5, currency: 'EUR' }], linked_to_row: null,
   },
   errors: [], warnings: [], duplicate_of: { kind: 'file', transaction_id: null, row_number: 2 },
 };
@@ -69,7 +69,7 @@ const warningRow = {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
     date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'FLXC.DE',
     currency: 'EUR', exchange_rate: 1, quantity: -10, unit_price: 45.2,
-    courtage_eur: 0, ttf_eur: 1.5,
+    fees: [{ ticker: 'FRAIS.TTF.EUR', amount: 1.5, currency: 'EUR' }], linked_to_row: null,
   },
   errors: [], warnings: ["TTF (EUR) renseignée mais le produit 'FLXC.DE' n'est pas marqué éligible TTF."],
   duplicate_of: null,
@@ -183,6 +183,42 @@ describe('TransactionImportPage', () => {
     selectFile(input, new File(['x'], 'import.xlsx'));
 
     await waitFor(() => expect(screen.getByText(/n'est pas marqué éligible TTF/)).toBeInTheDocument());
+  });
+
+  it('shows each fee line in its own currency, and a "Frais lié" row as attached to its parent', async () => {
+    const usdSale = {
+      ...okRow, row_number: 7, sens: 'Vente',
+      resolved: {
+        ...okRow.resolved, currency: 'USD', exchange_rate: 0.92, quantity: 5,
+        fees: [
+          { ticker: 'FRAIS.COURTAGE.USD', amount: 7.95, currency: 'USD' },
+          { ticker: 'FRAIS.BOURSE.USD', amount: 0.03, currency: 'USD' },
+        ],
+      },
+    };
+    const feeRow = {
+      ...okRow, row_number: 8, sens: 'Frais lié',
+      resolved: { ...okRow.resolved, ticker: 'FRAIS.COURTAGE.USD', fees: [], linked_to_row: 7 },
+    };
+    const mutateAsync = vi.fn().mockResolvedValue({
+      rows: [usdSale, feeRow],
+      summary: { total_rows: 2, ok: 2, errors: 0, duplicates: 0 },
+    });
+    mockUseValidateImport.mockReturnValue({ mutateAsync, isPending: false });
+
+    const { container } = render(<TransactionImportPage />);
+    selectFile(container.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'import.xlsx'));
+
+    await waitFor(() => expect(screen.getByText('FRAIS.COURTAGE.USD 7.95 USD, FRAIS.BOURSE.USD 0.03 USD')).toBeInTheDocument());
+    expect(screen.getByText('Frais de la ligne 7')).toBeInTheDocument();
+
+    // The fee row's checkbox follows its parent's and cannot be toggled on its own.
+    const parentBox = container.querySelector('#import-include-7') as HTMLInputElement;
+    const feeBox = container.querySelector('#import-include-8') as HTMLInputElement;
+    expect(feeBox.disabled).toBe(true);
+    expect(feeBox.checked).toBe(true);
+    fireEvent.click(parentBox);
+    await waitFor(() => expect(feeBox.checked).toBe(false));
   });
 
   it('an ok row with no warnings renders no error-column text', async () => {

@@ -52,6 +52,7 @@ vi.mock('../api/queries', () => ({
   addTickerToPool: vi.fn().mockResolvedValue(undefined),
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
+  updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
 }));
 
 vi.mock('../hooks/useAutoRefresh', () => ({

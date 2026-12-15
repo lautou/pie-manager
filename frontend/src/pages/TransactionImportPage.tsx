@@ -43,6 +43,16 @@ function RowDetail({ row }: { row: ImportRowResult }) {
   return row.warnings.length > 0 ? <span>{row.warnings.join(' ')}</span> : null;
 }
 
+// Fee lines of a transaction row, each in its own currency; a "Frais lié" row points at the
+// row it is attached to instead (it is imported as one of that row's fees).
+function FeesCell({ row }: { row: ImportRowResult }) {
+  const { t } = useTranslation();
+  const resolved = row.resolved;
+  if (resolved?.linked_to_row != null) return <span>{t('import.linkedTo', { row: resolved.linked_to_row })}</span>;
+  if (!resolved || resolved.fees.length === 0) return <span>—</span>;
+  return <span>{resolved.fees.map((f) => `${f.ticker} ${f.amount} ${f.currency}`).join(', ')}</span>;
+}
+
 export default function TransactionImportPage() {
   const { t } = useTranslation();
   const { portfolioId } = useParams<{ portfolioId: string }>();
@@ -192,8 +202,7 @@ export default function TransactionImportPage() {
                     <Th>{t('import.columns.quantity')}</Th>
                     <Th>{t('import.columns.unitPrice')}</Th>
                     <Th>{t('import.columns.currency')}</Th>
-                    <Th>{t('import.columns.brokerage')}</Th>
-                    <Th>{t('import.columns.ttf')}</Th>
+                    <Th>{t('import.columns.fees')}</Th>
                     <Th>{t('import.columns.error')}</Th>
                   </Tr>
                 </Thead>
@@ -204,8 +213,8 @@ export default function TransactionImportPage() {
                         <Checkbox
                           id={`import-include-${row.row_number}`}
                           aria-label={t('import.columns.include')}
-                          isChecked={included.has(row.row_number)}
-                          isDisabled={row.status === 'error'}
+                          isChecked={included.has(row.resolved?.linked_to_row ?? row.row_number)}
+                          isDisabled={row.status === 'error' || row.resolved?.linked_to_row != null}
                           onChange={(_e, checked) => toggleRow(row.row_number, checked)}
                         />
                       </Td>
@@ -219,8 +228,7 @@ export default function TransactionImportPage() {
                       <Td dataLabel={t('import.columns.quantity')}>{row.resolved?.quantity ?? '—'}</Td>
                       <Td dataLabel={t('import.columns.unitPrice')}>{row.resolved?.unit_price ?? '—'}</Td>
                       <Td dataLabel={t('import.columns.currency')}>{row.resolved?.currency ?? '—'}</Td>
-                      <Td dataLabel={t('import.columns.brokerage')}>{row.resolved?.courtage_eur ?? '—'}</Td>
-                      <Td dataLabel={t('import.columns.ttf')}>{row.resolved?.ttf_eur ?? '—'}</Td>
+                      <Td dataLabel={t('import.columns.fees')}><FeesCell row={row} /></Td>
                       <Td dataLabel={t('import.columns.error')}><RowDetail row={row} /></Td>
                     </Tr>
                   ))}

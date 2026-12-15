@@ -4,7 +4,7 @@ paths: ["backend/alembic/versions/*.py"]
 
 For the general methodology (why `pytest`'s `create_all`-based fixtures never exercise real
 Alembic migration SQL, and how to test a data-migrating revision against a throwaway
-container), see `~/.claude/rules/alembic-migration-testing.md`.
+container), see `~/.claude/rules/perso-alembic-migration-testing.md`.
 
 **PIE Manager's own instance of this bug**, kept here as the concrete example: migration
 `mm66nn77oo88` retargeted historical fee-transaction rows via 3 sequential `UPDATE`

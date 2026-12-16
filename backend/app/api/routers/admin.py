@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
 import json
-import os
-import subprocess
-import tempfile
 from datetime import date, timedelta, datetime
 from typing import Optional
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy import text
@@ -17,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.tasks import job_runs
-from app.core.config import settings
+from app.services.backup_service import dump_database, restore_dump
 from app.core.database import get_db
 from app.core.pgq import get_pgq_queries
 
@@ -28,148 +24,23 @@ def yesterday() -> date:
     return date.today() - timedelta(days=1)
 
 
-def _pg_conn_args() -> tuple[list[str], dict[str, str]]:
-    """Parse DATABASE_URL → (psql/pg_dump connection args, env with PGPASSWORD)."""
-    url = settings.database_url.replace("postgresql+asyncpg://", "postgresql://")
-    p = urlparse(url)
-    args = [
-        "-h", p.hostname or "localhost",
-        "-p", str(p.port or 5432),
-        "-U", p.username or "pie",
-        "-d", (p.path or "/pie_db").lstrip("/"),
-    ]
-    env = os.environ.copy()
-    env["PGPASSWORD"] = p.password or ""
-    return args, env
-
-
-# ── Backup — pg_dump custom format (binary, compressed) ───────────────────
+# ── Backup and restore, see backup_service ─────────────────────────────────
 
 @router.get("/backup")
 async def download_backup():
     """Full pg_dump backup in custom binary format (.dump) — compressed, fast restore."""
-    conn_args, env = _pg_conn_args()
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"pie_backup_{timestamp}.dump"
-
-    try:
-        result = subprocess.run(
-            ["pg_dump", *conn_args,
-             "--format=custom",
-             "--no-owner", "--no-privileges"],
-            capture_output=True, env=env,
-        )
-    except OSError as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not launch pg_dump: {exc}",
-        ) from exc
-    if result.returncode != 0:
-        raise HTTPException(
-            status_code=500,
-            detail=f"pg_dump failed: {result.stderr.decode(errors='replace')[:400]}",
-        )
+    filename = f"pie_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.dump"
     return StreamingResponse(
-        iter([result.stdout]),
+        iter([dump_database()]),
         media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
-# ── Restore — pg_restore --single-transaction ──────────────────────────────
-
-def _reset_public_schema(conn_args: list[str], env: dict[str, str]) -> None:
-    """
-    Drop and recreate the public schema before restoring.
-
-    pg_restore --clean --if-exists only drops/recreates objects that are present IN THE DUMP
-    FILE — it never touches a table that exists in the live database but is absent from the
-    dump. Restoring a backup older than a migration that has since added a table therefore
-    leaves that newer table in place (orphaned) while alembic_version reverts to the backup's
-    older revision, so the next app startup tries to re-run that migration and fails with a
-    duplicate-object error. Confirmed live: a Windows install crash-looped with
-    `asyncpg.exceptions.DuplicateTableError` on `bond_perf_configs` after restoring a backup
-    taken before that table's migration existed. Resetting the schema first guarantees the
-    post-restore state matches the dump exactly, with no leftover objects of any kind.
-    """
-    result = subprocess.run(
-        ["psql", *conn_args, "-c", "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"],
-        capture_output=True, env=env,
-    )
-    if result.returncode != 0:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not reset schema before restore: "
-                    f"{result.stderr.decode(errors='replace')[:400]}",
-        )
-
-
 @router.post("/restore")
 async def restore_backup(file: UploadFile = File(...)):
-    """
-    Restore a pg_dump custom-format backup via pg_restore.
-    The public schema is dropped and recreated first (see _reset_public_schema), then
-    pg_restore reloads it from the dump — --clean --if-exists is kept for defense in depth
-    but is a no-op against an already-empty schema.
-    """
-    if not file.filename or not file.filename.endswith(".dump"):
-        raise HTTPException(status_code=400, detail="Fichier .dump requis")
-
-    sql_bytes = await file.read()
-    if len(sql_bytes) < 100:
-        raise HTTPException(status_code=400, detail="Fichier trop petit ou vide")
-
-    conn_args, env = _pg_conn_args()
-
-    with tempfile.NamedTemporaryFile(suffix=".dump", delete=False) as tmp:
-        tmp.write(sql_bytes)
-        tmpfile = tmp.name
-
-    try:
-        _reset_public_schema(conn_args, env)
-    except OSError as exc:
-        os.unlink(tmpfile)
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not launch psql: {exc}",
-        ) from exc
-    except HTTPException:
-        os.unlink(tmpfile)
-        raise
-
-    try:
-        result = subprocess.run(
-            ["pg_restore", *conn_args,
-             "--clean", "--if-exists", "--no-owner", "--no-privileges",
-             # No --single-transaction: pg_dump v17 injects SET transaction_timeout
-             # which PostgreSQL 16 does not recognise. Without --single-transaction,
-             # pg_restore continues despite this non-critical error.
-             tmpfile],
-            capture_output=True, env=env,
-        )
-    except OSError as exc:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not launch pg_restore: {exc}",
-        ) from exc
-    finally:
-        os.unlink(tmpfile)
-
-    if result.returncode != 0:
-        # errors='replace': pg_restore's stderr encoding depends on the OS console codepage
-        # (e.g. cp1252 on a French-locale Windows install), not necessarily UTF-8 — a raw
-        # .decode() can raise UnicodeDecodeError on an accented character, crashing this
-        # handler before it ever gets to report the real underlying pg_restore error.
-        stderr_text = result.stderr.decode(errors="replace")
-        error_lines = [line for line in stderr_text.splitlines() if "error:" in line.lower()]
-        critical = [line for line in error_lines if "transaction_timeout" not in line]
-        # Fatal if: critical errors OR non-empty stderr with no known "error:" lines
-        if critical or (not error_lines and stderr_text.strip()):
-            raise HTTPException(
-                status_code=500,
-                detail=f"Restore failed: {chr(10).join((critical or [stderr_text[:400]])[:5])}",
-            )
-        # Otherwise: only transaction_timeout (non-critical on PG16) → success
+    """Restore a pg_dump custom-format backup (see backup_service.restore_dump)."""
+    restore_dump(file.filename, await file.read())
     return {"status": "ok", "message": "Restore completed successfully."}
 
 

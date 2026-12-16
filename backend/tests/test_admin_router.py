@@ -61,7 +61,7 @@ async def test_backup_returns_sql_from_pg_dump():
     fake_sql = b"-- pg_dump backup\nDROP TABLE IF EXISTS transactions;\nCREATE TABLE transactions ();\n"
     mock_proc = _make_proc(stdout=fake_sql)
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc) as mock_run:
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc) as mock_run:
         async with _client() as client:
             r = await client.get("/api/admin/backup")
 
@@ -79,7 +79,7 @@ async def test_backup_pg_dump_failure_returns_500():
     """pg_dump returncode != 0 → 500 with stderr detail."""
     mock_proc = _make_proc(returncode=1, stderr=b"pg_dump: connection refused")
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc):
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc):
         async with _client() as client:
             r = await client.get("/api/admin/backup")
 
@@ -94,7 +94,7 @@ async def test_backup_non_utf8_stderr_does_not_crash():
     live."""
     mock_proc = _make_proc(returncode=1, stderr=b"pg_dump: erreur : \xe9chec de connexion")
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc):
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc):
         async with _client() as client:
             r = await client.get("/api/admin/backup")
 
@@ -108,7 +108,7 @@ async def test_backup_pg_dump_not_found_returns_clean_500():
     subprocess.run raising OSError (e.g. pg_dump.exe not launchable — Defender/AV block,
     missing binary) → a clean HTTPException detail, not an unhandled-exception bare 500.
     """
-    with patch("app.api.routers.admin.subprocess.run", side_effect=FileNotFoundError("pg_dump")):
+    with patch("app.services.backup_service.subprocess.run", side_effect=FileNotFoundError("pg_dump")):
         async with _client() as client:
             r = await client.get("/api/admin/backup")
 
@@ -121,7 +121,7 @@ async def test_backup_content_disposition_header():
     """Response carries a Content-Disposition attachment header with .dump filename."""
     mock_proc = _make_proc(stdout=b"-- backup\n")
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc):
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc):
         async with _client() as client:
             r = await client.get("/api/admin/backup")
 
@@ -138,7 +138,7 @@ async def test_backup_content_disposition_header():
 @pytest.mark.asyncio
 async def test_restore_wrong_extension_returns_400():
     """Non-.dump file extension → 400 before subprocess is called."""
-    with patch("app.api.routers.admin.subprocess.run") as mock_run:
+    with patch("app.services.backup_service.subprocess.run") as mock_run:
         async with _client() as client:
             r = await client.post(
                 "/api/admin/restore",
@@ -152,7 +152,7 @@ async def test_restore_wrong_extension_returns_400():
 @pytest.mark.asyncio
 async def test_restore_file_too_small_returns_400():
     """File smaller than 100 bytes → 400 before subprocess is called."""
-    with patch("app.api.routers.admin.subprocess.run") as mock_run:
+    with patch("app.services.backup_service.subprocess.run") as mock_run:
         async with _client() as client:
             r = await client.post(
                 "/api/admin/restore",
@@ -177,7 +177,7 @@ async def test_restore_resets_schema_before_pg_restore():
     sql = b"-- pg_dump backup\n" + b"DROP TABLE IF EXISTS t;\n" * 10  # > 100 bytes
     mock_proc = _make_proc(returncode=0)
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc) as mock_run:
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc) as mock_run:
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -200,7 +200,7 @@ async def test_restore_schema_reset_failure_returns_500():
     sql = b"-- backup\n" + b"x" * 120
     mock_proc = _make_proc(returncode=1, stderr=b"ERROR: permission denied for schema public")
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc) as mock_run:
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc) as mock_run:
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -218,7 +218,7 @@ async def test_restore_schema_reset_not_found_returns_clean_500():
     """
     sql = b"-- backup\n" + b"x" * 120
 
-    with patch("app.api.routers.admin.subprocess.run", side_effect=FileNotFoundError("psql")):
+    with patch("app.services.backup_service.subprocess.run", side_effect=FileNotFoundError("psql")):
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -239,8 +239,8 @@ async def test_restore_temp_file_cleaned_up_on_schema_reset_failure():
         deleted_files.append(path)
         real_unlink(path)
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc), \
-         patch("app.api.routers.admin.os.unlink", side_effect=capture_unlink):
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc), \
+         patch("app.services.backup_service.os.unlink", side_effect=capture_unlink):
         async with _client() as client:
             await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -262,7 +262,7 @@ async def test_restore_valid_sql_calls_psql_and_returns_200():
     sql = b"-- pg_dump backup\n" + b"DROP TABLE IF EXISTS t;\n" * 10  # > 100 bytes
     mock_proc = _make_proc(returncode=0)
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc) as mock_run:
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc) as mock_run:
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -286,7 +286,7 @@ async def test_restore_psql_failure_returns_500():
     ok_proc = _make_proc(returncode=0)
     fail_proc = _make_proc(returncode=1, stderr=b"ERROR: relation does not exist")
 
-    with patch("app.api.routers.admin.subprocess.run", side_effect=[ok_proc, fail_proc]):
+    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, fail_proc]):
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -302,7 +302,7 @@ async def test_restore_stderr_truncated_to_400_chars():
     ok_proc = _make_proc(returncode=0)
     fail_proc = _make_proc(returncode=1, stderr=b"E" * 600)
 
-    with patch("app.api.routers.admin.subprocess.run", side_effect=[ok_proc, fail_proc]):
+    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, fail_proc]):
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -322,7 +322,7 @@ async def test_restore_transaction_timeout_only_returns_200():
     )
     timeout_proc = _make_proc(returncode=1, stderr=stderr)
 
-    with patch("app.api.routers.admin.subprocess.run", side_effect=[ok_proc, timeout_proc]):
+    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, timeout_proc]):
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -341,7 +341,7 @@ async def test_restore_pg_restore_not_found_returns_clean_500():
     sql = b"-- backup\n" + b"x" * 120
     ok_proc = _make_proc(returncode=0)
 
-    with patch("app.api.routers.admin.subprocess.run",
+    with patch("app.services.backup_service.subprocess.run",
                side_effect=[ok_proc, FileNotFoundError("pg_restore")]):
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
@@ -364,7 +364,7 @@ async def test_restore_non_utf8_stderr_does_not_crash():
     # 0xe9 is "é" in cp1252/Latin-1 — not a valid standalone UTF-8 continuation byte.
     fail_proc = _make_proc(returncode=1, stderr=b"pg_restore: erreur : \xe9chec de connexion")
 
-    with patch("app.api.routers.admin.subprocess.run", side_effect=[ok_proc, fail_proc]):
+    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, fail_proc]):
         async with _client() as client:
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
@@ -385,8 +385,8 @@ async def test_restore_temp_file_cleaned_up_on_success():
         deleted_files.append(path)
         real_unlink(path)
 
-    with patch("app.api.routers.admin.subprocess.run", return_value=mock_proc), \
-         patch("app.api.routers.admin.os.unlink", side_effect=capture_unlink):
+    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc), \
+         patch("app.services.backup_service.os.unlink", side_effect=capture_unlink):
         async with _client() as client:
             await client.post("/api/admin/restore", files=[_dump_file(sql)])
 

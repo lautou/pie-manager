@@ -320,3 +320,59 @@ def _compute_capital_gains(
         total_realized_pv=round(total_realized_pv, 2),
         total_pv=0.0,              # filled by endpoint
     )
+
+
+async def build_capital_gains_report(
+    db: AsyncSession, portfolio_id: int, account_id: int | None = None,
+) -> dict:
+    """The capital gains page (`GET /api/pv/`): realized PV from the full history, plus each
+    open position valued at its latest price (current value and unrealized PV)."""
+    from app.services.price_service import get_latest_prices, get_spot_rates, to_eur, r2
+
+    result = await compute_capital_gains(db, portfolio_id, account_id)
+
+    open_tickers = [t.ticker for t in result.tickers if t.qty_held > 0]
+    prices = await get_latest_prices(db, open_tickers) if open_tickers else {}
+    spot_rates = await get_spot_rates(db) if open_tickers else {}
+
+    total_unrealized_pv = 0.0
+    tickers_out: list[dict] = []
+    for t in result.tickers:
+        current_value_eur = 0.0
+        if t.qty_held > 0 and t.ticker in prices:
+            native_price, currency = prices[t.ticker]
+            current_value_eur = r2(t.qty_held * to_eur(native_price, currency, spot_rates))
+
+        unrealized_pv = r2(current_value_eur - t.cost_basis_eur) if t.qty_held > 0 else 0.0
+        total_unrealized_pv += unrealized_pv
+        tickers_out.append({
+            "ticker": t.ticker,
+            "product_name": t.product_name,
+            "cump": t.cump,
+            "qty_held": t.qty_held,
+            "cost_basis_eur": t.cost_basis_eur,
+            "current_value_eur": current_value_eur,
+            "unrealized_pv": unrealized_pv,
+            "realized_pv_total": t.realized_pv_total,
+            "events": [
+                {
+                    "date": e.date,
+                    "ticker": e.ticker,
+                    "product_name": e.product_name,
+                    "qty_sold": e.qty_sold,
+                    "cump_at_sell": e.cump_at_sell,
+                    "sell_price_eur": e.sell_price_eur,
+                    "realized_pv": e.realized_pv,
+                    "account_id": e.account_id,
+                }
+                for e in t.events
+            ],
+        })
+
+    return {
+        "portfolio_id": portfolio_id,
+        "tickers": tickers_out,
+        "total_unrealized_pv": r2(total_unrealized_pv),
+        "total_realized_pv": result.total_realized_pv,
+        "total_pv": r2(total_unrealized_pv + result.total_realized_pv),
+    }

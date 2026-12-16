@@ -17,16 +17,11 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pgq import get_pgq_queries
-from app.services.transaction_service import (
-    FeeLine,
-    TransactionCreate,
-    trigger_snapshot_recompute,
-    create_transaction_core,
-)
+from app.services.transaction_service import trigger_snapshot_recompute
 from app.core.database import get_db
 from app.services.import_service import (
-    LINKED_FEE_SENS,
     RowResult,
+    commit_import,
     build_template_workbook,
     load_reference_data,
     parse_uploaded_workbook,
@@ -179,42 +174,8 @@ async def commit_import_file(
         raise HTTPException(status_code=400, detail="include_rows doit être une liste JSON de numéros de ligne.")
 
     raw_rows = await _read_and_parse_upload(file)
-
-    # Never trust client-echoed data — re-validate from scratch against the freshly
-    # uploaded bytes and current DB state (decision: commit is all-or-nothing, and DB
-    # state may have changed since the user's earlier /validate call).
-    result = await validate_import(db, raw_rows)
-    by_row = {r.row_number: r for r in result.rows}
-
-    included: list[RowResult] = []
-    for row_number in include_row_numbers:
-        row = by_row.get(row_number)
-        if row is None or row.status == "error":
-            detail = f"Ligne {row_number} : " + (
-                "; ".join(row.errors) if row is not None else "ligne introuvable dans le fichier."
-            )
-            raise HTTPException(status_code=422, detail=detail)
-        # A "Frais lié" row is never a transaction of its own: it is imported as one of its
-        # parent's fee lines, exactly when that parent is included.
-        if row.sens != LINKED_FEE_SENS:
-            included.append(row)
-
-    included.sort(key=lambda r: (r.resolved.portfolio_id, r.resolved.account_id, r.resolved.date, r.row_number))
-
-    created_ids: list[int] = []
-    created_dates = []
     try:
-        for row in included:
-            r = row.resolved
-            body = TransactionCreate(
-                portfolio_id=r.portfolio_id, account_id=r.account_id, date=r.date,
-                type=r.type, ticker=r.ticker, currency=r.currency, exchange_rate=r.exchange_rate,
-                quantity=r.quantity, unit_price=r.unit_price, operation=r.operation,
-                fees=[FeeLine(ticker=f.ticker, amount=f.amount) for f in r.fees],
-            )
-            tx = await create_transaction_core(body, db)
-            created_ids.append(tx.id)
-            created_dates.append(tx.date)
+        result = await commit_import(db, raw_rows, include_row_numbers)
     except HTTPException:
         await db.rollback()
         raise
@@ -222,8 +183,9 @@ async def commit_import_file(
         await db.rollback()
         raise HTTPException(status_code=500, detail=f"Échec de l'import : {exc}")
 
-    if created_ids:
+    if result.created_ids:
         await db.commit()
-        await trigger_snapshot_recompute(included[0].resolved.portfolio_id, min(created_dates), queries)
+        # Recomputes every portfolio from that date, whichever portfolio is passed.
+        await trigger_snapshot_recompute(result.portfolio_id, result.first_date, queries)
 
-    return CommitResponse(status="ok", imported_count=len(created_ids), created_transaction_ids=created_ids)
+    return CommitResponse(status="ok", imported_count=len(result.created_ids), created_transaction_ids=result.created_ids)

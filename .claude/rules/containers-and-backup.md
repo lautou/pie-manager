@@ -6,6 +6,7 @@ paths:
   - "compose-prod.yaml"
   - ".github/workflows/ci.yml"
   - "installer/common.go"
+  - "backend/app/services/backup_service.py"
 ---
 
 ## Container architecture
@@ -147,7 +148,7 @@ The `.env` file also holds `APP_VERSION=<n>`. Both variables are consumed by `co
 
 - Endpoint `GET /api/admin/backup` → calls `pg_dump` via `subprocess` from the backend container
 - Endpoint `POST /api/admin/restore` → first drops and recreates the `public` schema via `psql`
-  (`_reset_public_schema` in `admin.py`), then `pg_restore --clean --if-exists --no-owner
+  (`reset_public_schema` in `app/services/backup_service.py`), then `pg_restore --clean --if-exists --no-owner
   --no-privileges` — deliberately **no** `--single-transaction`: it would fail the whole
   restore on a non-critical `transaction_timeout` error emitted by dumps taken with a pg_dump
   newer than the target server (a documented pg_restore quirk, not something to "fix" by

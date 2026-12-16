@@ -17,8 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.services.price_service import get_latest_prices, get_spot_rates, to_eur, r2
-from app.services.pv_service import compute_capital_gains
+from app.services.pv_service import build_capital_gains_report
 
 router = APIRouter(tags=["pv"])
 
@@ -63,70 +62,7 @@ async def get_capital_gains(
     portfolio_id: int = Query(..., description="Portfolio ID"),
     account_id: Optional[int] = Query(None, description="Filter by account (optional)"),
     db: AsyncSession = Depends(get_db),
-) -> PortfolioCapitalGainsOut:
-    """
-    Return CUMP-based capital gains for the portfolio.
-
-    - Computes realized PV from the full transaction history.
-    - Enriches each ticker that still has an open position with the latest
-      market price to compute current_value_eur and unrealized_pv.
-    - Manuel products (OR.PHYSIQUE, SICAV…) are excluded from the calculation.
-    """
-    # ── 1. Compute CUMP / realized PV from transactions ───────────────────────
-    result = await compute_capital_gains(db, portfolio_id, account_id)
-
-    # ── 2. Fetch latest prices for tickers with an open position ─────────────
-    open_tickers = [t.ticker for t in result.tickers if t.qty_held > 0]
-    prices = await get_latest_prices(db, open_tickers) if open_tickers else {}
-    spot_rates = await get_spot_rates(db) if open_tickers else {}
-
-    # ── 3. Fill current_value_eur and unrealized_pv ───────────────────────────
-    total_unrealized_pv = 0.0
-
-    tickers_out: list[TickerCapitalGainsOut] = []
-    for t in result.tickers:
-        current_value_eur = 0.0
-
-        if t.qty_held > 0 and t.ticker in prices:
-            native_price, currency = prices[t.ticker]
-            price_eur = to_eur(native_price, currency, spot_rates)
-            current_value_eur = r2(t.qty_held * price_eur)
-
-        unrealized_pv = r2(current_value_eur - t.cost_basis_eur) if t.qty_held > 0 else 0.0
-        total_unrealized_pv += unrealized_pv
-
-        tickers_out.append(
-            TickerCapitalGainsOut(
-                ticker=t.ticker,
-                product_name=t.product_name,
-                cump=t.cump,
-                qty_held=t.qty_held,
-                cost_basis_eur=t.cost_basis_eur,
-                current_value_eur=current_value_eur,
-                unrealized_pv=unrealized_pv,
-                realized_pv_total=t.realized_pv_total,
-                events=[
-                    CapitalGainsEventOut(
-                        date=e.date,
-                        ticker=e.ticker,
-                        product_name=e.product_name,
-                        qty_sold=e.qty_sold,
-                        cump_at_sell=e.cump_at_sell,
-                        sell_price_eur=e.sell_price_eur,
-                        realized_pv=e.realized_pv,
-                        account_id=e.account_id,
-                    )
-                    for e in t.events
-                ],
-            )
-        )
-
-    total_pv = r2(total_unrealized_pv + result.total_realized_pv)
-
-    return PortfolioCapitalGainsOut(
-        portfolio_id=portfolio_id,
-        tickers=tickers_out,
-        total_unrealized_pv=r2(total_unrealized_pv),
-        total_realized_pv=result.total_realized_pv,
-        total_pv=total_pv,
-    )
+):
+    """CUMP-based capital gains for the portfolio: realized PV from the full history, open
+    positions valued at the latest price. Manuel products (OR.PHYSIQUE, SICAV…) are excluded."""
+    return await build_capital_gains_report(db, portfolio_id, account_id)

@@ -1,6 +1,6 @@
 module github.com/lautou/pie-manager/installer/launcher-native
 
-go 1.22
+go 1.27.0
 
 require github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
 

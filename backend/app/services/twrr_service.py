@@ -131,6 +131,107 @@ async def fetch_pool_twrr_data(
     }
 
 
+def _position_filters(portfolio_id: int) -> tuple:
+    """A portfolio's Actif rows on non-cash, non-fee products (per-position TWRR scope)."""
+    return (
+        Transaction.portfolio_id == portfolio_id,
+        ~cash_ticker_clause(Transaction.ticker),
+        Transaction.type == "Actif",
+        Product.category != "Frais",
+        or_(Product.instrument_type != "Cash", Product.instrument_type.is_(None)),
+    )
+
+
+async def _load_position_tickers(db: AsyncSession, portfolio_id: int) -> list[tuple]:
+    """[(ticker, instrument_type, product_name)] of every position, sorted by ticker."""
+    pos_tickers_q = await db.execute(
+        select(Transaction.ticker, Product.instrument_type, Product.name.label("product_name"))
+        .join(Product, Transaction.ticker == Product.ticker)
+        .where(*_position_filters(portfolio_id))
+        .distinct()
+        .order_by(Transaction.ticker)
+    )
+    return [(r.ticker, r.instrument_type, r.product_name) for r in pos_tickers_q.all()]
+
+
+async def _load_position_transactions(
+    db: AsyncSession, portfolio_id: int
+) -> tuple[dict[str, list], dict[str, dict[date, float]]]:
+    """Per ticker: its transactions in date order, and its raw daily flows (-total_amount_eur)."""
+    all_tx_q = await db.execute(
+        select(
+            Transaction.date,
+            Transaction.ticker,
+            Transaction.quantity,
+            Transaction.total_amount_eur,
+            Product.instrument_type,
+        )
+        .join(Product, Transaction.ticker == Product.ticker)
+        .where(*_position_filters(portfolio_id))
+        .order_by(Transaction.ticker, Transaction.date)
+    )
+
+    tx_by_ticker: dict[str, list] = defaultdict(list)
+    pos_raw_flows: dict[str, dict[date, float]] = defaultdict(dict)
+    for row in all_tx_q.all():
+        tx_by_ticker[row.ticker].append((row.date, row.quantity, row.total_amount_eur, row.instrument_type))
+        f = -(row.total_amount_eur or 0.0)
+        d = row.date
+        pos_raw_flows[row.ticker][d] = pos_raw_flows[row.ticker].get(d, 0.0) + f
+    return tx_by_ticker, pos_raw_flows
+
+
+async def _load_price_history(db: AsyncSession, tickers: list[str]) -> dict[str, list]:
+    """Per ticker: its [(date, price, currency)] in date order."""
+    prices_q = await db.execute(
+        select(
+            AssetPrice.ticker,
+            AssetPrice.date,
+            AssetPrice.price,
+            AssetPrice.currency,
+        )
+        .where(AssetPrice.ticker.in_(tickers))
+        .order_by(AssetPrice.ticker, AssetPrice.date)
+    )
+    prices_by_ticker: dict[str, list] = defaultdict(list)
+    for row in prices_q.all():
+        prices_by_ticker[row.ticker].append((row.date, row.price, row.currency))
+    return prices_by_ticker
+
+
+def _position_value_series(
+    txs: list,
+    prices: list,
+    instrument_type,
+    all_dates: list[date],
+    spot_rates: dict[str, float],
+) -> list[tuple[date, float]]:
+    """One position's positive EUR value on each date, walking its transactions and prices."""
+    value_series: list[tuple[date, float]] = []
+    cum_raw_qty = 0.0
+    tx_idx = 0
+    price_idx = 0
+
+    for snap_dt in all_dates:
+        while tx_idx < len(txs) and txs[tx_idx][0] <= snap_dt:
+            cum_raw_qty += txs[tx_idx][1]
+            tx_idx += 1
+        while price_idx < len(prices) - 1 and prices[price_idx + 1][0] <= snap_dt:
+            price_idx += 1
+        if not prices or prices[price_idx][0] > snap_dt:
+            continue
+        raw_price = prices[price_idx][1]
+        currency = prices[price_idx][2]
+        price = to_eur(raw_price, currency, spot_rates)
+
+        held = held_quantity(cum_raw_qty, instrument_type)
+        value = position_value_eur(held, price, instrument_type)
+
+        if value > 0:
+            value_series.append((snap_dt, value))
+    return value_series
+
+
 async def fetch_position_twrr_data(
     db: AsyncSession,
     portfolio_id: int,
@@ -142,68 +243,12 @@ async def fetch_position_twrr_data(
 
     Returns {product_name: [{date, index}, ...]} for all non-cash positions.
     """
-    non_cash_non_fee = (
-        Product.category != "Frais",
-        or_(Product.instrument_type != "Cash", Product.instrument_type.is_(None)),
-    )
-    pos_tickers_q = await db.execute(
-        select(Transaction.ticker, Product.instrument_type, Product.name.label("product_name"))
-        .join(Product, Transaction.ticker == Product.ticker)
-        .where(
-            Transaction.portfolio_id == portfolio_id,
-            ~cash_ticker_clause(Transaction.ticker),
-            Transaction.type == "Actif",
-            *non_cash_non_fee,
-        )
-        .distinct()
-        .order_by(Transaction.ticker)
-    )
-    pos_tickers = [(r.ticker, r.instrument_type, r.product_name) for r in pos_tickers_q.all()]
-
+    pos_tickers = await _load_position_tickers(db, portfolio_id)
     if not pos_tickers:
         return {}
 
-    all_tx_q = await db.execute(
-        select(
-            Transaction.date,
-            Transaction.ticker,
-            Transaction.quantity,
-            Transaction.total_amount_eur,
-            Product.instrument_type,
-        )
-        .join(Product, Transaction.ticker == Product.ticker)
-        .where(
-            Transaction.portfolio_id == portfolio_id,
-            ~cash_ticker_clause(Transaction.ticker),
-            Transaction.type == "Actif",
-            *non_cash_non_fee,
-        )
-        .order_by(Transaction.ticker, Transaction.date)
-    )
-
-    tx_by_ticker: dict[str, list] = defaultdict(list)
-    pos_raw_flows: dict[str, dict[date, float]] = defaultdict(dict)
-    for row in all_tx_q.all():
-        tx_by_ticker[row.ticker].append((row.date, row.quantity, row.total_amount_eur, row.instrument_type))
-        f = -(row.total_amount_eur or 0.0)
-        d = row.date
-        pos_raw_flows[row.ticker][d] = pos_raw_flows[row.ticker].get(d, 0.0) + f
-
-    ticker_list = [t for t, _, _ in pos_tickers]
-    prices_q = await db.execute(
-        select(
-            AssetPrice.ticker,
-            AssetPrice.date,
-            AssetPrice.price,
-            AssetPrice.currency,
-        )
-        .where(AssetPrice.ticker.in_(ticker_list))
-        .order_by(AssetPrice.ticker, AssetPrice.date)
-    )
-    prices_by_ticker: dict[str, list] = defaultdict(list)
-    for row in prices_q.all():
-        prices_by_ticker[row.ticker].append((row.date, row.price, row.currency))
-
+    tx_by_ticker, pos_raw_flows = await _load_position_transactions(db, portfolio_id)
+    prices_by_ticker = await _load_price_history(db, [t for t, _, _ in pos_tickers])
     spot_rates = await get_spot_rates(db)
 
     twrr_positions: dict[str, list[dict]] = {}
@@ -213,29 +258,7 @@ async def fetch_position_twrr_data(
         if not txs or not prices:
             continue
 
-        value_series: list[tuple[date, float]] = []
-        cum_raw_qty = 0.0
-        tx_idx = 0
-        price_idx = 0
-
-        for snap_dt in all_dates:
-            while tx_idx < len(txs) and txs[tx_idx][0] <= snap_dt:
-                cum_raw_qty += txs[tx_idx][1]
-                tx_idx += 1
-            while price_idx < len(prices) - 1 and prices[price_idx + 1][0] <= snap_dt:
-                price_idx += 1
-            if not prices or prices[price_idx][0] > snap_dt:
-                continue
-            raw_price = prices[price_idx][1]
-            currency = prices[price_idx][2]
-            price = to_eur(raw_price, currency, spot_rates)
-
-            held = held_quantity(cum_raw_qty, instrument_type)
-            value = position_value_eur(held, price, instrument_type)
-
-            if value > 0:
-                value_series.append((snap_dt, value))
-
+        value_series = _position_value_series(txs, prices, instrument_type, all_dates, spot_rates)
         if not value_series:
             continue
 

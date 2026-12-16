@@ -20,7 +20,7 @@ Business rules:
   3+ decimals, and that rounding error is amplified by quantity on large sales.
 - Cumulative realized PV is tracked across cycles (never resets).
 - Transactions of type 'Frais' and 'Revenu' are ignored, except as a linked-fee
-  cost/deduction folded into their parent Achat/Vente (see `fees_by_parent`).
+  cost/deduction folded into their parent Achat/Vente (see `_fees_by_parent`).
 - Products with instrument_type='Or physique' (OR.PHYSIQUE) are excluded.
 """
 from __future__ import annotations
@@ -172,18 +172,21 @@ async def compute_capital_gains_by_account(
     return {aid: _compute_capital_gains(portfolio_id, inputs, aid, force_include_fees) for aid in account_ids}
 
 
-def _compute_capital_gains(
-    portfolio_id: int,
-    inputs: _CapitalGainsInputs,
-    account_id: int | None,
-    force_include_fees: bool,
-) -> PortfolioCapitalGains:
-    """The CUMP computation over pre-loaded inputs (see compute_capital_gains)."""
-    product_map = inputs.product_map
-    transactions = [tx for tx in inputs.transactions if account_id is None or tx.account_id == account_id]
+@dataclass
+class _TickerCumpState:
+    """Running CUMP state of one ticker while replaying its transactions."""
+    cump: float = 0.0
+    qty_held: float = 0.0
+    realized_pv: float = 0.0
+    events: list[CapitalGainsEvent] = field(default_factory=list)
 
-    # Linked fees count only for accounts where include_fees_in_cump = True, unless
-    # force_include_fees (fiscal callers), and only the fees booked on the account analysed.
+
+def _fees_by_parent(
+    inputs: _CapitalGainsInputs, account_id: int | None, force_include_fees: bool,
+) -> dict[int, float]:
+    """Linked fees per parent transaction id. They count only for accounts where
+    include_fees_in_cump = True, unless force_include_fees (fiscal callers), and only the
+    fees booked on the account analysed."""
     fees_by_parent: dict[int, float] = {}
     for parent_id, fee_account, amount in inputs.fees:
         if account_id is not None and fee_account != account_id:
@@ -191,30 +194,89 @@ def _compute_capital_gains(
         if not force_include_fees and fee_account not in inputs.fees_in_cump_accounts:
             continue
         fees_by_parent[parent_id] = fees_by_parent.get(parent_id, 0.0) + amount
+    return fees_by_parent
 
-    # ── CUMP algorithm per ticker ────────────────────────────────────────────
-    # State per ticker
-    cump_by_ticker: dict[str, float] = {}
-    qty_held_by_ticker: dict[str, float] = {}
-    realized_pv_by_ticker: dict[str, float] = {}
-    events_by_ticker: dict[str, list[CapitalGainsEvent]] = {}
 
+def _affects_cump(tx: Transaction, product: Product | None) -> bool:
+    """Whether a transaction moves a ticker's CUMP at all."""
+    # Skip fee/dividend transactions — they don't affect CUMP
+    if tx.type in ("Frais", "Revenu"):
+        return False
+
+    # Skip Or physique products (OR.PHYSIQUE) — special total-value pricing
+    if product is not None and product.instrument_type == "Or physique":
+        return False
+
+    # Skip LIQUIDITE.* tickers — pure cash-account entries (deposits /
+    # withdrawals), not financial instruments with capital gains.
+    # Covers LIQUIDITE.EURO, LIQUIDITE.USD, LIQUIDITE.JPY, etc.
+    if tx.ticker.startswith("LIQUIDITE."):
+        return False
+    return True
+
+
+def _apply_buy(state: _TickerCumpState, tx: Transaction, fees_by_parent: dict[int, float]) -> None:
+    # Include linked Frais (courtage + TTF) in the cost basis
+    cost = abs(tx.total_amount_eur) + fees_by_parent.get(tx.id, 0.0)
+    qty_bought = abs(tx.quantity)
+    new_qty = state.qty_held + qty_bought
+    if new_qty > 0:  # pragma: no branch
+        state.cump = (state.cump * state.qty_held + cost) / new_qty
+    state.qty_held = new_qty
+
+
+def _apply_sell(
+    state: _TickerCumpState,
+    tx: Transaction,
+    product: Product | None,
+    fees_by_parent: dict[int, float],
+    force_include_fees: bool,
+) -> None:
+    # Proceeds come from total_amount_eur (exact), not unit_price_eur * qty:
+    # unit_price_eur is stored rounded to 2 decimals while the real broker
+    # execution price can have 3+ decimals — on a large-quantity sale this
+    # rounding, multiplied by quantity, produces a real, non-negligible
+    # error (confirmed live: 0.38€ off on a real 380-unit sale). See
+    # `.claude/rules/capital-gains.md`.
+    qty_sold = abs(tx.quantity)
+    proceeds = abs(tx.total_amount_eur)
+    pv = proceeds - state.cump * qty_sold
+    if force_include_fees:
+        pv -= fees_by_parent.get(tx.id, 0.0)
+    state.realized_pv += pv
+
+    state.events.append(
+        CapitalGainsEvent(
+            date=tx.date,
+            ticker=tx.ticker,
+            product_name=product.name if product else tx.ticker,
+            qty_sold=qty_sold,
+            cump_at_sell=state.cump,
+            sell_price_eur=tx.unit_price_eur,
+            realized_pv=pv,
+            account_id=tx.account_id,
+            sell_price=tx.unit_price,
+            sell_currency=tx.currency,
+        )
+    )
+    state.qty_held -= qty_sold
+    if state.qty_held <= _QTY_EPSILON:
+        state.qty_held = 0.0
+        state.cump = 0.0  # Full position closed → reset CUMP
+
+
+def _replay_cump(
+    transactions: list[Transaction],
+    product_map: dict[str, Product],
+    fees_by_parent: dict[int, float],
+    force_include_fees: bool,
+) -> dict[str, _TickerCumpState]:
+    """The CUMP algorithm per ticker: replays the transactions chronologically, keyed by
+    ticker in first-encounter order."""
+    states: dict[str, _TickerCumpState] = {}
     for tx in transactions:
-        ticker = tx.ticker
-
-        # Skip fee/dividend transactions — they don't affect CUMP
-        if tx.type in ("Frais", "Revenu"):
-            continue
-
-        # Skip Or physique products (OR.PHYSIQUE) — special total-value pricing
-        product = product_map.get(ticker)
-        if product is not None and product.instrument_type == "Or physique":
-            continue
-
-        # Skip LIQUIDITE.* tickers — pure cash-account entries (deposits /
-        # withdrawals), not financial instruments with capital gains.
-        # Covers LIQUIDITE.EURO, LIQUIDITE.USD, LIQUIDITE.JPY, etc.
-        if ticker.startswith("LIQUIDITE."):
+        product = product_map.get(tx.ticker)
+        if not _affects_cump(tx, product):
             continue
 
         # Determine sign convention.
@@ -225,73 +287,33 @@ def _compute_capital_gains(
         is_sell = (tx.quantity < 0) if is_cash_forex else (tx.quantity > 0)
 
         # Initialise state for first encounter
-        if ticker not in cump_by_ticker:
-            cump_by_ticker[ticker] = 0.0
-            qty_held_by_ticker[ticker] = 0.0
-            realized_pv_by_ticker[ticker] = 0.0
-            events_by_ticker[ticker] = []
-
-        cump = cump_by_ticker[ticker]
-        qty_held = qty_held_by_ticker[ticker]
-
+        state = states.setdefault(tx.ticker, _TickerCumpState())
         if is_buy:
-            # ── BUY ─────────────────────────────────────────────────────────
-            # Include linked Frais (courtage + TTF) in the cost basis
-            cost = abs(tx.total_amount_eur) + fees_by_parent.get(tx.id, 0.0)
-            qty_bought = abs(tx.quantity)
-            new_qty = qty_held + qty_bought
-            if new_qty > 0:  # pragma: no branch
-                cump = (cump * qty_held + cost) / new_qty
-            qty_held = new_qty
-
+            _apply_buy(state, tx, fees_by_parent)
         elif is_sell:
-            # ── SELL ─────────────────────────────────────────────────────────
-            # Proceeds come from total_amount_eur (exact), not unit_price_eur * qty:
-            # unit_price_eur is stored rounded to 2 decimals while the real broker
-            # execution price can have 3+ decimals — on a large-quantity sale this
-            # rounding, multiplied by quantity, produces a real, non-negligible
-            # error (confirmed live: 0.38€ off on a real 380-unit sale). See
-            # `.claude/rules/capital-gains.md`.
-            qty_sold = abs(tx.quantity)
-            proceeds = abs(tx.total_amount_eur)
-            pv = proceeds - cump * qty_sold
-            if force_include_fees:
-                pv -= fees_by_parent.get(tx.id, 0.0)
-            realized_pv_by_ticker[ticker] += pv
+            _apply_sell(state, tx, product, fees_by_parent, force_include_fees)
+    return states
 
-            product_name = product.name if product else ticker
-            events_by_ticker[ticker].append(
-                CapitalGainsEvent(
-                    date=tx.date,
-                    ticker=ticker,
-                    product_name=product_name,
-                    qty_sold=qty_sold,
-                    cump_at_sell=cump,
-                    sell_price_eur=tx.unit_price_eur,
-                    realized_pv=pv,
-                    account_id=tx.account_id,
-                    sell_price=tx.unit_price,
-                    sell_currency=tx.currency,
-                )
-            )
-            qty_held -= qty_sold
-            if qty_held <= _QTY_EPSILON:
-                qty_held = 0.0
-                cump = 0.0  # Full position closed → reset CUMP
 
-        # Persist updated state
-        cump_by_ticker[ticker] = cump
-        qty_held_by_ticker[ticker] = qty_held
+def _compute_capital_gains(
+    portfolio_id: int,
+    inputs: _CapitalGainsInputs,
+    account_id: int | None,
+    force_include_fees: bool,
+) -> PortfolioCapitalGains:
+    """The CUMP computation over pre-loaded inputs (see compute_capital_gains)."""
+    product_map = inputs.product_map
+    transactions = [tx for tx in inputs.transactions if account_id is None or tx.account_id == account_id]
+    fees_by_parent = _fees_by_parent(inputs, account_id, force_include_fees)
+    states = _replay_cump(transactions, product_map, fees_by_parent, force_include_fees)
 
     # ── Result objects ────────────────────────────────────────────────────────
     ticker_results: list[TickerCapitalGains] = []
     total_realized_pv = 0.0
 
-    for ticker, cump in cump_by_ticker.items():
-        qty_held = qty_held_by_ticker[ticker]
-        realized_pv_total = realized_pv_by_ticker[ticker]
-        total_realized_pv += realized_pv_total
-        cost_basis_eur = cump * qty_held
+    for ticker, state in states.items():
+        total_realized_pv += state.realized_pv
+        cost_basis_eur = state.cump * state.qty_held
 
         product = product_map.get(ticker)
         product_name = product.name if product else ticker
@@ -300,13 +322,13 @@ def _compute_capital_gains(
             TickerCapitalGains(
                 ticker=ticker,
                 product_name=product_name,
-                cump=round(cump, 6),
-                qty_held=round(qty_held, 6),
+                cump=round(state.cump, 6),
+                qty_held=round(state.qty_held, 6),
                 cost_basis_eur=round(cost_basis_eur, 2),
                 current_value_eur=0.0,   # filled by endpoint
                 unrealized_pv=0.0,       # filled by endpoint
-                realized_pv_total=round(realized_pv_total, 2),
-                events=events_by_ticker[ticker],
+                realized_pv_total=round(state.realized_pv, 2),
+                events=state.events,
             )
         )
 

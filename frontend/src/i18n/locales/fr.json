@@ -202,7 +202,7 @@
       "totalAmount": "Montant total (EUR)",
       "additionalExecutions": "Exécutions supplémentaires",
       "direction": "Sens",
-      "amount": "Montant (€)",
+      "amount": "Montant ({{currency}})",
       "currencyColumns": "Colonnes devise",
       "unitPriceCurrency": "Prix unitaire devise",
       "unitPriceEur": "Prix unitaire EUR",

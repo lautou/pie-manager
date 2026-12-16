@@ -192,7 +192,7 @@
       "totalAmount": "Total amount (EUR)",
       "additionalExecutions": "Additional executions",
       "direction": "Direction",
-      "amount": "Amount (€)",
+      "amount": "Amount ({{currency}})",
       "currencyColumns": "Currency columns",
       "unitPriceCurrency": "Unit price (currency)",
       "unitPriceEur": "Unit price (EUR)",

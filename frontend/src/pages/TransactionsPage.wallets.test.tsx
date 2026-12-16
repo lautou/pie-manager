@@ -150,7 +150,9 @@ describe('TransactionsPage — deposits and withdrawals per wallet', () => {
     const wallet = screen.getByRole('combobox', { name: 'Espèces' }) as HTMLSelectElement;
     expect(Array.from(wallet.options).map((o) => o.value)).toEqual(['EUR', 'USD']);
     expect(document.getElementById('tx-depot-exchange')).toBeNull();
+    expect(screen.getByText('Montant (EUR)')).toBeInTheDocument();
     await user.selectOptions(wallet, 'USD');
+    expect(screen.getByText('Montant (USD)')).toBeInTheDocument();
     fireEvent.focus(document.getElementById('tx-depot-exchange')!);
     fireEvent.change(document.getElementById('tx-depot-exchange')!, { target: { value: '0.9' } });
     fireEvent.change(document.getElementById('tx-depot-montant')!, { target: { value: '500' } });

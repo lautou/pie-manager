@@ -278,7 +278,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
 
       {/* Dépôt/Retrait: simplified Montant field + toggle */}
       {form.type === 'Dépôt/Retrait' && (
-        <FormGroup label={t('transactions.fields.amount')} isRequired fieldId="tx-depot-montant" style={{ marginBottom: '1rem' }}>
+        <FormGroup label={t('transactions.fields.amount', { currency: form.currency })} isRequired fieldId="tx-depot-montant" style={{ marginBottom: '1rem' }}>
           <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
             <Button variant={direction === 'deposit' ? 'primary' : 'control'} size="sm"
               onClick={() => setDirection('deposit')}>{t('transactions.direction.deposit')}</Button>

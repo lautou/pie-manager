@@ -65,7 +65,7 @@ export const defaultExecRow = (f: FormState): ExecutionRow => ({
 });
 
 // All non-JSX state, effects, and handlers backing TransactionModal
-// (frontend/src/pages/TransactionsPage.tsx) — extracted so the modal's own
+// (frontend/src/pages/transactions/TransactionModal.tsx) — extracted so the modal's own
 // function only deals with markup, not the form logic driving it.
 export function useTransactionForm(
   isOpen: boolean,

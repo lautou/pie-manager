@@ -16,6 +16,7 @@ from app.services.price_service import (
     upsert_price,
     get_price_on_date,
     held_quantity,
+    r2,
 )
 
 
@@ -237,22 +238,20 @@ async def test_get_price_on_date_future_date_excluded(db_session):
 # r2() — ROUND_HALF_UP regression (Python banker's rounding)
 # ---------------------------------------------------------------------------
 
-def test_r2_exg2_de_case():
+def test_r2_quantity_times_price_half_cent_rounds_up():
     """Regression: 321 × 12.625 = 4052.625 must round to 4052.63, not 4052.62.
     Python's round() uses banker's rounding → 4052.62 (rounds to even).
     r2() uses ROUND_HALF_UP → 4052.63 (financial standard)."""
-    from app.services.price_service import r2
+    assert round(321 * 12.625, 2) == 4052.62
     assert r2(321 * 12.625) == 4052.63
 
 def test_r2_half_up_always_rounds_away_from_zero():
-    from app.services.price_service import r2
     assert r2(0.125) == 0.13   # banker: 0.12 (rounds to even 2)
     assert r2(0.135) == 0.14
     assert r2(0.145) == 0.15   # banker: 0.14 (rounds to even 4)
     assert r2(20857.425) == 20857.43  # banker: 20857.42
 
 def test_r2_normal_cases_unchanged():
-    from app.services.price_service import r2
     assert r2(4052.624) == 4052.62
     assert r2(4052.626) == 4052.63
     assert r2(0.0) == 0.0

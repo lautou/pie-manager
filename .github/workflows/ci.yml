@@ -44,7 +44,10 @@ jobs:
         working-directory: backend
         run: |
           pip install ruff
-          ruff check app/ --select E,W,F --ignore E501,E712,F821
+          # F821 (undefined name) is ignored only in app/models/: SQLAlchemy relationships there
+          # are annotated with class names that are resolved at mapper configuration. Anywhere
+          # else an undefined name is a real bug, e.g. a helper moved to another module.
+          ruff check app/ --select E,W,F --ignore E501,E712 --per-file-ignores 'app/models/*.py:F821'
 
       - name: Setup Go (installer + launcher-native smoke tests)
         uses: actions/setup-go@v7.1.0

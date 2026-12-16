@@ -16,7 +16,7 @@ from app.services.cash_service import (
     check_wallets_change, ensure_cash_products, is_cash_ticker, is_forex_ticker, move_wallet,
     recorded_wallet, settlement_currency, wallet_amount, wallets_value_eur,
 )
-from app.services.dashboard_service import _get_liquidity_eur
+from app.services.dashboard_service import get_liquidity_eur
 from tests.helpers import eur_wallet, wallet_balance
 
 USD_RATE = 0.9  # USDEUR=X spot rate seeded where a test values USD cash
@@ -107,8 +107,8 @@ def test_wallets_value_eur_converts_at_spot_rate():
 def test_to_eur_warns_once_per_currency_without_rate(caplog, monkeypatch):
     monkeypatch.setattr(price_service, "_missing_rate_warned", set())
     with caplog.at_level(logging.WARNING, logger="app.services.price_service"):
-        assert price_service._to_eur(10.0, "CHF", {}) == 10.0
-        assert price_service._to_eur(20.0, "CHF", {}) == 20.0
+        assert price_service.to_eur(10.0, "CHF", {}) == 10.0
+        assert price_service.to_eur(20.0, "CHF", {}) == 20.0
     assert [r.getMessage() for r in caplog.records].count(
         "No CHFEUR=X rate known: amounts in CHF are counted unconverted") == 1
 
@@ -395,7 +395,7 @@ async def test_summary_and_dashboard_value_every_wallet_at_todays_rate(client, d
         {"currency": "USD", "balance": 50.0, "balance_eur": 45.0},
     ]
     assert summary["cash_balance_eur"] == 145.0
-    assert await _get_liquidity_eur(db_session, pid) == 145.0
+    assert await get_liquidity_eur(db_session, pid) == 145.0
 
 
 @pytest.mark.asyncio
@@ -403,7 +403,7 @@ async def test_liquidity_is_zero_without_wallets(db_session):
     portfolio = Portfolio(name=f"NoWallet-{id(db_session)}")
     db_session.add(portfolio)
     await db_session.flush()
-    assert await _get_liquidity_eur(db_session, portfolio.id) == 0.0
+    assert await get_liquidity_eur(db_session, portfolio.id) == 0.0
 
 
 # ── Price sync ────────────────────────────────────────────────────────────────

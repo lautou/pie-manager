@@ -10,8 +10,41 @@ from app.models.snapshot import DailySnapshot, DailyPoolSnapshot
 from app.models.transaction import Transaction
 from app.models.product import Product
 from app.services.cash_service import cash_ticker_clause
-from app.services.price_service import _to_eur, held_quantity, position_value_eur
-from app.services.dashboard_service import _get_spot_rates
+from app.services.price_service import to_eur, held_quantity, position_value_eur, get_spot_rates
+
+
+def compute_twrr(
+    value_series: list[tuple[date, float]],
+    flows: dict[date, float],
+) -> list[dict]:
+    """
+    Pure TWRR computation, shared by the snapshots and analytics endpoints and
+    fetch_pool_twrr_data.
+
+    value_series: [(date, end-of-day value)] sorted ascending.
+    flows: {date: external_flow} — positive = capital inflow to the portfolio/pool.
+
+    r_t = V_t / (V_{t-1} + F_t)  [days with flow]
+    r_t = V_t / V_{t-1}           [days without flow]
+
+    Index starts at 100 on the first day with a positive value.
+    """
+    result: list[dict] = []
+    index = 100.0
+    prev_v: float | None = None
+    for dt, v in value_series:
+        if prev_v is None or prev_v <= 0:
+            if v > 0:
+                result.append({"date": dt.isoformat(), "index": round(index, 2)})
+                prev_v = v
+            continue
+        f = flows.get(dt, 0.0)
+        denom = prev_v + f
+        if denom > 0 and v >= 0:
+            index *= v / denom
+        result.append({"date": dt.isoformat(), "index": round(index, 2)})
+        prev_v = v
+    return result
 
 
 async def fetch_pool_twrr_data(
@@ -112,8 +145,6 @@ async def fetch_position_twrr_data(
 
     Returns {product_name: [{date, index}, ...]} for all non-cash positions.
     """
-    from app.api.routers.snapshots import _compute_twrr
-
     non_cash_non_fee = (
         Product.category != "Frais",
         or_(Product.instrument_type != "Cash", Product.instrument_type.is_(None)),
@@ -176,7 +207,7 @@ async def fetch_position_twrr_data(
     for row in prices_q.all():
         prices_by_ticker[row.ticker].append((row.date, row.price, row.currency))
 
-    spot_rates = await _get_spot_rates(db)
+    spot_rates = await get_spot_rates(db)
 
     twrr_positions: dict[str, list[dict]] = {}
     for ticker, instrument_type, product_name in pos_tickers:
@@ -200,7 +231,7 @@ async def fetch_position_twrr_data(
                 continue
             raw_price = prices[price_idx][1]
             currency = prices[price_idx][2]
-            price = _to_eur(raw_price, currency, spot_rates)
+            price = to_eur(raw_price, currency, spot_rates)
 
             held = held_quantity(cum_raw_qty, instrument_type)
             value = position_value_eur(held, price, instrument_type)
@@ -213,6 +244,6 @@ async def fetch_position_twrr_data(
 
         remapped = remap_flows(pos_raw_flows.get(ticker, {}))
         label = product_name or ticker
-        twrr_positions[label] = _compute_twrr(value_series, remapped)
+        twrr_positions[label] = compute_twrr(value_series, remapped)
 
     return twrr_positions

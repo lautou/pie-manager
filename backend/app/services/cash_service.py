@@ -25,7 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountCashBalance, Broker, PortfolioAccount, Product, Transaction
-from app.services.price_service import _to_eur, r2
+from app.services.price_service import to_eur, r2
 
 CASH_TICKER_PREFIX = "LIQUIDITE."
 _EUR_CASH_TICKER = "LIQUIDITE.EURO"
@@ -155,8 +155,8 @@ async def account_wallets(
 
 
 def wallets_value_eur(wallets: Iterable[AccountCashBalance], spot_rates: dict[str, float]) -> float:
-    """Sum of wallets at today's rate (`<CUR>EUR=X` prices, see dashboard_service._get_spot_rates)."""
-    return sum(_to_eur(w.balance, w.currency, spot_rates) for w in wallets)
+    """Sum of wallets at today's rate (`<CUR>EUR=X` prices, see dashboard_service.get_spot_rates)."""
+    return sum(to_eur(w.balance, w.currency, spot_rates) for w in wallets)
 
 
 async def ensure_cash_products(db: AsyncSession, currencies: Iterable[str]) -> None:

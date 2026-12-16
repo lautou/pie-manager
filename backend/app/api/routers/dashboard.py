@@ -8,16 +8,10 @@ from typing import Optional
 from datetime import date
 
 from app.core.database import get_db
-from app.models import Pool, PoolProduct, DailySnapshot, Product
+from app.models import DailySnapshot
 from app.services.price_service import r2
-from app.services.dashboard_service import (
-    _get_latest_prices,
-    _get_spot_rates,
-    _get_latest_holdings,
-    _get_liquidity_eur,
-    get_cash_by_currency,
-)
-from app.services.valuation_service import compute_pool_values
+from app.services.dashboard_service import get_liquidity_eur, get_cash_by_currency
+from app.services.valuation_service import load_pool_values
 
 router = APIRouter(tags=["dashboard"])
 
@@ -64,46 +58,14 @@ async def get_dashboard(
     )
     latest_snapshot = latest_snapshot_result.scalar_one_or_none()
 
-    pools_result = await db.execute(
-        select(Pool).where(Pool.portfolio_id == portfolio_id, Pool.is_active == True)
-    )
-    pools = pools_result.scalars().all()
-
+    pools, pool_values = await load_pool_values(db, portfolio_id)
     if not pools:
         return DashboardOut(
             total_eur=0.0, invested_eur=0.0, offensive_eur=0.0, defensive_eur=0.0,
             pools=[], liquidity_eur=0.0, last_updated=None,
         )
-
-    pool_ids = [p.id for p in pools]
-    pp_result = await db.execute(
-        select(PoolProduct).where(PoolProduct.pool_id.in_(pool_ids))
-    )
-    pool_products = pp_result.scalars().all()
-
-    tickers_by_pool: dict[int, list[str]] = {p.id: [] for p in pools}
-    all_tickers: set[str] = set()
-    for pp in pool_products:
-        tickers_by_pool[pp.pool_id].append(pp.ticker)
-        all_tickers.add(pp.ticker)
-
-    positions = await _get_latest_holdings(db, portfolio_id)
-    prices = await _get_latest_prices(db, list(all_tickers))
-    spot_rates = await _get_spot_rates(db)
-    liquidity_eur = await _get_liquidity_eur(db, portfolio_id)
-
+    liquidity_eur = await get_liquidity_eur(db, portfolio_id)
     last_updated = latest_snapshot.date if latest_snapshot else None
-
-    # Fetch instrument types to handle Or physique assets (price = total value directly)
-    products_result = await db.execute(
-        select(Product.ticker, Product.instrument_type).where(Product.ticker.in_(all_tickers))
-    )
-    product_instrument_types = {row.ticker: row.instrument_type for row in products_result.all()}
-
-    # Always compute pool values fresh from positions + latest prices
-    pool_values = compute_pool_values(
-        pools, tickers_by_pool, positions, prices, spot_rates, product_instrument_types
-    )
 
     invested_eur = sum(pool_values.values())
     total_eur = invested_eur + liquidity_eur

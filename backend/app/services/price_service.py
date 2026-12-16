@@ -38,7 +38,7 @@ def _rate_currency(currency: str) -> str:
 async def get_active_tickers(db: AsyncSession) -> list[tuple[str, str]]:
     """Returns list of (ticker, currency) for non-manual, non-fee products, including the
     `<CUR>EUR=X` rate of every non-EUR currency a product is priced in or a broker holds cash
-    in (issue #186): without it, _to_eur leaves an amount in that currency unconverted.
+    in (issue #186): without it, to_eur leaves an amount in that currency unconverted.
 
     A rate with no product yet gets one (flushed, the caller commits): asset_prices rows
     reference products, so the price sync couldn't store it otherwise."""
@@ -223,7 +223,7 @@ async def get_forex_position_adjustments(
     return result
 
 
-def _to_eur(price: float, currency: str, spot_rates: dict[str, float]) -> float:
+def to_eur(price: float, currency: str, spot_rates: dict[str, float]) -> float:
     """Convert a price to EUR using known spot rates (from asset_prices for forex tickers).
 
     Handles GBp (pence) → GBP → EUR conversion automatically.
@@ -245,3 +245,49 @@ def _to_eur(price: float, currency: str, spot_rates: dict[str, float]) -> float:
         _missing_rate_warned.add(currency)
         logger.warning("No %s rate known: amounts in %s are counted unconverted", rate_key, currency)
     return price
+
+
+async def _latest_rows(db: AsyncSession, ticker_filter, as_of: Optional[date]) -> list[AssetPrice]:
+    """The latest AssetPrice row of every ticker matching `ticker_filter` (a SQL condition on
+    AssetPrice.ticker), or the latest at or before `as_of` when given. The one query behind
+    every "latest price" lookup below."""
+    where_clauses = [ticker_filter]
+    if as_of is not None:
+        where_clauses.append(AssetPrice.date <= as_of)
+    subq = (
+        select(AssetPrice.ticker, func.max(AssetPrice.date).label("max_date"))
+        .where(*where_clauses)
+        .group_by(AssetPrice.ticker)
+        .subquery()
+    )
+    result = await db.execute(
+        select(AssetPrice).join(
+            subq,
+            (AssetPrice.ticker == subq.c.ticker) & (AssetPrice.date == subq.c.max_date),
+        )
+    )
+    return list(result.scalars().all())
+
+
+async def get_latest_price_rows(
+    db: AsyncSession, tickers, as_of: Optional[date] = None,
+) -> dict[str, AssetPrice]:
+    """{ticker: AssetPrice} — each ticker's latest price row (date and source included), or the
+    latest at or before `as_of`. Tickers with no price are absent."""
+    if not tickers:
+        return {}
+    return {row.ticker: row for row in await _latest_rows(db, AssetPrice.ticker.in_(list(tickers)), as_of)}
+
+
+async def get_latest_prices(
+    db: AsyncSession, tickers, as_of: Optional[date] = None,
+) -> dict[str, tuple[float, str]]:
+    """{ticker: (price, currency)} — like get_latest_price_rows, price and currency only."""
+    rows = await get_latest_price_rows(db, tickers, as_of)
+    return {ticker: (row.price, row.currency) for ticker, row in rows.items()}
+
+
+async def get_spot_rates(db: AsyncSession, as_of: Optional[date] = None) -> dict[str, float]:
+    """{ticker: rate} for every forex ticker (GBPEUR=X...) — the latest rate, or the latest at
+    or before `as_of`. The single implementation of "latest FX rate" in this app."""
+    return {row.ticker: row.price for row in await _latest_rows(db, AssetPrice.ticker.like("%EUR=X"), as_of)}

@@ -17,8 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.services.dashboard_service import _get_latest_prices, _get_spot_rates
-from app.services.price_service import _to_eur, r2
+from app.services.price_service import get_latest_prices, get_spot_rates, to_eur, r2
 from app.services.pv_service import compute_capital_gains
 
 router = APIRouter(tags=["pv"])
@@ -78,8 +77,8 @@ async def get_capital_gains(
 
     # ── 2. Fetch latest prices for tickers with an open position ─────────────
     open_tickers = [t.ticker for t in result.tickers if t.qty_held > 0]
-    prices = await _get_latest_prices(db, open_tickers) if open_tickers else {}
-    spot_rates = await _get_spot_rates(db) if open_tickers else {}
+    prices = await get_latest_prices(db, open_tickers) if open_tickers else {}
+    spot_rates = await get_spot_rates(db) if open_tickers else {}
 
     # ── 3. Fill current_value_eur and unrealized_pv ───────────────────────────
     total_unrealized_pv = 0.0
@@ -90,7 +89,7 @@ async def get_capital_gains(
 
         if t.qty_held > 0 and t.ticker in prices:
             native_price, currency = prices[t.ticker]
-            price_eur = _to_eur(native_price, currency, spot_rates)
+            price_eur = to_eur(native_price, currency, spot_rates)
             current_value_eur = r2(t.qty_held * price_eur)
 
         unrealized_pv = r2(current_value_eur - t.cost_basis_eur) if t.qty_held > 0 else 0.0

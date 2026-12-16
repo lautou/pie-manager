@@ -16,7 +16,7 @@ Key invariants:
 import pytest
 from datetime import date
 
-from app.api.routers.snapshots import _compute_twrr
+from app.services.twrr_service import compute_twrr
 
 
 def d(s: str) -> date:
@@ -28,18 +28,18 @@ def d(s: str) -> date:
 # ---------------------------------------------------------------------------
 
 def test_single_day_returns_100():
-    result = _compute_twrr([(d("2024-01-02"), 10_000.0)], {})
+    result = compute_twrr([(d("2024-01-02"), 10_000.0)], {})
     assert len(result) == 1
     assert result[0] == {"date": "2024-01-02", "index": 100.0}
 
 
 def test_empty_series_returns_empty():
-    assert _compute_twrr([], {}) == []
+    assert compute_twrr([], {}) == []
 
 
 def test_all_zero_values_returns_empty():
     series = [(d("2024-01-02"), 0.0), (d("2024-01-03"), 0.0)]
-    assert _compute_twrr(series, {}) == []
+    assert compute_twrr(series, {}) == []
 
 
 def test_leading_zeros_skipped_until_first_positive():
@@ -49,7 +49,7 @@ def test_leading_zeros_skipped_until_first_positive():
         (d("2024-01-03"), 10_000.0),
         (d("2024-01-04"), 11_000.0),
     ]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert len(result) == 2
     assert result[0]["date"] == "2024-01-03"
     assert result[0]["index"] == 100.0
@@ -62,14 +62,14 @@ def test_leading_zeros_skipped_until_first_positive():
 def test_10pct_gain_without_flow():
     """10% portfolio gain → index goes from 100 to 110."""
     series = [(d("2024-01-02"), 10_000.0), (d("2024-01-03"), 11_000.0)]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert result[0]["index"] == 100.0
     assert result[1]["index"] == pytest.approx(110.0, rel=1e-4)
 
 
 def test_10pct_loss_without_flow():
     series = [(d("2024-01-02"), 10_000.0), (d("2024-01-03"), 9_000.0)]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert result[1]["index"] == pytest.approx(90.0, rel=1e-4)
 
 
@@ -79,7 +79,7 @@ def test_flat_performance_stays_at_100():
         (d("2024-01-03"), 10_000.0),
         (d("2024-01-04"), 10_000.0),
     ]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert all(r["index"] == pytest.approx(100.0) for r in result)
 
 
@@ -95,7 +95,7 @@ def test_inflow_neutralised():
     """
     series = [(d("2024-01-02"), 10_000.0), (d("2024-01-03"), 15_000.0)]
     flows = {d("2024-01-03"): 5_000.0}
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     assert result[1]["index"] == pytest.approx(100.0, abs=0.05)
 
 
@@ -106,7 +106,7 @@ def test_outflow_neutralised():
     """
     series = [(d("2024-01-02"), 10_000.0), (d("2024-01-03"), 7_000.0)]
     flows = {d("2024-01-03"): -3_000.0}
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     assert result[1]["index"] == pytest.approx(100.0, abs=0.05)
 
 
@@ -118,7 +118,7 @@ def test_inflow_plus_gain():
     """
     series = [(d("2024-01-02"), 10_000.0), (d("2024-01-03"), 16_000.0)]
     flows = {d("2024-01-03"): 5_000.0}
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     expected = 100.0 * (16_000.0 / 15_000.0)
     assert result[1]["index"] == pytest.approx(expected, rel=1e-4)
 
@@ -134,7 +134,7 @@ def test_two_equal_gains_compound():
         (d("2024-01-03"), 11_000.0),
         (d("2024-01-04"), 12_100.0),
     ]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert result[2]["index"] == pytest.approx(121.0, rel=1e-3)
 
 
@@ -147,7 +147,7 @@ def test_gain_then_loss_returns_to_start():
         (d("2024-01-03"), 11_000.0),
         (d("2024-01-04"), 10_000.0),
     ]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert result[2]["index"] == pytest.approx(100.0, abs=0.01)
 
 
@@ -163,7 +163,7 @@ def test_flow_in_middle_of_chain():
         (d("2024-01-04"), 16_500.0),
     ]
     flows = {d("2024-01-04"): 5_000.0}
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     idx_day2 = 100.0 * (11_000 / 10_000)
     idx_day3 = idx_day2 * (16_500 / 16_000)
     assert result[1]["index"] == pytest.approx(idx_day2, rel=1e-4)
@@ -189,7 +189,7 @@ def test_partial_liquidation_does_not_tank_index():
         (d("2025-10-15"), 30_000.0),  # 20k sold out
     ]
     flows = {d("2025-10-15"): -20_000.0}  # capital left the pool
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     assert result[1]["index"] == pytest.approx(100.0, abs=0.1)
 
 
@@ -200,7 +200,7 @@ def test_full_liquidation_last_point_zero():
         (d("2026-03-05"), 0.0),  # full liquidation
     ]
     flows = {d("2026-03-05"): -30_000.0}
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     # V=0, denom=0 → division skipped, index unchanged
     assert result[1]["index"] == pytest.approx(100.0, abs=0.1)
 
@@ -213,7 +213,7 @@ def test_full_liquidation_last_point_zero():
 
 def test_output_contains_date_and_index_keys():
     series = [(d("2024-06-01"), 5_000.0), (d("2024-06-02"), 5_250.0)]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     for point in result:
         assert "date" in point
         assert "index" in point
@@ -223,7 +223,7 @@ def test_output_contains_date_and_index_keys():
 
 def test_dates_are_iso_format():
     series = [(d("2024-12-31"), 1_000.0)]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert result[0]["date"] == "2024-12-31"
 
 
@@ -237,19 +237,19 @@ def test_dividend_excluded_from_flows_does_not_distort_index():
     pool-flow SQL (filter t.type = 'Actif'). If a dividend were included as
     a flow, it would inflate the denominator and produce a fake performance drop.
 
-    This test verifies _compute_twrr directly: with a 0 flow on a dividend day
+    This test verifies compute_twrr directly: with a 0 flow on a dividend day
     the index correctly tracks the pool value change. The SQL exclusion is tested
     implicitly by the integration tests in test_snapshots_router.py.
     """
     # Pool value goes from 10k to 10.5k (+5%) on the dividend day.
     # No flow → TWRR correctly shows +5%.
     series = [(d("2025-06-01"), 10_000.0), (d("2025-06-02"), 10_500.0)]
-    result = _compute_twrr(series, {})  # flow = 0 (dividend excluded by SQL)
+    result = compute_twrr(series, {})  # flow = 0 (dividend excluded by SQL)
     assert result[1]["index"] == pytest.approx(105.0, rel=1e-3)
 
     # If dividend were incorrectly included as a flow (+500 inflow):
     flows_wrong = {d("2025-06-02"): 500.0}
-    result_wrong = _compute_twrr(series, flows_wrong)
+    result_wrong = compute_twrr(series, flows_wrong)
     # denom = 10000 + 500 = 10500, r = 10500/10500 = 1.0 → index stays at 100
     # This is wrong: the pool genuinely gained 5%, but dividend inclusion hides it.
     assert result_wrong[1]["index"] == pytest.approx(100.0, abs=0.5)
@@ -266,13 +266,13 @@ def test_cash_deposit_is_inflow_not_outflow():
     the TWRR denominator collapse and spike the index to ~33000x).
 
     pool_flows is already computed with the corrected sign in the endpoint;
-    here we verify _compute_twrr handles a positive flow correctly.
+    here we verify compute_twrr handles a positive flow correctly.
     """
     # Day 1: pool = 30k (XJSE.DE only)
     # Day 2: deposit 30k JPY equivalent — pool = 60k, flow = +30k (inflow)
     series = [(d("2024-09-02"), 30_000.0), (d("2024-09-03"), 60_000.0)]
     flows = {d("2024-09-03"): 30_000.0}  # positive = inflow (Cash convention)
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     # 60k / (30k + 30k) = 1.0 → index stays at 100
     assert result[1]["index"] == pytest.approx(100.0, abs=0.1)
 
@@ -284,7 +284,7 @@ def test_cash_withdrawal_is_outflow():
     """
     series = [(d("2025-01-02"), 30_000.0), (d("2025-01-03"), 20_000.0)]
     flows = {d("2025-01-03"): -10_000.0}  # negative = outflow
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     # 20k / (30k - 10k) = 1.0 → flat
     assert result[1]["index"] == pytest.approx(100.0, abs=0.1)
 
@@ -319,10 +319,10 @@ def test_weekend_outflow_remapped_to_next_trading_day():
     ]
     # After correct remapping, Monday receives net flow ≈ 0
     flows_correct = {d("2026-02-16"): 0.0}   # -11809 + 11799 ≈ 0
-    result = _compute_twrr(series, flows_correct)
+    result = compute_twrr(series, flows_correct)
     assert result[1]["index"] == pytest.approx(100.0, abs=1.0)
 
     # Without remapping (wrong): only +11799 applied → fake drop
     flows_wrong = {d("2026-02-16"): 11_799.0}
-    result_wrong = _compute_twrr(series, flows_wrong)
+    result_wrong = compute_twrr(series, flows_wrong)
     assert result_wrong[1]["index"] < 80.0  # would show ~70

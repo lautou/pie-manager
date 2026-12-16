@@ -485,7 +485,7 @@ async def test_summary_no_positions_all_tickers_empty(client, db_session):
 @pytest.mark.asyncio
 async def test_summary_with_usd_position(client, db_session):
     """
-    Lines 143-172: a non-EUR position requires spot-rate conversion via _to_eur.
+    Lines 143-172: a non-EUR position requires spot-rate conversion via to_eur.
     Inserting a USD ticker with a USDEUR=X spot rate should produce correct EUR value.
     """
     from sqlalchemy import select as sa_select
@@ -605,13 +605,13 @@ async def test_summary_sorted_positions_by_name_asc(client, db_session):
 @pytest.mark.asyncio
 async def test_jpyeur_cash_position_no_double_conversion(client, db_session):
     """
-    Regression: when JPYEUR=X has currency='EUR' in asset_prices, _to_eur()
+    Regression: when JPYEUR=X has currency='EUR' in asset_prices, to_eur()
     returns the rate directly (0.0054) instead of multiplying it by itself again.
 
     Correct:   5_716_779 JPY × 0.0054 EUR/JPY = 30_870.61 €
     Old bug:   5_716_779 × (0.0054 × 0.0054)  =    166.70 €
 
-    The fix: store currency='EUR' for forex *EUR=X tickers so _to_eur() skips
+    The fix: store currency='EUR' for forex *EUR=X tickers so to_eur() skips
     conversion (price IS already in EUR).
     """
     from app.models.portfolio import Portfolio

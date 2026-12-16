@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -111,7 +111,7 @@ vi.mock('../api/queries', () => ({
   useEtfComposition: () => queryResult(undefined),
 }));
 
-const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'COURTAGE', name: 'Frais de courtage', category: 'Frais', currency: 'EUR' });
 
 // Frais transaction with quantity=-1 → forfait=true (line 97 returns true)

@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -129,7 +129,7 @@ const mockTransaction = makeTransaction({
   total_amount_eur: -1363,
 });
 
-const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 
 import TransactionsPage from './TransactionsPage';

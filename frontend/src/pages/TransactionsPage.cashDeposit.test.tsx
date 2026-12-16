@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -134,10 +134,7 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
   // (backend default 0/false) — always included here so a withdrawal-fee auto-fill never
   // sees `undefined` and writes it into courtage_eur (that's a contract the real API
   // guarantees, not something TransactionsPage.tsx needs to defend against itself).
-  const eurAccount = {
-    id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1],
-    withdrawal_fee_eur: 0, withdrawal_first_free: false,
-  };
+  const eurAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR', withdrawal_fee_eur: 0, withdrawal_first_free: false });
   const cashProduct = makeProduct({ ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
 
   beforeEach(() => {

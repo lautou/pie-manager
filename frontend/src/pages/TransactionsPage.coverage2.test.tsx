@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -112,12 +112,7 @@ vi.mock('../api/queries', () => ({
 // ---------------------------------------------------------------------------
 // Shared fixtures
 // ---------------------------------------------------------------------------
-const mockAccount = {
-  id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR',
-  commission_schedule: null, allowed_tickers: null,
-  withdrawal_fee_eur: 0, withdrawal_first_free: false,
-  monthly_free_eur: null,
-};
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
 const cashProduct = makeProduct({ ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Cash', currency: 'EUR' });

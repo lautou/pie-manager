@@ -12,7 +12,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -118,7 +118,7 @@ vi.mock('../api/queries', () => ({
   useEtfComposition: () => queryResult(undefined),
 }));
 
-const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 const courtageEur = makeProduct({ ticker: 'FRAIS.COURTAGE.EUR', name: 'Courtage', category: 'Frais', currency: 'EUR' });
 const taxeEur = makeProduct({ ticker: 'FRAIS.TAXE.EUR', name: 'Taxe', category: 'Frais', currency: 'EUR' });
@@ -186,8 +186,8 @@ describe('TransactionsPage — editing a transaction with linked fees', () => {
 
 describe('TransactionsPage — isRevolutFX section (Revolut FX commission info panel)', () => {
   // isRevolutFX = true when selectedAccount.monthly_free_eur !== null AND form.ticker === 'JPYEUR=X'
-  const fxAccount = { id: 1, portfolio_id: 1, name: 'Revolut', currency: 'EUR',
-    monthly_free_eur: 1000, above_monthly_rate: 0.01, weekend_rate: null, portfolio_ids: [1] };
+  const fxAccount = makeBroker({ id: 1, name: 'Revolut', currency: 'EUR',
+    monthly_free_eur: 1000, above_monthly_rate: 0.01, weekend_rate: null });
   const jpyTx = makeTransaction({
     id: 200, date: '2024-01-01',
     type: 'Actif', ticker: 'JPYEUR=X', currency: 'EUR',

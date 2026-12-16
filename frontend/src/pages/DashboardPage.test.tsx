@@ -1036,7 +1036,8 @@ describe('DashboardPage — PV KPI cards', () => {
 
 // ── TreemapContent and getPoolColor unit tests ─────────────────────────────────
 
-import { TreemapContent, getPoolColor } from './DashboardPage';
+import TreemapContent from './dashboard/TreemapContent';
+import { getPoolColor } from './dashboard/dashboard.utils';
 
 describe('TreemapContent and getPoolColor — direct unit tests', () => {
   it('getPoolColor uses pool.color when set (DB color takes priority)', () => {

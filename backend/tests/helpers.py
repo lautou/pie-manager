@@ -13,19 +13,15 @@ from datetime import date as _date
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import select as _sa_select
 
 from app.core.errors import ApiError
-from app.models.portfolio import Portfolio
-from app.models.broker import Broker
-from app.models.product import Product
-from app.models.pool import Pool, PoolProduct
 from app.models.price import AssetPrice
-from app.models.transaction import Transaction
-from app.models.snapshot import DailySnapshot
 from app.models.portfolio_account import PortfolioAccount
 from app.models.account_cash_balance import AccountCashBalance
 from app.models.macro_indicator import MacroSeriesPrice
+from tests.factories import (
+    add_broker_account, add_daily_snapshot, add_pool, add_portfolio, ensure_product, make_transaction,
+)
 
 def eur_wallet(balance: float) -> list[AccountCashBalance]:
     """cash_balances for a new PortfolioAccount holding `balance` in its EUR wallet."""
@@ -168,58 +164,25 @@ async def full_dashboard_setup(db, suffix: str) -> dict:
 
     Returns a dict with all created IDs/objects.
     """
-    portfolio = Portfolio(name=f"Dash-{suffix}")
-    db.add(portfolio)
-    await db.flush()
-    portfolio_id = portfolio.id
+    portfolio_id = (await add_portfolio(db, f"Dash-{suffix}")).id
+    account = await add_broker_account(db, portfolio_id, wallets={"EUR": 1000.0})
 
-    account = Broker(name="Degiro", currency="EUR")
-    db.add(account)
-    await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio_id, broker_id=account.id, cash_balances=eur_wallet(1000.0)))
-    await db.flush()
-
-    # Ensure LIQUIDITE.EURO product exists (may already exist from a previous test)
+    # LIQUIDITE.EURO may already exist from a previous test
     liq_ticker = "LIQUIDITE.EURO"
-    existing_liq = await db.execute(_sa_select(Product).where(Product.ticker == liq_ticker))
-    if not existing_liq.scalar_one_or_none():
-        db.add(Product(ticker=liq_ticker, name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
-        await db.flush()
+    await ensure_product(db, liq_ticker, "Cash EUR", instrument_type="Cash")
 
     ticker_off = f"OFF.{suffix}"
     ticker_def = f"DEF.{suffix}"
-    db.add(Product(ticker=ticker_off, name="Offensive ETF", category="Actif", currency="EUR"))
-    db.add(Product(ticker=ticker_def, name="Defensive ETF", category="Actif", currency="EUR"))
-    await db.flush()
+    await ensure_product(db, ticker_off, "Offensive ETF")
+    await ensure_product(db, ticker_def, "Defensive ETF")
 
-    pool_off = Pool(portfolio_id=portfolio_id, name="Offensive Pool",
-                    strategy="Offensive", target_pct=0.5, is_active=True)
-    pool_def = Pool(portfolio_id=portfolio_id, name="Defensive Pool",
-                    strategy="Defensive", target_pct=0.5, is_active=True)
-    db.add(pool_off)
-    db.add(pool_def)
-    await db.flush()
-
-    db.add(PoolProduct(pool_id=pool_off.id, ticker=ticker_off))
-    db.add(PoolProduct(pool_id=pool_def.id, ticker=ticker_def))
-    await db.flush()
+    pool_off = await add_pool(db, portfolio_id, "Offensive Pool", "Offensive", 0.5, tickers=[ticker_off])
+    pool_def = await add_pool(db, portfolio_id, "Defensive Pool", "Defensive", 0.5, tickers=[ticker_def])
 
     tx_date = _date(2025, 1, 10)
     for ticker in (ticker_off, ticker_def):
-        db.add(Transaction(
-            portfolio_id=portfolio_id, account_id=account.id,
-            date=tx_date, type="Actif", ticker=ticker,
-            currency="EUR", exchange_rate=1.0,
-            quantity=-10.0, unit_price=100.0, unit_price_eur=100.0,
-            total_amount=-1000.0, total_amount_eur=-1000.0,
-        ))
-    db.add(Transaction(
-        portfolio_id=portfolio_id, account_id=account.id,
-        date=_date(2025, 1, 5), type="Actif", ticker=liq_ticker,
-        currency="EUR", exchange_rate=1.0,
-        quantity=1000.0, unit_price=1.0, unit_price_eur=1.0,
-        total_amount=1000.0, total_amount_eur=1000.0,
-    ))
+        db.add(make_transaction(portfolio_id, account.id, ticker, -10.0, 100.0, tx_date))
+    db.add(make_transaction(portfolio_id, account.id, liq_ticker, 1000.0, 1.0, _date(2025, 1, 5)))
     await db.flush()
 
     for ticker in (ticker_off, ticker_def):
@@ -227,10 +190,7 @@ async def full_dashboard_setup(db, suffix: str) -> dict:
                           price=110.0, currency="EUR", source="yfinance"))
     await db.flush()
 
-    snap = DailySnapshot(portfolio_id=portfolio_id, date=tx_date,
-                         total_eur=3200.0, offensive_eur=1100.0, defensive_eur=1100.0)
-    db.add(snap)
-    await db.flush()
+    snap = await add_daily_snapshot(db, portfolio_id, tx_date, 3200.0, offensive=1100.0, defensive=1100.0)
 
     return {
         "portfolio_id": portfolio_id,

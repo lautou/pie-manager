@@ -12,8 +12,9 @@ from datetime import date
 import pytest
 from openpyxl import Workbook
 
-from app.models import Broker, Portfolio, PortfolioAccount, Product, Transaction
+from app.models import Transaction
 from app.services.import_service import TRANSACTION_COLUMNS
+from tests.factories import add_broker_account, add_portfolio, ensure_product
 
 
 def _make_xlsx(rows: list[dict], sheet_name: str = "Transactions") -> bytes:
@@ -34,16 +35,9 @@ def _upload_files(content: bytes):
 
 
 async def _seed_basic(db_session, suffix):
-    portfolio = Portfolio(name=f"ValPortfolio-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    broker = Broker(name=f"ValBroker-{suffix}", currency="EUR")
-    db_session.add(broker)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id))
-    product = Product(ticker=f"ETF.{suffix}", name="ETF Monde", category="Actif", instrument_type="ETF", currency="EUR")
-    db_session.add(product)
-    await db_session.flush()
+    portfolio = await add_portfolio(db_session, f"ValPortfolio-{suffix}")
+    broker = await add_broker_account(db_session, portfolio.id, f"ValBroker-{suffix}")
+    product = await ensure_product(db_session, f"ETF.{suffix}", "ETF Monde", instrument_type="ETF")
     return portfolio, broker, product
 
 

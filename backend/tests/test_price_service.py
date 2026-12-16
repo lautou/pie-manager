@@ -9,8 +9,8 @@ Tested directly with db_session (no HTTP layer).
 import pytest
 from datetime import date
 
-from app.models.product import Product
 from app.models.price import AssetPrice
+from tests.factories import ensure_product
 from app.services.price_service import (
     get_active_tickers,
     upsert_price,
@@ -21,19 +21,6 @@ from app.services.price_service import (
 
 
 # ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-async def _add_product(db, ticker: str, category: str = "Actif",
-                        currency: str = "EUR", instrument_type: str | None = None) -> Product:
-    p = Product(ticker=ticker, name=ticker, category=category, currency=currency,
-                instrument_type=instrument_type)
-    db.add(p)
-    await db.flush()
-    return p
-
-
-# ---------------------------------------------------------------------------
 # get_active_tickers (lines 13-22)
 # ---------------------------------------------------------------------------
 
@@ -41,7 +28,7 @@ async def _add_product(db, ticker: str, category: str = "Actif",
 async def test_get_active_tickers_returns_actif(db_session):
     suffix = id(db_session)
     ticker = f"ACT.{suffix}"
-    await _add_product(db_session, ticker, category="Actif", currency="EUR")
+    await ensure_product(db_session, ticker, category="Actif", currency="EUR")
 
     tickers = await get_active_tickers(db_session)
     assert (ticker, "EUR") in tickers
@@ -51,7 +38,7 @@ async def test_get_active_tickers_returns_actif(db_session):
 async def test_get_active_tickers_excludes_manuel(db_session):
     suffix = id(db_session)
     ticker = f"MAN.{suffix}"
-    await _add_product(db_session, ticker, category="Actif", instrument_type="Or physique")
+    await ensure_product(db_session, ticker, category="Actif", instrument_type="Or physique")
 
     tickers = await get_active_tickers(db_session)
     ticker_names = [t[0] for t in tickers]
@@ -62,7 +49,7 @@ async def test_get_active_tickers_excludes_manuel(db_session):
 async def test_get_active_tickers_excludes_frais(db_session):
     suffix = id(db_session)
     ticker = f"FRA.{suffix}"
-    await _add_product(db_session, ticker, category="Frais")
+    await ensure_product(db_session, ticker, category="Frais")
 
     tickers = await get_active_tickers(db_session)
     ticker_names = [t[0] for t in tickers]
@@ -74,7 +61,7 @@ async def test_get_active_tickers_picks_primary_currency(db_session):
     """currency field is returned directly."""
     suffix = id(db_session)
     ticker = f"MULTI.{suffix}"
-    await _add_product(db_session, ticker, category="Actif", currency="USD")
+    await ensure_product(db_session, ticker, category="Actif", currency="USD")
 
     tickers = await get_active_tickers(db_session)
     found = [(t, c) for t, c in tickers if t == ticker]
@@ -87,7 +74,7 @@ async def test_get_active_tickers_includes_cash_category(db_session):
     """Cash category is NOT excluded (only Manuel and Frais are)."""
     suffix = id(db_session)
     ticker = f"CASH.{suffix}"
-    await _add_product(db_session, ticker, category="Actif", instrument_type="Cash", currency="EUR")
+    await ensure_product(db_session, ticker, category="Actif", instrument_type="Cash", currency="EUR")
 
     tickers = await get_active_tickers(db_session)
     ticker_names = [t[0] for t in tickers]
@@ -102,7 +89,7 @@ async def test_get_active_tickers_includes_cash_category(db_session):
 async def test_upsert_price_inserts_new(db_session):
     suffix = id(db_session)
     ticker = f"UPS.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     await upsert_price(db_session, ticker, date(2025, 1, 10), 100.0, "EUR")
     await db_session.flush()
@@ -120,7 +107,7 @@ async def test_upsert_price_updates_existing(db_session):
     """Calling upsert_price twice for same (ticker, date) updates the price."""
     suffix = id(db_session)
     ticker = f"UPDUP.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     await upsert_price(db_session, ticker, date(2025, 2, 15), 200.0, "EUR")
     await db_session.flush()
@@ -139,7 +126,7 @@ async def test_upsert_price_with_custom_source(db_session):
     """Source is stored correctly."""
     suffix = id(db_session)
     ticker = f"SRC.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     await upsert_price(db_session, ticker, date(2025, 3, 1), 50.0, "USD", source="manual")
     await db_session.flush()
@@ -161,7 +148,7 @@ async def test_upsert_price_with_custom_source(db_session):
 async def test_get_price_on_date_exact(db_session):
     suffix = id(db_session)
     ticker = f"GPD.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 5, 1),
                                price=300.0, currency="EUR", source="yfinance"))
     await db_session.flush()
@@ -178,7 +165,7 @@ async def test_get_price_on_date_most_recent_before(db_session):
     """Returns the most recent price at or before on_date."""
     suffix = id(db_session)
     ticker = f"GPDMRB.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 4, 1),
                                price=100.0, currency="EUR"))
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 4, 10),
@@ -197,7 +184,7 @@ async def test_get_price_on_date_returns_latest_when_multiple(db_session):
     """Among multiple prices at or before on_date, returns the latest one."""
     suffix = id(db_session)
     ticker = f"GPDLAT.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
     for d, p in [(date(2025, 6, 1), 50.0), (date(2025, 6, 5), 60.0),
                  (date(2025, 6, 10), 70.0)]:
         db_session.add(AssetPrice(ticker=ticker, date=d, price=p,
@@ -214,7 +201,7 @@ async def test_get_price_on_date_returns_latest_when_multiple(db_session):
 async def test_get_price_on_date_no_price_returns_none(db_session):
     suffix = id(db_session)
     ticker = f"GPDNONE.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     result = await get_price_on_date(db_session, ticker, date(2025, 1, 1))
     assert result is None
@@ -225,7 +212,7 @@ async def test_get_price_on_date_future_date_excluded(db_session):
     """Prices after on_date should not be returned."""
     suffix = id(db_session)
     ticker = f"GPDFUT.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 12, 31),
                                price=999.0, currency="EUR"))
     await db_session.flush()

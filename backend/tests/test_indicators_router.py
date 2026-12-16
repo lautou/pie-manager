@@ -8,13 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.core.pgq import get_pgq_queries
 from app.main import app as fastapi_app
-from app.models.macro_indicator import MacroRegion, MacroSeriesPrice
-
-
-async def _seed(db_session, series: str, values: dict[str, float]) -> None:
-    for iso_date, value in values.items():
-        db_session.add(MacroSeriesPrice(series=series, date=iso_date, value=value))
-    await db_session.flush()
+from app.models.macro_indicator import MacroRegion
+from tests.helpers import seed_series_dict as _seed
 
 
 async def _seed_region(

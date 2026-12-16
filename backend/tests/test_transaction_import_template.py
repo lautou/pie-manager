@@ -14,16 +14,12 @@ from openpyxl import load_workbook
 
 from app.models import Broker, Portfolio, PortfolioAccount, Product
 from app.services.import_service import TRANSACTION_COLUMNS
+from tests.factories import add_broker_account, add_portfolio
 
 
 async def _seed_full_reference_data(db_session, uid_suffix):
-    portfolio = Portfolio(name=f"TplPortfolio-{uid_suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    broker = Broker(name=f"TplBroker-{uid_suffix}", currency="EUR")
-    db_session.add(broker)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id))
+    portfolio = await add_portfolio(db_session, f"TplPortfolio-{uid_suffix}")
+    broker = await add_broker_account(db_session, portfolio.id, f"TplBroker-{uid_suffix}")
 
     products = [
         Product(ticker=f"ETF.{uid_suffix}", name="ETF Monde", category="Actif", instrument_type="ETF", currency="EUR"),

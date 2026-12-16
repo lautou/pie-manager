@@ -12,31 +12,24 @@ from datetime import date
 import pytest
 from sqlalchemy import select
 
-from app.models.broker import Broker
-from app.models.portfolio import Portfolio
-from app.models.portfolio_account import PortfolioAccount
-from app.models.product import Product
 from app.models.transaction import Transaction
+from tests.factories import add_broker_account, add_portfolio, ensure_product
 
 USD_RATE = 0.9
 
 
 async def _account(db, suffix, currency="USD", cash_currencies=None):
-    portfolio = Portfolio(name=f"Start-{suffix}")
-    broker = Broker(name=f"StartBroker-{suffix}", currency=currency, cash_currencies=cash_currencies)
-    db.add_all([portfolio, broker])
-    await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id))
+    portfolio = await add_portfolio(db, f"Start-{suffix}")
+    broker = await add_broker_account(db, portfolio.id, f"StartBroker-{suffix}", currency,
+                                      cash_currencies=cash_currencies)
     for ticker, cur, kind, category in (
         ("LIQUIDITE.USD", "USD", "Cash", "Actif"),
         ("LIQUIDITE.EURO", "EUR", "Cash", "Actif"),
         ("STKU.START", "USD", "Action", "Actif"),
         ("FRAIS.COURTAGE.USD", "USD", None, "Frais"),
     ):
-        if await db.get(Product, ticker) is None:
-            db.add(Product(ticker=ticker, name=ticker, category=category, instrument_type=kind, currency=cur,
-                           fee_type="Courtage" if category == "Frais" else None))
-    await db.flush()
+        await ensure_product(db, ticker, category=category, currency=cur, instrument_type=kind,
+                             fee_type="Courtage" if category == "Frais" else None)
     return portfolio.id, broker.id
 
 

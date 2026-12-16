@@ -18,13 +18,12 @@ from datetime import date
 from sqlalchemy import insert
 
 from app.models.portfolio import Portfolio
-from app.models.broker import Broker
 from app.models.product import Product
 from app.models.pool import Pool, PoolProduct
 from app.models.price import AssetPrice
 from app.models.transaction import Transaction
 from app.models.snapshot import DailySnapshot, MonthlySnapshot
-from app.models.portfolio_account import PortfolioAccount
+from tests.factories import add_broker_account, add_pool, add_portfolio, ensure_product
 from app.services.snapshot_service import compute_daily_snapshot, compute_monthly_snapshot
 
 
@@ -37,24 +36,10 @@ async def _setup_portfolio(db) -> tuple[int, int, int]:
     Insert a minimal Portfolio + Account + Product + Pool needed for
     snapshot computations. Returns (portfolio_id, account_id, pool_id).
     """
-    portfolio = Portfolio(name=f"Snap-Test-{id(db)}")
-    db.add(portfolio)
-    await db.flush()
-
-    account = Broker(name="Degiro", currency="EUR")
-    db.add(account)
-
-    product = Product(ticker=f"TEST.SNAP.{portfolio.id}", name="Test ETF", category="Actif", currency="EUR")
-    db.add(product)
-
-    pool = Pool(portfolio_id=portfolio.id, name="Asie", strategy="Offensive", target_pct=0.25, is_active=True)
-    db.add(pool)
-    await db.flush()
-
-    db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=account.id))
-    db.add(PoolProduct(pool_id=pool.id, ticker=product.ticker))
-    await db.flush()
-
+    portfolio = await add_portfolio(db, f"Snap-Test-{id(db)}")
+    account = await add_broker_account(db, portfolio.id)
+    product = await ensure_product(db, f"TEST.SNAP.{portfolio.id}", "Test ETF")
+    pool = await add_pool(db, portfolio.id, "Asie", tickers=[product.ticker])
     return portfolio.id, account.id, pool.id
 
 

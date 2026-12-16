@@ -18,26 +18,22 @@ from app.services.cash_service import (
 )
 from app.services.dashboard_service import get_liquidity_eur
 from app.core.errors import error_detail
-from tests.helpers import eur_wallet, wallet_balance
+from tests.factories import add_broker_account, add_portfolio, ensure_product
+from tests.helpers import wallet_balance
 
 USD_RATE = 0.9  # USDEUR=X spot rate seeded where a test values USD cash
 
 
 async def _account(db, suffix, currency="EUR", cash_currencies=None, eur=0.0):
-    portfolio = Portfolio(name=f"Wallets-{suffix}")
-    broker = Broker(name=f"WalletBroker-{suffix}", currency=currency, cash_currencies=cash_currencies)
-    db.add_all([portfolio, broker])
-    await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id, cash_balances=eur_wallet(eur)))
-    await db.flush()
+    portfolio = await add_portfolio(db, f"Wallets-{suffix}")
+    broker = await add_broker_account(db, portfolio.id, f"WalletBroker-{suffix}", currency, wallets={"EUR": eur},
+                                      cash_currencies=cash_currencies)
     return portfolio.id, broker
 
 
 async def _products(db, *specs):
     for ticker, currency, instrument_type in specs:
-        if await db.get(Product, ticker) is None:
-            db.add(Product(ticker=ticker, name=ticker, category="Actif", instrument_type=instrument_type, currency=currency))
-    await db.flush()
+        await ensure_product(db, ticker, currency=currency, instrument_type=instrument_type)
 
 
 def _body(pid, broker, ticker, qty, price, currency, rate=1.0, d="2026-03-02", **extra):
@@ -147,11 +143,7 @@ async def test_recorded_wallet_falls_back_to_the_rule_for_a_row_without_one(db_s
 @pytest.mark.asyncio
 async def test_account_wallets_filters_by_broker(db_session):
     pid, b1 = await _account(db_session, id(db_session), eur=5.0)
-    b2 = Broker(name=f"Other-{id(db_session)}", currency="EUR")
-    db_session.add(b2)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=pid, broker_id=b2.id, cash_balances=eur_wallet(7.0)))
-    await db_session.flush()
+    b2 = await add_broker_account(db_session, pid, f"Other-{id(db_session)}", wallets={"EUR": 7.0})
     assert [w.balance for w in await account_wallets(db_session, pid)] == [5.0, 7.0]
     assert [w.balance for w in await account_wallets(db_session, pid, b2.id)] == [7.0]
 

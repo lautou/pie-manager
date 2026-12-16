@@ -15,13 +15,12 @@ from datetime import date, datetime, timezone
 from sqlalchemy import select
 
 from app.models.portfolio import Portfolio
-from app.models.broker import Broker
 from app.models.product import Product
-from app.models.pool import Pool, PoolProduct
+from app.models.pool import PoolProduct
 from app.models.price import AssetPrice
 from app.models.transaction import Transaction
-from app.models.portfolio_account import PortfolioAccount
 from app.models.etf_holding import EtfHolding, EtfSectorWeighting
+from tests.factories import add_broker_account, add_pool, add_portfolio, ensure_product, make_transaction
 
 from app.services.etf_holdings_service import (
     OTHER_KEY,
@@ -40,21 +39,9 @@ from app.services.etf_holdings_service import (
 # ---------------------------------------------------------------------------
 
 async def _setup_pool(db, suffix: str, pool_name: str = "Energie") -> dict:
-    portfolio = Portfolio(name=f"Etf-{suffix}")
-    db.add(portfolio)
-    await db.flush()
-
-    account = Broker(name=f"Broker-{suffix}", currency="EUR")
-    db.add(account)
-    await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=account.id))
-    await db.flush()
-
-    pool = Pool(portfolio_id=portfolio.id, name=pool_name, strategy="Offensive",
-                target_pct=0.25, is_active=True)
-    db.add(pool)
-    await db.flush()
-
+    portfolio = await add_portfolio(db, f"Etf-{suffix}")
+    account = await add_broker_account(db, portfolio.id, f"Broker-{suffix}")
+    pool = await add_pool(db, portfolio.id, pool_name)
     return {"portfolio_id": portfolio.id, "account_id": account.id, "pool_id": pool.id}
 
 
@@ -65,26 +52,15 @@ async def _hold_position(
     price_date: date = date(2025, 1, 1),
 ) -> None:
     """Create (or reuse) a Product, optionally attach it to a pool, and give it a position."""
-    existing = await db.execute(select(Product).where(Product.ticker == ticker))
-    if existing.scalar_one_or_none() is None:
-        db.add(Product(ticker=ticker, name=name or ticker, category="Actif",
-                        instrument_type=instrument_type, currency=currency))
-        await db.flush()
+    await ensure_product(db, ticker, name, currency=currency, instrument_type=instrument_type)
 
     if pool_id is not None:
         db.add(PoolProduct(pool_id=pool_id, ticker=ticker))
         await db.flush()
 
     is_cash = instrument_type == "Cash"
-    qty = held_units if is_cash else -held_units
-    amount = held_units * price if is_cash else -held_units * price
-    db.add(Transaction(
-        portfolio_id=portfolio_id, account_id=account_id,
-        date=price_date, type="Actif", ticker=ticker,
-        currency=currency, exchange_rate=1.0,
-        quantity=qty, unit_price=price, unit_price_eur=price,
-        total_amount=amount, total_amount_eur=amount,
-    ))
+    db.add(make_transaction(portfolio_id, account_id, ticker, held_units if is_cash else -held_units, price,
+                            price_date, currency=currency))
     if price is not None:
         db.add(AssetPrice(ticker=ticker, date=price_date, price=price,
                            currency=currency, source="test"))

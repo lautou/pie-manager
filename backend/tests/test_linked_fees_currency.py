@@ -3,16 +3,14 @@
 transaction, each in EUR or the transaction's own currency, converted at the transaction's
 rate — plus the forex-position adjustment rules that come with them and the per-broker
 default fee lines setting."""
-from tests.helpers import eur_wallet, wallet_balance
+from tests.factories import add_broker_account, add_portfolio, ensure_product, make_transaction
+from tests.helpers import wallet_balance
 
 from datetime import date
 
 import pytest
 from sqlalchemy import select
 
-from app.models.broker import Broker
-from app.models.portfolio import Portfolio
-from app.models.portfolio_account import PortfolioAccount
 from app.models.price import AssetPrice
 from app.models.product import Product
 from app.models.transaction import Transaction
@@ -24,25 +22,19 @@ RATE = 0.9  # USD → EUR rate of every USD line below
 async def _setup(db_session, suffix, n_brokers=1, cash=10_000.0, usd_wallet=False):
     """usd_wallet: the brokers also hold USD cash (issue #186), so USD rows move that wallet
     and feed the USD running balance; without it the broker settles them in EUR."""
-    portfolio = Portfolio(name=f"Fees173-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    brokers = []
-    for i in range(n_brokers):
-        b = Broker(name=f"Broker{i}-{suffix}", currency="EUR", cash_currencies=["USD"] if usd_wallet else None)
-        db_session.add(b)
-        await db_session.flush()
-        db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=b.id, cash_balances=eur_wallet(cash)))
-        brokers.append(b)
+    portfolio = await add_portfolio(db_session, f"Fees173-{suffix}")
+    brokers = [
+        await add_broker_account(db_session, portfolio.id, f"Broker{i}-{suffix}", wallets={"EUR": cash},
+                                 cash_currencies=["USD"] if usd_wallet else None)
+        for i in range(n_brokers)
+    ]
     share = f"SHARE.US.{suffix}"
-    db_session.add(Product(ticker=share, name="US share", category="Actif", instrument_type="Action", currency="USD"))
-    await db_session.flush()
+    await ensure_product(db_session, share, "US share", currency="USD", instrument_type="Action")
     for b in brokers:
         # Opening rows the running-balance chains build on (EUR, and the USD chain at 0).
-        db_session.add(Transaction(
-            portfolio_id=portfolio.id, account_id=b.id, date=date(2026, 1, 1), type="Actif", ticker=share,
-            currency="USD", exchange_rate=RATE, quantity=0, unit_price=0, unit_price_eur=0,
-            total_amount=0, total_amount_eur=0, balance_eur=cash, balance_currency=0, operation="Achat",
+        db_session.add(make_transaction(
+            portfolio.id, b.id, share, 0, 0, date(2026, 1, 1), currency="USD", exchange_rate=RATE,
+            balance_eur=cash, balance_currency=0, operation="Achat",
         ))
     for ticker, currency, fee_type in (
         (f"FRAIS.COURTAGE.USD.{suffix}", "USD", "Courtage"),
@@ -50,8 +42,7 @@ async def _setup(db_session, suffix, n_brokers=1, cash=10_000.0, usd_wallet=Fals
         (f"FRAIS.TAXE.GBP.{suffix}", "GBP", "Impôts"),
         (f"FRAIS.COURTAGE.EUR.{suffix}", "EUR", "Courtage"),
     ):
-        db_session.add(Product(ticker=ticker, name=ticker, category="Frais", fee_type=fee_type, currency=currency))
-    await db_session.flush()
+        await ensure_product(db_session, ticker, category="Frais", currency=currency, fee_type=fee_type)
     return portfolio.id, brokers, share
 
 

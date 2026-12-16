@@ -503,7 +503,8 @@ A fee linked to a non-Cash parent (e.g. a JPY commission on a share trade) is ex
 broker charges it on the trade, not by drawing on the forex position (issue #173).
 
 `price_service.get_forex_position_adjustments()` computes both amounts;
-`dashboard_service.get_holdings()` and `brokers.py`'s summary (per account) apply them. The
+`dashboard_service.get_holdings()` and `accounts_summary_service.build_accounts_summary()`
+(per account) apply them. The
 Dashboard computes each broker's position separately, clamps it at 0, then sums, so one
 broker's leftover fees can't eat into another broker's holding. Both pass zero-sum and negative Cash positions to it too, since a
 position whose Actif rows net to zero can still be held thanks to its income alone.
@@ -516,6 +517,9 @@ helper across modules, and never import a router from a service):
   pipeline used by the dashboard, rebalancing and daily snapshots.
 - `twrr_service.compute_twrr`, `pv_service.compute_capital_gains_by_account` (loads the
   portfolio's transactions once for several accounts, used by the Tax page).
+- `holdings_service.list_priced_holdings(db, portfolio_id, as_of=None)`: the Positions page,
+  live or at a past date; `accounts_summary_service.build_accounts_summary`: the Comptes page.
+  Routers only parse parameters, call these and map the result to their response schema.
 
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule
 

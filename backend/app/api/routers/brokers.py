@@ -2,7 +2,7 @@
 from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select
 from pydantic import BaseModel, ConfigDict, field_validator
 from typing import Any, Optional
 from datetime import date
@@ -10,9 +10,9 @@ from datetime import date
 from app.core.database import get_db
 from app.models import Broker, Transaction, Product, PortfolioAccount
 from app.services.cash_service import (
-    account_wallets, broker_wallets, cash_ticker_clause, check_wallets_change, ensure_cash_products,
+    broker_wallets, check_wallets_change, ensure_cash_products,
 )
-from app.services.price_service import to_eur, r2, held_quantity, get_forex_position_adjustments, position_value_eur, get_spot_rates, get_latest_price_rows
+from app.services.accounts_summary_service import build_accounts_summary
 from app.api.deps import get_or_404, ensure_unreferenced
 
 
@@ -373,129 +373,4 @@ async def get_accounts_summary(
     portfolio_id: int = Query(...),
     db: AsyncSession = Depends(get_db),
 ):
-    # 1. Brokers for this portfolio + their cash wallets (account_cash_balances)
-    broker_ids = list((await db.execute(
-        select(PortfolioAccount.broker_id).where(PortfolioAccount.portfolio_id == portfolio_id)
-    )).scalars().all())
-    if not broker_ids:
-        return []
-    wallets_by_broker: dict[int, dict[str, float]] = {}
-    for w in await account_wallets(db, portfolio_id):
-        wallets_by_broker.setdefault(w.broker_id, {})[w.currency] = w.balance
-
-    brokers_result = await db.execute(
-        select(Broker).where(Broker.id.in_(broker_ids)).order_by(Broker.id)
-    )
-    brokers = brokers_result.scalars().all()
-
-    # 2. Per-broker positions: sum qty by (account_id, ticker) excluding the cash products
-    qty_result = await db.execute(
-        select(
-            Transaction.account_id,
-            Transaction.ticker,
-            func.sum(Transaction.quantity).label("qty"),
-        )
-        .where(
-            Transaction.portfolio_id == portfolio_id,
-            Transaction.type == "Actif",
-            ~cash_ticker_clause(Transaction.ticker),
-        )
-        .group_by(Transaction.account_id, Transaction.ticker)
-    )
-    raw_positions: dict[int, dict[str, float]] = {}
-    for row in qty_result.all():
-        raw_positions.setdefault(row.account_id, {})[row.ticker] = float(row.qty)
-
-    # Adjust forex holdings for fees paid in, and income credited in, the foreign currency —
-    # per account, since a fee or interest on one account must never adjust another
-    # account's forex position. Zero-sum tickers are kept until here: a forex position
-    # whose Actif rows net to zero can still be held thanks to its income.
-    all_tickers_seen = {t for tickers in raw_positions.values() for t in tickers}
-    zero_sum = {(a, t) for a, tickers in raw_positions.items() for t, q in tickers.items() if q == 0}
-    adjustments = await get_forex_position_adjustments(
-        db, portfolio_id, list(all_tickers_seen), group_by_account=True,
-    )
-    for (account_id, ticker), adj in adjustments.items():
-        if adj:
-            raw_positions[account_id][ticker] = max(0.0, raw_positions[account_id][ticker] + adj)
-    for account_id, ticker in zero_sum:
-        if raw_positions[account_id][ticker] == 0:
-            del raw_positions[account_id][ticker]
-
-    # 3. Product metadata
-    all_tickers: set[str] = set()
-    for tickers in raw_positions.values():
-        all_tickers.update(tickers.keys())
-
-    products_result = await db.execute(
-        select(Product.ticker, Product.name, Product.category, Product.instrument_type)
-        .where(Product.ticker.in_(all_tickers))
-    )
-    product_meta: dict[str, tuple[str, str, str]] = {
-        r.ticker: (r.name, r.category, r.instrument_type) for r in products_result.all()
-    }
-
-    # 4. Latest prices
-    price_meta = await get_latest_price_rows(db, list(all_tickers))
-
-    spot_rates = await get_spot_rates(db)
-
-    # 5. Build summary per broker
-    summaries = []
-    for broker in brokers:
-        # Every wallet the broker declares (a wallet can't be removed while it holds cash,
-        # see check_wallets_change), at 0 until its first movement
-        held_cash = wallets_by_broker.get(broker.id, {})
-        cash_balances = [
-            CashBalanceOut(
-                currency=c, balance=held_cash.get(c, 0.0),
-                balance_eur=r2(to_eur(held_cash.get(c, 0.0), c, spot_rates)),
-            )
-            for c in broker_wallets(broker)
-        ]
-        cash_balance = r2(sum(cb.balance_eur for cb in cash_balances))
-        tickers_in_broker = raw_positions.get(broker.id, {})
-        positions_out: list[AccountHoldingOut] = []
-        positions_value = 0.0
-
-        for ticker, raw_qty in tickers_in_broker.items():
-            pname, category, instrument_type = product_meta.get(ticker, (ticker, "", ""))
-            pm = price_meta.get(ticker)
-            price = pm.price if pm else 0.0
-            currency = pm.currency if pm else "EUR"
-
-            held = held_quantity(raw_qty, instrument_type)
-
-            if held == 0:
-                continue
-
-            value_eur = position_value_eur(held, to_eur(price, currency, spot_rates), instrument_type)
-
-            positions_value += value_eur
-            positions_out.append(AccountHoldingOut(
-                ticker=ticker,
-                product_name=pname,
-                category=category or None,
-                instrument_type=instrument_type or None,
-                quantity=round(held, 6),
-                last_price=round(price, 4),
-                last_price_date=pm.date if pm else None,
-                last_price_source=pm.source if pm else "unknown",
-                value_eur=r2(value_eur),
-                currency=currency,
-            ))
-
-        positions_out.sort(key=lambda p: p.product_name.lower())
-
-        summaries.append(AccountSummaryOut(
-            id=broker.id,
-            name=broker.name,
-            currency=broker.currency,
-            cash_balance_eur=cash_balance,
-            cash_balances=cash_balances,
-            positions=positions_out,
-            positions_value_eur=r2(positions_value),
-            total_eur=r2(cash_balance + positions_value),
-        ))
-
-    return summaries
+    return await build_accounts_summary(db, portfolio_id)

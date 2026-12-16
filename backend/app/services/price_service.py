@@ -117,6 +117,80 @@ def position_value_eur(held: float, price_eur: float, instrument_type: str | Non
     return r2(held * price_eur)
 
 
+async def _held_forex_rows(
+    db: AsyncSession,
+    portfolio_id: int,
+    held_tickers: list[str],
+    as_of: Optional[date],
+    group_by_account: bool,
+) -> list:
+    """Distinct (account_id,) ticker, currency of the held Cash positions' non-EUR Actif rows."""
+    ticker_clauses = [
+        Transaction.portfolio_id == portfolio_id,
+        Transaction.ticker.in_(held_tickers),
+        Transaction.type == "Actif",
+        Transaction.currency != "EUR",
+    ]
+    if as_of is not None:
+        ticker_clauses.append(Transaction.date <= as_of)
+
+    ticker_columns = [Transaction.ticker, Transaction.currency]
+    if group_by_account:
+        ticker_columns.insert(0, Transaction.account_id)
+
+    return (await db.execute(
+        select(*ticker_columns)
+        .join(Product, Transaction.ticker == Product.ticker)
+        .where(*ticker_clauses, Product.instrument_type == "Cash")
+        .distinct()
+    )).all()
+
+
+def _adjustment_sum_query(
+    portfolio_id: int,
+    as_of: Optional[date],
+    group_by_account: bool,
+    type_: str,
+    key_column,
+    keys: list[str],
+    *extra_clauses,
+):
+    """Sum of total_amount of one transaction type, grouped by (account_id,) key_column, currency."""
+    clauses = [
+        Transaction.portfolio_id == portfolio_id,
+        Transaction.type == type_,
+        key_column.in_(keys),
+        *extra_clauses,
+    ]
+    if as_of is not None:
+        clauses.append(Transaction.date <= as_of)
+    group_by = [key_column, Transaction.currency]
+    if group_by_account:
+        group_by.insert(0, Transaction.account_id)
+    return select(*group_by, func.sum(Transaction.total_amount).label("adj")) \
+        .where(*clauses).group_by(*group_by)
+
+
+def _not_linked_to_a_security():
+    """A fee linked to a non-Cash parent (a commission on a share trade) never touches a forex
+    position: it is already deducted from that trade's realized PV, and the trade itself
+    never moves a forex position. Standalone fees and fees linked to a forex trade still do."""
+    parent = aliased(Transaction)
+    parent_product = aliased(Product)
+    return or_(
+        Transaction.linked_transaction_id.is_(None),
+        select(parent.id)
+        .join(parent_product, parent_product.ticker == parent.ticker)
+        .where(parent.id == Transaction.linked_transaction_id, parent_product.instrument_type == "Cash")
+        .exists(),
+    )
+
+
+def _adjustment_key(r, group_by_account: bool, *fields) -> tuple:
+    prefix = (r.account_id,) if group_by_account else ()
+    return prefix + tuple(getattr(r, f) for f in fields)
+
+
 async def get_forex_position_adjustments(
     db: AsyncSession,
     portfolio_id: int,
@@ -131,7 +205,7 @@ async def get_forex_position_adjustments(
     - Fees paid in that position's currency — e.g. FRAIS.COURTAGE.JPY (type=Frais,
       currency=JPY, total_amount=-165) reduces the JPYEUR=X position; its quantity=-1 is a
       fee-event count, not JPY units, so total_amount carries the real deduction. A fee
-      linked to a share trade is excluded (issue #173), see not_linked_to_a_security.
+      linked to a share trade is excluded (issue #173), see _not_linked_to_a_security.
     - Income booked on the forex ticker itself — e.g. interest credited in JPY (type=Revenu,
       ticker=JPYEUR=X, currency=JPY, total_amount=50) increases the JPYEUR=X position.
 
@@ -149,76 +223,30 @@ async def get_forex_position_adjustments(
     if not held_tickers:
         return {}
 
-    ticker_clauses = [
-        Transaction.portfolio_id == portfolio_id,
-        Transaction.ticker.in_(held_tickers),
-        Transaction.type == "Actif",
-        Transaction.currency != "EUR",
-    ]
-    if as_of is not None:
-        ticker_clauses.append(Transaction.date <= as_of)
-
-    ticker_columns = [Transaction.ticker, Transaction.currency]
-    if group_by_account:
-        ticker_columns.insert(0, Transaction.account_id)
-
-    ticker_rows = (await db.execute(
-        select(*ticker_columns)
-        .join(Product, Transaction.ticker == Product.ticker)
-        .where(*ticker_clauses, Product.instrument_type == "Cash")
-        .distinct()
-    )).all()
+    ticker_rows = await _held_forex_rows(db, portfolio_id, held_tickers, as_of, group_by_account)
     if not ticker_rows:
         return {}
 
-    def _sum_by(type_: str, key_column, keys: list[str], *extra_clauses):
-        clauses = [
-            Transaction.portfolio_id == portfolio_id,
-            Transaction.type == type_,
-            key_column.in_(keys),
-            *extra_clauses,
-        ]
-        if as_of is not None:
-            clauses.append(Transaction.date <= as_of)
-        group_by = [key_column, Transaction.currency]
-        if group_by_account:
-            group_by.insert(0, Transaction.account_id)
-        return select(*group_by, func.sum(Transaction.total_amount).label("adj")) \
-            .where(*clauses).group_by(*group_by)
+    fee_rows = (await db.execute(_adjustment_sum_query(
+        portfolio_id, as_of, group_by_account,
+        "Frais", Transaction.currency, list({r.currency for r in ticker_rows}), _not_linked_to_a_security(),
+    ))).all()
+    income_rows = (await db.execute(_adjustment_sum_query(
+        portfolio_id, as_of, group_by_account,
+        "Revenu", Transaction.ticker, list({r.ticker for r in ticker_rows}),
+    ))).all()
 
-    # A fee linked to a non-Cash parent (a commission on a share trade) never touches a forex
-    # position: it is already deducted from that trade's realized PV, and the trade itself
-    # never moves a forex position. Standalone fees and fees linked to a forex trade still do.
-    parent = aliased(Transaction)
-    parent_product = aliased(Product)
-    not_linked_to_a_security = or_(
-        Transaction.linked_transaction_id.is_(None),
-        select(parent.id)
-        .join(parent_product, parent_product.ticker == parent.ticker)
-        .where(parent.id == Transaction.linked_transaction_id, parent_product.instrument_type == "Cash")
-        .exists(),
-    )
-
-    fee_rows = (await db.execute(
-        _sum_by("Frais", Transaction.currency, list({r.currency for r in ticker_rows}), not_linked_to_a_security)
-    )).all()
-    income_rows = (await db.execute(
-        _sum_by("Revenu", Transaction.ticker, list({r.ticker for r in ticker_rows}))
-    )).all()
-
-    def _key(r, *fields):
-        prefix = (r.account_id,) if group_by_account else ()
-        return prefix + tuple(getattr(r, f) for f in fields)
-
-    fee_by_key = {_key(r, "currency"): float(r.adj or 0) for r in fee_rows}
+    fee_by_key = {_adjustment_key(r, group_by_account, "currency"): float(r.adj or 0) for r in fee_rows}
     # Income only counts when booked in the position's own currency (a EUR-denominated
     # credit on a JPY position is not JPY units).
-    income_by_key = {_key(r, "ticker", "currency"): float(r.adj or 0) for r in income_rows}
+    income_by_key = {
+        _adjustment_key(r, group_by_account, "ticker", "currency"): float(r.adj or 0) for r in income_rows
+    }
 
     result = {}
     for r in ticker_rows:
-        adj = fee_by_key.get(_key(r, "currency"), 0.0) \
-            + income_by_key.get(_key(r, "ticker", "currency"), 0.0)
+        adj = fee_by_key.get(_adjustment_key(r, group_by_account, "currency"), 0.0) \
+            + income_by_key.get(_adjustment_key(r, group_by_account, "ticker", "currency"), 0.0)
         result[(r.account_id, r.ticker) if group_by_account else r.ticker] = adj
     return result
 

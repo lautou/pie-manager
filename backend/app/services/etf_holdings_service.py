@@ -159,26 +159,8 @@ async def get_composition(db: AsyncSession, ticker: str) -> Optional[dict]:
     }
 
 
-async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id: int) -> Optional[dict]:
-    """
-    Look-through sector/company allocation for one pool.
-
-    Every position in the pool — ETF or direct stock, no special-casing — feeds the same
-    by_company/by_sector accumulators keyed by underlying ticker/sector. This is what merges
-    any number of overlapping sources automatically: a stock held directly AND inside an ETF,
-    or the same company found in several different ETFs in the pool with no direct position
-    at all (e.g. Tencent inside 3 separate Asie-pool ETFs).
-
-    Returns None if the pool doesn't exist or doesn't belong to portfolio_id.
-    """
-    pool = await db.get(Pool, pool_id)
-    if pool is None or pool.portfolio_id != portfolio_id:
-        return None
-
-    pp_result = await db.execute(select(PoolProduct.ticker).where(PoolProduct.pool_id == pool_id))
-    pool_tickers = [row[0] for row in pp_result.all()]
-
-    empty_result = {
+def _empty_lookthrough(pool_id: int, pool: Pool) -> dict:
+    return {
         "pool_id": pool_id,
         "pool_name": pool.name,
         "total_eur": 0.0,
@@ -188,20 +170,17 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
         "unclassified_pct": 0.0,
         "holdings_updated_at": None,
     }
-    if not pool_tickers:
-        return empty_result
 
-    positions = await get_holdings(db, portfolio_id)
-    relevant_tickers = [t for t in pool_tickers if positions.get(t, 0.0) > 0]
-    if not relevant_tickers:
-        return empty_result
 
-    products_result = await db.execute(select(Product).where(Product.ticker.in_(relevant_tickers)))
-    product_by_ticker = {p.ticker: p for p in products_result.scalars().all()}
-
-    prices = await get_latest_prices(db, relevant_tickers)
-    spot_rates = await get_spot_rates(db)
-
+def _lookthrough_position_values(
+    relevant_tickers: list[str],
+    product_by_ticker: dict[str, Product],
+    positions: dict[str, float],
+    prices: dict,
+    spot_rates: dict[str, float],
+) -> dict[str, float]:
+    """EUR value of every priced, positive pool position that can have a sector/company
+    composition (Cash and Or physique can't)."""
     position_values: dict[str, float] = {}
     for ticker in relevant_tickers:
         product = product_by_ticker.get(ticker)
@@ -216,11 +195,13 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
         value_eur = r2(positions[ticker] * price_eur)
         if value_eur > 0:
             position_values[ticker] = value_eur
+    return position_values
 
-    total_eur = r2(sum(position_values.values()))
-    if total_eur <= 0:
-        return empty_result
 
+async def _load_lookthrough_rows(
+    db: AsyncSession, position_values: dict[str, float]
+) -> tuple[dict[str, list[EtfHolding]], dict[str, list[EtfSectorWeighting]]]:
+    """Stored top-10 holdings and sector weightings of every valued position, by parent ticker."""
     holdings_result = await db.execute(
         select(EtfHolding).where(EtfHolding.parent_ticker.in_(position_values.keys()))
     )
@@ -234,7 +215,16 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
     sectors_by_parent: dict[str, list[EtfSectorWeighting]] = defaultdict(list)
     for s in sectors_result.scalars().all():
         sectors_by_parent[s.parent_ticker].append(s)
+    return holdings_by_parent, sectors_by_parent
 
+
+def _accumulate_lookthrough(
+    position_values: dict[str, float],
+    holdings_by_parent: dict[str, list[EtfHolding]],
+    sectors_by_parent: dict[str, list[EtfSectorWeighting]],
+) -> tuple[dict[str, dict], dict[str, dict], float]:
+    """Spreads each position's value over its underlying companies and sectors:
+    (by_company, by_sector, unclassified_eur)."""
     by_company: dict[str, dict] = {}
     by_sector: dict[str, dict] = {}
     unclassified_eur = 0.0
@@ -257,6 +247,75 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
         for s in s_rows:
             entry = by_sector.setdefault(s.sector, {"label": s.sector, "value_eur": 0.0})
             entry["value_eur"] += value_eur * s.weight_pct
+    return by_company, by_sector, unclassified_eur
+
+
+def _to_sorted_entries(
+    raw: dict[str, dict], total_eur: float, *, last_key: Optional[str] = None
+) -> list[dict]:
+    """Sort by value_eur descending; last_key (e.g. OTHER_KEY) always sorts last regardless
+    of its value, since it's a residual/catch-all bucket rather than a real entity to rank.
+    total_eur must be > 0 (every pct is a plain division)."""
+    pinned_last = raw.pop(last_key, None) if last_key else None
+    entries = sorted(raw.items(), key=lambda kv: kv[1]["value_eur"], reverse=True)
+    if pinned_last is not None:
+        entries.append((last_key, pinned_last))
+    return [
+        {
+            "key": key,
+            "label": data["label"],
+            "value_eur": r2(data["value_eur"]),
+            "pct": r2(data["value_eur"] / total_eur * 100),
+        }
+        for key, data in entries
+    ]
+
+
+async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id: int) -> Optional[dict]:
+    """
+    Look-through sector/company allocation for one pool.
+
+    Every position in the pool — ETF or direct stock, no special-casing — feeds the same
+    by_company/by_sector accumulators keyed by underlying ticker/sector. This is what merges
+    any number of overlapping sources automatically: a stock held directly AND inside an ETF,
+    or the same company found in several different ETFs in the pool with no direct position
+    at all (e.g. Tencent inside 3 separate Asie-pool ETFs).
+
+    Returns None if the pool doesn't exist or doesn't belong to portfolio_id.
+    """
+    pool = await db.get(Pool, pool_id)
+    if pool is None or pool.portfolio_id != portfolio_id:
+        return None
+
+    pp_result = await db.execute(select(PoolProduct.ticker).where(PoolProduct.pool_id == pool_id))
+    pool_tickers = [row[0] for row in pp_result.all()]
+
+    empty_result = _empty_lookthrough(pool_id, pool)
+    if not pool_tickers:
+        return empty_result
+
+    positions = await get_holdings(db, portfolio_id)
+    relevant_tickers = [t for t in pool_tickers if positions.get(t, 0.0) > 0]
+    if not relevant_tickers:
+        return empty_result
+
+    products_result = await db.execute(select(Product).where(Product.ticker.in_(relevant_tickers)))
+    product_by_ticker = {p.ticker: p for p in products_result.scalars().all()}
+
+    prices = await get_latest_prices(db, relevant_tickers)
+    spot_rates = await get_spot_rates(db)
+
+    position_values = _lookthrough_position_values(
+        relevant_tickers, product_by_ticker, positions, prices, spot_rates
+    )
+    total_eur = r2(sum(position_values.values()))
+    if total_eur <= 0:
+        return empty_result
+
+    holdings_by_parent, sectors_by_parent = await _load_lookthrough_rows(db, position_values)
+    by_company, by_sector, unclassified_eur = _accumulate_lookthrough(
+        position_values, holdings_by_parent, sectors_by_parent
+    )
 
     updated_dates = [
         product_by_ticker[t].holdings_updated_at
@@ -265,29 +324,12 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
     ]
 
     # total_eur > 0 is guaranteed here (checked above), so every pct below is a plain division.
-    def _to_sorted_entries(raw: dict[str, dict], *, last_key: Optional[str] = None) -> list[dict]:
-        """Sort by value_eur descending; last_key (e.g. OTHER_KEY) always sorts last regardless
-        of its value, since it's a residual/catch-all bucket rather than a real entity to rank."""
-        pinned_last = raw.pop(last_key, None) if last_key else None
-        entries = sorted(raw.items(), key=lambda kv: kv[1]["value_eur"], reverse=True)
-        if pinned_last is not None:
-            entries.append((last_key, pinned_last))
-        return [
-            {
-                "key": key,
-                "label": data["label"],
-                "value_eur": r2(data["value_eur"]),
-                "pct": r2(data["value_eur"] / total_eur * 100),
-            }
-            for key, data in entries
-        ]
-
     return {
         "pool_id": pool_id,
         "pool_name": pool.name,
         "total_eur": total_eur,
-        "by_sector": _to_sorted_entries(by_sector),
-        "by_company": _to_sorted_entries(by_company, last_key=OTHER_KEY),
+        "by_sector": _to_sorted_entries(by_sector, total_eur),
+        "by_company": _to_sorted_entries(by_company, total_eur, last_key=OTHER_KEY),
         "unclassified_eur": r2(unclassified_eur),
         "unclassified_pct": r2(unclassified_eur / total_eur * 100),
         "holdings_updated_at": min(updated_dates) if updated_dates else None,

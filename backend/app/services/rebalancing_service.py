@@ -129,6 +129,90 @@ def compute_injection_total_needed(pools: list[PoolRebalanceInput]) -> float | N
     return r2(total_needed)
 
 
+def _net(amount: float, fee: float) -> float:
+    """Net = amount minus fee, preserving sign (buy: amount - fee; sell: amount + fee)."""
+    if amount == 0.0:
+        return 0.0
+    return r2(amount - fee if amount > 0 else amount + fee)
+
+
+def _injection_shortfalls(
+    pools: list[PoolRebalanceInput],
+    total_apport: float,
+    total_after: float,
+    tolerance_after: float,
+    tolerance_current: float,
+) -> tuple[dict[int, float], bool]:
+    """Per-pool shortfall vs total_after (injection seule), and whether the apport falls back
+    to the raw (tolerance-unaware) distribution."""
+    # Shortfall = how far below its target each pool will be after injection.
+    # Proportional allocation: each pool receives (shortfall / total_shortfall) * total_apport.
+    raw_shortfalls: dict[int, float] = {
+        p.id: max(0.0, total_after * p.target_pct - p.current_value)
+        for p in pools
+    }
+    filtered_shortfalls: dict[int, float] = {
+        p.id: 0.0 if abs(total_after * p.target_pct - p.current_value) < tolerance_after
+        else raw_shortfalls[p.id]
+        for p in pools
+    }
+
+    # A genuinely meaningful apport (liquidity + injection) must still land somewhere even
+    # if every individual pool's own post-injection gap rounds to "within tolerance" — e.g.
+    # a sizeable injection into an already well-balanced, large portfolio moves no single
+    # pool by more than 1% of the new total, yet the user still wants that money invested,
+    # not silently left unallocated. Only fall back to the raw (tolerance-unaware)
+    # shortfalls in that specific case; a trivial apport (the day's leftover cash) stays
+    # fully suppressed.
+    use_raw_apport_distribution = (
+        sum(filtered_shortfalls.values()) <= 0 and abs(total_apport) >= tolerance_current
+    )
+    shortfalls = raw_shortfalls if use_raw_apport_distribution else filtered_shortfalls
+    return shortfalls, use_raw_apport_distribution
+
+
+def _pool_result(
+    p: PoolRebalanceInput,
+    mon_apport: float,
+    rebalance: float,
+    hybrid: float,
+    total_current: float,
+    total_after: float,
+    commission_pct: float,
+    commission_min: float,
+) -> PoolRebalanceResult:
+    """Rounds one pool's three mode amounts and adds their fees and net amounts."""
+    current_pct = (p.current_value / total_current * 100) if total_current > 0 else 0.0
+    target_value_after = total_after * p.target_pct
+
+    inj_rounded = r2(mon_apport)
+    reb_rounded = r2(rebalance)
+    hyb_rounded = r2(hybrid)
+
+    inj_fee = _compute_fee(float(inj_rounded), commission_pct, commission_min)
+    reb_fee = _compute_fee(float(reb_rounded), commission_pct, commission_min)
+    hyb_fee = _compute_fee(float(hyb_rounded), commission_pct, commission_min)
+
+    return PoolRebalanceResult(
+        id=p.id,
+        name=p.name,
+        strategy=p.strategy,
+        target_pct=p.target_pct,
+        current_value=r2(p.current_value),
+        current_pct=round(current_pct, 2),
+        target_value_after=r2(target_value_after),
+        injection_amount=inj_rounded,
+        rebalance_amount=reb_rounded,
+        hybrid_amount=hyb_rounded,
+        injection_fee=inj_fee,
+        rebalance_fee=reb_fee,
+        hybrid_fee=hyb_fee,
+        injection_net=_net(float(inj_rounded), float(inj_fee)),
+        rebalance_net=_net(float(reb_rounded), float(reb_fee)),
+        hybrid_net=_net(float(hyb_rounded), float(hyb_fee)),
+    )
+
+
 def compute_rebalancing(
     pools: list[PoolRebalanceInput],
     liquidity_available: float,  # every cash wallet, in EUR at today's rate
@@ -154,30 +238,9 @@ def compute_rebalancing(
     tolerance_after = tolerance_ok_pct / 100 * total_after
     tolerance_current = tolerance_ok_pct / 100 * total_current
 
-    # --- Per-pool shortfall vs total_after (injection seule) ---
-    # Shortfall = how far below its target each pool will be after injection.
-    # Proportional allocation: each pool receives (shortfall / total_shortfall) * total_apport.
-    raw_shortfalls: dict[int, float] = {
-        p.id: max(0.0, total_after * p.target_pct - p.current_value)
-        for p in pools
-    }
-    filtered_shortfalls: dict[int, float] = {
-        p.id: 0.0 if abs(total_after * p.target_pct - p.current_value) < tolerance_after
-        else raw_shortfalls[p.id]
-        for p in pools
-    }
-
-    # A genuinely meaningful apport (liquidity + injection) must still land somewhere even
-    # if every individual pool's own post-injection gap rounds to "within tolerance" — e.g.
-    # a sizeable injection into an already well-balanced, large portfolio moves no single
-    # pool by more than 1% of the new total, yet the user still wants that money invested,
-    # not silently left unallocated. Only fall back to the raw (tolerance-unaware)
-    # shortfalls in that specific case; a trivial apport (the day's leftover cash) stays
-    # fully suppressed.
-    use_raw_apport_distribution = (
-        sum(filtered_shortfalls.values()) <= 0 and abs(total_apport) >= tolerance_current
+    shortfalls, use_raw_apport_distribution = _injection_shortfalls(
+        pools, total_apport, total_after, tolerance_after, tolerance_current
     )
-    shortfalls = raw_shortfalls if use_raw_apport_distribution else filtered_shortfalls
     total_shortfall = sum(shortfalls.values())
 
     # --- Rebalance without injection (full rebalancing within current holdings) ---
@@ -195,8 +258,6 @@ def compute_rebalancing(
         # Injection seule: proportional to individual shortfall, no strategy constraint
         mon_apport = (shortfall / total_shortfall * total_apport) if total_shortfall > 0 else 0.0
 
-        rebalance = rebalance_amounts[p.id]
-
         # Hybride: each pool reaches its target in the post-injection portfolio.
         # Overweight pools sell less as injection grows (target_after > target_before).
         # Same use_raw_apport_distribution fallback as the shortfall above — hybrid amounts
@@ -208,40 +269,9 @@ def compute_rebalancing(
             else 0.0
         )
 
-        current_pct = (p.current_value / total_current * 100) if total_current > 0 else 0.0
-        target_value_after = total_after * p.target_pct
-
-        inj_rounded = r2(mon_apport)
-        reb_rounded = r2(rebalance)
-        hyb_rounded = r2(hybrid)
-
-        inj_fee = _compute_fee(float(inj_rounded), commission_pct, commission_min)
-        reb_fee = _compute_fee(float(reb_rounded), commission_pct, commission_min)
-        hyb_fee = _compute_fee(float(hyb_rounded), commission_pct, commission_min)
-
-        # Net = amount minus fee, preserving sign (buy: amount - fee; sell: amount + fee)
-        def _net(amount: float, fee: float) -> float:
-            if amount == 0.0:
-                return 0.0
-            return r2(amount - fee if amount > 0 else amount + fee)
-
-        results.append(PoolRebalanceResult(
-            id=p.id,
-            name=p.name,
-            strategy=p.strategy,
-            target_pct=p.target_pct,
-            current_value=r2(p.current_value),
-            current_pct=round(current_pct, 2),
-            target_value_after=r2(target_value_after),
-            injection_amount=inj_rounded,
-            rebalance_amount=reb_rounded,
-            hybrid_amount=hyb_rounded,
-            injection_fee=inj_fee,
-            rebalance_fee=reb_fee,
-            hybrid_fee=hyb_fee,
-            injection_net=_net(float(inj_rounded), float(inj_fee)),
-            rebalance_net=_net(float(reb_rounded), float(reb_fee)),
-            hybrid_net=_net(float(hyb_rounded), float(hyb_fee)),
+        results.append(_pool_result(
+            p, mon_apport, rebalance_amounts[p.id], hybrid,
+            total_current, total_after, commission_pct, commission_min,
         ))
 
     return results

@@ -597,6 +597,93 @@ async def _sync_currency_chain(
         tx.balance_currency = _no_neg_zero(r2(tx.balance_currency + tx.total_amount - old_total))
 
 
+async def _move_balance_eur_to_new_date(
+    db: AsyncSession, tx: Transaction, old_date: Date, old_total_eur: float
+) -> None:
+    """A date edit: takes the row's old amount out of the running balances after its old
+    position, recomputes its own balance at the new position, then shifts every row after
+    that new position by its new amount."""
+    # Flush the date change explicitly before bulk updates so the session
+    # state is coherent and synchronize_session='evaluate' doesn't interfere.
+    await db.flush()
+
+    # Undo the old position: remove this tx's amount from all transactions that
+    # were after it (date > old_date, or same old_date with higher id). Uses the
+    # CURRENT operation (not an old/new split) — same rigor this file already
+    # applies to tx_type/ticker changes; see _contributes_to_ledger.
+    if old_total_eur != 0 and _contributes_to_ledger(tx.operation):
+        await _propagate_balance_eur_delta(
+            db, tx.account_id, tx.portfolio_id, old_date, tx.id, -old_total_eur,
+            synchronize_session=False,
+        )
+
+    # Recalculate this tx's balance_eur at its new date position. A free share
+    # Attribution never gets one (see _contributes_to_ledger) — always None.
+    tx.balance_eur = None
+    tx.balance_currency = None
+    if _contributes_to_ledger(tx.operation):
+        prev_balance = await _prev_balance_eur(db, tx.account_id, tx.portfolio_id, tx.date, tx.id)
+        if prev_balance is not None:
+            tx.balance_eur = _no_neg_zero(r2(prev_balance + tx.total_amount_eur))
+            if tx.currency == "EUR":
+                tx.balance_currency = tx.balance_eur
+
+    # Apply the new position: add this tx's amount to all transactions after it.
+    # Propagate regardless of tx.balance_eur — downstream running balances must shift
+    # even when the moved tx itself has no prior to derive its own balance from.
+    if tx.total_amount_eur != 0 and _contributes_to_ledger(tx.operation):
+        await _propagate_balance_eur_delta(
+            db, tx.account_id, tx.portfolio_id, tx.date, tx.id, tx.total_amount_eur,
+            synchronize_session=False,
+        )
+
+
+async def _apply_balance_eur_delta_in_place(db: AsyncSession, tx: Transaction, old_total_eur: float) -> None:
+    """An edit that keeps the date: shifts the row's own balance and every later row's by
+    the change in its EUR amount (filling a still-missing balance first)."""
+    # Auto-calculate balance_eur when still null (e.g. transaction created before this fix).
+    # Built from the row's new amount, so the delta below must not be added to it again.
+    filled_balance = False
+    if tx.balance_eur is None and _contributes_to_ledger(tx.operation):
+        prev_balance = await _prev_balance_eur(db, tx.account_id, tx.portfolio_id, tx.date, tx.id)
+        if prev_balance is not None:
+            tx.balance_eur = _no_neg_zero(r2(prev_balance + tx.total_amount_eur))
+            filled_balance = True
+            if tx.currency == "EUR" and tx.balance_currency is None:
+                tx.balance_currency = tx.balance_eur
+
+    delta = tx.total_amount_eur - old_total_eur
+
+    # A free share Attribution never touches any running balance or the account
+    # cash balance (see _contributes_to_ledger) — skip the whole block, using
+    # CURRENT operation (same rigor already applied to tx_type/ticker changes).
+    if delta != 0 and _contributes_to_ledger(tx.operation):
+        # Update balance_eur of this transaction itself, unless just built from its new amount
+        if tx.balance_eur is not None and not filled_balance:
+            tx.balance_eur = _no_neg_zero(r2(tx.balance_eur + delta))
+            if tx.currency == "EUR":
+                tx.balance_currency = tx.balance_eur
+
+        # Retroactive update: propagate the delta to all SUBSEQUENT transactions
+        await _propagate_balance_eur_delta(
+            db, tx.account_id, tx.portfolio_id, tx.date, tx.id, delta,
+            synchronize_session=False,
+        )
+
+
+async def _sync_fees_after_update(
+    db: AsyncSession, tx: Transaction, fees: list[FeeLine], old_rate: float
+) -> None:
+    """Syncs linked fees to the edited list. Skipped for a fractional sibling (it never owns
+    fees) or a fractional parent with siblings (fees managed at order creation)."""
+    has_siblings = (await db.execute(
+        select(Transaction.id).where(Transaction.fractional_parent_id == tx.id).limit(1)
+    )).scalar_one_or_none() is not None
+    if tx.fractional_parent_id is None and not has_siblings:
+        lines = await _resolve_fee_lines(db, fees, tx.type, tx.operation, tx.currency)
+        await _sync_linked_fees(db, tx, lines, rate_changed=tx.exchange_rate != old_rate)
+
+
 async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: AsyncSession) -> Transaction:
     """Everything update_transaction does up to (but not including) commit/refresh/snapshot
     trigger — same extraction rationale as create_transaction_core, applied consistently so
@@ -631,82 +718,15 @@ async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: 
         tx.total_amount_eur = tx.total_amount * tx.exchange_rate
 
     if date_changed:
-        # Flush the date change explicitly before bulk updates so the session
-        # state is coherent and synchronize_session='evaluate' doesn't interfere.
-        await db.flush()
-
-        # Undo the old position: remove this tx's amount from all transactions that
-        # were after it (date > old_date, or same old_date with higher id). Uses the
-        # CURRENT operation (not an old/new split) — same rigor this file already
-        # applies to tx_type/ticker changes; see _contributes_to_ledger.
-        if old_total_eur != 0 and _contributes_to_ledger(tx.operation):
-            await _propagate_balance_eur_delta(
-                db, tx.account_id, tx.portfolio_id, old_date, tx.id, -old_total_eur,
-                synchronize_session=False,
-            )
-
-        # Recalculate this tx's balance_eur at its new date position. A free share
-        # Attribution never gets one (see _contributes_to_ledger) — always None.
-        tx.balance_eur = None
-        tx.balance_currency = None
-        if _contributes_to_ledger(tx.operation):
-            prev_balance = await _prev_balance_eur(db, tx.account_id, tx.portfolio_id, tx.date, tx.id)
-            if prev_balance is not None:
-                tx.balance_eur = _no_neg_zero(r2(prev_balance + tx.total_amount_eur))
-                if tx.currency == "EUR":
-                    tx.balance_currency = tx.balance_eur
-
-        # Apply the new position: add this tx's amount to all transactions after it.
-        # Propagate regardless of tx.balance_eur — downstream running balances must shift
-        # even when the moved tx itself has no prior to derive its own balance from.
-        if tx.total_amount_eur != 0 and _contributes_to_ledger(tx.operation):
-            await _propagate_balance_eur_delta(
-                db, tx.account_id, tx.portfolio_id, tx.date, tx.id, tx.total_amount_eur,
-                synchronize_session=False,
-            )
-
+        await _move_balance_eur_to_new_date(db, tx, old_date, old_total_eur)
     else:
-        # Auto-calculate balance_eur when still null (e.g. transaction created before this fix).
-        # Built from the row's new amount, so the delta below must not be added to it again.
-        filled_balance = False
-        if tx.balance_eur is None and _contributes_to_ledger(tx.operation):
-            prev_balance = await _prev_balance_eur(db, tx.account_id, tx.portfolio_id, tx.date, tx.id)
-            if prev_balance is not None:
-                tx.balance_eur = _no_neg_zero(r2(prev_balance + tx.total_amount_eur))
-                filled_balance = True
-                if tx.currency == "EUR" and tx.balance_currency is None:
-                    tx.balance_currency = tx.balance_eur
-
-        delta = tx.total_amount_eur - old_total_eur
-
-        # A free share Attribution never touches any running balance or the account
-        # cash balance (see _contributes_to_ledger) — skip the whole block, using
-        # CURRENT operation (same rigor already applied to tx_type/ticker changes).
-        if delta != 0 and _contributes_to_ledger(tx.operation):
-            # Update balance_eur of this transaction itself, unless just built from its new amount
-            if tx.balance_eur is not None and not filled_balance:
-                tx.balance_eur = _no_neg_zero(r2(tx.balance_eur + delta))
-                if tx.currency == "EUR":
-                    tx.balance_currency = tx.balance_eur
-
-            # Retroactive update: propagate the delta to all SUBSEQUENT transactions
-            await _propagate_balance_eur_delta(
-                db, tx.account_id, tx.portfolio_id, tx.date, tx.id, delta,
-                synchronize_session=False,
-            )
+        await _apply_balance_eur_delta_in_place(db, tx, old_total_eur)
 
     await _move_wallet_after_update(db, tx, settlement_changed, old_wallet, old_wallet_amount)
     await _sync_currency_chain(db, tx, parent, old_currency, old_total, old_date, old_in_chain, date_changed)
 
-    # Sync linked fees when a list is provided. Skipped for a fractional sibling (it never
-    # owns fees) or a fractional parent with siblings (fees managed at order creation).
     if body.fees is not None:
-        has_siblings = (await db.execute(
-            select(Transaction.id).where(Transaction.fractional_parent_id == tx.id).limit(1)
-        )).scalar_one_or_none() is not None
-        if tx.fractional_parent_id is None and not has_siblings:
-            lines = await _resolve_fee_lines(db, body.fees, tx.type, tx.operation, tx.currency)
-            await _sync_linked_fees(db, tx, lines, rate_changed=tx.exchange_rate != old_rate)
+        await _sync_fees_after_update(db, tx, body.fees, old_rate)
 
     return tx
 

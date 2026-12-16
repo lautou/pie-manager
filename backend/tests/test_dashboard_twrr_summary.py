@@ -275,11 +275,7 @@ async def test_twrr_summary_deduplicates_same_date_keeps_latest_id(client, db_se
 @pytest.mark.asyncio
 async def test_twrr_summary_empty_twrr_series_returns_404(client, db_session):
     """
-    Line 59: if not twrr_series → 404 'Unable to compute TWRR'.
-
-    _compute_twrr is imported inside the analytics endpoint from snapshots.
-    We patch app.api.routers.snapshots._compute_twrr to return [] so the
-    `if not twrr_series` branch triggers.
+    An empty TWRR series → 404 'Unable to compute TWRR' (compute_twrr patched to return []).
     """
     from unittest.mock import patch
 
@@ -300,8 +296,7 @@ async def test_twrr_summary_empty_twrr_series_returns_404(client, db_session):
     ))
     await db_session.flush()
 
-    # The function imports _compute_twrr from snapshots at call time
-    with patch("app.api.routers.snapshots._compute_twrr", return_value=[]):
+    with patch("app.api.routers.analytics.compute_twrr", return_value=[]):
         r = await client.get("/api/dashboard/twrr-summary", params={"portfolio_id": uid})
 
     assert r.status_code == 404
@@ -318,7 +313,7 @@ async def test_twrr_summary_same_day_snapshots_zero_annualized(client, db_sessio
     Line 77: when start_date == end_date (period_days == 0),
     twrr_annualized_pct must be 0.0.
 
-    We mock _compute_twrr to return two entries with the same date so that
+    We mock compute_twrr to return two entries with the same date so that
     first["date"] == last["date"] → period_days = 0 → else branch at line 77.
     """
     from unittest.mock import patch
@@ -345,7 +340,7 @@ async def test_twrr_summary_same_day_snapshots_zero_annualized(client, db_sessio
     ))
     await db_session.flush()
 
-    with patch("app.api.routers.snapshots._compute_twrr", return_value=fake_series):
+    with patch("app.api.routers.analytics.compute_twrr", return_value=fake_series):
         r = await client.get("/api/dashboard/twrr-summary", params={"portfolio_id": uid})
 
     assert r.status_code == 200

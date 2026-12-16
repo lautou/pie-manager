@@ -152,8 +152,7 @@ class FiscalCurrentYearPv(BaseModel):
 
 async def _get_loss_harvesting_candidates(
     db: AsyncSession,
-    portfolio_id: int,
-    cto_ids: set[int],
+    cto_gains: dict,
 ) -> list[FiscalLossCandidate]:
     """
     Currently-held CTO positions (excl. forex) sitting at an unrealized loss right
@@ -167,14 +166,11 @@ async def _get_loss_harvesting_candidates(
     whose own commission schedule/fee must be attributable to that exact account —
     a cross-broker blended row would make that impossible downstream.
     """
-    from app.services.dashboard_service import _get_latest_price_rows, _get_spot_rates
-    from app.services.price_service import _to_eur, r2
-    from app.services.pv_service import compute_capital_gains
+    from app.services.price_service import get_latest_price_rows, get_spot_rates, to_eur, r2
 
     per_account: list[dict] = []
     all_tickers: set[str] = set()
-    for cto_id in cto_ids:
-        cto_pv = await compute_capital_gains(db, portfolio_id, account_id=cto_id, force_include_fees=True)
+    for cto_id, cto_pv in cto_gains.items():
         for t in cto_pv.tickers:
             if is_forex_ticker(t.ticker) or t.qty_held <= 0:
                 continue
@@ -190,8 +186,8 @@ async def _get_loss_harvesting_candidates(
     if not per_account:
         return []
 
-    price_rows = await _get_latest_price_rows(db, list(all_tickers))
-    spot_rates = await _get_spot_rates(db)
+    price_rows = await get_latest_price_rows(db, list(all_tickers))
+    spot_rates = await get_spot_rates(db)
 
     candidates: list[FiscalLossCandidate] = []
     for entry in per_account:
@@ -199,7 +195,7 @@ async def _get_loss_harvesting_candidates(
         price_row = price_rows.get(ticker)
         if price_row is None:
             continue
-        price_eur = _to_eur(price_row.price, price_row.currency, spot_rates)
+        price_eur = to_eur(price_row.price, price_row.currency, spot_rates)
         current_value_eur = r2(entry["qty_held"] * price_eur)
         unrealized_pv = r2(current_value_eur - entry["cost_basis_eur"])
         if unrealized_pv < 0:
@@ -253,9 +249,13 @@ async def get_current_year_pv(
             year=fiscal_year, net_realized_pv=0.0, details=[], loss_harvesting_candidates=[],
         )
 
-    # Use the PV service — filter events by year and CTO account
-    from app.services.pv_service import compute_capital_gains
-    pv_data = await compute_capital_gains(db, portfolio_id, force_include_fees=True)
+    # One load for the whole portfolio's realized PV (filtered below by year and CTO account)
+    # and each CTO account's own positions (loss-harvesting candidates)
+    from app.services.pv_service import compute_capital_gains_by_account
+    gains = await compute_capital_gains_by_account(
+        db, portfolio_id, [None, *sorted(cto_ids)], force_include_fees=True,
+    )
+    pv_data = gains.pop(None)
 
     year_str = str(fiscal_year)
     details: list[FiscalPvDetail] = []
@@ -280,7 +280,7 @@ async def get_current_year_pv(
     details.sort(key=lambda d: d.date, reverse=True)
 
     net_pv = sum(d.realized_pv for d in details)
-    loss_candidates = await _get_loss_harvesting_candidates(db, portfolio_id, cto_ids)
+    loss_candidates = await _get_loss_harvesting_candidates(db, gains)
     return FiscalCurrentYearPv(
         year=fiscal_year,
         net_realized_pv=round(net_pv, 2),

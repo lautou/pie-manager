@@ -1159,78 +1159,78 @@ async def test_create_monthly_snapshot_wrong_portfolio(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# _compute_twrr unit-level tests (module-level function, lines 15-45)
+# compute_twrr unit-level tests (module-level function, lines 15-45)
 # ---------------------------------------------------------------------------
 
-def test_compute_twrr_empty_series():
+def testcompute_twrr_empty_series():
     """Empty value series → empty result list."""
-    from app.api.routers.snapshots import _compute_twrr
-    result = _compute_twrr([], {})
+    from app.services.twrr_service import compute_twrr
+    result = compute_twrr([], {})
     assert result == []
 
 
-def test_compute_twrr_single_point():
+def testcompute_twrr_single_point():
     """Single data point → returns one entry at index 100."""
-    from app.api.routers.snapshots import _compute_twrr
-    result = _compute_twrr([(date(2025, 1, 2), 10_000.0)], {})
+    from app.services.twrr_service import compute_twrr
+    result = compute_twrr([(date(2025, 1, 2), 10_000.0)], {})
     assert len(result) == 1
     assert result[0]["index"] == pytest.approx(100.0)
 
 
-def test_compute_twrr_first_value_zero_skipped():
+def testcompute_twrr_first_value_zero_skipped():
     """If first value is 0, it's skipped until positive value (line 35-37)."""
-    from app.api.routers.snapshots import _compute_twrr
+    from app.services.twrr_service import compute_twrr
     series = [
         (date(2025, 1, 2), 0.0),
         (date(2025, 1, 3), 10_000.0),
         (date(2025, 1, 6), 11_000.0),
     ]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert len(result) == 2
     assert result[0]["date"] == "2025-01-03"
     assert result[0]["index"] == pytest.approx(100.0)
     assert result[1]["index"] == pytest.approx(110.0, rel=1e-3)
 
 
-def test_compute_twrr_with_flow():
+def testcompute_twrr_with_flow():
     """TWRR with a flow on the second date neutralises the inflow."""
-    from app.api.routers.snapshots import _compute_twrr
+    from app.services.twrr_service import compute_twrr
     series = [
         (date(2025, 2, 3), 10_000.0),
         (date(2025, 2, 4), 12_000.0),  # 2k inflow + value unchanged
     ]
     flows = {date(2025, 2, 4): 2_000.0}
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     assert len(result) == 2
     assert result[0]["index"] == pytest.approx(100.0)
     # V=12000, prev=10000, flow=2000 → r = 12000 / 12000 = 1.0 → index = 100
     assert result[1]["index"] == pytest.approx(100.0)
 
 
-def test_compute_twrr_negative_denom_skipped():
+def testcompute_twrr_negative_denom_skipped():
     """If denom (prev_v + f) <= 0, index is appended unchanged (line 42)."""
-    from app.api.routers.snapshots import _compute_twrr
+    from app.services.twrr_service import compute_twrr
     series = [
         (date(2025, 3, 3), 10_000.0),
         (date(2025, 3, 4), 5_000.0),   # negative flow > prev_v
     ]
     # Flow of -15000 makes denom = 10000 + (-15000) = -5000 ≤ 0
     flows = {date(2025, 3, 4): -15_000.0}
-    result = _compute_twrr(series, flows)
+    result = compute_twrr(series, flows)
     assert len(result) == 2
     # Denom ≤ 0 → index unchanged (stays at 100)
     assert result[1]["index"] == pytest.approx(100.0)
 
 
-def test_compute_twrr_prev_v_none_zero_value_skipped():
+def testcompute_twrr_prev_v_none_zero_value_skipped():
     """prev_v is None initially; if v <= 0, it stays None (line 34-37)."""
-    from app.api.routers.snapshots import _compute_twrr
+    from app.services.twrr_service import compute_twrr
     series = [
         (date(2025, 4, 1), 0.0),   # v <= 0, skipped
         (date(2025, 4, 2), 0.0),   # still 0, still skipped
         (date(2025, 4, 3), 5_000.0),  # first positive → index = 100
     ]
-    result = _compute_twrr(series, {})
+    result = compute_twrr(series, {})
     assert len(result) == 1
     assert result[0]["date"] == "2025-04-03"
     assert result[0]["index"] == pytest.approx(100.0)

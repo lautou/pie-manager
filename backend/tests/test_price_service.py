@@ -16,6 +16,7 @@ from app.services.price_service import (
     upsert_price,
     get_price_on_date,
     held_quantity,
+    r2,
 )
 
 
@@ -241,18 +242,15 @@ def test_r2_ppfb_de_case():
     """Regression: 547 × 75.875 = 41503.625 must round to 41503.63, not 41503.62.
     Python's round() uses banker's rounding → 41503.62 (rounds to even).
     r2() uses ROUND_HALF_UP → 41503.63 (financial standard)."""
-    from app.services.price_service import r2
     assert r2(547 * 75.875) == 41503.63
 
 def test_r2_half_up_always_rounds_away_from_zero():
-    from app.services.price_service import r2
     assert r2(0.125) == 0.13   # banker: 0.12 (rounds to even 2)
     assert r2(0.135) == 0.14
     assert r2(0.145) == 0.15   # banker: 0.14 (rounds to even 4)
     assert r2(20857.425) == 20857.43  # banker: 20857.42
 
 def test_r2_normal_cases_unchanged():
-    from app.services.price_service import r2
     assert r2(41503.624) == 41503.62
     assert r2(41503.626) == 41503.63
     assert r2(0.0) == 0.0

@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.models import DailySnapshot, Transaction
 from app.services.cash_service import cash_ticker_clause
 from app.services.snapshot_service import dedupe_snapshots_by_date
+from app.services.twrr_service import compute_twrr
 
 router = APIRouter(tags=["dashboard"])
 
@@ -31,11 +32,10 @@ async def get_twrr_summary(
     """
     Returns a concise TWRR summary by reading the first and last daily snapshot.
 
-    The TWRR index is computed using the same _compute_twrr logic used by the
+    The TWRR index is computed using the same compute_twrr logic used by the
     full TWRR endpoint (neutralises external cash flows). This endpoint extracts
     just the final scalar values for display in a summary widget.
     """
-    from app.api.routers.snapshots import _compute_twrr
 
     # ── 1. Load all daily snapshots (total_eur > 0), deduplicated per date ──
     snaps_raw = await db.execute(
@@ -52,7 +52,7 @@ async def get_twrr_summary(
     value_series = [(s.date, s.total_eur) for s in daily_list]
 
     # ── 3. Compute TWRR index (no external flows for total — same as full endpoint) ──
-    twrr_series = _compute_twrr(value_series, {})
+    twrr_series = compute_twrr(value_series, {})
 
     if not twrr_series:
         raise HTTPException(status_code=404, detail="Unable to compute TWRR")

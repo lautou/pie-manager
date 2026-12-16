@@ -10,13 +10,8 @@ from datetime import date, datetime
 from app.core.database import get_db
 from app.models import Pool, PoolProduct, AssetPrice, Transaction, Product
 from app.services.cash_service import cash_ticker_clause
-from app.services.price_service import _to_eur, held_quantity, position_value_eur
-from app.services.dashboard_service import (
-    _get_latest_price_rows,
-    _get_spot_rates,
-    _get_latest_holdings,
-    get_holdings as get_portfolio_holdings,
-)
+from app.services.price_service import to_eur, held_quantity, position_value_eur, get_latest_price_rows, get_spot_rates
+from app.services.dashboard_service import get_holdings as get_portfolio_holdings
 from app.services.etf_holdings_service import get_composition
 
 router = APIRouter(tags=["dashboard"])
@@ -82,14 +77,14 @@ async def get_holdings(
     db: AsyncSession = Depends(get_db),
 ):
     """Returns all non-zero holdings for the portfolio with latest known price."""
-    holdings = await _get_latest_holdings(db, portfolio_id)
+    holdings = await get_portfolio_holdings(db, portfolio_id)
     if not holdings:
         return []
 
     tickers = list(holdings.keys())
 
-    price_meta = await _get_latest_price_rows(db, tickers)
-    spot_rates = await _get_spot_rates(db)
+    price_meta = await get_latest_price_rows(db, tickers)
+    spot_rates = await get_spot_rates(db)
 
     # Pool membership
     ticker_to_pool = await _get_ticker_to_pool_map(db, portfolio_id)
@@ -107,7 +102,7 @@ async def get_holdings(
         prod = product_names.get(ticker)
         native_price = pm.price if pm else 0.0
         price_currency = pm.currency if pm else "EUR"
-        price_eur_unit = _to_eur(native_price, price_currency, spot_rates)
+        price_eur_unit = to_eur(native_price, price_currency, spot_rates)
         category = prod.category if prod else ""
         instrument_type = prod.instrument_type if prod else ""
         value_eur = position_value_eur(qty, price_eur_unit, instrument_type)
@@ -158,10 +153,10 @@ async def get_holdings_at_date(
     tickers = list(holdings.keys())
 
     # Prices at or before snap_date (latest known for each ticker)
-    price_meta = await _get_latest_price_rows(db, tickers, as_of=snap_date)
+    price_meta = await get_latest_price_rows(db, tickers, as_of=snap_date)
 
     # FX rates at or before snap_date for currency conversion
-    snap_spot_rates = await _get_spot_rates(db, as_of=snap_date)
+    snap_spot_rates = await get_spot_rates(db, as_of=snap_date)
 
     # Pools & products
     ticker_to_pool = await _get_ticker_to_pool_map(db, portfolio_id)
@@ -179,7 +174,7 @@ async def get_holdings_at_date(
         pm = price_meta.get(ticker)
         native_price = pm.price if pm else 0.0
         price_currency = pm.currency if pm else "EUR"
-        price_eur = _to_eur(native_price, price_currency, snap_spot_rates)
+        price_eur = to_eur(native_price, price_currency, snap_spot_rates)
         pool = ticker_to_pool.get(ticker)
 
         value_eur = position_value_eur(held, price_eur, instrument_type)
@@ -314,7 +309,7 @@ async def get_daily_holding_values(
         price_history[row.ticker].append((row.date, row.price, row.currency))
 
     # FX spot rates for currency conversion (latest available)
-    spot_rates_dhv = await _get_spot_rates(db)
+    spot_rates_dhv = await get_spot_rates(db)
 
     # Pointer per ticker for O(n) price lookups as we walk forward in time
     price_ptr: dict[str, int] = {t: 0 for t in tickers}
@@ -357,7 +352,7 @@ async def get_daily_holding_values(
             instrument_type = product_instrument_types.get(ticker, "")
             native_price = latest_price.get(ticker, 0.0)
             price_cur = latest_price_currency.get(ticker, "EUR")
-            price = _to_eur(native_price, price_cur, spot_rates_dhv)
+            price = to_eur(native_price, price_cur, spot_rates_dhv)
 
             held = held_quantity(raw_qty, instrument_type)
             value_eur = position_value_eur(held, price, instrument_type)

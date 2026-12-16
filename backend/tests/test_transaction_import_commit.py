@@ -176,7 +176,7 @@ async def test_commit_rejects_when_included_row_has_error(client, db_session):
 
     r = await client.post("/api/transactions/import/commit", files=files, data=data)
     assert r.status_code == 422
-    assert "Ligne 2" in r.json()["detail"]
+    assert (r.json()["detail"]["code"], r.json()["detail"]["params"]["row"]) == ("import.row_invalid", 2)
 
     count = (await db_session.execute(select(Transaction))).scalars().all()
     assert count == []
@@ -212,7 +212,7 @@ async def test_commit_rejects_missing_transactions_sheet(client, db_session):
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
     r = await client.post("/api/transactions/import/commit", files=files, data={"include_rows": "[2]"})
     assert r.status_code == 400
-    assert "Transactions" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "import.missing_sheet"
 
 
 @pytest.mark.asyncio
@@ -221,7 +221,7 @@ async def test_commit_corrupt_non_xlsx_file_returns_400_not_500(client, db_sessi
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
     r = await client.post("/api/transactions/import/commit", files=files, data={"include_rows": "[2]"})
     assert r.status_code == 400
-    assert "illisible" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "import.unreadable_file"
 
 
 @pytest.mark.asyncio
@@ -319,7 +319,7 @@ async def test_commit_rolls_back_on_mid_loop_failure(client, db_session):
     with patch("app.services.transaction_service.create_transaction_core", side_effect=flaky_create):
         r = await client.post("/api/transactions/import/commit", files=files, data=data)
     assert r.status_code == 500
-    assert "simulated failure" in r.json()["detail"]
+    assert r.json()["detail"]["params"] == {"error": "simulated failure on second row"}
 
     count = (await db_session.execute(
         select(Transaction).where(Transaction.portfolio_id == portfolio.id)

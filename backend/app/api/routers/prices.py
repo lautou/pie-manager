@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pgqueuer import Queries
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import date
 
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.core.pgq import get_pgq_queries
 from app.models import AssetPrice
@@ -54,13 +55,13 @@ async def get_ecb_rate(
     if code == "EUR":
         return EcbRateOut(currency=code, rate=1.0, ecb_value=1.0, ecb_date=on_date)
     if on_date > date.today():
-        raise HTTPException(status_code=400, detail="No ECB rate exists for a future date")
+        raise api_error(400, "prices.ecb_future_date", "No ECB rate exists for a future date")
     try:
         found = await fetch_ecb_rate(code, on_date)
     except EcbRateNotFound:
-        raise HTTPException(status_code=404, detail=f"The ECB publishes no reference rate for {code}")
+        raise api_error(404, "prices.ecb_no_rate", "The ECB publishes no reference rate for {currency}", currency=code)
     except EcbUnavailable as exc:
-        raise HTTPException(status_code=502, detail=f"ECB rate unavailable: {exc}")
+        raise api_error(502, "prices.ecb_unavailable", "ECB rate unavailable: {error}", error=str(exc))
     return EcbRateOut(currency=code, rate=found.rate, ecb_value=found.ecb_value, ecb_date=found.ecb_date)
 
 

@@ -948,7 +948,7 @@ async def test_delete_account_with_transactions_returns_400(client, db_session):
 
     r = await client.delete(f"/api/brokers/{aid}")
     assert r.status_code == 400
-    assert "transaction" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "broker.has_transactions"
 
 
 @pytest.mark.asyncio

@@ -179,7 +179,7 @@ async def test_ticker_cannot_belong_to_two_pools(client, db_session):
 
     r2 = await client.post(f"/api/pools/{pool_b['id']}/products", json={"ticker": ticker})
     assert r2.status_code == 409
-    assert "already assigned" in r2.json()["detail"]
+    assert r2.json()["detail"]["code"] == "pool.ticker_taken"
 
 
 @pytest.mark.asyncio

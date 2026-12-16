@@ -113,7 +113,7 @@ async def update_transaction(
     db: AsyncSession = Depends(get_db),
     queries: Queries = Depends(get_pgq_queries),
 ):
-    tx = await get_or_404(db, Transaction.id, transaction_id, "Transaction not found")
+    tx = await get_or_404(db, Transaction.id, transaction_id, "transaction.not_found", "Transaction not found")
     tx = await update_transaction_core(tx, body, db)
     await db.commit()
     await db.refresh(tx)
@@ -127,7 +127,7 @@ async def delete_transaction(
     db: AsyncSession = Depends(get_db),
     queries: Queries = Depends(get_pgq_queries),
 ):
-    tx = await get_or_404(db, Transaction.id, transaction_id, "Transaction not found")
+    tx = await get_or_404(db, Transaction.id, transaction_id, "transaction.not_found", "Transaction not found")
     portfolio_id, tx_date = await delete_transaction_core(tx, db)
     await db.commit()
     await trigger_snapshot_recompute(portfolio_id, tx_date, queries)

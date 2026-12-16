@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date as Date, datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pgqueuer import Queries
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
@@ -14,6 +14,7 @@ from app.core.pgq import get_pgq_queries
 from app.models import Portfolio
 from app.utils.datetime_utils import to_utc_iso
 from app.api.deps import get_or_404
+from app.core.errors import api_error
 from app.services.demo_portfolio_service import DEMO_HISTORY_DAYS, build_demo_portfolio
 from app.services.transaction_service import trigger_snapshot_recompute
 
@@ -50,7 +51,7 @@ async def list_portfolios(db: AsyncSession = Depends(get_db)):
 async def create_portfolio(body: PortfolioCreate, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(select(Portfolio).where(Portfolio.name == body.name.strip()))
     if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="A portfolio with that name already exists")
+        raise api_error(409, "portfolio.name_exists", "A portfolio with that name already exists")
     portfolio = Portfolio(name=body.name.strip())
     db.add(portfolio)
     await db.commit()
@@ -73,17 +74,17 @@ async def create_demo_portfolio(
 
 @router.get("/{portfolio_id}", response_model=PortfolioOut)
 async def get_portfolio(portfolio_id: int, db: AsyncSession = Depends(get_db)):
-    return await get_or_404(db, Portfolio.id, portfolio_id, "Portfolio not found")
+    return await get_or_404(db, Portfolio.id, portfolio_id, "portfolio.not_found", "Portfolio not found")
 
 
 @router.put("/{portfolio_id}", response_model=PortfolioOut)
 async def rename_portfolio(portfolio_id: int, body: PortfolioRename, db: AsyncSession = Depends(get_db)):
-    portfolio = await get_or_404(db, Portfolio.id, portfolio_id, "Portfolio not found")
+    portfolio = await get_or_404(db, Portfolio.id, portfolio_id, "portfolio.not_found", "Portfolio not found")
     conflict = await db.execute(
         select(Portfolio).where(Portfolio.name == body.name.strip(), Portfolio.id != portfolio_id)
     )
     if conflict.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="That name is already in use")
+        raise api_error(409, "portfolio.name_in_use", "That name is already in use")
     portfolio.name = body.name.strip()
     await db.commit()
     await db.refresh(portfolio)
@@ -92,7 +93,7 @@ async def rename_portfolio(portfolio_id: int, body: PortfolioRename, db: AsyncSe
 
 @router.delete("/{portfolio_id}", status_code=204)
 async def delete_portfolio(portfolio_id: int, db: AsyncSession = Depends(get_db)):
-    portfolio = await get_or_404(db, Portfolio.id, portfolio_id, "Portfolio not found")
+    portfolio = await get_or_404(db, Portfolio.id, portfolio_id, "portfolio.not_found", "Portfolio not found")
 
     # Cascade-delete in correct FK order (no DB-level CASCADE on portfolio_id FKs)
     await db.execute(text(

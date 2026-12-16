@@ -252,7 +252,11 @@ labels and charts rebuild in the new language. Rules:
   en-GB keeps day/month/year; date inputs (`FrDatePicker`) always use dd/mm/yyyy.
 - Values the backend stores in French (`Actif`, `Or physique`, `Courtage`, `Achat`...) are never
   translated, only their display, via `utils/valueLabels.ts`.
-- Backend error messages are shown as the API returns them (mostly English, a few French).
+- Backend errors carry `detail = {"code", "message", "params"}` (`app/core/errors.py`:
+  `api_error` in routers, `ApiError` in services). `code` is `<area>.<snake_case>`, translated
+  under `apiErrors.<code>` with `params` filling its `{{placeholders}}`; `message` is the English
+  fallback. Show them through `utils/errors.ts`'s `extractApiErrorMessage`, never by reading
+  `detail` directly. `tests/test_api_error_codes.py` fails on a code missing from either locale.
 
 ## Key commands
 

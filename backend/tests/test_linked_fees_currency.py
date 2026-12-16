@@ -140,10 +140,10 @@ async def test_same_sale_same_realized_pv_with_usd_fees_or_eur_preconverted(clie
 
 
 @pytest.mark.parametrize("fee_kind, amount, expected", [
-    ("TAXE.GBP", 1.0, "in GBP"),            # a third currency would need a second rate
-    ("UNKNOWN", 1.0, "Unknown fee product"),
-    ("SHARE", 1.0, "Unknown fee product"),  # a non-Frais product is not a fee
-    ("COURTAGE.USD", -1.0, "must be positive"),
+    ("TAXE.GBP", 1.0, "fee.wrong_currency"),            # a third currency would need a second rate
+    ("UNKNOWN", 1.0, "fee.unknown_product"),
+    ("SHARE", 1.0, "fee.unknown_product"),  # a non-Frais product is not a fee
+    ("COURTAGE.USD", -1.0, "fee.amount_not_positive"),
 ])
 @pytest.mark.asyncio
 async def test_invalid_fee_lines_are_rejected(client, db_session, fee_kind, amount, expected):
@@ -152,7 +152,7 @@ async def test_invalid_fee_lines_are_rejected(client, db_session, fee_kind, amou
     ticker = {"UNKNOWN": "FRAIS.NOPE", "SHARE": share}.get(fee_kind) or _fee(fee_kind, s)
     r = await client.post("/api/transactions/", json=_trade(pid, b, share, -1, 10.0, fees=[(ticker, amount)]))
     assert r.status_code == 400
-    assert expected in r.json()["detail"]
+    assert r.json()["detail"]["code"] == expected
 
 
 @pytest.mark.asyncio
@@ -406,7 +406,7 @@ async def test_broker_default_fee_lines_setting(client, db_session):
     assert r.json()["default_fee_tickers"] == [_fee("COURTAGE.USD", s), _fee("BOURSE.USD", s)]
     r = await client.put(url, json={"default_fee_tickers": [share, "FRAIS.NOPE"]})
     assert r.status_code == 400
-    assert share in r.json()["detail"] and "FRAIS.NOPE" in r.json()["detail"]
+    assert r.json()["detail"]["params"] == {"tickers": f"{share}, FRAIS.NOPE"}
     r = await client.put(url, json={"default_fee_tickers": []})
     assert r.status_code == 200 and r.json()["default_fee_tickers"] is None
 

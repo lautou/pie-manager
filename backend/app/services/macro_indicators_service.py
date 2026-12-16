@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.macro_indicator import MacroRegion
 from app.models.system_setting import SystemSetting
 from app.services.code_keyed_crud import make_code_keyed_crud
+from app.core.errors import ApiError
 from app.services.macro_series_price_service import get_series
 
 # Regions (US/France/Monde/...) are user-managed rows in `macro_regions` — see the CRUD
@@ -66,9 +67,13 @@ async def get_macro_settings(db: AsyncSession) -> dict[str, str | float | None]:
 _region_crud = make_code_keyed_crud(
     model_cls=MacroRegion,
     code_re=_REGION_CODE_RE,
-    invalid_code_message=lambda code: f"Invalid region code: {code!r} (lowercase letters/digits/underscore, 2-20 chars)",
-    duplicate_message=lambda code: f"Region '{code}' already exists",
-    last_row_guard_message="Cannot delete the last remaining region",
+    invalid_code_message=lambda code: ApiError(
+        400, "indicators.invalid_region_code", "Invalid region code: '{code}' (lowercase letters/digits/underscore, 2-20 chars)", code=code,
+    ),
+    duplicate_message=lambda code: ApiError(
+        400, "indicators.region_exists", "Region '{code}' already exists", code=code,
+    ),
+    last_row_guard_message=lambda: ApiError(400, "indicators.last_region", "Cannot delete the last remaining region"),
 )
 
 

@@ -84,7 +84,7 @@ async def test_backup_pg_dump_failure_returns_500():
             r = await client.get("/api/admin/backup")
 
     assert r.status_code == 500
-    assert "pg_dump" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "backup.dump_failed"
 
 
 @pytest.mark.asyncio
@@ -99,7 +99,7 @@ async def test_backup_non_utf8_stderr_does_not_crash():
             r = await client.get("/api/admin/backup")
 
     assert r.status_code == 500
-    assert "chec de connexion" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "backup.dump_failed" and "chec de connexion" in r.json()["detail"]["params"]["error"]
 
 
 @pytest.mark.asyncio
@@ -113,7 +113,7 @@ async def test_backup_pg_dump_not_found_returns_clean_500():
             r = await client.get("/api/admin/backup")
 
     assert r.status_code == 500
-    assert "pg_dump" in r.json()["detail"]
+    assert r.json()["detail"]["params"] == {"tool": "pg_dump", "error": "pg_dump"}
 
 
 @pytest.mark.asyncio
@@ -145,7 +145,7 @@ async def test_restore_wrong_extension_returns_400():
                 files=[_dump_file(b"SELECT 1;" * 20, filename="backup.csv")],
             )
     assert r.status_code == 400
-    assert "dump" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "backup.dump_file_required"
     mock_run.assert_not_called()
 
 
@@ -159,7 +159,7 @@ async def test_restore_file_too_small_returns_400():
                 files=[_dump_file(b"SELECT 1;", filename="backup.dump")],
             )
     assert r.status_code == 400
-    assert "petit" in r.json()["detail"].lower() or "vide" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "backup.file_too_small"
     mock_run.assert_not_called()
 
 
@@ -205,7 +205,7 @@ async def test_restore_schema_reset_failure_returns_500():
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
     assert r.status_code == 500
-    assert "reset schema" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "backup.reset_failed"
     mock_run.assert_called_once()
 
 
@@ -223,7 +223,7 @@ async def test_restore_schema_reset_not_found_returns_clean_500():
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
     assert r.status_code == 500
-    assert "psql" in r.json()["detail"]
+    assert r.json()["detail"]["params"] == {"tool": "psql", "error": "psql"}
 
 
 @pytest.mark.asyncio
@@ -292,7 +292,7 @@ async def test_restore_psql_failure_returns_500():
 
     assert r.status_code == 500
     detail = r.json()["detail"]
-    assert "restore failed" in detail.lower() or "rollback" in detail.lower()
+    assert detail["code"] == "backup.restore_failed"
 
 
 @pytest.mark.asyncio
@@ -347,7 +347,7 @@ async def test_restore_pg_restore_not_found_returns_clean_500():
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
     assert r.status_code == 500
-    assert "pg_restore" in r.json()["detail"]
+    assert r.json()["detail"]["params"] == {"tool": "pg_restore", "error": "pg_restore"}
 
 
 @pytest.mark.asyncio
@@ -369,7 +369,7 @@ async def test_restore_non_utf8_stderr_does_not_crash():
             r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
 
     assert r.status_code == 500
-    assert "chec de connexion" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "backup.restore_failed" and "chec de connexion" in r.json()["detail"]["params"]["error"]
 
 
 @pytest.mark.asyncio
@@ -806,7 +806,7 @@ async def test_health_db_unavailable():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
     assert r.status_code == 503
-    assert r.json()["detail"] == "Database unavailable"
+    assert r.json()["detail"]["code"] == "admin.database_unavailable"
 
 
 # ---------------------------------------------------------------------------
@@ -839,7 +839,7 @@ async def test_get_setting_not_found_returns_404():
         async with _client() as client:
             r = await client.get("/api/admin/settings/nonexistent_key")
         assert r.status_code == 404
-        assert "not found" in r.json()["detail"].lower()
+        assert r.json()["detail"]["code"] == "admin.setting_not_found"
     finally:
         fastapi_app.dependency_overrides.pop(get_db, None)
 

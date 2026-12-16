@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bond_performance import BondPerfConfig
 from app.services.code_keyed_crud import make_code_keyed_crud
+from app.core.errors import ApiError
 from app.services.macro_series_price_service import get_series
 from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS, compute_trailing_performance
 
@@ -36,10 +37,16 @@ _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 _bond_crud = make_code_keyed_crud(
     model_cls=BondPerfConfig,
     code_re=_BOND_CODE_RE,
-    invalid_code_message=lambda code: f"Invalid country code: {code!r} (lowercase letters, 2-3 chars)",
-    duplicate_message=lambda code: f"Country '{code}' already exists",
+    invalid_code_message=lambda code: ApiError(
+        400, "indicators.invalid_country_code", "Invalid country code: '{code}' (lowercase letters, 2-3 chars)", code=code,
+    ),
+    duplicate_message=lambda code: ApiError(
+        400, "indicators.country_exists", "Country '{code}' already exists", code=code,
+    ),
     field_validators={
-        "currency": (_CURRENCY_RE, lambda v: f"Invalid currency: {v!r} (uppercase ISO 4217, 3 letters)"),
+        "currency": (_CURRENCY_RE, lambda v: ApiError(
+            400, "indicators.invalid_currency", "Invalid currency: '{value}' (uppercase ISO 4217, 3 letters)", value=v,
+        )),
     },
 )
 

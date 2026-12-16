@@ -32,6 +32,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ApiError
 from app.models import Broker, Portfolio, PortfolioAccount, Product, Transaction
 
 FOREX_TICKER_RE = re.compile(r"^([A-Z]{3})[A-Z]{3}=X$")
@@ -549,9 +550,9 @@ def parse_uploaded_workbook(file_bytes: bytes) -> list[dict]:
     try:
         wb = load_workbook(BytesIO(file_bytes), data_only=True)
     except (BadZipFile, InvalidFileException, KeyError):
-        raise ValueError("Fichier illisible — un fichier .xlsx valide est requis.")
+        raise ApiError(400, "import.unreadable_file", "Unreadable file: a valid .xlsx file is required.")
     if "Transactions" not in wb.sheetnames:
-        raise ValueError("Feuille 'Transactions' introuvable dans le fichier.")
+        raise ApiError(400, "import.missing_sheet", "No 'Transactions' sheet in the file.")
     ws = wb["Transactions"]
     rows = list(ws.iter_rows(min_row=1))
     if not rows:  # pragma: no cover — dead code: openpyxl always reports at least 1 row, even for a blank sheet
@@ -784,7 +785,7 @@ async def commit_import(db: AsyncSession, raw_rows: list[dict], include_row_numb
     path as manual entry). Re-validates the freshly uploaded rows against the current DB state
     rather than trusting the earlier /validate call. Creates the rows without committing:
     the caller commits (or rolls back on an exception)."""
-    from fastapi import HTTPException
+    from app.core.errors import api_error
     from app.services.transaction_service import FeeLine, TransactionCreate, create_transaction_core
 
     result = await validate_import(db, raw_rows)
@@ -794,10 +795,9 @@ async def commit_import(db: AsyncSession, raw_rows: list[dict], include_row_numb
     for row_number in include_row_numbers:
         row = by_row.get(row_number)
         if row is None or row.status == "error":
-            detail = f"Ligne {row_number} : " + (
-                "; ".join(row.errors) if row is not None else "ligne introuvable dans le fichier."
-            )
-            raise HTTPException(status_code=422, detail=detail)
+            if row is None:
+                raise api_error(422, "import.row_not_found", "Row {row}: not found in the file.", row=row_number)
+            raise api_error(422, "import.row_invalid", "Row {row}: {errors}", row=row_number, errors="; ".join(row.errors))
         # A "Frais lié" row is never a transaction of its own: it is imported as one of its
         # parent's fee lines, exactly when that parent is included.
         if row.sens != LINKED_FEE_SENS:

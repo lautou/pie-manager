@@ -15,7 +15,7 @@ lifespan instead of module-level construction.
 import logging
 
 import asyncpg
-from fastapi import HTTPException
+from app.core.errors import api_error
 from pgqueuer import AsyncpgPoolDriver, Queries
 
 from app.core.config import settings
@@ -65,5 +65,5 @@ def get_pgq_queries() -> Queries:
     came up — parity with how a down broker surfaces as a request-time failure today, just a
     controlled one instead of an unhandled 500."""
     if _queries is None:
-        raise HTTPException(status_code=503, detail="Job queue unavailable")
+        raise api_error(503, "job.queue_unavailable", "Job queue unavailable")
     return _queries

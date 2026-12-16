@@ -19,6 +19,7 @@ from app.services.country_performance_service import (
 )
 from app.services.macro_series_price_service import get_series as real_get_series
 from tests.helpers import FIXED_TODAY, ANCHOR_TARGET, make_fixed_today_fixture, seed_series_points as _seed
+from tests.helpers import raises_api_error
 
 _fixed_today = make_fixed_today_fixture("app.services.country_performance_service")
 
@@ -47,20 +48,20 @@ async def test_create_country_config_and_list_sorted_by_code(db_session):
 
 @pytest.mark.asyncio
 async def test_create_country_config_rejects_invalid_code(db_session):
-    with pytest.raises(ValueError, match="Invalid country code"):
+    with raises_api_error("indicators.invalid_country_code"):
         await create_country_config(db_session, "USA", "États-Unis", "^GSPC", "USD", "S&P 500")
 
 
 @pytest.mark.asyncio
 async def test_create_country_config_rejects_invalid_currency(db_session):
-    with pytest.raises(ValueError, match="Invalid currency"):
+    with raises_api_error("indicators.invalid_currency"):
         await create_country_config(db_session, "us", "États-Unis", "^GSPC", "usd", "S&P 500")
 
 
 @pytest.mark.asyncio
 async def test_create_country_config_rejects_duplicate_code(db_session):
     await create_country_config(db_session, "us", "États-Unis", "^GSPC", "USD", "S&P 500")
-    with pytest.raises(ValueError, match="already exists"):
+    with raises_api_error("indicators.country_exists"):
         await create_country_config(db_session, "us", "USA (bis)", "^SPXEW", "USD", "S&P 500 EW")
 
 
@@ -78,7 +79,7 @@ async def test_update_country_config_changes_fields_but_not_code(db_session):
 @pytest.mark.asyncio
 async def test_update_country_config_rejects_invalid_currency(db_session):
     await create_country_config(db_session, "us", "États-Unis", "^GSPC", "USD", "S&P 500")
-    with pytest.raises(ValueError, match="Invalid currency"):
+    with raises_api_error("indicators.invalid_currency"):
         await update_country_config(db_session, "us", "USA", "^GSPC", "usd", "S&P 500")
 
 

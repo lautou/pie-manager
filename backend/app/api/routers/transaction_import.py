@@ -16,6 +16,7 @@ from pgqueuer import Queries
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import api_error
 from app.core.pgq import get_pgq_queries
 from app.services.transaction_service import trigger_snapshot_recompute
 from app.core.database import get_db
@@ -143,12 +144,9 @@ async def download_import_template(filename: str, db: AsyncSession = Depends(get
 
 async def _read_and_parse_upload(file: UploadFile) -> list[dict]:
     """Shared by /validate and /commit — reads the upload and parses it, normalizing any
-    parse failure (bad file type, missing sheet) into a 400 rather than a raw 500."""
+    parse failure (bad file type, missing sheet) is a coded 400 (an ApiError)."""
     file_bytes = await file.read()
-    try:
-        return parse_uploaded_workbook(file_bytes)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    return parse_uploaded_workbook(file_bytes)
 
 
 @router.post("/validate", response_model=ValidateResponse)
@@ -171,7 +169,7 @@ async def commit_import_file(
     try:
         include_row_numbers = set(json.loads(include_rows))
     except (json.JSONDecodeError, TypeError):
-        raise HTTPException(status_code=400, detail="include_rows doit être une liste JSON de numéros de ligne.")
+        raise api_error(400, "import.invalid_include_rows", "include_rows must be a JSON list of row numbers.")
 
     raw_rows = await _read_and_parse_upload(file)
     try:
@@ -181,7 +179,7 @@ async def commit_import_file(
         raise
     except Exception as exc:
         await db.rollback()
-        raise HTTPException(status_code=500, detail=f"Échec de l'import : {exc}")
+        raise api_error(500, "import.failed", "Import failed: {error}", error=str(exc))
 
     if result.created_ids:
         await db.commit()

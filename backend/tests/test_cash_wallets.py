@@ -17,6 +17,7 @@ from app.services.cash_service import (
     recorded_wallet, settlement_currency, wallet_amount, wallets_value_eur,
 )
 from app.services.dashboard_service import get_liquidity_eur
+from app.core.errors import error_detail
 from tests.helpers import eur_wallet, wallet_balance
 
 USD_RATE = 0.9  # USDEUR=X spot rate seeded where a test values USD cash
@@ -81,7 +82,7 @@ def test_settlement_currency_rejects_a_currency_with_no_wallet_on_a_non_eur_brok
     with pytest.raises(HTTPException) as exc:
         settlement_currency(_broker("USD", name="MS"), "GBP", "Actif", "VOD", "Achat")
     assert exc.value.status_code == 400
-    assert "MS holds no GBP cash" in exc.value.detail
+    assert exc.value.detail == error_detail("cash.no_wallet", "{broker} holds no {currency} cash: add {currency} to its currencies first", broker="MS", currency="GBP")
 
 
 def test_wallet_amount():
@@ -174,7 +175,7 @@ async def test_check_wallets_change_refuses_removing_a_wallet_holding_cash(db_se
     await move_wallet(db_session, pid, broker.id, "USD", 3.0)
     with pytest.raises(HTTPException) as exc:
         await check_wallets_change(db_session, broker, ["EUR"])
-    assert "still holds USD cash" in exc.value.detail
+    assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_not_empty", "USD")
 
 
 @pytest.mark.asyncio
@@ -187,7 +188,7 @@ async def test_check_wallets_change_refuses_removing_a_wallet_transactions_use(d
     await db_session.flush()
     with pytest.raises(HTTPException) as exc:
         await check_wallets_change(db_session, broker, ["EUR"])
-    assert "still use its USD cash" in exc.value.detail
+    assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_in_use", "USD")
 
 
 @pytest.mark.asyncio
@@ -209,7 +210,7 @@ async def test_check_wallets_change_refuses_a_wallet_in_a_forex_position_currenc
     await db_session.flush()
     with pytest.raises(HTTPException) as exc:
         await check_wallets_change(db_session, broker, ["EUR", "JPY"])
-    assert "holds a JPYEUR=X position" in exc.value.detail
+    assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_forex_conflict", "JPY")
     await check_wallets_change(db_session, broker, ["EUR", "USD"])
     assert await db_session.get(Product, "LIQUIDITE.USD") is not None
 
@@ -247,7 +248,7 @@ async def test_currency_without_wallet_on_a_usd_broker_is_rejected(client, db_se
     await _products(db_session, ("AIR.T", "EUR", "Action"))
     r = await client.post("/api/transactions/", json=_body(pid, broker, "AIR.T", -1, 100, "EUR", operation="Achat"))
     assert r.status_code == 400
-    assert "holds no EUR cash" in r.json()["detail"]
+    assert (r.json()["detail"]["code"], r.json()["detail"]["params"]["currency"]) == ("cash.no_wallet", "EUR")
 
 
 @pytest.mark.asyncio

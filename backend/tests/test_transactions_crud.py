@@ -373,7 +373,7 @@ async def test_create_transaction_account_not_found(client):
     }
     r = await client.post("/api/transactions/", json=payload)
     assert r.status_code == 400
-    assert "Broker not found" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "transaction.broker_not_found"
 
 
 @pytest.mark.asyncio
@@ -402,7 +402,7 @@ async def test_create_transaction_portfolio_mismatch(client):
     }
     r = await client.post("/api/transactions/", json=payload)
     assert r.status_code == 400
-    assert "does not belong to the specified portfolio" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "transaction.broker_not_in_portfolio"
 
 
 @pytest.mark.asyncio

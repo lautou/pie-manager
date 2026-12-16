@@ -31,6 +31,7 @@ import {
 } from './holdings.utils';
 import type { Holding } from '../types';
 import { isCashTicker } from '../utils/transactionConstants';
+import { compareText } from '../utils/compare';
 
 // Column indices for holdings table sort
 const POS_COL = { ticker: 0, name: 1, qty: 2, price: 3, totalEur: 4, totalNative: 5, pctPool: 6, source: 7, pvLatente: 8, pvLatentePct: 9 } as const;
@@ -49,8 +50,8 @@ function PoolHoldingsTable({ holdings, poolName, failedTickers, pvMap }: {
 
   const compareHoldings = (a: Holding, b: Holding, index: number): number => {
     switch (index as PosColIndex) {
-      case POS_COL.ticker:   return a.ticker.localeCompare(b.ticker);
-      case POS_COL.name:     return a.product_name.localeCompare(b.product_name);
+      case POS_COL.ticker:   return compareText(a.ticker, b.ticker);
+      case POS_COL.name:     return compareText(a.product_name, b.product_name);
       case POS_COL.totalEur: return a.value_eur - b.value_eur;
       case POS_COL.pctPool: {
         const pctA = poolTotal > 0 ? a.value_eur / poolTotal : 0;

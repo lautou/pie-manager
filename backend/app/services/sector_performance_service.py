@@ -12,8 +12,6 @@ never truncates or re-sorts beyond a single ascending sort for left-to-right cha
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from datetime import date, timedelta
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,8 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.sector_performance import SectorPerfConfig
 from app.services.code_keyed_crud import make_code_keyed_crud
 from app.core.errors import ApiError
-from app.services.macro_series_price_service import get_series
-from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS, compute_trailing_performance
+from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS  # noqa: F401
+from app.services.performance_universe import (
+    PerformanceUniverse,
+    UniversePerformanceResult,
+    compute_universe_performance,
+)
 
 # Sector codes are lowercase French-word slugs (e.g. "agriculture"), not ISO codes — wider
 # than country_performance_service's 2-3 char regex, matching the model's String(20).
@@ -81,15 +83,11 @@ async def delete_sector_config(db: AsyncSession, code: str) -> Optional[bool]:
 # Performance
 # ---------------------------------------------------------------------------
 
-@dataclass
-class SectorPerformanceResult:
-    code: str
-    label: str
-    currency: str
-    perf_pct: float
-    latest_date: date
-    anchor_date: date
-    index_label: str
+class SectorPerformanceResult(UniversePerformanceResult):
+    pass
+
+
+SECTOR_UNIVERSE = PerformanceUniverse(series_key_template="sector_{code}_equity", result_cls=SectorPerformanceResult)
 
 
 async def compute_sector_performance(db: AsyncSession) -> list[SectorPerformanceResult]:
@@ -97,36 +95,7 @@ async def compute_sector_performance(db: AsyncSession) -> list[SectorPerformance
     Trailing-1-year, EUR-adjusted performance for every configured sector row — no Top-N
     truncation (only ever a handful of rows), sorted ascending for the bar chart's
     left-to-right display. A row with insufficient/stale index or FX history is excluded
-    rather than distorting the chart with a guessed value. See performance_math.py for the
-    shared per-row math this delegates to.
+    rather than distorting the chart with a guessed value. Delegates to the generic
+    performance_universe.compute_universe_performance (per-row math in performance_math.py).
     """
-    configs = await list_sector_configs(db)
-    if not configs:
-        return []
-
-    today = date.today()
-    anchor_target = today - timedelta(days=TRAILING_WINDOW_DAYS)
-    fx_cache: dict[str, dict[date, float]] = {}
-    results: list[SectorPerformanceResult] = []
-
-    for cfg in configs:
-        index_series = await get_series(db, f"sector_{cfg.code}_equity")
-
-        fx_series = None
-        if cfg.currency != "EUR":
-            if cfg.currency not in fx_cache:
-                fx_cache[cfg.currency] = await get_series(db, f"fx_{cfg.currency.lower()}")
-            fx_series = fx_cache[cfg.currency]
-
-        perf = compute_trailing_performance(index_series, fx_series, today, anchor_target, ASOF_TOLERANCE_DAYS)
-        if perf is None:
-            continue
-
-        results.append(SectorPerformanceResult(
-            code=cfg.code, label=cfg.label, currency=cfg.currency,
-            perf_pct=perf.perf_pct, latest_date=perf.latest_date, anchor_date=perf.anchor_date,
-            index_label=cfg.index_label,
-        ))
-
-    results.sort(key=lambda r: r.perf_pct)  # ascending only — no Top-N to select first
-    return results
+    return await compute_universe_performance(db, SECTOR_UNIVERSE, await list_sector_configs(db))

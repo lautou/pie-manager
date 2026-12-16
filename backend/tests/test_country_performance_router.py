@@ -11,7 +11,7 @@ from app.main import app as fastapi_app
 from app.models.country_performance import CountryPerfConfig
 from tests.helpers import FIXED_TODAY, ANCHOR_TARGET, make_fixed_today_fixture, seed_series_dict as _seed_series
 
-_fixed_today = make_fixed_today_fixture("app.services.country_performance_service")
+_fixed_today = make_fixed_today_fixture("app.services.performance_universe")
 
 
 async def _seed_country(

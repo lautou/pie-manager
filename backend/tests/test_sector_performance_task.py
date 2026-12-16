@@ -91,9 +91,9 @@ async def test_run_refresh_eur_sector_needs_no_fx_ticker():
 
     with patch("app.tasks.sector_performance.list_sector_configs",
                new_callable=AsyncMock, return_value=[_SECTORS_TWO_CURRENCIES[1]]), \
-         patch("app.tasks.sector_performance.fetch_yahoo_history", side_effect=mock_fetch), \
-         patch("app.tasks.sector_performance.replace_series_prices", new_callable=AsyncMock), \
-         patch("app.tasks.sector_performance.httpx", mock_httpx), \
+         patch("app.tasks.performance_universe_refresh.fetch_yahoo_history", side_effect=mock_fetch), \
+         patch("app.tasks.performance_universe_refresh.replace_series_prices", new_callable=AsyncMock), \
+         patch("app.tasks.performance_universe_refresh.httpx", mock_httpx), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
          patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory):
         result = await _run_sector_performance_refresh()
@@ -115,9 +115,9 @@ async def test_run_refresh_all_succeed_with_dedicated_fx_ticker():
     ]
     with patch("app.tasks.sector_performance.list_sector_configs",
                new_callable=AsyncMock, return_value=_SECTORS_TWO_CURRENCIES), \
-         patch("app.tasks.sector_performance.fetch_yahoo_history", side_effect=fetch_results), \
-         patch("app.tasks.sector_performance.replace_series_prices", new_callable=AsyncMock) as mock_replace, \
-         patch("app.tasks.sector_performance.httpx", mock_httpx), \
+         patch("app.tasks.performance_universe_refresh.fetch_yahoo_history", side_effect=fetch_results), \
+         patch("app.tasks.performance_universe_refresh.replace_series_prices", new_callable=AsyncMock) as mock_replace, \
+         patch("app.tasks.performance_universe_refresh.httpx", mock_httpx), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
          patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory):
         result = await _run_sector_performance_refresh()
@@ -146,9 +146,9 @@ async def test_run_refresh_dedupes_fx_ticker_across_shared_currency():
     ]
     with patch("app.tasks.sector_performance.list_sector_configs",
                new_callable=AsyncMock, return_value=_SECTORS_SHARED_CURRENCY), \
-         patch("app.tasks.sector_performance.fetch_yahoo_history", side_effect=fetch_results), \
-         patch("app.tasks.sector_performance.replace_series_prices", new_callable=AsyncMock), \
-         patch("app.tasks.sector_performance.httpx", mock_httpx), \
+         patch("app.tasks.performance_universe_refresh.fetch_yahoo_history", side_effect=fetch_results), \
+         patch("app.tasks.performance_universe_refresh.replace_series_prices", new_callable=AsyncMock), \
+         patch("app.tasks.performance_universe_refresh.httpx", mock_httpx), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
          patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory):
         result = await _run_sector_performance_refresh()
@@ -170,9 +170,9 @@ async def test_run_refresh_partial_failure():
     ]
     with patch("app.tasks.sector_performance.list_sector_configs",
                new_callable=AsyncMock, return_value=_SECTORS_TWO_CURRENCIES), \
-         patch("app.tasks.sector_performance.fetch_yahoo_history", side_effect=fetch_results), \
-         patch("app.tasks.sector_performance.replace_series_prices", new_callable=AsyncMock), \
-         patch("app.tasks.sector_performance.httpx", mock_httpx), \
+         patch("app.tasks.performance_universe_refresh.fetch_yahoo_history", side_effect=fetch_results), \
+         patch("app.tasks.performance_universe_refresh.replace_series_prices", new_callable=AsyncMock), \
+         patch("app.tasks.performance_universe_refresh.httpx", mock_httpx), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
          patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory):
         result = await _run_sector_performance_refresh()
@@ -192,9 +192,9 @@ async def test_run_refresh_all_fail_is_failed_status():
     ]
     with patch("app.tasks.sector_performance.list_sector_configs",
                new_callable=AsyncMock, return_value=_SECTORS_TWO_CURRENCIES), \
-         patch("app.tasks.sector_performance.fetch_yahoo_history", side_effect=fetch_results), \
-         patch("app.tasks.sector_performance.replace_series_prices", new_callable=AsyncMock), \
-         patch("app.tasks.sector_performance.httpx", mock_httpx), \
+         patch("app.tasks.performance_universe_refresh.fetch_yahoo_history", side_effect=fetch_results), \
+         patch("app.tasks.performance_universe_refresh.replace_series_prices", new_callable=AsyncMock), \
+         patch("app.tasks.performance_universe_refresh.httpx", mock_httpx), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
          patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory):
         result = await _run_sector_performance_refresh()

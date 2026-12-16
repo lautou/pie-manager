@@ -245,3 +245,52 @@ def compute_rebalancing(
         ))
 
     return results
+
+
+async def simulate_rebalancing(
+    db: AsyncSession,
+    portfolio_id: int,
+    external_injection: float = 0.0,
+    commission_pct: float = 0.0,
+    commission_min: float = 0.0,
+) -> dict | None:
+    """The rebalancing page's simulation (`POST /api/dashboard/rebalancing`), read-only: the
+    portfolio's pools valued today plus its cash and an optional external injection. None when
+    the portfolio has no active pool."""
+    from app.services.dashboard_service import get_liquidity_eur
+    from app.services.valuation_service import load_pool_values
+
+    pools, pool_values = await load_pool_values(db, portfolio_id)
+    if not pools:
+        return None
+    liquidity_eur = await get_liquidity_eur(db, portfolio_id)
+
+    pool_inputs = [
+        PoolRebalanceInput(
+            id=pool.id, name=pool.name, strategy=pool.strategy,
+            target_pct=pool.target_pct, current_value=pool_values[pool.id],
+        )
+        for pool in pools
+    ]
+    results = compute_rebalancing(
+        pool_inputs, liquidity_eur, external_injection,
+        commission_pct=commission_pct,
+        commission_min=commission_min,
+        tolerance_ok_pct=await get_tolerance_ok_pct(db),
+    )
+
+    total_current = sum(p.current_value for p in pool_inputs)
+    total_apport = liquidity_eur + external_injection
+    return {
+        "total_current": r2(total_current),
+        "total_apport": r2(total_apport),
+        "total_after": r2(total_current + total_apport),
+        "liquidity_available": r2(liquidity_eur),
+        "external_injection": r2(external_injection),
+        "injection_total_needed": compute_injection_total_needed(pool_inputs),
+        "injection_blocking_pools": [
+            {"id": p.id, "name": p.name, "current_value": r2(p.current_value)}
+            for p in find_untargeted_pools_with_value(pool_inputs)
+        ],
+        "pools": [r.__dict__ for r in results],
+    }

@@ -449,6 +449,9 @@ dropped the 2-fee group's TTF leg there.
     account's wallets (`brokerWallets`), which sets the `LIQUIDITE.<CUR>` ticker
     (`cashTicker`) and currency, and types the broker's rate for a non-EUR wallet. LIQUIDITE.*
     products are never offered in the Actif ticker list.
+  - No currency is hardcoded in the Transactions page: the row tint and the legend come from
+    `utils/currencyColors.ts` (any ISO code gets a color, the legend lists the currencies the
+    transactions actually use), and the deposit amount label names the selected wallet.
   - The withdrawal-fee auto-fill counts this month's withdrawals from every wallet of the
     account and only proposes its EUR fee when the account holds EUR cash (issue #186).
   - For a forex position where currencies differ (e.g. JPYEUR=X on a EUR account), the same

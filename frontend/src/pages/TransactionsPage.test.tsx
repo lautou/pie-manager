@@ -211,11 +211,13 @@ describe('TransactionsPage', () => {
     expect(screen.getByText('Transactions')).toBeInTheDocument();
   });
 
-  it('shows currency legend', () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+  it('shows a currency legend built from the currencies of the transactions', () => {
+    mockUseTransactions.mockReturnValue({
+      data: [mockTransaction, { ...mockTransaction, id: 99, currency: 'CHF' }, { ...mockTransaction, id: 98, currency: 'EUR' }], isLoading: false, isError: false,
+    });
     render(<TransactionsPage />);
-    expect(screen.getByText(/Légende devise/i)).toBeInTheDocument();
-    expect(screen.getAllByText('EUR').length).toBeGreaterThan(0);
+    const legend = screen.getByText(/Légende devise/i).parentElement!;
+    expect(Array.from(legend.children).slice(1).map((el) => el.textContent)).toEqual(['EUR', 'CHF', 'USD']);
   });
 
   it('can edit a transaction', async () => {

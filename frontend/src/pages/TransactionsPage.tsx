@@ -41,6 +41,7 @@ import { formatEUR, formatEUR3, formatQty as fmtQty, formatNativeCurrency } from
 import { isWeekendNewYork } from '../utils/commission';
 import { parseNumericInput } from '../utils/numericInput';
 import { TRANSACTION_TYPES, cashTicker, isCashTicker } from '../utils/transactionConstants';
+import { currencyColors, legendCurrencies } from '../utils/currencyColors';
 import { useTransactionForm, defaultExecRow } from '../hooks/useTransactionForm';
 import FeeLinesEditor from '../components/FeeLinesEditor';
 import { totalFeesEur } from '../utils/feeLines';
@@ -839,17 +840,15 @@ export default function TransactionsPage() {
       {!isLoading && !isError && (
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', margin: '0.5rem 0', fontSize: '0.8rem', color: '#6A6E73' }}>
           <span>{t('transactions.currencyLegend')}</span>
-          {[
-            { currency: 'EUR', bg: '#fff', border: '#d4d4d4', label: 'EUR' },
-            { currency: 'JPY', bg: '#FFFDE7', border: '#FDD835', label: 'JPY' },
-            { currency: 'GBP', bg: '#FCE4EC', border: '#E91E63', label: 'GBP' },
-            { currency: 'USD', bg: '#E3F2FD', border: '#1976D2', label: 'USD' },
-          ].map(({ currency, bg, border, label }) => (
-            <span key={currency} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <span style={{ display: 'inline-block', width: 14, height: 14, backgroundColor: bg, border: `1.5px solid ${border}`, borderRadius: 2 }} />
-              {label}
-            </span>
-          ))}
+          {legendCurrencies(availableCurrencies).map((currency) => {
+            const { bg, border } = currencyColors(currency);
+            return (
+              <span key={currency} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <span style={{ display: 'inline-block', width: 14, height: 14, backgroundColor: bg, border: `1.5px solid ${border}`, borderRadius: 2 }} />
+                {currency}
+              </span>
+            );
+          })}
         </div>
       )}
 
@@ -883,10 +882,7 @@ export default function TransactionsPage() {
                 </Tr>
               ) : (
                 paginated.map((tx) => {
-                  const CURRENCY_BG: Record<string, string> = {
-                    EUR: '#fff', JPY: '#FFFDE7', GBP: '#FCE4EC', USD: '#E3F2FD',
-                  };
-                  const rowBg = CURRENCY_BG[tx.currency] ?? '#f9f9f9';
+                  const rowBg = currencyColors(tx.currency).bg;
                   // Dépôt/Retrait (the LIQUIDITE.* pseudo-type) shows its own
                   // direction; other Actif transactions show operation
                   // (Achat/Vente/Attribution); Frais/Revenu have no "sens".

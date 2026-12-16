@@ -138,7 +138,8 @@ export default function RatioIndicatorChart({
     if (!p) return;
     const { xPx, width } = p;
 
-    if (dragBrush(xPx)) return;
+    // Dragging a brush clears the crosshair, so a stale one doesn't come back once the zoom ends.
+    if (dragBrush(xPx)) { setCrosshair(null); return; }
 
     // Hover crosshair (only tracked while not dragging a brush) — mirrors IndexChart.tsx's
     // tooltip: nearest data point by date, one colored-bullet row per series.

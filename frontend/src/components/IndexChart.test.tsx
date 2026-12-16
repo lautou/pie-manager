@@ -257,6 +257,29 @@ describe('IndexChart', () => {
     expect(setZoomIndex).not.toHaveBeenCalled();
   });
 
+  it('mouseUp with an empty total series zooms on the strategy series (strategy view)', () => {
+    const setZoomIndex = vi.fn();
+    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
+    render(
+      <IndexChart
+        {...defaultProps}
+        indexView="strategie"
+        totalIndexData={[]}
+        brush={activeBrush}
+        setZoomIndex={setZoomIndex}
+        zoomIndex={undefined}
+      />
+    );
+    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    fireEvent.mouseUp(chartDiv);
+    expect(setZoomIndex).toHaveBeenCalledTimes(1);
+    const [start, end] = setZoomIndex.mock.calls[0][0].x as [Date, Date];
+    // The brush maps onto the Offensif series' range (2024-01-01 to 2024-06-01).
+    expect(start.getTime()).toBeGreaterThan(offIndexData[0].x.getTime());
+    expect(end.getTime()).toBeLessThan(offIndexData[1].x.getTime());
+    expect(start.getTime()).toBeLessThan(end.getTime());
+  });
+
   it('mouseUp with large drag and zoom.x set → uses zoom range', () => {
     const setBrush = vi.fn();
     const setZoomIndex = vi.fn();

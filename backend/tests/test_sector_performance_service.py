@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Non-regression tests for the sector/commodity performance service
-(app/services/sector_performance_service.py). Mirrors
-test_country_performance_service.py — the exhaustive as-of/FX-edge-case matrix lives in
-test_performance_math.py (the shared math this service delegates to); these tests cover CRUD
-and the orchestration this module owns itself (FX caching/dedup, no Top-N truncation).
+(app/services/sector_performance_service.py): its CRUD, and its computation end to end through the thin
+wrapper over the generic app/services/performance_universe.py (no Top-N truncation). The generic code
+itself is tested with a synthetic universe in test_performance_universe.py, and the exhaustive
+as-of/FX-edge-case matrix lives in test_performance_math.py.
 """
 from unittest.mock import patch
 

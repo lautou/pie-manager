@@ -27,7 +27,7 @@ import {
   useTWRRSummary,
   // New functions added for coverage (lines 61-81, 470-595)
   useAllBrokers,
-  createBrokerAPI, updateBrokerPortfoliosAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerDefaultFeesAPI,
+  createBrokerAPI, updateBrokerPortfoliosAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerDefaultFeesAPI, fetchEcbRate,
   useFiscalCarryForwards, useCreateCarryForward, useUpdateCarryForward, useDeleteCarryForward,
   useFiscalCurrentYearPv,
   useGitHubUpdateStatus,
@@ -1354,6 +1354,15 @@ describe('api/queries — useAllBrokers and broker CRUD (lines 61-81)', () => {
 
       expect(mockPut).toHaveBeenCalledWith('/api/brokers/1', { name: 'Updated', color: '#ff0000' });
       expect(result).toEqual(broker);
+    });
+  });
+
+  describe('fetchEcbRate', () => {
+    it('GETs /api/prices/ecb-rate with the currency and date', async () => {
+      const rate = { currency: 'USD', rate: 0.8, ecb_value: 1.25, ecb_date: '2026-02-27' };
+      mockGet.mockResolvedValueOnce({ data: rate } as any);
+      expect(await fetchEcbRate('USD', '2026-03-01')).toEqual(rate);
+      expect(mockGet).toHaveBeenCalledWith('/api/prices/ecb-rate', { params: { currency: 'USD', date: '2026-03-01' } });
     });
   });
 

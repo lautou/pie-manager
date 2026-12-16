@@ -655,6 +655,17 @@ execution time. It differs from the market rate displayed in asset_prices.
 → The user always enters the rate explicitly provided by their financial institution.
 → This is intentional and does not constitute a UX improvement to implement.
 
+**Nuance (issue #186): an on-click "Taux BCE du jour" button may *propose* a rate, never
+pre-fill one.** Under any non-EUR rate field (a trade, or a Dépôt/Retrait on a foreign-currency
+wallet), `EcbRateButton` calls `GET /api/prices/ecb-rate?currency=&date=` (`ecb_service.py`, ECB
+Data Portal `EXR` series),
+which returns the ECB reference rate of the transaction date or the last business day before it,
+inverted to the app's "EUR per unit" convention and kept to 6 significant digits. It fills the
+field only when clicked and shows which ECB date it used. It exists for the rows a broker
+statement gives no rate for (e.g. converting a foreign-currency fee for the tax return); when the
+statement shows a rate, that rate wins. The backend returns 404 for a currency the ECB doesn't
+publish, 502 when the ECB is unreachable, 400 for a future date.
+
 ### Stale cash balance alert — obsolete improvement
 
 **Decision: do not implement.**

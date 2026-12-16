@@ -44,6 +44,7 @@ import { TRANSACTION_TYPES, cashTicker, isCashTicker } from '../utils/transactio
 import { currencyColors, legendCurrencies } from '../utils/currencyColors';
 import { useTransactionForm, defaultExecRow } from '../hooks/useTransactionForm';
 import FeeLinesEditor from '../components/FeeLinesEditor';
+import EcbRateButton from '../components/EcbRateButton';
 import { totalFeesEur } from '../utils/feeLines';
 
 // Use centralized fr-FR formatters
@@ -74,6 +75,10 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
     handleTypeChange, handleTickerChange, handleCurrencyChange, handleAccountChange, handleWalletChange,
     handleSubmit,
   } = useTransactionForm(isOpen, portfolioId, editingTx, linkedFees, onClose);
+  // Both rate fields (Actif/Frais/Revenu and Dépôt/Retrait) offer the ECB rate on click
+  const ecbRateButton = (
+    <EcbRateButton currency={form.currency} date={form.date} onRate={(rate) => setField('exchange_rate', rate)} />
+  );
 
   return (
     <Modal
@@ -149,6 +154,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
                 onChange={(e) => setField('exchange_rate', parseNumericInput(e.target.value))}
                 style={{ width: '140px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
               />
+              {ecbRateButton}
             </FormGroup>
           )}
           <FormGroup label={t('transactions.fields.date')} isRequired fieldId="tx-depot-date" style={{ marginBottom: '1rem' }}>
@@ -272,6 +278,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
                 }}
                 style={{ width: '140px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
               />
+              {!isEurCurrency && ecbRateButton}
             </FormGroup>
           )}
         </>

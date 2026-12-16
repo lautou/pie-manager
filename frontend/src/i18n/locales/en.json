@@ -237,7 +237,10 @@
       "eurEquivalent": "≈ {{amount}}",
       "empty": "No fees"
     },
-    "walletLabel": "{{currency}} cash"
+    "walletLabel": "{{currency}} cash",
+    "ecbRate": "ECB rate of the day",
+    "ecbRateNote": "ECB reference rate of {{date}}: 1 EUR = {{amount}}",
+    "ecbRateError": "ECB rate unavailable"
   },
   "import": {
     "title": "Transaction import",

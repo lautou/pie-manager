@@ -86,6 +86,7 @@ vi.mock('../utils/format', () => ({
   formatEUR3: (val: number) => `${val.toFixed(3)} €`,
   formatQty: (val: number) => val.toString(),
   formatNativeCurrency: (val: number) => val.toString(),
+  formatDate: (iso: string) => iso,
 }));
 
 // Mock API queries
@@ -104,6 +105,7 @@ vi.mock('../api/queries', () => ({
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
   useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  fetchEcbRate: () => Promise.resolve({ currency: 'USD', rate: 0.8, ecb_value: 1.25, ecb_date: '2026-02-27' }),
 }));
 
 import TransactionsPage from './TransactionsPage';
@@ -224,6 +226,20 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
       const payload = mockUpdate.mock.calls[0][0];
       expect(payload.quantity).toBeLessThan(0);
     }
+  }, 10000);
+
+  it('the ECB button fills the exchange rate of a USD trade on request', async () => {
+    mockUseProducts.mockReturnValue({ data: [cashProduct,
+      { ticker: 'STKU', name: 'STKU', category: 'Actif', instrument_type: 'Action', currency: 'USD' }] });
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    await user.click(screen.getByText('Nouvelle transaction'));
+    const modal = screen.getByTestId('modal');
+    await user.selectOptions(within(modal).getByRole('combobox', { name: 'Compte' }), '1');
+    await user.selectOptions(within(modal).getByRole('combobox', { name: 'Ticker' }), 'STKU');
+    await user.click(within(modal).getByRole('button', { name: 'Taux BCE du jour' }));
+    expect(await screen.findByText(/1 EUR = 1.25$/)).toBeInTheDocument();
+    expect((document.getElementById('tx-exchange') as HTMLInputElement).value).toBe('0.8');
   }, 10000);
 
   it('Dépôt/Retrait retrait: frais de retrait input onFocus/onChange', async () => {

@@ -851,7 +851,7 @@ async def test_get_setting_found_returns_key_value():
     from app.core.database import get_db
     from app.main import app as fastapi_app
 
-    setting = SystemSetting(key="github_api_token", value="ghp_test123")
+    setting = SystemSetting(key="example.setting", value="value-1")
     mock_db = _make_async_db(scalar_return=setting)
 
     async def override_get_db():
@@ -860,11 +860,11 @@ async def test_get_setting_found_returns_key_value():
     fastapi_app.dependency_overrides[get_db] = override_get_db
     try:
         async with _client() as client:
-            r = await client.get("/api/admin/settings/github_api_token")
+            r = await client.get("/api/admin/settings/example.setting")
         assert r.status_code == 200
         body = r.json()
-        assert body["key"] == "github_api_token"
-        assert body["value"] == "ghp_test123"
+        assert body["key"] == "example.setting"
+        assert body["value"] == "value-1"
     finally:
         fastapi_app.dependency_overrides.pop(get_db, None)
 
@@ -883,12 +883,12 @@ async def test_put_setting_creates_new_setting():
     fastapi_app.dependency_overrides[get_db] = override_get_db
     try:
         async with _client() as client:
-            r = await client.put("/api/admin/settings/github_api_token",
-                                 json={"value": "ghp_new_token"})
+            r = await client.put("/api/admin/settings/example.setting",
+                                 json={"value": "value-new"})
         assert r.status_code == 200
         body = r.json()
-        assert body["key"] == "github_api_token"
-        assert body["value"] == "ghp_new_token"
+        assert body["key"] == "example.setting"
+        assert body["value"] == "value-new"
     finally:
         fastapi_app.dependency_overrides.pop(get_db, None)
 
@@ -900,7 +900,7 @@ async def test_put_setting_updates_existing_setting():
     from app.core.database import get_db
     from app.main import app as fastapi_app
 
-    existing = SystemSetting(key="github_api_token", value="ghp_old_token")
+    existing = SystemSetting(key="example.setting", value="value-old")
     mock_db = _make_async_db(scalar_return=existing)
 
     async def override_get_db():
@@ -909,11 +909,11 @@ async def test_put_setting_updates_existing_setting():
     fastapi_app.dependency_overrides[get_db] = override_get_db
     try:
         async with _client() as client:
-            r = await client.put("/api/admin/settings/github_api_token",
-                                 json={"value": "ghp_updated_token"})
+            r = await client.put("/api/admin/settings/example.setting",
+                                 json={"value": "value-updated"})
         assert r.status_code == 200
         body = r.json()
-        assert body["value"] == "ghp_updated_token"
+        assert body["value"] == "value-updated"
     finally:
         fastapi_app.dependency_overrides.pop(get_db, None)
 
@@ -925,7 +925,7 @@ async def test_delete_setting_removes_existing_setting():
     from app.core.database import get_db
     from app.main import app as fastapi_app
 
-    existing = SystemSetting(key="github_api_token", value="ghp_token")
+    existing = SystemSetting(key="example.setting", value="value")
     mock_db = _make_async_db(scalar_return=existing)
 
     async def override_get_db():
@@ -934,7 +934,7 @@ async def test_delete_setting_removes_existing_setting():
     fastapi_app.dependency_overrides[get_db] = override_get_db
     try:
         async with _client() as client:
-            r = await client.delete("/api/admin/settings/github_api_token")
+            r = await client.delete("/api/admin/settings/example.setting")
         assert r.status_code == 204
     finally:
         fastapi_app.dependency_overrides.pop(get_db, None)

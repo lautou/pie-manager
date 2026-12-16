@@ -2,6 +2,7 @@
 paths:
   - "frontend/src/components/*Chart*.tsx"
   - "frontend/src/utils/chartZoom.ts"
+  - "frontend/src/hooks/useChartZoom.ts"
   - "frontend/src/pages/PerformancePage.tsx"
   - "frontend/src/pages/RatioIndicatorChart.tsx"
 ---
@@ -18,6 +19,16 @@ period-preset-button row (1M/3M/1Y/YTD/5Y/10Y/MAX) is the other reusable piece; 
 shape from `RatioIndicatorChart.tsx` for the next chart. `IndexChart.tsx` itself still has its
 own separate, older copies of this logic (not yet migrated to the shared util — do that the
 next time you touch it, but it isn't broken today so it wasn't done opportunistically here).
+
+The brush mechanics all three charts (`IndexChart`, `PatrimoineChart`, `RatioIndicatorChart`)
+share live in `frontend/src/hooks/useChartZoom.ts`; reuse it for the next chart:
+- `useChartZoom`: mouse-down/drag/up into a brush, a finished brush into a date range, and
+  Victory's `onZoomDomainChange` ignored while a brush is active (`preventDefault: true` covers #2).
+- Pure helpers: `pointerTime` (pointer to timestamp, null outside the plot), `brushTimeRange`,
+  `nearestIndex`, `visibleTimeRange`, `seriesTimeRange`.
+- `components/ChartZoomParts.tsx`: the brush overlay, the reset button and the x-only
+  `VictoryZoomContainer`.
+Zoom state, crosshair content and what "reset" means stay in each chart.
 
 1. **Responsive width: measuring a ref in a `useEffect([])` when that ref mounts
    conditionally.** The standard pattern in this codebase is:

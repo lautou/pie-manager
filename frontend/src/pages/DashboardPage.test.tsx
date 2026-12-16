@@ -399,7 +399,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     };
     mockUseDashboard.mockReturnValue({ data: dashZeroTotal, isLoading: false, isError: false });
     render(<DashboardPage />);
-    // offPct / defPct fall to '0,0 %' branch
+    // offPct / defPct fall to the zero branch
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
   });
 

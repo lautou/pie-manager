@@ -122,9 +122,7 @@ export function buildTreemapData(
  * (liquidity_eur) sits outside both strategy sleeves, see CLAUDE.md.
  */
 export function strategySharePct(dashboard: Dashboard, strategyEur: number): string {
-  return dashboard.invested_eur > 0
-    ? formatPct1(strategyEur / dashboard.invested_eur * 100)
-    : '0,0 %';
+  return formatPct1(dashboard.invested_eur > 0 ? strategyEur / dashboard.invested_eur * 100 : 0);
 }
 
 /** A pool's positive positions, largest first. */

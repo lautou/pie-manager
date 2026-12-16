@@ -103,8 +103,8 @@ describe('strategySharePct', () => {
     expect(strategySharePct(dashboard({}), 600)).toBe('60.0 %');
   });
 
-  it('returns the zero placeholder when nothing is invested', () => {
-    expect(strategySharePct(dashboard({ invested_eur: 0 }), 600)).toBe('0,0 %');
+  it('formats zero in the current locale when nothing is invested', () => {
+    expect(strategySharePct(dashboard({ invested_eur: 0 }), 600)).toBe('0.0 %');
   });
 });
 

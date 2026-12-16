@@ -6,7 +6,7 @@
  * (line 95 of the old AdminPage) is now covered in SystemAdminPage.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -14,10 +14,6 @@ import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
   useNavigate: () => vi.fn(),
-}));
-
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 vi.mock('@patternfly/react-core', () => ({
@@ -39,9 +35,8 @@ const mockUsePools = vi.fn();
 const mockUsePoolProducts = vi.fn();
 const mockUseProducts = vi.fn();
 const mockUseAccounts = vi.fn();
-const mockInvalidatePoolDependents = vi.fn();
 
-vi.mock('../api/queries', () => ({
+vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-mock')).withMutationHooks({
   usePools: (...args: any[]) => mockUsePools(...args),
   usePoolProducts: (...args: any[]) => mockUsePoolProducts(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),
@@ -52,7 +47,6 @@ vi.mock('../api/queries', () => ({
   deletePool: vi.fn().mockResolvedValue(undefined),
   addTickerToPool: vi.fn().mockResolvedValue(undefined),
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
-  invalidatePoolDependents: (...args: any[]) => mockInvalidatePoolDependents(...args),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
   updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
 }));
@@ -160,12 +154,11 @@ describe('AdminPage — handleAddTicker success path (lines 340 col 58, col 77)'
     await user.click(screen.getAllByRole('button').find(b => b.textContent === '×')!);
   }
 
-  it('removing a ticker refreshes every screen showing pool figures', async () => {
+  it('removing a ticker sends the pool and the ticker', async () => {
     const { removeTickerFromPool } = await import('../api/queries');
     vi.mocked(removeTickerFromPool).mockResolvedValue(undefined);
     await removeFirstTicker();
     expect(removeTickerFromPool).toHaveBeenCalledWith(1, 'AAPL');
-    await waitFor(() => expect(mockInvalidatePoolDependents).toHaveBeenCalled());
   }, 10000);
 
   it('a failed ticker removal shows the API error instead of an unhandled rejection', async () => {
@@ -173,7 +166,6 @@ describe('AdminPage — handleAddTicker success path (lines 340 col 58, col 77)'
     vi.mocked(removeTickerFromPool).mockRejectedValueOnce({ response: { data: { detail: 'Pool locked' } } });
     await removeFirstTicker();
     expect(await screen.findByText('Pool locked')).toBeInTheDocument();
-    expect(mockInvalidatePoolDependents).not.toHaveBeenCalled();
   }, 10000);
 });
 

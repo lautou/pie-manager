@@ -22,7 +22,7 @@ import {
   usePrices, useCreatePrice,
   useHoldings, useHoldingsAtDate,
   useTRI, useDashboard,
-  useDailySnapshots, useMonthlySnapshots, useDailyWithPools, useDailyHoldingValues, useTWRR,
+  useDailySnapshots, useMonthlySnapshots, useDailyWithPools, useTWRR,
   useCapitalGains,
   useTWRRSummary,
   // New functions added for coverage (lines 61-81, 470-595)
@@ -396,7 +396,7 @@ describe('api/queries React Query hooks', () => {
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings-history', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', '1'] });
-      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', 'daily-holding-values', '1'] });
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', 'twrr-summary', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['tri', '1'] });
       // A sale changes realized gains and the current-year tax simulation, and any trade a
       // pool's allocation
@@ -1176,24 +1176,6 @@ describe('api/queries React Query hooks', () => {
     it('is disabled when userId is undefined', () => {
       const wrapper = makeWrapper();
       const { result } = renderHook(() => useDailyWithPools(undefined), { wrapper });
-      expect(result.current.isFetching).toBe(false);
-    });
-  });
-
-  describe('useDailyHoldingValues', () => {
-    it('fetches daily holding values when userId is defined', async () => {
-      mockGet.mockResolvedValueOnce({ data: [] } as any);
-
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useDailyHoldingValues(1), { wrapper });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/dashboard/daily-holding-values', expect.anything());
-    });
-
-    it('is disabled when userId is undefined', () => {
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useDailyHoldingValues(undefined), { wrapper });
       expect(result.current.isFetching).toBe(false);
     });
   });

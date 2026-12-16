@@ -44,53 +44,22 @@ vi.mock('../utils/commission', () => ({
   computeCommission: vi.fn().mockReturnValue(3.5),
 }));
 
-const mockUseSystemSetting = vi.fn();
-const mockUseSetSystemSetting = vi.fn();
-const mockUseAllAccounts = vi.fn();
-const mockUsePortfolios = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseMacroRegions = vi.fn();
-const mockUseCountryPerfConfigs = vi.fn();
-const mockUseSectorPerfConfigs = vi.fn();
-const mockUseEquityPremiumConfigs = vi.fn();
-const mockUseBondPerfConfigs = vi.fn();
+vi.mock('../api/queries', async (importOriginal) =>
+  (await import('../../tests/utils/queries-mock')).createGlobalConfigQueriesMock(await importOriginal()));
 
-vi.mock('../api/queries', () => ({
-  useSystemSetting: (...args: any[]) => mockUseSystemSetting(...args),
-  useSetSystemSetting: (...args: any[]) => mockUseSetSystemSetting(...args),
-  useAllBrokers: (...args: any[]) => mockUseAllAccounts(...args),
-  usePortfolios: (...args: any[]) => mockUsePortfolios(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  createBrokerAPI: vi.fn().mockResolvedValue({ id: 99, name: 'Test', currency: 'EUR', portfolio_ids: [], color: null }),
-  updateBrokerAPI: vi.fn().mockResolvedValue({}),
-  deleteBrokerAPI: vi.fn().mockResolvedValue(undefined),
-  updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
-  updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
-  createProduct: vi.fn().mockResolvedValue({}),
-  updateProduct: vi.fn().mockResolvedValue({}),
-  deleteProduct: vi.fn().mockResolvedValue(undefined),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
-  useMacroRegions: (...args: any[]) => mockUseMacroRegions(...args),
-  createMacroRegion: vi.fn().mockResolvedValue({}),
-  updateMacroRegion: vi.fn().mockResolvedValue({}),
-  deleteMacroRegion: vi.fn().mockResolvedValue(undefined),
-  useCountryPerfConfigs: (...args: any[]) => mockUseCountryPerfConfigs(...args),
-  createCountryPerfConfig: vi.fn().mockResolvedValue({}),
-  updateCountryPerfConfig: vi.fn().mockResolvedValue({}),
-  deleteCountryPerfConfig: vi.fn().mockResolvedValue(undefined),
-  useSectorPerfConfigs: (...args: any[]) => mockUseSectorPerfConfigs(...args),
-  createSectorPerfConfig: vi.fn().mockResolvedValue({}),
-  updateSectorPerfConfig: vi.fn().mockResolvedValue({}),
-  deleteSectorPerfConfig: vi.fn().mockResolvedValue(undefined),
-  useEquityPremiumConfigs: (...args: any[]) => mockUseEquityPremiumConfigs(...args),
-  createEquityPremiumConfig: vi.fn().mockResolvedValue({}),
-  updateEquityPremiumConfig: vi.fn().mockResolvedValue({}),
-  deleteEquityPremiumConfig: vi.fn().mockResolvedValue(undefined),
-  useBondPerfConfigs: (...args: any[]) => mockUseBondPerfConfigs(...args),
-  createBondPerfConfig: vi.fn().mockResolvedValue({}),
-  updateBondPerfConfig: vi.fn().mockResolvedValue({}),
-  deleteBondPerfConfig: vi.fn().mockResolvedValue(undefined),
-}));
+// The hooks the page reads, configured per test (shared mock: tests/utils/queries-mock.ts).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const queriesMock = vi.mocked(await import('../api/queries')) as any;
+const mockUseSystemSetting = queriesMock.useSystemSetting;
+const mockUseSetSystemSetting = queriesMock.useSetSystemSetting;
+const mockUseAllAccounts = queriesMock.useAllBrokers;
+const mockUsePortfolios = queriesMock.usePortfolios;
+const mockUseProducts = queriesMock.useProducts;
+const mockUseMacroRegions = queriesMock.useMacroRegions;
+const mockUseCountryPerfConfigs = queriesMock.useCountryPerfConfigs;
+const mockUseSectorPerfConfigs = queriesMock.useSectorPerfConfigs;
+const mockUseEquityPremiumConfigs = queriesMock.useEquityPremiumConfigs;
+const mockUseBondPerfConfigs = queriesMock.useBondPerfConfigs;
 
 vi.mock('../hooks/useSortable', () => ({
   useSortable: ({ data }: any) => ({

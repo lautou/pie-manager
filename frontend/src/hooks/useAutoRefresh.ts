@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import apiClient from '../api/client';
+import { fillMissingSnapshots } from '../api/admin';
+import { invalidateLiveData } from '../api/invalidation';
 import { useSyncStatus } from './useSyncStatus';
 
-export const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+export { REFRESH_KEYS } from '../api/invalidation';
 
-// Query keys that represent live portfolio data (prices, balances, positions): everything a
-// price sync changes, including the unrealized gains and the IRR valued at today's prices.
-export const REFRESH_KEYS = [
-  'dashboard', 'holdings', 'accounts-summary', 'capital-gains', 'pool-allocation', 'tri',
-  'snapshots', 'sync-status',
-];
+export const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
 export function useAutoRefresh(portfolioId: string | undefined) {
   const qc = useQueryClient();
@@ -25,9 +21,7 @@ export function useAutoRefresh(portfolioId: string | undefined) {
     // 15-min UI refresh (fallback safety net): PgQueuer handles the price
     // sync on its own schedule; this ensures data doesn't go too stale even
     // if the sync-status-driven refresh below ever misses an update.
-    const refreshId = setInterval(() => {
-      REFRESH_KEYS.forEach((key) => qc.invalidateQueries({ queryKey: [key] }));
-    }, REFRESH_INTERVAL_MS);
+    const refreshId = setInterval(() => invalidateLiveData(qc), REFRESH_INTERVAL_MS);
 
     // Midnight check: every minute, detect day change → trigger snapshot fill
     const midnightId = setInterval(() => {
@@ -35,11 +29,9 @@ export function useAutoRefresh(portfolioId: string | undefined) {
       if (today !== lastDayRef.current) {
         lastDayRef.current = today;
         // New day detected — generate yesterday's snapshot silently
-        apiClient.post('/api/admin/fill-missing-snapshots').catch(() => {});
+        fillMissingSnapshots().catch(() => {});
         // Refresh data after a short delay (let snapshot compute)
-        setTimeout(() => {
-          REFRESH_KEYS.forEach((key) => qc.invalidateQueries({ queryKey: [key] }));
-        }, 10000);
+        setTimeout(() => invalidateLiveData(qc), 10000);
       }
     }, 60_000);
 
@@ -64,7 +56,7 @@ export function useAutoRefresh(portfolioId: string | undefined) {
     }
     if (finishedAt !== lastSyncRef.current) {
       lastSyncRef.current = finishedAt;
-      REFRESH_KEYS.forEach((key) => qc.invalidateQueries({ queryKey: [key] }));
+      invalidateLiveData(qc);
     }
   }, [qc, portfolioId, syncStatus?.finished_at]);
 }

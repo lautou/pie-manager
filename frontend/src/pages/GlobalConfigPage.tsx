@@ -19,14 +19,14 @@ import {
 	PageSectionVariants
 } from '@patternfly/react-core';
 import { PencilAltIcon, PlusCircleIcon, TrashIcon } from '@patternfly/react-icons';
-import { useQueryClient } from '@tanstack/react-query';
 import { useSystemSetting, useSetSystemSetting, useAllBrokers, usePortfolios,
-  useProducts, createProduct, updateProduct, deleteProduct,
-  useMacroRegions, createMacroRegion, updateMacroRegion, deleteMacroRegion,
-  useCountryPerfConfigs, createCountryPerfConfig, updateCountryPerfConfig, deleteCountryPerfConfig,
-  useSectorPerfConfigs, createSectorPerfConfig, updateSectorPerfConfig, deleteSectorPerfConfig,
-  useEquityPremiumConfigs, createEquityPremiumConfig, updateEquityPremiumConfig, deleteEquityPremiumConfig,
-  useBondPerfConfigs, createBondPerfConfig, updateBondPerfConfig, deleteBondPerfConfig,
+  useProducts, useCreateProduct, useUpdateProduct, useDeleteProduct,
+  useUpdateCommissionSaleRate, useUpdateIncludeFeesInCump,
+  useMacroRegions, useCreateMacroRegion, useUpdateMacroRegion, useDeleteMacroRegion,
+  useCountryPerfConfigs, useCreateCountryPerfConfig, useUpdateCountryPerfConfig, useDeleteCountryPerfConfig,
+  useSectorPerfConfigs, useCreateSectorPerfConfig, useUpdateSectorPerfConfig, useDeleteSectorPerfConfig,
+  useEquityPremiumConfigs, useCreateEquityPremiumConfig, useUpdateEquityPremiumConfig, useDeleteEquityPremiumConfig,
+  useBondPerfConfigs, useCreateBondPerfConfig, useUpdateBondPerfConfig, useDeleteBondPerfConfig,
 } from '../api/queries';
 import { useSortable } from '../hooks/useSortable';
 import ConfirmModal from '../components/ConfirmModal';
@@ -38,7 +38,7 @@ import type { BondPerfConfig, Broker, CommissionTier, CountryPerfConfig, EquityP
 import { computeCommission } from '../utils/commission';
 import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { useBrokerCrud } from '../hooks/useBrokerCrud';
-import { useCommissionEditor, putCommissionSaleRate, putIncludeFeesInCump } from '../hooks/useCommissionEditor';
+import { useCommissionEditor } from '../hooks/useCommissionEditor';
 import { extractApiErrorMessage } from '../utils/errors';
 
 // ── Broker Manager ─────────────────────────────────────────────────────────
@@ -54,7 +54,8 @@ function formatScheduleSummary(schedule: CommissionTier[] | null): string {
 
 function CommissionManager() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
+  const putCommissionSaleRate = useUpdateCommissionSaleRate();
+  const putIncludeFeesInCump = useUpdateIncludeFeesInCump();
   const { data: accounts = [] } = useAllBrokers();
   const { data: allProducts = [] } = useProducts();
   const { data: portfolios = [] } = usePortfolios();
@@ -205,7 +206,6 @@ function CommissionManager() {
                     onChange={async (e) => {
                       try {
                         await putCommissionSaleRate(acc.id, parseFloat(e.target.value) || 0);
-                        qc.invalidateQueries({ queryKey: ['brokers'] });
                         setRowActionError(null);
                       } catch (err) {
                         setRowActionError(extractApiErrorMessage(err, 'Erreur lors de la mise à jour du taux de vente'));
@@ -226,7 +226,6 @@ function CommissionManager() {
                   onChange={async () => {
                     try {
                       await putIncludeFeesInCump(acc.id, !acc.include_fees_in_cump);
-                      qc.invalidateQueries({ queryKey: ['brokers'] });
                       setRowActionError(null);
                     } catch (err) {
                       setRowActionError(extractApiErrorMessage(err, 'Erreur lors de la mise à jour du CUMP'));
@@ -397,7 +396,9 @@ type ProductSortCol = 'ticker' | 'name' | 'category' | 'currency';
 
 function ProductManager() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
+  const createProduct = useCreateProduct();
+  const updateProduct = useUpdateProduct();
+  const deleteProduct = useDeleteProduct();
   const { data: products = [], refetch } = useProducts();
 
   const [modalMode, setModalMode] = useState<'add' | 'edit' | null>(null);
@@ -441,7 +442,7 @@ function ProductManager() {
           await updateProduct(editingProduct.ticker, { name: form.name.trim(), category: form.category, instrument_type, fee_type, currency: form.currency.trim().toUpperCase() });
         }
       }
-      closeModal(); refetch(); qc.invalidateQueries({ queryKey: ['products'] });
+      closeModal(); refetch();
     } catch (e) {
       setFormError(extractApiErrorMessage(e, 'Erreur lors de l\'enregistrement'));
     }
@@ -459,7 +460,6 @@ function ProductManager() {
     try {
       await deleteProduct(productDeleteTarget.ticker);
       refetch();
-      qc.invalidateQueries({ queryKey: ['products'] });
       setProductDeleteTarget(null);
     } catch (e) {
       setDeleteError({ ticker: productDeleteTarget.ticker, message: extractApiErrorMessage(e, 'Erreur lors de la suppression') });
@@ -506,7 +506,7 @@ function ProductManager() {
                 <td style={tdSt}>{p.currency}</td>
                 <td style={{ ...tdSt, textAlign: 'center' }}>
                   <input type="checkbox" aria-label={`TTF éligible ${p.ticker}`} checked={p.is_ttf_eligible}
-                    onChange={async () => { await updateProduct(p.ticker, { is_ttf_eligible: !p.is_ttf_eligible }); qc.invalidateQueries({ queryKey: ['products'] }); }}
+                    onChange={async () => { await updateProduct(p.ticker, { is_ttf_eligible: !p.is_ttf_eligible }); }}
                     style={{ width: 16, height: 16, cursor: 'pointer' }} />
                 </td>
                 <td style={{ ...tdSt, whiteSpace: 'nowrap' }}>
@@ -597,14 +597,14 @@ const EMPTY_REGION_FORM: MacroRegionConfig = {
 
 function RegionManager() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const { data: regions = [], refetch } = useMacroRegions();
+  // Each call refreshes the list and the figures computed from it.
+  const create = useCreateMacroRegion();
+  const update = useUpdateMacroRegion();
+  const remove = useDeleteMacroRegion();
 
   const onMutated = () => {
     refetch();
-    qc.invalidateQueries({ queryKey: ['macro-regions'] });
-    qc.invalidateQueries({ queryKey: ['macro-growth'] });
-    qc.invalidateQueries({ queryKey: ['macro-inflation'] });
   };
 
   return (
@@ -629,9 +629,9 @@ function RegionManager() {
       editLabel={t('indicators.editRegion')}
       emptyLabel={t('indicators.noRegions')}
       deleteConfirmMessage={(item) => t('indicators.deleteRegionConfirm', { name: `${item.code} — ${item.label}` })}
-      onCreate={createMacroRegion}
-      onUpdate={updateMacroRegion}
-      onDelete={deleteMacroRegion}
+      onCreate={create}
+      onUpdate={update}
+      onDelete={remove}
       onMutated={onMutated}
     />
   );
@@ -643,13 +643,14 @@ const EMPTY_COUNTRY_FORM: CountryPerfConfig = { code: '', label: '', index_ticke
 
 function MarketCountryManager() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const { data: countries = [], refetch } = useCountryPerfConfigs();
+  // Each call refreshes the list and the figures computed from it.
+  const create = useCreateCountryPerfConfig();
+  const update = useUpdateCountryPerfConfig();
+  const remove = useDeleteCountryPerfConfig();
 
   const onMutated = () => {
     refetch();
-    qc.invalidateQueries({ queryKey: ['country-perf-configs'] });
-    qc.invalidateQueries({ queryKey: ['country-performance'] });
   };
 
   return (
@@ -676,9 +677,9 @@ function MarketCountryManager() {
       editLabel={t('marketPerformance.editCountry')}
       emptyLabel={t('marketPerformance.noCountries')}
       deleteConfirmMessage={(item) => t('marketPerformance.deleteCountryConfirm', { name: `${item.code} — ${item.label}` })}
-      onCreate={createCountryPerfConfig}
-      onUpdate={updateCountryPerfConfig}
-      onDelete={deleteCountryPerfConfig}
+      onCreate={create}
+      onUpdate={update}
+      onDelete={remove}
       onMutated={onMutated}
     />
   );
@@ -690,13 +691,14 @@ const EMPTY_SECTOR_FORM: SectorPerfConfig = { code: '', label: '', index_ticker:
 
 function SectorManager() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const { data: sectors = [], refetch } = useSectorPerfConfigs();
+  // Each call refreshes the list and the figures computed from it.
+  const create = useCreateSectorPerfConfig();
+  const update = useUpdateSectorPerfConfig();
+  const remove = useDeleteSectorPerfConfig();
 
   const onMutated = () => {
     refetch();
-    qc.invalidateQueries({ queryKey: ['sector-perf-configs'] });
-    qc.invalidateQueries({ queryKey: ['sector-performance'] });
   };
 
   return (
@@ -722,9 +724,9 @@ function SectorManager() {
       editLabel={t('sectorPerformance.editSector')}
       emptyLabel={t('sectorPerformance.noSectors')}
       deleteConfirmMessage={(item) => t('sectorPerformance.deleteSectorConfirm', { name: `${item.code} — ${item.label}` })}
-      onCreate={createSectorPerfConfig}
-      onUpdate={updateSectorPerfConfig}
-      onDelete={deleteSectorPerfConfig}
+      onCreate={create}
+      onUpdate={update}
+      onDelete={remove}
       onMutated={onMutated}
     />
   );
@@ -738,13 +740,14 @@ const EMPTY_EQUITY_PREMIUM_FORM: EquityPremiumConfig = {
 
 function EquityPremiumManager() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const { data: countries = [], refetch } = useEquityPremiumConfigs();
+  // Each call refreshes the list and the figures computed from it.
+  const create = useCreateEquityPremiumConfig();
+  const update = useUpdateEquityPremiumConfig();
+  const remove = useDeleteEquityPremiumConfig();
 
   const onMutated = () => {
     refetch();
-    qc.invalidateQueries({ queryKey: ['equity-premium-configs'] });
-    qc.invalidateQueries({ queryKey: ['equity-premium'] });
   };
 
   return (
@@ -771,9 +774,9 @@ function EquityPremiumManager() {
       editLabel={t('equityPremium.editCountry')}
       emptyLabel={t('equityPremium.noCountries')}
       deleteConfirmMessage={(item) => t('equityPremium.deleteCountryConfirm', { name: `${item.code} — ${item.label}` })}
-      onCreate={createEquityPremiumConfig}
-      onUpdate={updateEquityPremiumConfig}
-      onDelete={deleteEquityPremiumConfig}
+      onCreate={create}
+      onUpdate={update}
+      onDelete={remove}
       onMutated={onMutated}
     />
   );
@@ -785,13 +788,14 @@ const EMPTY_BOND_FORM: BondPerfConfig = { code: '', label: '', index_ticker: '',
 
 function BondCountryManager() {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const { data: countries = [], refetch } = useBondPerfConfigs();
+  // Each call refreshes the list and the figures computed from it.
+  const create = useCreateBondPerfConfig();
+  const update = useUpdateBondPerfConfig();
+  const remove = useDeleteBondPerfConfig();
 
   const onMutated = () => {
     refetch();
-    qc.invalidateQueries({ queryKey: ['bond-perf-configs'] });
-    qc.invalidateQueries({ queryKey: ['bond-performance'] });
   };
 
   return (
@@ -818,9 +822,9 @@ function BondCountryManager() {
       editLabel={t('bondPerformance.editCountry')}
       emptyLabel={t('bondPerformance.noCountries')}
       deleteConfirmMessage={(item) => t('bondPerformance.deleteCountryConfirm', { name: `${item.code} — ${item.label}` })}
-      onCreate={createBondPerfConfig}
-      onUpdate={updateBondPerfConfig}
-      onDelete={deleteBondPerfConfig}
+      onCreate={create}
+      onUpdate={update}
+      onDelete={remove}
       onMutated={onMutated}
     />
   );

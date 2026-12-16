@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { useCountryPerformance } from '../api/queries';
+import { qk } from '../api/queryKeys';
 import { useCountryPerfSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
@@ -16,7 +17,7 @@ export default function MarketPerformanceSection() {
   const { data: countryPerf, isLoading } = useCountryPerformance();
   const { data: syncStatus } = useCountryPerfSyncStatus();
 
-  useSyncStatusInvalidation(syncStatus?.finished_at, [['country-performance']]);
+  useSyncStatusInvalidation(syncStatus?.finished_at, [qk.countryPerformance()]);
 
   const chartData = countryPerf?.map((c) => ({
     label: c.label, value: c.perf_pct, tooltipLabel: c.index_label,

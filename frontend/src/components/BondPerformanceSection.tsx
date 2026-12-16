@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { useBondPerformance } from '../api/queries';
+import { qk } from '../api/queryKeys';
 import { useBondPerfSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
@@ -21,7 +22,7 @@ export default function BondPerformanceSection() {
   const { data: bondPerf, isLoading } = useBondPerformance();
   const { data: syncStatus } = useBondPerfSyncStatus();
 
-  useSyncStatusInvalidation(syncStatus?.finished_at, [['bond-performance']]);
+  useSyncStatusInvalidation(syncStatus?.finished_at, [qk.bondPerformance()]);
 
   const chartData = bondPerf?.map((c) => ({
     label: c.label, value: c.perf_pct, tooltipLabel: c.index_label,

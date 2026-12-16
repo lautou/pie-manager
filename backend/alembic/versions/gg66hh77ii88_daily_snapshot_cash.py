@@ -2,7 +2,7 @@
 """Daily snapshots record the portfolio's cash (cash_eur)
 
 Revision ID: gg66hh77ii88
-Revises: ee44ff55aa66
+Revises: ff55aa66bb77
 Create Date: 2026-12-16
 
 Performance (IRR, TWRR) measures the whole portfolio, pools and cash, so each daily snapshot
@@ -14,7 +14,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = 'gg66hh77ii88'
-down_revision = 'ee44ff55aa66'
+down_revision = 'ff55aa66bb77'
 branch_labels = None
 depends_on = None
 

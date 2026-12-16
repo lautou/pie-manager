@@ -15,6 +15,7 @@ paths:
   - "frontend/src/pages/TransactionImportPage.tsx"
   - "frontend/src/pages/PortfolioSelectPage.tsx"
   - "frontend/src/pages/TransactionsPage.tsx"
+  - "frontend/src/pages/transactions/**"
 ---
 
 ## Bulk transaction import (Excel)

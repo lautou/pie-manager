@@ -418,7 +418,7 @@ longer exist. Two dedicated sub-classification fields carry that detail instead:
   `Attribution`. `Attribution` is a share grant — `unit_price` defaults to 0 but stays
   editable (some grants carry a fair-value price worth recording), while courtage/TTF are
   always forced to 0 and locked (a grant never incurs a brokerage commission). In
-  `TransactionsPage.tsx`, `recomputeFees` must skip its auto-commission calculation
+  `hooks/useTransactionForm.ts`, `recomputeFees` must skip its auto-commission calculation
   entirely for `operationType==='grant'`, not just disable the courtage/TTF inputs — it
   used to compute courtage from the trade amount regardless of operation type, so typing a
   non-zero grant price produced a spurious commission estimate. The existing WACOP formula
@@ -485,7 +485,7 @@ dropped the 2-fee group's TTF leg there.
   - For a forex position where currencies differ (e.g. JPYEUR=X on a EUR account), the same
     Deposit/Withdrawal toggle still applies via `isCashDirectDeposit` in practice, since
     `Product.currency` for these tickers is stored as `EUR` (the reference currency), not the
-    held foreign currency — see `TransactionsPage.tsx`'s `handleTickerChange`.
+    held foreign currency — see `hooks/useTransactionForm.ts`'s `handleTickerChange`.
 - **Or physique instrument_type** (OR.PHYSIQUE, SICAV BNP): `price` = total value (not unit
   price), counted only while the position is held (`position_value_eur`, `compute_pool_values`):
   a sold-out position keeps its last price but is worth nothing
@@ -570,7 +570,8 @@ Each `Transaction` row carries two running-balance columns computed at create/up
   currency)`, i.e. one chain per native currency (e.g. a pure JPY ledger for JPYEUR=X trades).
 
 **Critical: the frontend does NOT always display `balance_eur`.** In
-`TransactionsPage.tsx`, the "Contrevaleur solde EUR" column uses this logic:
+`pages/transactions/transactionsTable.utils.ts` (`balanceEurCell`), the "Contrevaleur solde EUR"
+column uses this logic:
 ```
 tx.currency !== 'EUR' && tx.balance_currency != null
   ? formatEUR(tx.balance_currency * tx.exchange_rate)   // non-EUR rows
@@ -582,7 +583,7 @@ So for any non-EUR-currency transaction (JPYEUR=X, etc.), the displayed value is
 non-EUR row; recompute `balance_currency × exchange_rate` instead.
 
 **Also critical: only one row per day is ever displayed.** `endOfDayCurrencyIds` in
-`TransactionsPage.tsx` shows a balance only on the transaction with the **highest id** for a
+`pages/transactions/transactionsTable.utils.ts` shows a balance only on the transaction with the **highest id** for a
 given `(date, currency)` group (assumed to be the day's closing state) — every other
 same-day-same-currency row shows "—" regardless of what its own `balance_eur`/
 `balance_currency` columns actually contain. A raw-data "chain consistency" check

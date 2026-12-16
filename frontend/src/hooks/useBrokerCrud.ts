@@ -4,7 +4,7 @@
 // widget. This hook owns just the "new/edit/delete broker" modal state and handlers. See useCommissionEditor.ts for
 // the sibling per-row commission/tickers/FX editing state. Zero JSX changes: the component
 // still renders the exact same markup, driven by this hook's return value (mirrors
-// useTransactionForm.ts's own extraction of TransactionsPage.tsx's TransactionModal).
+// useTransactionForm.ts's own extraction of TransactionModal's form logic).
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {

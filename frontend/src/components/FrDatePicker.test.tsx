@@ -19,6 +19,7 @@ import { render, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import FrDatePicker from './FrDatePicker';
 import { isoToDisplay } from './FrDatePicker.utils';
+import i18n from '../i18n';
 
 // ---------------------------------------------------------------------------
 // Capture the props passed to PatternFly DatePicker
@@ -87,10 +88,13 @@ describe('FrDatePicker', () => {
     expect(capturedProps!.placeholder).toBe('DD/MM/YYYY');
   });
 
-  it('uses the default placeholder "jj/mm/aaaa" when none is provided', () => {
-    render(<FrDatePicker value="" onChange={() => {}} />);
-    expect(capturedProps!.placeholder).toBe('jj/mm/aaaa');
-  });
+  it.each([['fr', 'jj/mm/aaaa'], ['en', 'dd/mm/yyyy']])(
+    'in %s, the default placeholder is "%s"', async (lang, expected) => {
+      await i18n.changeLanguage(lang);
+      render(<FrDatePicker value="" onChange={() => {}} />);
+      expect(capturedProps!.placeholder).toBe(expected);
+      await i18n.changeLanguage('fr');
+    });
 
   it('passes isDisabled=true when disabled', () => {
     render(<FrDatePicker value="" onChange={() => {}} isDisabled />);

@@ -135,8 +135,8 @@ describe('broker mutations', () => {
     expect(mockPut).toHaveBeenCalledWith('/api/brokers/4/include-fees', { include_fees_in_cump: true });
   });
 
-  it('deleting a broker refreshes the broker list', async () => {
-    expect(await invalidatedBy(useDeleteBroker, 4)).toEqual([['brokers']]);
+  it('deleting a broker refreshes the same screens as creating one', async () => {
+    expect(await invalidatedBy(useDeleteBroker, 4)).toEqual(BROKER_DEPENDENTS);
     expect(mockDelete).toHaveBeenCalledWith('/api/brokers/4');
   });
 

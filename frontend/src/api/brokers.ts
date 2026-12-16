@@ -78,7 +78,7 @@ export const useUpdateBroker = () => useInvalidatingMutation(updateBrokerAPI, in
 // The broker list is cached under ['brokers', pid] and ['brokers', 'all'].
 export const useUpdateBrokerPortfolios = () => useInvalidatingMutation(updateBrokerPortfoliosAPI, invalidateBrokers);
 export const useUpdateBrokerDefaultFees = () => useInvalidatingMutation(updateBrokerDefaultFeesAPI, invalidateBrokers);
-export const useDeleteBroker = () => useInvalidatingMutation(deleteBrokerAPI, invalidateBrokers);
+export const useDeleteBroker = () => useInvalidatingMutation(deleteBrokerAPI, invalidateBrokerDependents);
 export const useUpdateFXCommission = () => useInvalidatingMutation(putFXCommission, invalidateBrokers);
 export const useUpdateCommissionSaleRate = () => useInvalidatingMutation(putCommissionSaleRate, invalidateBrokers);
 export const useUpdateIncludeFeesInCump = () => useInvalidatingMutation(putIncludeFeesInCump, invalidateCumpDependents);

@@ -9,7 +9,6 @@ import pytest
 from app.models.system_setting import SystemSetting
 from app.services.macro_indicators_service import (
     DEFAULT_MA_YEARS,
-    DEFAULT_TICKER_LABELS,
     DEFAULT_TICKERS,
     QUADRANT_DISINFL_SLOWDOWN,
     QUADRANT_GOLDILOCKS,
@@ -38,8 +37,8 @@ async def test_get_macro_settings_all_defaults_when_unset(db_session):
     settings = await get_macro_settings(db_session)
     for series, ticker in DEFAULT_TICKERS.items():
         assert settings[series] == ticker
-    for series, label in DEFAULT_TICKER_LABELS.items():
-        assert settings[f"{series}_label"] == label
+    for series in DEFAULT_TICKERS:
+        assert settings[f"{series}_label"] is None
     assert settings["ma_years"] == DEFAULT_MA_YEARS
 
 
@@ -54,7 +53,7 @@ async def test_get_macro_settings_overrides_and_parses_ma_years(db_session):
     assert settings["oil"] == "BZ=F"
     assert settings["oil_label"] == "Brent"
     assert settings["gold"] == DEFAULT_TICKERS["gold"]  # untouched key still defaults
-    assert settings["gold_label"] == DEFAULT_TICKER_LABELS["gold"]  # untouched key still defaults
+    assert settings["gold_label"] is None  # an unset label stays unset
     assert settings["ma_years"] == pytest.approx(5.0)
 
 

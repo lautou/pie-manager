@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Non-regression tests for the sector/commodity performance refresh task
-(app/tasks/sector_performance.py). Mirrors test_country_performance_task.py.
-
+(app/tasks/sector_performance.py), end to end through its thin wrapper over the generic
+app/tasks/performance_universe_refresh.py (whose own logic is tested with a synthetic
+universe in test_performance_universe.py).
 Tested without real network calls — Yahoo Finance responses are mocked. Key invariants:
   1. _run_sector_performance_refresh fetches each sector's index series plus one shared
      FX-to-EUR series per distinct non-EUR currency (deduped).
   2. EUR sectors contribute no FX ticker at all.
-
 fetch_yahoo_history's own retry/backoff/parsing mechanics are tested once, generically, in
 test_yahoo_fetch.py. This module's PgQueuer entrypoint/schedule wrappers are tested in
 test_pgq_app.py.

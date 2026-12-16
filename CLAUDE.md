@@ -362,7 +362,8 @@ sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
 - `balance_currency` (non-EUR chain) only follows rows whose currency's money really moved
   (`_tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
 - LIQUIDITE.* rows are excluded from holdings and positions everywhere (`cash_ticker_clause`),
-  and they are the contributions in performance and IRR (every currency, in EUR).
+  and they are the external flows of performance and IRR (every currency, in EUR; see
+  "Performance measures the whole portfolio" below).
 
 **Transaction ledger logic lives in `app/services/transaction_service.py`, not the router**
 (`git log --grep 'extract transaction ledger'`). `create_transaction_core`/
@@ -386,7 +387,7 @@ contract with nothing the service needs.
 - `pools` — investment strategies (Offensive/Defensive)
 - `pool_products` — pool ↔ ticker association
 - `asset_prices` — historical prices (yfinance + manual)
-- `daily_snapshots` — daily valuation snapshot
+- `daily_snapshots` — daily valuation snapshot: `total_eur` = invested (pools), `cash_eur` = cash
 - `monthly_snapshots` — monthly snapshot with performance/index
 
 ## Product/Transaction typology
@@ -515,11 +516,33 @@ helper across modules, and never import a router from a service):
   `get_spot_rates`, `to_eur`.
 - `valuation_service.load_pool_values(db, portfolio_id, as_of=None)`: the single pool-valuation
   pipeline used by the dashboard, rebalancing and daily snapshots.
-- `twrr_service.compute_twrr`, `pv_service.compute_capital_gains_by_account` (loads the
+- `twrr_service.compute_twrr_report` (the Performance page's TWRR series),
+  `tri_service.compute_tri` (IRR), `pv_service.compute_capital_gains_by_account` (loads the
   portfolio's transactions once for several accounts, used by the Tax page).
 - `holdings_service.list_priced_holdings(db, portfolio_id, as_of=None)`: the Positions page,
   live or at a past date; `accounts_summary_service.build_accounts_summary`: the Comptes page.
   Routers only parse parameters, call these and map the result to their response schema.
+
+## Performance measures the whole portfolio, cash included — critical business rule
+
+IRR (`tri_service`) and the whole-portfolio TWRR (`twrr_service.portfolio_twrr`, also the
+monthly `performance_pct`) use one boundary:
+- value = invested + cash, `snapshot_service.portfolio_value` (`total_eur + cash_eur`);
+- external flows = what crossed the boundary each day, `twrr_service.load_external_flows`:
+  LIQUIDITE.* deposits/withdrawals, net of the forex-position rows (XXXEUR=X) they fund. A
+  wallet-to-JPYEUR=X conversion (a LIQUIDITE withdrawal + a forex buy) is internal and cancels
+  out; trades, income, fees and taxes are never flows.
+
+Mixing boundaries (flows = deposits, value = pools only) once counted every uninvested deposit
+as a loss and every conversion as a gain. Pool, strategy and position TWRRs keep their own
+boundary (the pool's value, its buys as inflows), and allocation % stay on invested value.
+
+`daily_snapshots.cash_eur` comes from `cash_service.wallet_balances_at`: today's stored wallet
+balances minus every movement dated after the snapshot (what `apply_transaction_cash` applied),
+never a forward sum. `compute_daily_snapshot` fills it; for older rows (NULL), the backend's
+startup job `fill_missing_snapshots` ends with `backfill_snapshot_cash`, idempotent. A negative
+rolled-back balance means the recorded history misses movements (e.g. deposits never entered):
+fix the data, don't clamp.
 
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule
 

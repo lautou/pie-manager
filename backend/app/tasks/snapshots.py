@@ -5,7 +5,7 @@ from sqlalchemy import select, func
 
 from app.core.database import AsyncSessionLocal
 from app.tasks import job_runs
-from app.services.snapshot_service import compute_daily_snapshot, compute_monthly_snapshot
+from app.services.snapshot_service import backfill_snapshot_cash, compute_daily_snapshot, compute_monthly_snapshot
 from app.services.portfolio_service import get_all_portfolios
 
 
@@ -28,7 +28,8 @@ async def _compute_monthly_snapshots_all_users(target_date_str: str | None):
 
 
 async def _run_fill_missing_snapshots() -> dict:
-    """Fill all missing daily snapshots from the last known snapshot to yesterday. Triggered
+    """Fill all missing daily snapshots from the last known snapshot to yesterday, then the
+    cash of any snapshot that has none (backfill_snapshot_cash). Triggered
     from PgQueuer at backend startup and at midnight (frontend detection, see useAutoRefresh).
     Skips weekends. A single engine/session for the whole run — this now executes inside the
     PgQueuer worker's own persistent event loop (issue #66 step 4), unlike the old Celery task
@@ -79,6 +80,10 @@ async def _run_fill_missing_snapshots() -> dict:
                         computed += 1
                     except Exception:
                         await db.rollback()
+
+            # Snapshots from before cash_eur existed get their cash once; a no-op afterwards.
+            await backfill_snapshot_cash(db)
+            await db.commit()
         return {"status": "success", "total_tickers": computed, "succeeded": computed, "failed_tickers": []}
     finally:
         await eng.dispose()

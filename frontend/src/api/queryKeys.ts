@@ -61,7 +61,6 @@ export const qk = {
   tri: (id: Id) => ['tri', pid(id)],
   dashboardRoot: () => ['dashboard'],
   dashboard: (id: Id) => ['dashboard', pid(id)],
-  twrrSummary: (id: Id) => ['dashboard', 'twrr-summary', pid(id)],
 
   snapshots: () => ['snapshots'],
   dailySnapshots: (id: Id, dateFrom?: string, dateTo?: string) =>

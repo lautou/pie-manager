@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
+from bisect import bisect_left
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, or_, text
+from sqlalchemy import func, select, or_, text
 from datetime import date
 from collections import defaultdict
 
@@ -9,8 +10,10 @@ from app.models import Pool, AssetPrice
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot
 from app.models.transaction import Transaction
 from app.models.product import Product
-from app.services.cash_service import cash_ticker_clause
+from app.services.cash_service import cash_ticker_clause, forex_ticker_clause
 from app.services.price_service import to_eur, held_quantity, position_value_eur, get_spot_rates
+from app.services.snapshot_service import dedupe_snapshots_by_date, portfolio_value
+
 
 
 def compute_twrr(
@@ -58,13 +61,11 @@ async def fetch_pool_twrr_data(
     Fetches and computes TWRR data for pools (total, offensive, defensive, per-pool).
 
     Returns a dict with keys:
-      - daily_list: deduplicated + sorted list of DailySnapshot objects
       - pools: {pool_id: Pool}
       - pool_daily: {date: {pool_id: value_eur}}
       - pool_flows: {pool_id: {date: float}}
       - strat_flows_off: {date: float}
       - strat_flows_def: {date: float}
-      - total_flows: {}
     """
     # Pools
     pools_q = await db.execute(
@@ -121,16 +122,12 @@ async def fetch_pool_twrr_data(
     strat_flows_off = remap_flows(strat_flows_off)
     strat_flows_def = remap_flows(strat_flows_def)
 
-    # Option A: total_flows is empty (cash-less coherence)
-    total_flows: dict[date, float] = {}
-
     return {
         "pools": pools,
         "pool_daily": pool_daily,
         "pool_flows": pool_flows,
         "strat_flows_off": strat_flows_off,
         "strat_flows_def": strat_flows_def,
-        "total_flows": total_flows,
     }
 
 
@@ -247,3 +244,106 @@ async def fetch_position_twrr_data(
         twrr_positions[label] = compute_twrr(value_series, remapped)
 
     return twrr_positions
+
+
+def remap_flows(flows: dict[date, float], snapshot_dates: list[date]) -> dict[date, float]:
+    """Moves each flow onto the first snapshot date on or after it (a weekend deposit counts on
+    the next trading day); a flow after the last snapshot is dropped. snapshot_dates: sorted."""
+    remapped: dict[date, float] = {}
+    for dt, f in flows.items():
+        i = bisect_left(snapshot_dates, dt)
+        if i < len(snapshot_dates):
+            remapped[snapshot_dates[i]] = remapped.get(snapshot_dates[i], 0.0) + f
+    return remapped
+
+
+async def load_external_flows(db: AsyncSession, portfolio_id: int) -> dict[date, float]:
+    """{date: net EUR flow into the portfolio}, positive in: the money that crossed the
+    portfolio's boundary that day. Trades, income, fees and taxes stay inside it.
+
+    Summed per day over the LIQUIDITE.* rows (deposits +, withdrawals -, every currency) and
+    the forex-position rows (XXXEUR=X Actif, a buy +). A conversion from a wallet into a forex
+    position is recorded as a LIQUIDITE withdrawal plus a forex buy of the same EUR amount: both
+    sides are inside the portfolio (the position sits in a pool), so they cancel out instead of
+    reading as money withdrawn. A forex move with no LIQUIDITE side does change the value
+    tracked here, so it counts as a flow."""
+    result = await db.execute(
+        select(Transaction.date, func.sum(Transaction.total_amount_eur))
+        .where(
+            Transaction.portfolio_id == portfolio_id,
+            or_(cash_ticker_clause(Transaction.ticker), forex_ticker_clause(Transaction.ticker)),
+            Transaction.type == "Actif",
+        )
+        .group_by(Transaction.date)
+    )
+    return {dt: float(amount or 0.0) for dt, amount in result.all()}
+
+
+async def load_daily_snapshots(db: AsyncSession, portfolio_id: int) -> list[DailySnapshot]:
+    """Every daily snapshot of the portfolio, one per date, ascending."""
+    result = await db.execute(
+        select(DailySnapshot).where(DailySnapshot.portfolio_id == portfolio_id)
+        .order_by(DailySnapshot.date.asc())
+    )
+    return dedupe_snapshots_by_date(result.scalars().all())
+
+
+async def portfolio_twrr(db: AsyncSession, portfolio_id: int, snapshots: list[DailySnapshot]) -> list[dict]:
+    """TWRR index of the whole portfolio: value = pools + cash (portfolio_value), flows =
+    deposits and withdrawals (load_external_flows). Idle cash is part of the portfolio, so a
+    deposit not yet invested is neither a gain nor a loss."""
+    series = [(s.date, portfolio_value(s)) for s in snapshots if portfolio_value(s) > 0]
+    dates = [dt for dt, _ in series]
+    flows = remap_flows(await load_external_flows(db, portfolio_id), dates)
+    return compute_twrr(series, flows)
+
+
+async def compute_twrr_report(db: AsyncSession, portfolio_id: int) -> dict:
+    """Daily TWRR index series (base 100) for the whole portfolio, the offensive/defensive
+    strategies, each pool and each position.
+
+    r_t = V_t / (V_{t-1} + F_t) on a day with external flow F_t, V_t / V_{t-1} otherwise.
+    - whole portfolio: portfolio_twrr (pools + cash, deposits and withdrawals);
+    - a pool or a strategy: its own value, a buy into it is an inflow (fetch_pool_twrr_data);
+    - a position: its value, its own trades as flows (fetch_position_twrr_data).
+    """
+    snapshots = await load_daily_snapshots(db, portfolio_id)
+    # Pools and positions are measured on the days something was invested, as before.
+    daily_list = [s for s in snapshots if s.total_eur > 0]
+    twrr_total = await portfolio_twrr(db, portfolio_id, snapshots)
+    if not daily_list:
+        return {"total": twrr_total, "offensive": [], "defensive": [], "pools": {}, "positions": {}}
+
+    all_dates = [s.date for s in daily_list]
+
+    def remap(flows: dict[date, float]) -> dict[date, float]:
+        return remap_flows(flows, all_dates)
+
+    pool_data = await fetch_pool_twrr_data(db, portfolio_id, daily_list, set(all_dates), remap)
+    pools = pool_data["pools"]
+    pool_daily = pool_data["pool_daily"]
+    pool_flows = pool_data["pool_flows"]
+
+    off_series = [(s.date, s.offensive_eur or 0.0) for s in daily_list if (s.offensive_eur or 0) > 0]
+    def_series = [(s.date, s.defensive_eur or 0.0) for s in daily_list if (s.defensive_eur or 0) > 0]
+    twrr_off = compute_twrr(off_series, pool_data["strat_flows_off"])
+    twrr_def = compute_twrr(def_series, pool_data["strat_flows_def"])
+
+    twrr_pools: dict[str, list[dict]] = {}
+    for pool_id, pool in pools.items():
+        series = [(dt, pool_daily.get(dt, {}).get(pool_id, 0.0)) for dt in all_dates]
+        series = [(dt, v) for dt, v in series if v > 0 or any(
+            pool_daily.get(d2, {}).get(pool_id, 0) > 0 for d2 in all_dates if d2 >= dt
+        )]
+        if series:
+            twrr_pools[pool.name] = compute_twrr(series, pool_flows.get(pool_id, {}))
+
+    twrr_positions = await fetch_position_twrr_data(db, portfolio_id, all_dates, remap)
+
+    return {
+        "total": twrr_total,
+        "offensive": twrr_off,
+        "defensive": twrr_def,
+        "pools": twrr_pools,
+        "positions": twrr_positions,
+    }

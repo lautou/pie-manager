@@ -54,9 +54,10 @@ async def _setup(db) -> tuple[int, int, int, int]:
 
 
 async def _add_daily(db, portfolio_id: int, pool_id: int, snap_date: date,
-                     total: float, off: float = 0, def_: float = 0, pool_val: float = 0):
+                     total: float, off: float = 0, def_: float = 0, pool_val: float = 0,
+                     cash: float | None = None):
     snap = DailySnapshot(portfolio_id=portfolio_id, date=snap_date, total_eur=total,
-                         offensive_eur=off, defensive_eur=def_)
+                         offensive_eur=off, defensive_eur=def_, cash_eur=cash)
     db.add(snap)
     await db.flush()
     if pool_val > 0:
@@ -278,18 +279,11 @@ async def test_twrr_endpoint_gain_reflected(client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_twrr_endpoint_inflow_neutralised(client, db_session):
-    """
-    Option A (cash-less coherence): LIQUIDITE.EURO flows are excluded from
-    the total TWRR. The total only tracks invested-position performance.
-
-    A 5k cash deposit on day 2 leaves positions unchanged (pool_val=10k on
-    both days). Because total_eur reflects invested positions only, it stays
-    at 10k → TWRR index remains 100 on day 2 (pure price return, flat).
-
-    The LIQUIDITE.EURO transaction is present in the DB but has no effect on
-    the total TWRR under Option A.
-    """
+async def test_twrr_endpoint_idle_deposit_is_neither_gain_nor_loss(client, db_session):
+    """The total TWRR measures the whole portfolio, pools + cash, with deposits and withdrawals
+    as its flows. A 5k deposit left in cash on day 2 raises the value by 5k and is a 5k inflow:
+    the index stays at 100. Before, the value held pools only, so the same day read as flat
+    while a later investment of that cash read as a gain."""
     uid, aid, ticker, pool_id = await _setup(db_session)
 
     liq_ticker = "LIQUIDITE.EURO"
@@ -302,10 +296,8 @@ async def test_twrr_endpoint_inflow_neutralised(client, db_session):
                                category="Actif", instrument_type="Cash", currency="EUR"))
         await db_session.flush()
 
-    # Day 1: invested positions at 10k
     await _add_daily(db_session, uid, pool_id, date(2025, 3, 3), 10_000,
-                     off=10_000, pool_val=10_000)
-    # Day 2: LIQUIDITE deposit of 5k — positions unchanged, total_eur stays 10k
+                     off=10_000, pool_val=10_000, cash=0.0)
     db_session.add(Transaction(
         portfolio_id=uid, account_id=aid, date=date(2025, 3, 4),
         type="Actif", ticker=liq_ticker, currency="EUR",
@@ -313,16 +305,16 @@ async def test_twrr_endpoint_inflow_neutralised(client, db_session):
         unit_price=1.0, unit_price_eur=1.0,
         total_amount=5_000.0, total_amount_eur=5_000.0,
     ))
-    # total_eur = 10k (positions only, cash excluded from snapshot)
     await _add_daily(db_session, uid, pool_id, date(2025, 3, 4), 10_000,
-                     off=10_000, pool_val=10_000)
+                     off=10_000, pool_val=10_000, cash=5_000.0)
+    # Day 3: the cash is invested at no gain: pools 15k, cash 0
+    await _add_daily(db_session, uid, pool_id, date(2025, 3, 5), 15_000,
+                     off=15_000, pool_val=15_000, cash=0.0)
     await db_session.flush()
 
     r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
     total = r.json()["total"]
-    # Option A: no LIQUIDITE.EURO flows → total TWRR is pure price return.
-    # Positions flat → index stays at 100 on day 2.
-    assert total[1]["index"] == pytest.approx(100.0, abs=1.0)
+    assert [p["index"] for p in total] == [100.0, 100.0, 100.0]
 
 
 @pytest.mark.asyncio

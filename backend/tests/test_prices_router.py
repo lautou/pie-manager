@@ -11,19 +11,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 from app.core.pgq import get_pgq_queries
 from app.main import app as fastapi_app
-from app.models.product import Product
 from app.models.price import AssetPrice
+from tests.factories import ensure_product
 
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-async def _ensure_product(db, ticker: str) -> None:
-    existing = await db.get(Product, ticker)
-    if not existing:
-        db.add(Product(ticker=ticker, name=ticker, category="Actif", currency="EUR"))
-        await db.flush()
 
 
 async def _upsert(client, ticker: str, price_date: date, price: float,
@@ -47,7 +41,7 @@ async def _upsert(client, ticker: str, price_date: date, price: float,
 async def test_list_prices_no_filter(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.LIST.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 1, 10),
                                price=10.0, currency="EUR", source="yfinance"))
@@ -67,8 +61,8 @@ async def test_list_prices_filter_by_ticker(client, db_session):
     suffix = id(db_session)
     ticker_a = f"PRC.A.{suffix}"
     ticker_b = f"PRC.B.{suffix}"
-    await _ensure_product(db_session, ticker_a)
-    await _ensure_product(db_session, ticker_b)
+    await ensure_product(db_session, ticker_a)
+    await ensure_product(db_session, ticker_b)
 
     db_session.add(AssetPrice(ticker=ticker_a, date=date(2025, 2, 1),
                                price=100.0, currency="EUR"))
@@ -87,7 +81,7 @@ async def test_list_prices_filter_by_ticker(client, db_session):
 async def test_list_prices_filter_by_date_from(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.FROM.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 3, 1),
                                price=10.0, currency="EUR"))
@@ -110,7 +104,7 @@ async def test_list_prices_filter_by_date_from(client, db_session):
 async def test_list_prices_filter_by_date_to(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.TO.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 5, 1),
                                price=50.0, currency="EUR"))
@@ -130,7 +124,7 @@ async def test_list_prices_filter_by_date_to(client, db_session):
 async def test_list_prices_filter_combined(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.COMB.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     for d, p in [(date(2025, 1, 1), 10), (date(2025, 3, 1), 20), (date(2025, 6, 1), 30)]:
         db_session.add(AssetPrice(ticker=ticker, date=d, price=p, currency="EUR"))
@@ -151,7 +145,7 @@ async def test_list_prices_filter_combined(client, db_session):
 async def test_list_prices_ordered_by_date_desc(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.ORD.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     for d, p in [(date(2025, 7, 1), 1), (date(2025, 7, 15), 2), (date(2025, 7, 31), 3)]:
         db_session.add(AssetPrice(ticker=ticker, date=d, price=p, currency="EUR"))
@@ -172,7 +166,7 @@ async def test_list_prices_ordered_by_date_desc(client, db_session):
 async def test_upsert_price_creates_new(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.NEW.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     r = await client.post("/api/prices/", json={
         "ticker": ticker,
@@ -195,7 +189,7 @@ async def test_upsert_price_updates_existing(client, db_session):
     """POSTing the same (ticker, date) twice should update the price."""
     suffix = id(db_session)
     ticker = f"PRC.UPD.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     await _upsert(client, ticker, date(2025, 9, 1), 100.0)
     r2 = await client.post("/api/prices/", json={
@@ -214,7 +208,7 @@ async def test_upsert_price_returns_full_object(client, db_session):
     """The response should include all fields of PriceOut."""
     suffix = id(db_session)
     ticker = f"PRC.FULL.{suffix}"
-    await _ensure_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     r = await client.post("/api/prices/", json={
         "ticker": ticker,

@@ -6,42 +6,27 @@ the per-broker summary."""
 import pytest
 from datetime import date
 
-from app.models.portfolio import Portfolio
-from app.models.broker import Broker
 from app.models.product import Product
 from app.models.price import AssetPrice
-from app.models.transaction import Transaction
-from app.models.portfolio_account import PortfolioAccount
+from tests.factories import add_broker_account, add_portfolio, ensure_product, make_transaction
 from app.services.price_service import get_forex_position_adjustments
 
 
 async def _setup(db_session, suffix, n_brokers=1):
-    portfolio = Portfolio(name=f"FxInc-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    brokers = []
-    for i in range(n_brokers):
-        b = Broker(name=f"Broker{i}-{suffix}", currency="EUR")
-        db_session.add(b)
-        await db_session.flush()
-        db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=b.id))
-        brokers.append(b)
+    portfolio = await add_portfolio(db_session, f"FxInc-{suffix}")
+    brokers = [await add_broker_account(db_session, portfolio.id, f"Broker{i}-{suffix}") for i in range(n_brokers)]
     fx = f"JPYEUR=X.{suffix}"
     fee = f"FRAIS.INTNEG.JPY.{suffix}"
-    db_session.add(Product(ticker=fx, name="JPY/EUR", category="Actif", instrument_type="Cash", currency="EUR"))
-    db_session.add(Product(ticker=fee, name="Frais JPY", category="Frais", currency="JPY"))
+    await ensure_product(db_session, fx, "JPY/EUR", instrument_type="Cash")
+    await ensure_product(db_session, fee, "Frais JPY", "Frais", "JPY")
     db_session.add(AssetPrice(ticker=fx, date=date(2025, 1, 1), price=0.006, currency="EUR", source="yfinance"))
     await db_session.flush()
     return portfolio.id, brokers, fx, fee
 
 
 def _tx(pid, broker, d, type_, ticker, amount, currency="JPY", quantity=None):
-    return Transaction(
-        portfolio_id=pid, account_id=broker.id, date=d, type=type_, ticker=ticker,
-        currency=currency, exchange_rate=0.006,
-        quantity=amount if quantity is None else quantity, unit_price=1.0, unit_price_eur=0.006,
-        total_amount=amount, total_amount_eur=amount * 0.006,
-    )
+    return make_transaction(pid, broker.id, ticker, amount if quantity is None else quantity, 1.0, d,
+                            type=type_, currency=currency, exchange_rate=0.006, total=amount)
 
 
 async def _dashboard_qty(client, pid, ticker):

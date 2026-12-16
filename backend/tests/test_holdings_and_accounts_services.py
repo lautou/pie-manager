@@ -6,17 +6,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.models import AccountCashBalance, AssetPrice, Broker, Pool, PoolProduct, Portfolio, PortfolioAccount, Product, Transaction
+from app.models import AssetPrice, Portfolio
 from app.services.accounts_summary_service import build_accounts_summary
 from app.services.holdings_service import get_ticker_to_pool_map, list_priced_holdings
+from tests.factories import add_broker_account, add_pool, add_portfolio, ensure_product, make_transaction
 
 
 def _buy(pid, broker_id, ticker, qty, day=date(2025, 1, 10)):
-    return Transaction(
-        portfolio_id=pid, account_id=broker_id, date=day, type="Actif", ticker=ticker,
-        currency="EUR", exchange_rate=1.0, quantity=-qty, unit_price=10.0, unit_price_eur=10.0,
-        total_amount=-10.0 * qty, total_amount_eur=-10.0 * qty,
-    )
+    return make_transaction(pid, broker_id, ticker, -qty, 10.0, day)
 
 
 async def _setup(db):
@@ -24,31 +21,19 @@ async def _setup(db):
     (price raised after 2025-03-01), a product in an inactive pool with no price at all, and
     a product with no instrument type (bought only by the tests that need it)."""
     s = f"svc-{id(db)}"
-    portfolio = Portfolio(name=f"Svc-{s}")
-    broker = Broker(name=f"B-{s}", currency="EUR", cash_currencies=["USD"])
-    db.add_all([portfolio, broker])
-    await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id))
+    portfolio = await add_portfolio(db, f"Svc-{s}")
+    broker = await add_broker_account(db, portfolio.id, f"B-{s}", wallets={"EUR": 50.0}, cash_currencies=["USD"])
     etf, unpriced, orphan, rate = f"ZETF.{s}", f"AUNPRICED.{s}", f"ORPHAN.{s}", "USDEUR=X"
+    await ensure_product(db, etf, "Zulu ETF", currency="USD", instrument_type="ETF")
+    await ensure_product(db, unpriced, "alpha unpriced", instrument_type="Action")
+    await ensure_product(db, orphan, "orphan")
+    await ensure_product(db, rate, "USD", instrument_type="Cash")
+    active = await add_pool(db, portfolio.id, "Active", "Offensive", 0.5, tickers=[etf])
+    await add_pool(db, portfolio.id, "Old", "Defensive", 0.5, is_active=False, tickers=[unpriced])
     db.add_all([
-        Product(ticker=etf, name="Zulu ETF", category="Actif", instrument_type="ETF", currency="USD"),
-        Product(ticker=unpriced, name="alpha unpriced", category="Actif", instrument_type="Action", currency="EUR"),
-        Product(ticker=orphan, name="orphan", category="Actif", currency="EUR"),
-    ])
-    if await db.get(Product, rate) is None:
-        db.add(Product(ticker=rate, name="USD", category="Actif", instrument_type="Cash", currency="EUR"))
-    await db.flush()
-    active = Pool(portfolio_id=portfolio.id, name="Active", strategy="Offensive", target_pct=0.5)
-    inactive = Pool(portfolio_id=portfolio.id, name="Old", strategy="Defensive", target_pct=0.5, is_active=False)
-    db.add_all([active, inactive])
-    await db.flush()
-    db.add_all([
-        PoolProduct(pool_id=active.id, ticker=etf),
-        PoolProduct(pool_id=inactive.id, ticker=unpriced),
         AssetPrice(ticker=etf, date=date(2025, 2, 1), price=100.0, currency="USD", source="manual"),
         AssetPrice(ticker=etf, date=date(2025, 6, 1), price=120.0, currency="USD", source="yfinance"),
         AssetPrice(ticker=rate, date=date(2025, 1, 1), price=0.9, currency="EUR"),
-        AccountCashBalance(portfolio_id=portfolio.id, broker_id=broker.id, currency="EUR", balance=50.0),
         _buy(portfolio.id, broker.id, etf, 2),
         _buy(portfolio.id, broker.id, unpriced, 3),
     ])

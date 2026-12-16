@@ -8,44 +8,32 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app.models import AssetPrice, Broker, Pool, PoolProduct, Portfolio, PortfolioAccount, Product, Transaction
+from app.models import AssetPrice, Portfolio
 from app.services.backup_service import MIN_DUMP_BYTES, restore_dump
 from app.services.dashboard_summary_service import build_dashboard
 from app.services.fiscal_service import compute_current_year_pv, get_loss_harvesting_candidates
 from app.services.import_service import commit_import
 from app.services.pv_service import build_capital_gains_report
 from app.services.rebalancing_service import simulate_rebalancing
+from tests.factories import add_broker_account, add_pool, add_portfolio, ensure_product, make_transaction
 
 
 def _trade(pid, broker_id, ticker, qty, price, day):
     """qty < 0 buys, qty > 0 sells (the app's sign convention), in EUR."""
-    return Transaction(
-        portfolio_id=pid, account_id=broker_id, date=day, type="Actif", ticker=ticker,
-        operation="Achat" if qty < 0 else "Vente", currency="EUR", exchange_rate=1.0,
-        quantity=qty, unit_price=price, unit_price_eur=price,
-        total_amount=-qty * price, total_amount_eur=-qty * price,
-    )
+    return make_transaction(pid, broker_id, ticker, qty, price, day,
+                            operation="Achat" if qty < 0 else "Vente", total=-qty * price)
 
 
 async def _setup(db, *, is_cto=True):
     """A CTO broker holding 6 of an ETF bought 10 at 10 and partly sold (4 at 12 in 2025),
     now quoted at 8 (an unrealized loss), in one active pool."""
     s = f"rls-{id(db)}"
-    portfolio = Portfolio(name=f"RLS-{s}")
-    broker = Broker(name=f"B-{s}", currency="EUR", is_cto=is_cto)
-    db.add_all([portfolio, broker])
-    await db.flush()
+    portfolio = await add_portfolio(db, f"RLS-{s}")
+    broker = await add_broker_account(db, portfolio.id, f"B-{s}", is_cto=is_cto)
     etf = f"ETF.{s}"
+    await ensure_product(db, etf, "Some ETF", instrument_type="ETF")
+    pool = await add_pool(db, portfolio.id, "Core", "Offensive", 1.0, tickers=[etf])
     db.add_all([
-        PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id),
-        Product(ticker=etf, name="Some ETF", category="Actif", instrument_type="ETF", currency="EUR"),
-    ])
-    await db.flush()
-    pool = Pool(portfolio_id=portfolio.id, name="Core", strategy="Offensive", target_pct=1.0)
-    db.add(pool)
-    await db.flush()
-    db.add_all([
-        PoolProduct(pool_id=pool.id, ticker=etf),
         AssetPrice(ticker=etf, date=date(2025, 6, 2), price=8.0, currency="EUR", source="manual"),
         _trade(portfolio.id, broker.id, etf, -10, 10.0, date(2025, 1, 10)),
         _trade(portfolio.id, broker.id, etf, 4, 12.0, date(2025, 3, 10)),

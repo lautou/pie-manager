@@ -6,31 +6,25 @@ from datetime import date
 
 import pytest
 
-from app.models import AccountCashBalance, AssetPrice, Broker, DailySnapshot, MonthlySnapshot, Portfolio, PortfolioAccount, Product, Transaction
+from app.models import AssetPrice, DailySnapshot, Transaction
 from app.services.cash_service import cash_eur_at, wallet_balances_at
 from app.services.snapshot_service import backfill_snapshot_cash, compute_daily_snapshot, compute_monthly_snapshot, portfolio_value
 from app.services.tri_service import compute_tri
 from app.services.twrr_service import compute_twrr_report, remap_flows
+from tests.factories import add_broker_account, add_monthly_snapshot, add_portfolio, ensure_product
 
 D = date(2026, 2, 1)
 
 
 async def _portfolio(db, suffix, wallets, cash_currencies=None):
-    portfolio = Portfolio(name=f"SnapCash-{suffix}")
-    broker = Broker(name=f"SnapCashBroker-{suffix}", currency="EUR", cash_currencies=cash_currencies)
-    db.add_all([portfolio, broker])
-    await db.flush()
-    db.add(PortfolioAccount(
-        portfolio_id=portfolio.id, broker_id=broker.id,
-        cash_balances=[AccountCashBalance(currency=c, balance=b) for c, b in wallets.items()],
-    ))
+    portfolio = await add_portfolio(db, f"SnapCash-{suffix}")
+    broker = await add_broker_account(db, portfolio.id, f"SnapCashBroker-{suffix}", wallets=wallets,
+                                      cash_currencies=cash_currencies)
     for ticker, currency in (("LIQUIDITE.EURO", "EUR"), ("LIQUIDITE.USD", "USD"), ("FRAIS.COURTAGE.EUR", "EUR"),
                              ("JPYEUR=X", "EUR"), ("USDEUR=X", "EUR"), ("IBM", "USD")):
-        if await db.get(Product, ticker) is None:
-            db.add(Product(ticker=ticker, name=ticker, currency=currency,
-                           category="Frais" if ticker.startswith("FRAIS") else "Actif",
-                           instrument_type=None if ticker.startswith("FRAIS") else ("Action" if ticker == "IBM" else "Cash")))
-    await db.flush()
+        is_fee = ticker.startswith("FRAIS")
+        await ensure_product(db, ticker, category="Frais" if is_fee else "Actif", currency=currency,
+                             instrument_type=None if is_fee else ("Action" if ticker == "IBM" else "Cash"))
     return portfolio.id, broker.id
 
 
@@ -132,17 +126,12 @@ async def test_irr_counts_idle_cash_in_the_terminal_value(db_session, stored_cas
     assert tri["tri_pct"] == pytest.approx(0.0, abs=0.01)
 
 
-async def _monthly(db, pid, d, total):
-    db.add(MonthlySnapshot(portfolio_id=pid, date=d, total_eur=total, offensive_eur=total, defensive_eur=0,
-                           contributions_eur=0, performance_pct=0, performance_index=100.0))
-
-
 @pytest.mark.asyncio
 async def test_monthly_performance_measures_pools_plus_cash(db_session):
     """Pools 1000 + cash 500 at January's end; a 500 deposit kept in cash in February: no gain."""
     pid, bid = await _portfolio(db_session, "monthly", {"EUR": 1000.0})
     db_session.add(_tx(pid, bid, date(2026, 2, 10), "LIQUIDITE.EURO", 500.0, cash="EUR"))
-    await _monthly(db_session, pid, date(2026, 1, 31), 1000.0)
+    await add_monthly_snapshot(db_session, pid, date(2026, 1, 31), 1000.0)
     db_session.add_all([
         DailySnapshot(portfolio_id=pid, date=date(2026, 1, 31), total_eur=1000.0, offensive_eur=1000.0, defensive_eur=0, cash_eur=500.0),
         DailySnapshot(portfolio_id=pid, date=date(2026, 2, 28), total_eur=1000.0, offensive_eur=1000.0, defensive_eur=0, cash_eur=1000.0),
@@ -160,7 +149,7 @@ async def test_monthly_performance_measures_pools_plus_cash(db_session):
 async def test_monthly_performance_falls_back_on_the_previous_rows_value(db_session):
     """No daily snapshot on the previous month end: its stored (invested) value is the base."""
     pid, _ = await _portfolio(db_session, "monthly-fallback", {"EUR": 0.0})
-    await _monthly(db_session, pid, date(2026, 1, 31), 1000.0)
+    await add_monthly_snapshot(db_session, pid, date(2026, 1, 31), 1000.0)
     db_session.add(DailySnapshot(portfolio_id=pid, date=date(2026, 2, 28), total_eur=1100.0,
                                  offensive_eur=1100.0, defensive_eur=0, cash_eur=0.0))
     await db_session.flush()

@@ -13,14 +13,14 @@ All tests use the `client` fixture (test DB injected via conftest).
 import pytest
 from datetime import date
 
-from app.models.portfolio import Portfolio
-from app.models.broker import Broker
 from app.models.product import Product
 from app.models.pool import Pool, PoolProduct
 from app.models.price import AssetPrice
 from app.models.transaction import Transaction
-from app.models.snapshot import DailySnapshot, DailyPoolSnapshot, MonthlySnapshot
-from app.models.portfolio_account import PortfolioAccount
+from app.models.snapshot import DailySnapshot, DailyPoolSnapshot
+from tests.factories import (
+    add_broker_account, add_daily_snapshot, add_monthly_snapshot, add_pool, add_portfolio, ensure_product,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -32,50 +32,19 @@ async def _setup(db) -> tuple[int, int, int, int]:
     Insert a minimal Portfolio + Account + Product + Pool.
     Returns (portfolio_id, account_id, product_ticker_str, pool_id).
     """
-    portfolio = Portfolio(name=f"SnapRoute-{id(db)}")
-    db.add(portfolio)
-    await db.flush()
-
-    account = Broker(name="Degiro", currency="EUR")
-    db.add(account)
-
+    portfolio = await add_portfolio(db, f"SnapRoute-{id(db)}")
+    account = await add_broker_account(db, portfolio.id)
     ticker = f"SR.{portfolio.id}"
-    db.add(Product(ticker=ticker, name="TestETF", category="Actif", currency="EUR"))
-
-    pool = Pool(portfolio_id=portfolio.id, name="Asie", strategy="Offensive",
-                target_pct=0.25, is_active=True)
-    db.add(pool)
-    await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=account.id))
-    db.add(PoolProduct(pool_id=pool.id, ticker=ticker))
-    await db.flush()
-
+    await ensure_product(db, ticker, "TestETF")
+    pool = await add_pool(db, portfolio.id, "Asie", tickers=[ticker])
     return portfolio.id, account.id, ticker, pool.id
 
 
 async def _add_daily(db, portfolio_id: int, pool_id: int, snap_date: date,
                      total: float, off: float = 0, def_: float = 0, pool_val: float = 0,
                      cash: float | None = None):
-    snap = DailySnapshot(portfolio_id=portfolio_id, date=snap_date, total_eur=total,
-                         offensive_eur=off, defensive_eur=def_, cash_eur=cash)
-    db.add(snap)
-    await db.flush()
-    if pool_val > 0:
-        db.add(DailyPoolSnapshot(daily_snapshot_id=snap.id, pool_id=pool_id, value_eur=pool_val))
-        await db.flush()
-    return snap
-
-
-async def _add_monthly(db, portfolio_id: int, snap_date: date,
-                       total: float, index: float = 100.0):
-    snap = MonthlySnapshot(
-        portfolio_id=portfolio_id, date=snap_date, total_eur=total,
-        offensive_eur=total, defensive_eur=0,
-        contributions_eur=0, performance_pct=0, performance_index=index,
-    )
-    db.add(snap)
-    await db.flush()
-    return snap
+    return await add_daily_snapshot(db, portfolio_id, snap_date, total, off, def_, cash,
+                                    {pool_id: pool_val} if pool_val > 0 else None)
 
 
 # ---------------------------------------------------------------------------
@@ -191,8 +160,8 @@ async def test_list_daily_snapshots_date_to(client, db_session):
 @pytest.mark.asyncio
 async def test_list_monthly_snapshots(client, db_session):
     uid, _, _, _ = await _setup(db_session)
-    await _add_monthly(db_session, uid, date(2025, 1, 31), 10_000, 100.0)
-    await _add_monthly(db_session, uid, date(2025, 2, 28), 11_000, 110.0)
+    await add_monthly_snapshot(db_session, uid, date(2025, 1, 31), 10_000, 100.0)
+    await add_monthly_snapshot(db_session, uid, date(2025, 2, 28), 11_000, 110.0)
     await db_session.flush()
 
     r = await client.get("/api/snapshots/monthly", params={"portfolio_id": uid})
@@ -987,9 +956,9 @@ async def test_list_monthly_snapshots_ordered_desc(client, db_session):
     Tests line 186 return path.
     """
     uid, _, _, _ = await _setup(db_session)
-    await _add_monthly(db_session, uid, date(2024, 12, 31), 9_000, 95.0)
-    await _add_monthly(db_session, uid, date(2025, 1, 31), 10_000, 100.0)
-    await _add_monthly(db_session, uid, date(2025, 2, 28), 11_000, 110.0)
+    await add_monthly_snapshot(db_session, uid, date(2024, 12, 31), 9_000, 95.0)
+    await add_monthly_snapshot(db_session, uid, date(2025, 1, 31), 10_000, 100.0)
+    await add_monthly_snapshot(db_session, uid, date(2025, 2, 28), 11_000, 110.0)
     await db_session.flush()
 
     r = await client.get("/api/snapshots/monthly", params={"portfolio_id": uid})

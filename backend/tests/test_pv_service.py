@@ -20,11 +20,8 @@ from __future__ import annotations
 import pytest
 from datetime import date
 
-from app.models.portfolio import Portfolio
-from app.models.broker import Broker
-from app.models.product import Product
 from app.models.transaction import Transaction
-from app.models.portfolio_account import PortfolioAccount
+from tests.factories import add_broker_account, add_portfolio, ensure_product, make_transaction
 from app.services.pv_service import compute_capital_gains
 
 
@@ -42,48 +39,16 @@ def _tx(
     tx_type: str = "Actif",
     tx_id: int | None = None,
 ) -> Transaction:
-    total_amount_eur = quantity * unit_price_eur
-    kwargs = dict(
-        portfolio_id=portfolio_id,
-        account_id=account_id,
-        date=tx_date,
-        type=tx_type,
-        ticker=ticker,
-        currency="EUR",
-        exchange_rate=1.0,
-        quantity=quantity,
-        unit_price=unit_price_eur,
-        unit_price_eur=unit_price_eur,
-        total_amount=total_amount_eur,
-        total_amount_eur=total_amount_eur,
-    )
-    if tx_id is not None:
-        kwargs["id"] = tx_id
-    return Transaction(**kwargs)
+    extra = {} if tx_id is None else {"id": tx_id}
+    return make_transaction(portfolio_id, account_id, ticker, quantity, unit_price_eur, tx_date,
+                            type=tx_type, **extra)
 
 
 async def _setup_base(db):
     """Insert a portfolio + account; return (portfolio_id, account_id)."""
-    portfolio = Portfolio(name=f"PV-Test-{id(db)}")
-    db.add(portfolio)
-    await db.flush()
-
-    account = Broker(name="Degiro", currency="EUR")
-    db.add(account)
-    await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=account.id))
-    await db.flush()
+    portfolio = await add_portfolio(db, f"PV-Test-{id(db)}")
+    account = await add_broker_account(db, portfolio.id)
     return portfolio.id, account.id
-
-
-async def _ensure_product(db, ticker: str, name: str, category: str = "Actif",
-                           instrument_type: str | None = None) -> None:
-    from sqlalchemy import select
-    existing = await db.execute(select(Product).where(Product.ticker == ticker))
-    if not existing.scalar_one_or_none():
-        db.add(Product(ticker=ticker, name=name, category=category, currency="EUR",
-                        instrument_type=instrument_type))
-        await db.flush()
 
 
 # ---------------------------------------------------------------------------
@@ -98,7 +63,7 @@ async def test_cump_weighted_average_two_buys(db_session):
     """
     pid, aid = await _setup_base(db_session)
     ticker = f"ETF.CUMP.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF CUMP")
+    await ensure_product(db_session, ticker, "Test ETF CUMP")
 
     db_session.add(_tx(pid, aid, ticker, -10.0, 100.0, date(2024, 1, 1)))
     db_session.add(_tx(pid, aid, ticker, -10.0, 120.0, date(2024, 2, 1)))
@@ -128,7 +93,7 @@ async def test_realized_pv_buy_then_sell_gain(db_session):
     """
     pid, aid = await _setup_base(db_session)
     ticker = f"ETF.GAIN.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF Gain")
+    await ensure_product(db_session, ticker, "Test ETF Gain")
 
     db_session.add(_tx(pid, aid, ticker, -10.0, 100.0, date(2024, 1, 1)))
     db_session.add(_tx(pid, aid, ticker, 5.0, 130.0, date(2024, 3, 1)))
@@ -162,7 +127,7 @@ async def test_realized_pv_buy_then_sell_loss(db_session):
     """
     pid, aid = await _setup_base(db_session)
     ticker = f"ETF.LOSS.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF Loss")
+    await ensure_product(db_session, ticker, "Test ETF Loss")
 
     db_session.add(_tx(pid, aid, ticker, -10.0, 100.0, date(2024, 1, 1)))
     db_session.add(_tx(pid, aid, ticker, 10.0, 80.0, date(2024, 4, 1)))
@@ -189,7 +154,7 @@ async def test_cump_reset_after_full_sell(db_session):
     """
     pid, aid = await _setup_base(db_session)
     ticker = f"ETF.RESET.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF Reset")
+    await ensure_product(db_session, ticker, "Test ETF Reset")
 
     # Cycle 1
     db_session.add(_tx(pid, aid, ticker, -10.0, 100.0, date(2024, 1, 1)))
@@ -220,7 +185,7 @@ async def test_multiple_cycles_cumulative_pv(db_session):
     """
     pid, aid = await _setup_base(db_session)
     ticker = f"ETF.MULTI.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF Multi")
+    await ensure_product(db_session, ticker, "Test ETF Multi")
 
     # Cycle 1
     db_session.add(_tx(pid, aid, ticker, -10.0, 100.0, date(2024, 1, 1)))
@@ -255,9 +220,9 @@ async def test_frais_and_revenu_do_not_affect_cump(db_session):
     ticker = f"ETF.FRAIS.{pid}"
     fee_ticker = f"FRAIS.{pid}"
     rev_ticker = f"DIV.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF Frais")
-    await _ensure_product(db_session, fee_ticker, "Frais courtage", category="Frais")
-    await _ensure_product(db_session, rev_ticker, "Dividende", category="Actif")
+    await ensure_product(db_session, ticker, "Test ETF Frais")
+    await ensure_product(db_session, fee_ticker, "Frais courtage", category="Frais")
+    await ensure_product(db_session, rev_ticker, "Dividende", category="Actif")
 
     db_session.add(_tx(pid, aid, ticker, -10.0, 100.0, date(2024, 1, 1)))
     # Frais transaction (type=Frais) — must be ignored
@@ -291,8 +256,8 @@ async def test_manuel_category_excluded(db_session):
     pid, aid = await _setup_base(db_session)
     gold_ticker = f"OR.PHYS.{pid}"
     etf_ticker = f"ETF.NORM.{pid}"
-    await _ensure_product(db_session, gold_ticker, "Or Physique", category="Actif", instrument_type="Or physique")
-    await _ensure_product(db_session, etf_ticker, "ETF Normal")
+    await ensure_product(db_session, gold_ticker, "Or Physique", category="Actif", instrument_type="Or physique")
+    await ensure_product(db_session, etf_ticker, "ETF Normal")
 
     # Gold — should be ignored
     db_session.add(_tx(pid, aid, gold_ticker, -5.0, 2000.0, date(2024, 1, 1)))
@@ -318,15 +283,10 @@ async def test_account_id_filter(db_session):
     Filtering by account_id=A should only include account A's transactions.
     """
     pid, aid_a = await _setup_base(db_session)
-    account_b = Broker(name="BourseDir", currency="EUR")
-    db_session.add(account_b)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=pid, broker_id=account_b.id))
-    await db_session.flush()
-    aid_b = account_b.id
+    aid_b = (await add_broker_account(db_session, pid, "BourseDir")).id
 
     ticker = f"ETF.FILTER.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF Filter")
+    await ensure_product(db_session, ticker, "Test ETF Filter")
 
     # Account A: buy 10 @ 100
     db_session.add(_tx(pid, aid_a, ticker, -10.0, 100.0, date(2024, 1, 1)))
@@ -360,7 +320,7 @@ async def test_partial_sell_does_not_reset_cump(db_session):
     """
     pid, aid = await _setup_base(db_session)
     ticker = f"ETF.PARTIAL.{pid}"
-    await _ensure_product(db_session, ticker, "Test ETF Partial")
+    await ensure_product(db_session, ticker, "Test ETF Partial")
 
     db_session.add(_tx(pid, aid, ticker, -10.0, 100.0, date(2024, 1, 1)))
     db_session.add(_tx(pid, aid, ticker, 5.0, 130.0, date(2024, 3, 1)))
@@ -512,8 +472,8 @@ async def test_liquidite_tickers_excluded(db_session):
     excluded from PV calculation — they are pure cash entries, not assets.
     """
     pid, aid = await _setup_base(db_session)
-    await _ensure_product(db_session, "LIQUIDITE.EURO", "Cash EUR", category="Actif", instrument_type="Cash")
-    await _ensure_product(db_session, "LIQUIDITE.USD", "Cash USD", category="Actif", instrument_type="Cash")
+    await ensure_product(db_session, "LIQUIDITE.EURO", "Cash EUR", category="Actif", instrument_type="Cash")
+    await ensure_product(db_session, "LIQUIDITE.USD", "Cash USD", category="Actif", instrument_type="Cash")
 
     # Cash deposit (qty > 0) and withdrawal (qty < 0) — both must be ignored
     db_session.add(_tx(pid, aid, "LIQUIDITE.EURO",  45000.0, 1.0, date(2024, 1, 1)))
@@ -541,7 +501,7 @@ async def test_cash_forex_inverted_sign_convention(db_session):
     Expected realized PV = (0.007 - 0.006) × 500 000 = 500 EUR.
     """
     pid, aid = await _setup_base(db_session)
-    await _ensure_product(db_session, "JPYEUR=X", "JPY/EUR", category="Actif", instrument_type="Cash")
+    await ensure_product(db_session, "JPYEUR=X", "JPY/EUR", category="Actif", instrument_type="Cash")
 
     # Buy 1 000 000 JPY @ 0.006 EUR/JPY (qty > 0 = buy for Cash forex)
     db_session.add(_tx(pid, aid, "JPYEUR=X", 1_000_000.0, 0.006, date(2024, 1, 1)))
@@ -571,7 +531,7 @@ async def test_zero_quantity_transaction_ignored(db_session):
     It must be silently skipped (covers the neither-buy-nor-sell branch).
     """
     pid, aid = await _setup_base(db_session)
-    await _ensure_product(db_session, "ETF.ZERO", "Zero-qty ETF")
+    await ensure_product(db_session, "ETF.ZERO", "Zero-qty ETF")
 
     # Insert a real buy first so the ticker appears in state
     db_session.add(_tx(pid, aid, "ETF.ZERO", -10.0, 100.0, date(2024, 1, 1)))
@@ -600,7 +560,7 @@ async def test_cump_includes_linked_frais(db_session):
     Expected CUMP = (10*100 + 1) / 10 = 100.1 EUR.
     """
     pid, aid = await _setup_base(db_session)
-    await _ensure_product(db_session, "TST.FRAIS", "Test Frais CUMP", "Actif")
+    await ensure_product(db_session, "TST.FRAIS", "Test Frais CUMP", "Actif")
 
     D = date(2025, 1, 15)
 
@@ -642,7 +602,7 @@ async def test_cump_includes_courtage_and_ttf(db_session):
     Expected CUMP = (5*180 + 5.50) / 5 = 181.1 EUR.
     """
     pid, aid = await _setup_base(db_session)
-    await _ensure_product(db_session, "TST.FRAIS2", "Test Frais CUMP2", "Actif")
+    await ensure_product(db_session, "TST.FRAIS2", "Test Frais CUMP2", "Actif")
 
     D = date(2025, 2, 10)
 
@@ -677,7 +637,7 @@ async def test_cump_includes_courtage_and_ttf(db_session):
 async def test_unlinked_frais_not_included_in_cump(db_session):
     """Frais with linked_transaction_id=None do not affect CUMP."""
     pid, aid = await _setup_base(db_session)
-    await _ensure_product(db_session, "TST.FRAIS3", "Test Frais CUMP3", "Actif")
+    await ensure_product(db_session, "TST.FRAIS3", "Test Frais CUMP3", "Actif")
 
     D = date(2025, 3, 5)
 
@@ -719,7 +679,7 @@ async def test_realized_pv_uses_total_amount_eur_not_rounded_unit_price(db_sessi
     """
     pid, aid = await _setup_base(db_session)
     ticker = "TST.PRECISION"
-    await _ensure_product(db_session, ticker, "Test Precision ETF", "Actif")
+    await ensure_product(db_session, ticker, "Test Precision ETF", "Actif")
 
     D1, D2 = date(2025, 1, 1), date(2025, 4, 15)
 

@@ -25,8 +25,7 @@ from app.services.macro_indicators_service import (
     list_regions,
     update_region,
 )
-from app.services.macro_series_price_service import replace_series_prices
-from tests.helpers import raises_api_error
+from tests.helpers import raises_api_error, seed_series_points as _seed_series
 
 
 # ---------------------------------------------------------------------------
@@ -150,10 +149,6 @@ def test_rolling_average_drops_points_outside_window():
 # ---------------------------------------------------------------------------
 # compute_ratio_indicator
 # ---------------------------------------------------------------------------
-
-async def _seed_series(db_session, series: str, points: list[tuple[date, float]]) -> None:
-    await replace_series_prices(db_session, series, points)
-    await db_session.flush()
 
 
 @pytest.mark.asyncio

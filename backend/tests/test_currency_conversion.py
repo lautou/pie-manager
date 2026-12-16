@@ -8,10 +8,8 @@ Tests for Part 1 and Part 2 changes:
 import pytest
 from datetime import date
 
-from app.models.portfolio import Portfolio
-from app.models.broker import Broker
-from app.models.product import Product
 from app.models.price import AssetPrice
+from tests.factories import ensure_product
 from app.services.price_service import get_price_on_date, to_eur
 
 
@@ -72,18 +70,13 @@ def test_to_eur_zero_price():
 # get_price_on_date — returns (price, currency) tuple
 # ---------------------------------------------------------------------------
 
-async def _add_product(db, ticker: str, category: str = "Actif") -> None:
-    p = Product(ticker=ticker, name=ticker, category=category, currency="EUR")
-    db.add(p)
-    await db.flush()
-
 
 @pytest.mark.asyncio
 async def test_get_price_on_date_returns_tuple(db_session):
     """get_price_on_date now returns (price, currency) instead of a bare float."""
     suffix = id(db_session)
     ticker = f"TUPLE.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 6, 1),
                                price=42.5, currency="EUR", source="yfinance"))
     await db_session.flush()
@@ -101,7 +94,7 @@ async def test_get_price_on_date_gbp_currency(db_session):
     """Currency is propagated correctly for non-EUR tickers."""
     suffix = id(db_session)
     ticker = f"GBPTICKER.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 7, 15),
                                price=1234.5, currency="GBp", source="yfinance"))
     await db_session.flush()
@@ -118,7 +111,7 @@ async def test_get_price_on_date_returns_none_when_no_price(db_session):
     """Returns None when no price exists at or before the date."""
     suffix = id(db_session)
     ticker = f"NOPRICE.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
 
     result = await get_price_on_date(db_session, ticker, date(2025, 1, 1))
     assert result is None
@@ -129,7 +122,7 @@ async def test_get_price_on_date_picks_most_recent_before(db_session):
     """With multiple prices, returns the one closest to (but not after) the query date."""
     suffix = id(db_session)
     ticker = f"RECENT.{suffix}"
-    await _add_product(db_session, ticker)
+    await ensure_product(db_session, ticker)
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 3, 1),
                                price=10.0, currency="EUR"))
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 3, 10),

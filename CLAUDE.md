@@ -106,10 +106,10 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
       (`adapters/cli/factories.py`) resolves `module:function` via `sys.path.insert(0,
       os.getcwd())`, not an `--app-dir` flag — confirmed against the installed `pgqueuer==1.5.0`
       source, no such flag exists.
-    - `startBackend`'s `cmd.Env` must prefix `PATH` with `pgBinDir(home)` — `admin.py`'s
-      backup/restore endpoints shell out to bare `pg_dump`/`pg_restore` by name, and the
+    - `startBackend`'s `cmd.Env` must prefix `PATH` with `pgBinDir(home)` — the
+      backup/restore endpoints (`backup_service.py`) shell out to bare `pg_dump`/`pg_restore` by name, and the
       launcher's inherited `PATH` has no reason to include the bundled `pgsql\bin`.
-    - `admin.py`'s `pg_dump`/`pg_restore` subprocess calls decode stderr with `errors="replace"`,
+    - `backup_service.py`'s `pg_dump`/`pg_restore` subprocess calls decode stderr with `errors="replace"`,
       never a bare `.decode()` — stderr encoding depends on the OS console codepage (a
       French-locale Windows install emits cp1252, not UTF-8), and an undecodable byte must never
       crash the handler before it can report the real underlying error. Both calls also catch
@@ -331,7 +331,7 @@ already maps 1:1 to the host caller instead of chowning anything.
 
 - **`brokers`** — global entity per financial institution (Degiro, IBKR, Revolut…)
   - Holds shared config: commissions, allowed_tickers, FX params, color, `is_cto`
-  - `is_cto` decides which brokers count toward realized capital gains (`fiscal.py` filters on
+  - `is_cto` decides which brokers count toward realized capital gains (`fiscal_service.py` filters on
     it) and feeds the Tax page disclaimer's broker list — set from the broker create/edit modal
     in Configuration générale, never by hand in the DB (issue #172)
   - One record per real broker (e.g. a single "Degiro" row for both Portfolio 1 AND Portfolio 2)
@@ -546,7 +546,7 @@ fix the data, don't clamp.
 
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule
 
-`GET /api/dashboard/` (`dashboard.py`) returns both `total_eur` (pools + liquidity) and
+`GET /api/dashboard/` (`dashboard_summary_service.build_dashboard`) returns both `total_eur` (pools + liquidity) and
 `invested_eur` (pools only). Every allocation percentage — per-pool `current_pct`/`gap_pct`, the
 Offensive/Defensive split, and any individual position's "% of X" — must be computed against
 `invested_eur`, never `total_eur`. Uninvested cash sits outside the Offensive/Defensive pool

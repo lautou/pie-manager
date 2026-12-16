@@ -240,7 +240,7 @@ async def test_commit_rolls_back_on_http_exception_from_create_transaction_core(
     async def failing_create(body, db):
         raise FastAPIHTTPException(status_code=400, detail="simulated broker check failure")
 
-    with patch("app.api.routers.transaction_import.create_transaction_core", side_effect=failing_create):
+    with patch("app.services.transaction_service.create_transaction_core", side_effect=failing_create):
         r = await client.post("/api/transactions/import/commit", files=files, data=data)
     assert r.status_code == 400
     assert "simulated broker check failure" in r.json()["detail"]
@@ -316,7 +316,7 @@ async def test_commit_rolls_back_on_mid_loop_failure(client, db_session):
     from app.api.routers import transactions as transactions_router
     real_create = transactions_router.create_transaction_core
 
-    with patch("app.api.routers.transaction_import.create_transaction_core", side_effect=flaky_create):
+    with patch("app.services.transaction_service.create_transaction_core", side_effect=flaky_create):
         r = await client.post("/api/transactions/import/commit", files=files, data=data)
     assert r.status_code == 500
     assert "simulated failure" in r.json()["detail"]

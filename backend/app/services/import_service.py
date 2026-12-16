@@ -768,3 +768,60 @@ def build_template_workbook(ref: ReferenceData):
     add_dropdown("D", lists_ref("C", len(ticker_names)))
 
     return wb
+
+
+@dataclass
+class CommitResult:
+    created_ids: list[int]
+    # Earliest date imported and a portfolio it touched, for the snapshot recompute (None
+    # when nothing was created).
+    first_date: Date | None
+    portfolio_id: int | None
+
+
+async def commit_import(db: AsyncSession, raw_rows: list[dict], include_row_numbers: set[int]) -> CommitResult:
+    """Import the selected rows, all or nothing, through create_transaction_core (the same
+    path as manual entry). Re-validates the freshly uploaded rows against the current DB state
+    rather than trusting the earlier /validate call. Creates the rows without committing:
+    the caller commits (or rolls back on an exception)."""
+    from fastapi import HTTPException
+    from app.services.transaction_service import FeeLine, TransactionCreate, create_transaction_core
+
+    result = await validate_import(db, raw_rows)
+    by_row = {r.row_number: r for r in result.rows}
+
+    included: list[RowResult] = []
+    for row_number in include_row_numbers:
+        row = by_row.get(row_number)
+        if row is None or row.status == "error":
+            detail = f"Ligne {row_number} : " + (
+                "; ".join(row.errors) if row is not None else "ligne introuvable dans le fichier."
+            )
+            raise HTTPException(status_code=422, detail=detail)
+        # A "Frais lié" row is never a transaction of its own: it is imported as one of its
+        # parent's fee lines, exactly when that parent is included.
+        if row.sens != LINKED_FEE_SENS:
+            included.append(row)
+
+    # Chronological order: the running-balance chain is computed incrementally at insertion.
+    included.sort(key=lambda r: (r.resolved.portfolio_id, r.resolved.account_id, r.resolved.date, r.row_number))
+
+    created_ids: list[int] = []
+    created_dates: list[Date] = []
+    for row in included:
+        r = row.resolved
+        tx = await create_transaction_core(TransactionCreate(
+            portfolio_id=r.portfolio_id, account_id=r.account_id, date=r.date,
+            type=r.type, ticker=r.ticker, currency=r.currency, exchange_rate=r.exchange_rate,
+            quantity=r.quantity, unit_price=r.unit_price, operation=r.operation,
+            fees=[FeeLine(ticker=f.ticker, amount=f.amount) for f in r.fees],
+        ), db)
+        created_ids.append(tx.id)
+        created_dates.append(tx.date)
+
+    if not created_ids:
+        return CommitResult(created_ids=[], first_date=None, portfolio_id=None)
+    return CommitResult(
+        created_ids=created_ids, first_date=min(created_dates),
+        portfolio_id=included[0].resolved.portfolio_id,
+    )

@@ -18,10 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.fiscal import FiscalCarryForward
-from app.models.broker import Broker
-from app.models.portfolio_account import PortfolioAccount
 from app.api.deps import get_or_404
-from app.services.cash_service import is_forex_ticker
+from app.services.fiscal_service import compute_current_year_pv
 
 router = APIRouter(tags=["fiscal"])
 
@@ -108,10 +106,7 @@ async def delete_carry_forward(
     await db.commit()
 
 
-# ── Current-year realized PV (CTO only, excl. JPYEUR=X) ──────────────────────
-
-# Forex positions (any XXXEUR=X ticker, see cash_service.is_forex_ticker) are excluded from
-# fiscal PV computation: movable property, different tax regime.
+# ── Current-year realized PV (CTO only, excl. forex), see fiscal_service ────────
 
 
 class FiscalPvDetail(BaseModel):
@@ -150,140 +145,12 @@ class FiscalCurrentYearPv(BaseModel):
     loss_harvesting_candidates: list[FiscalLossCandidate]
 
 
-async def _get_loss_harvesting_candidates(
-    db: AsyncSession,
-    cto_gains: dict,
-) -> list[FiscalLossCandidate]:
-    """
-    Currently-held CTO positions (excl. forex) sitting at an unrealized loss right
-    now — candidates the user could sell before year-end to realize more offsetting
-    moins-values. Reuses compute_capital_gains (CUMP/WACOP) and the same
-    price/FX-conversion helpers pv.py's own endpoint uses, scoped per CTO account.
-
-    One row per (account, ticker) — deliberately NOT merged across accounts even
-    when the same ticker is held on two different CTO brokers (e.g. Degiro and
-    IBKR). A hypothetical sell-to-harvest-a-loss executes on one specific broker,
-    whose own commission schedule/fee must be attributable to that exact account —
-    a cross-broker blended row would make that impossible downstream.
-    """
-    from app.services.price_service import get_latest_price_rows, get_spot_rates, to_eur, r2
-
-    per_account: list[dict] = []
-    all_tickers: set[str] = set()
-    for cto_id, cto_pv in cto_gains.items():
-        for t in cto_pv.tickers:
-            if is_forex_ticker(t.ticker) or t.qty_held <= 0:
-                continue
-            per_account.append({
-                "account_id": cto_id,
-                "ticker": t.ticker,
-                "product_name": t.product_name,
-                "qty_held": t.qty_held,
-                "cost_basis_eur": t.cost_basis_eur,
-            })
-            all_tickers.add(t.ticker)
-
-    if not per_account:
-        return []
-
-    price_rows = await get_latest_price_rows(db, list(all_tickers))
-    spot_rates = await get_spot_rates(db)
-
-    candidates: list[FiscalLossCandidate] = []
-    for entry in per_account:
-        ticker = entry["ticker"]
-        price_row = price_rows.get(ticker)
-        if price_row is None:
-            continue
-        price_eur = to_eur(price_row.price, price_row.currency, spot_rates)
-        current_value_eur = r2(entry["qty_held"] * price_eur)
-        unrealized_pv = r2(current_value_eur - entry["cost_basis_eur"])
-        if unrealized_pv < 0:
-            # qty_held > 0 guaranteed by the loop's own skip above — no zero-division risk.
-            cump = entry["cost_basis_eur"] / entry["qty_held"]
-            candidates.append(FiscalLossCandidate(
-                account_id=entry["account_id"],
-                ticker=ticker,
-                product_name=entry["product_name"],
-                qty_held=round(entry["qty_held"], 6),
-                cump=round(cump, 6),
-                current_value_eur=current_value_eur,
-                unrealized_pv=unrealized_pv,
-                price=price_row.price,
-                price_currency=price_row.currency,
-                price_eur=round(price_eur, 6),
-                price_date=price_row.date,
-            ))
-
-    candidates.sort(key=lambda c: c.unrealized_pv)
-    return candidates
-
-
 @router.get("/current-year-pv/", response_model=FiscalCurrentYearPv)
 async def get_current_year_pv(
     portfolio_id: int,
     year: int | None = None,
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Returns realized net PV for the fiscal year from CTO accounts only,
-    excluding JPYEUR=X and other forex tickers (biens meubles regime), plus
-    the list of currently-held CTO positions sitting at an unrealized loss
-    right now (loss-harvesting candidates for year-end tax optimization).
-    """
-    fiscal_year = year or date.today().year
-
-    # Get CTO account IDs for this portfolio
-    cto_result = await db.execute(
-        select(Broker.id)
-        .join(PortfolioAccount, PortfolioAccount.broker_id == Broker.id)
-        .where(
-            PortfolioAccount.portfolio_id == portfolio_id,
-            Broker.is_cto.is_(True),
-        )
-    )
-    cto_ids = {row[0] for row in cto_result.all()}
-
-    if not cto_ids:
-        return FiscalCurrentYearPv(
-            year=fiscal_year, net_realized_pv=0.0, details=[], loss_harvesting_candidates=[],
-        )
-
-    # One load for the whole portfolio's realized PV (filtered below by year and CTO account)
-    # and each CTO account's own positions (loss-harvesting candidates)
-    from app.services.pv_service import compute_capital_gains_by_account
-    gains = await compute_capital_gains_by_account(
-        db, portfolio_id, [None, *sorted(cto_ids)], force_include_fees=True,
-    )
-    pv_data = gains.pop(None)
-
-    year_str = str(fiscal_year)
-    details: list[FiscalPvDetail] = []
-    for ticker_data in pv_data.tickers:
-        if is_forex_ticker(ticker_data.ticker):
-            continue
-        for ev in ticker_data.events:
-            ev_year = ev.date[:4] if isinstance(ev.date, str) else str(ev.date)[:4]
-            if ev_year == year_str and ev.account_id in cto_ids:
-                details.append(FiscalPvDetail(
-                    date=str(ev.date),
-                    ticker=ev.ticker,
-                    product_name=ev.product_name,
-                    qty_sold=ev.qty_sold,
-                    realized_pv=ev.realized_pv,
-                    account_id=ev.account_id,
-                    sell_price=ev.sell_price,
-                    sell_currency=ev.sell_currency,
-                    sell_price_eur=ev.sell_price_eur,
-                ))
-
-    details.sort(key=lambda d: d.date, reverse=True)
-
-    net_pv = sum(d.realized_pv for d in details)
-    loss_candidates = await _get_loss_harvesting_candidates(db, gains)
-    return FiscalCurrentYearPv(
-        year=fiscal_year,
-        net_realized_pv=round(net_pv, 2),
-        details=details,
-        loss_harvesting_candidates=loss_candidates,
-    )
+    """Realized net PV of the tax year from CTO accounts only (excl. forex tickers), plus the
+    held CTO positions at an unrealized loss right now (year-end loss-harvesting candidates)."""
+    return await compute_current_year_pv(db, portfolio_id, year)

@@ -39,7 +39,7 @@ route) used to `await db.commit()` at the end of its own body. Importing N rows 
 that route function N times would commit each row individually, making an all-or-nothing
 rollback impossible once row N+1 fails. Everything up to (not including) commit/refresh/
 snapshot-trigger was extracted into `create_transaction_core(body, db) -> Transaction`; the
-route is now a 3-line wrapper around it. The import commit endpoint calls this core function
+route is now a 3-line wrapper around it. The import commit endpoint (`import_service.commit_import`) calls this core function
 once per row inside a single DB transaction, and only commits/triggers-snapshot once at the
 end if every row succeeded. `create_transaction_core` (along with the rest of the ledger
 engine — running-balance computation/propagation, account cash-balance updates, auto-linked

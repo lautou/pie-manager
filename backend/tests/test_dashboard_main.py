@@ -110,8 +110,8 @@ async def test_dashboard_offensive_defensive_split(client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_dashboard_manuel_category_pool(client, db_session):
-    """Manuel products: price IS the total value (not per unit)."""
+async def test_dashboard_gold_pool(client, db_session):
+    """Or physique: price IS the position's total value (not per unit)."""
     suffix = f"manuel-{id(db_session)}"
     portfolio = Portfolio(name=f"DashManuel-{suffix}")
     db_session.add(portfolio)
@@ -135,7 +135,13 @@ async def test_dashboard_manuel_category_pool(client, db_session):
     db_session.add(PoolProduct(pool_id=pool.id, ticker=ticker))
     await db_session.flush()
 
-    # For Manuel, price = total value
+    # A held position (a buy): a sold-out one is worth nothing
+    db_session.add(Transaction(
+        portfolio_id=uid, account_id=account.id, date=date(2025, 1, 2), type="Actif", ticker=ticker,
+        currency="EUR", exchange_rate=1.0, quantity=-1.0, unit_price=5000.0, unit_price_eur=5000.0,
+        total_amount=-5000.0, total_amount_eur=-5000.0,
+    ))
+    # For Or physique, price = total value
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 1, 15),
                                price=5000.0, currency="EUR", source="manual"))
     await db_session.flush()

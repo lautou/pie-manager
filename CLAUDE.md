@@ -465,7 +465,8 @@ dropped the 2-fee group's TTF leg there.
     `Product.currency` for these tickers is stored as `EUR` (the reference currency), not the
     held foreign currency — see `TransactionsPage.tsx`'s `handleTickerChange`.
 - **Or physique instrument_type** (OR.PHYSIQUE, SICAV BNP): `price` = total value (not unit
-  price)
+  price), counted only while the position is held (`position_value_eur`, `compute_pool_values`):
+  a sold-out position keeps its last price but is worth nothing
 - **Fees**: typed tickers — `FRAIS.TAXE.EUR`, `FRAIS.COURTAGE.EUR`, etc., now paired with a
   `fee_type` on the Product (see "Product/Transaction typology" above). Do not add a
   `subcategory` field on `Transaction` — that was tried and reverted (see "Fee subcategory"
@@ -598,6 +599,11 @@ dropped it silently).
 When earlier rows exist but none carries a balance (legacy history), the row stays NULL ("—")
 rather than restarting from zero. Attributions are never part of a chain, and the
 `balance_currency` chain only counts rows whose money moved in that currency.
+
+**Every new row goes through `_enter_running_balances`**, a trade and each of its fractional
+executions alike: it sets the row's balances and shifts every later row's by its amount. The
+extra executions once skipped the shift, so a backfilled multi-execution order moved later
+balances by its first execution only.
 
 **Edits and deletes keep both chains in line** (issue #213): `_sync_currency_chain` moves a
 non-EUR row's amount through its currency chain on edit, the counterpart of the `balance_eur`

@@ -441,3 +441,25 @@ async def test_auto_frais_get_balance_eur(client, db_session):
     # balance = parent.balance_eur - 3
     assert frais.balance_eur == pytest.approx(parent.balance_eur - 3.0, abs=0.01)
     assert frais.balance_currency == frais.balance_eur
+
+
+# ── Running balances of a backdated multi-execution order ────────────────────
+
+@pytest.mark.asyncio
+async def test_backdated_fractional_order_shifts_later_balances_by_every_execution(client, db_session):
+    """Each extra execution shifts the later rows' balances, like the first one does: they
+    used to move by the first execution only."""
+    from tests.test_transactions_running_balance_start import USD_RATE, _account, _balances, _body, _post, _rows
+
+    pid, aid = await _account(db_session, "frac-backfill")
+    await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
+    await _post(client, _body(pid, aid, "LIQUIDITE.USD", 100, 1, d="2026-03-10"))
+    # Entered afterwards, dated before the 100 USD deposit: 2 × 50 USD, then 1 × 50 USD
+    await _post(client, _body(pid, aid, "STKU.START", -2, 50, d="2026-03-02", additional_executions=[
+        {"date": "2026-03-03", "quantity": -1, "unit_price": 50, "exchange_rate": USD_RATE},
+    ]))
+
+    usd = [1000, 900, 850, 950]
+    assert _balances(await _rows(db_session, aid)) == [
+        (pytest.approx(u * USD_RATE), pytest.approx(u)) for u in usd
+    ]

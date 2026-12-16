@@ -19,6 +19,7 @@ from app.services.equity_premium_service import (
     update_premium_config,
 )
 from tests.helpers import FIXED_TODAY, make_fixed_today_fixture, seed_series_points as _seed
+from tests.helpers import raises_api_error
 
 _fixed_today = make_fixed_today_fixture("app.services.equity_premium_service")
 
@@ -48,14 +49,14 @@ async def test_create_premium_config_and_list_sorted_by_code(db_session):
 
 @pytest.mark.asyncio
 async def test_create_premium_config_rejects_invalid_code(db_session):
-    with pytest.raises(ValueError, match="Invalid country code"):
+    with raises_api_error("indicators.invalid_country_code"):
         await create_premium_config(db_session, "USA", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
 
 
 @pytest.mark.asyncio
 async def test_create_premium_config_rejects_duplicate_code(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
-    with pytest.raises(ValueError, match="already exists"):
+    with raises_api_error("indicators.country_exists"):
         await create_premium_config(db_session, "us", "USA (bis)", "SPY", "IEF", "S&P 500", "Trésor US")
 
 
@@ -93,7 +94,7 @@ async def test_delete_premium_config_succeeds_when_others_remain(db_session):
 @pytest.mark.asyncio
 async def test_delete_premium_config_rejects_last_remaining_country(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
-    with pytest.raises(ValueError, match="last remaining equity premium country"):
+    with raises_api_error("indicators.last_premium_country"):
         await delete_premium_config(db_session, "us")
     assert [c.code for c in await list_premium_configs(db_session)] == ["us"]
 

@@ -26,6 +26,7 @@ from app.services.macro_indicators_service import (
     update_region,
 )
 from app.services.macro_series_price_service import replace_series_prices
+from tests.helpers import raises_api_error
 
 
 # ---------------------------------------------------------------------------
@@ -81,14 +82,14 @@ async def test_create_region_and_list_sorted_by_code(db_session):
 
 @pytest.mark.asyncio
 async def test_create_region_rejects_invalid_code(db_session):
-    with pytest.raises(ValueError, match="Invalid region code"):
+    with raises_api_error("indicators.invalid_region_code"):
         await create_region(db_session, "US!", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
 
 
 @pytest.mark.asyncio
 async def test_create_region_rejects_duplicate_code(db_session):
     await create_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
-    with pytest.raises(ValueError, match="already exists"):
+    with raises_api_error("indicators.region_exists"):
         await create_region(db_session, "us", "USA (bis)", "^GSPC", "TLT", "S&P 500", "Treasury")
 
 
@@ -128,7 +129,7 @@ async def test_delete_region_succeeds_when_others_remain(db_session):
 @pytest.mark.asyncio
 async def test_delete_region_rejects_last_remaining_region(db_session):
     await create_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
-    with pytest.raises(ValueError, match="last remaining region"):
+    with raises_api_error("indicators.last_region"):
         await delete_region(db_session, "us")
     # Still there — the failed delete must not have removed it.
     assert [r.code for r in await list_regions(db_session)] == ["us"]

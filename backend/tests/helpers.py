@@ -7,6 +7,7 @@ exercise the same code paths as production requests.
 
 DB setup helpers insert model objects directly via the SQLAlchemy session.
 """
+from contextlib import contextmanager
 from datetime import date, timedelta
 from datetime import date as _date
 from unittest.mock import patch
@@ -14,6 +15,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import select as _sa_select
 
+from app.core.errors import ApiError
 from app.models.portfolio import Portfolio
 from app.models.broker import Broker
 from app.models.product import Product
@@ -239,3 +241,11 @@ async def full_dashboard_setup(db, suffix: str) -> dict:
         "pool_def_id": pool_def.id,
         "snap_id": snap.id,
     }
+
+
+@contextmanager
+def raises_api_error(code: str):
+    """Expects the block to raise an ApiError carrying `code` (see app/core/errors.py)."""
+    with pytest.raises(ApiError) as exc:
+        yield exc
+    assert exc.value.detail["code"] == code

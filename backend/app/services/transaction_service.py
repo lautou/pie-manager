@@ -18,12 +18,12 @@ from __future__ import annotations
 from typing import Optional
 from datetime import date as Date
 
-from fastapi import HTTPException
 from pgqueuer import Queries
 from pydantic import BaseModel, model_validator
 from sqlalchemy import select, func as sa_func, cast, Numeric, update as sa_update, case as sa_case
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import api_error
 from app.models import Transaction, Broker, PortfolioAccount, Product
 from app.services.cash_service import (
     apply_transaction_cash, check_forex_position_allowed, move_wallet, recorded_wallet,
@@ -298,13 +298,13 @@ async def _resolve_fee_lines(
     lines = []
     for fee in fees:
         if fee.amount < 0:
-            raise HTTPException(status_code=400, detail=f"Fee amount must be positive ({fee.ticker})")
+            raise api_error(400, "fee.amount_not_positive", "Fee amount must be positive ({ticker})", ticker=fee.ticker)
         if fee.amount > 0:
             lines.append(fee)
     if not lines:
         return []
     if tx_type != "Actif" or operation == "Attribution":
-        raise HTTPException(status_code=400, detail="Linked fees are only allowed on an Actif transaction other than an Attribution")
+        raise api_error(400, "fee.not_allowed", "Linked fees are only allowed on an Actif transaction other than an Attribution")
     tickers = {f.ticker for f in lines}
     existing = set((await db.execute(select(Product.ticker).where(Product.ticker.in_(tickers)))).scalars().all())
     for ticker in sorted(tickers & _STANDARD_FEE_PRODUCTS.keys() - existing):
@@ -318,11 +318,12 @@ async def _resolve_fee_lines(
     for fee in lines:
         currency = currency_by_ticker.get(fee.ticker)
         if currency is None:
-            raise HTTPException(status_code=400, detail=f"Unknown fee product: {fee.ticker}")
+            raise api_error(400, "fee.unknown_product", "Unknown fee product: {ticker}", ticker=fee.ticker)
         if currency not in ("EUR", tx_currency):
-            raise HTTPException(
-                status_code=400,
-                detail=f"Fee {fee.ticker} is in {currency}: a linked fee must be in EUR or in the transaction's currency ({tx_currency})",
+            raise api_error(
+                400, "fee.wrong_currency",
+                "Fee {ticker} is in {currency}: a linked fee must be in EUR or in the transaction's currency ({tx_currency})",
+                ticker=fee.ticker, currency=currency, tx_currency=tx_currency,
             )
         resolved.append((fee.ticker, fee.amount, currency))
     return resolved
@@ -480,7 +481,7 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
     acct_result = await db.execute(select(Broker).where(Broker.id == body.account_id))
     account = acct_result.scalar_one_or_none()
     if account is None:
-        raise HTTPException(status_code=400, detail="Broker not found")
+        raise api_error(400, "transaction.broker_not_found", "Broker not found")
     pa_result = await db.execute(
         select(PortfolioAccount).where(
             PortfolioAccount.broker_id == account.id,
@@ -488,10 +489,7 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
         )
     )
     if pa_result.scalar_one_or_none() is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Broker does not belong to the specified portfolio",
-        )
+        raise api_error(400, "transaction.broker_not_in_portfolio", "Broker does not belong to the specified portfolio")
 
     fee_lines = await _resolve_fee_lines(db, body.fees, body.type, body.operation, body.currency)
     check_forex_position_allowed(account, body.ticker, body.type)

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from pgqueuer import Queries
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,7 @@ from app.services.macro_indicators_service import (
     update_region,
 )
 from app.services.code_keyed_crud import crud_or_http
+from app.core.errors import api_error, error_detail
 
 router = APIRouter(tags=["indicators"])
 
@@ -32,7 +33,7 @@ router = APIRouter(tags=["indicators"])
 async def _get_region_or_404(db: AsyncSession, code: str) -> MacroRegion:
     region = await db.get(MacroRegion, code)
     if region is None:
-        raise HTTPException(status_code=404, detail=f"Unknown region: {code}")
+        raise api_error(404, "indicators.unknown_region", "Unknown region: {code}", code=code)
     return region
 
 
@@ -155,12 +156,14 @@ async def put_region(code: str, body: MacroRegionUpdate, db: AsyncSession = Depe
     return await crud_or_http(update_region(
         db, code, body.label, body.equity_ticker, body.bond_ticker,
         body.equity_label, body.bond_label,
-    ), f"Unknown region: {code}")
+    ), error_detail("indicators.unknown_region", "Unknown region: {code}", code=code))
 
 
 @router.delete("/regions/{code}", status_code=204)
 async def delete_region_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(delete_region(db, code), f"Unknown region: {code}")
+    await crud_or_http(
+        delete_region(db, code), error_detail("indicators.unknown_region", "Unknown region: {code}", code=code),
+    )
 
 
 @router.post("/refresh", response_model=dict)

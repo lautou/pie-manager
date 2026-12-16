@@ -22,6 +22,7 @@ from app.services.equity_premium_service import (
     update_premium_config,
 )
 from app.services.code_keyed_crud import crud_or_http
+from app.core.errors import error_detail
 
 router = APIRouter(tags=["equity-premium"])
 
@@ -104,12 +105,14 @@ async def put_premium_country(code: str, body: EquityPremiumConfigUpdate, db: As
     return await crud_or_http(update_premium_config(
         db, code, body.label, body.equity_ticker, body.bond_ticker,
         body.equity_label, body.bond_label,
-    ), f"Unknown country: {code}")
+    ), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code))
 
 
 @router.delete("/equity-premium/countries/{code}", status_code=204)
 async def delete_premium_country_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(delete_premium_config(db, code), f"Unknown country: {code}")
+    await crud_or_http(
+        delete_premium_config(db, code), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code),
+    )
 
 
 # ---------------------------------------------------------------------------

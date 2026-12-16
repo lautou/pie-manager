@@ -19,6 +19,7 @@ from app.services.sector_performance_service import (
 )
 from app.services.macro_series_price_service import get_series as real_get_series
 from tests.helpers import FIXED_TODAY, ANCHOR_TARGET, make_fixed_today_fixture, seed_series_points as _seed
+from tests.helpers import raises_api_error
 
 _fixed_today = make_fixed_today_fixture("app.services.sector_performance_service")
 
@@ -47,20 +48,20 @@ async def test_create_sector_config_and_list_sorted_by_code(db_session):
 
 @pytest.mark.asyncio
 async def test_create_sector_config_rejects_invalid_code(db_session):
-    with pytest.raises(ValueError, match="Invalid sector code"):
+    with raises_api_error("indicators.invalid_sector_code"):
         await create_sector_config(db_session, "OR", "Or", "GC=F", "USD", "Or (COMEX)")
 
 
 @pytest.mark.asyncio
 async def test_create_sector_config_rejects_invalid_currency(db_session):
-    with pytest.raises(ValueError, match="Invalid currency"):
+    with raises_api_error("indicators.invalid_currency"):
         await create_sector_config(db_session, "or", "Or", "GC=F", "usd", "Or (COMEX)")
 
 
 @pytest.mark.asyncio
 async def test_create_sector_config_rejects_duplicate_code(db_session):
     await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
-    with pytest.raises(ValueError, match="already exists"):
+    with raises_api_error("indicators.sector_exists"):
         await create_sector_config(db_session, "or", "Or (bis)", "GC=F", "USD", "Or (COMEX)")
 
 
@@ -77,7 +78,7 @@ async def test_update_sector_config_changes_fields_but_not_code(db_session):
 @pytest.mark.asyncio
 async def test_update_sector_config_rejects_invalid_currency(db_session):
     await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
-    with pytest.raises(ValueError, match="Invalid currency"):
+    with raises_api_error("indicators.invalid_currency"):
         await update_sector_config(db_session, "or", "Or", "GC=F", "usd", "Or (COMEX)")
 
 

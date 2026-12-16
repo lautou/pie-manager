@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, ConfigDict
@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.models import Pool, PoolProduct
 from app.services.etf_holdings_service import compute_pool_lookthrough
 from app.api.deps import get_or_404
+from app.core.errors import api_error
 
 router = APIRouter(tags=["pools"])
 
@@ -97,7 +98,7 @@ async def update_pool(
     body: PoolUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    pool = await get_or_404(db, Pool.id, pool_id, "Pool not found")
+    pool = await get_or_404(db, Pool.id, pool_id, "pool.not_found", "Pool not found")
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(pool, field, value)
     await db.commit()
@@ -107,7 +108,7 @@ async def update_pool(
 
 @router.delete("/{pool_id}", status_code=204)
 async def delete_pool(pool_id: int, db: AsyncSession = Depends(get_db)):
-    pool = await get_or_404(db, Pool.id, pool_id, "Pool not found")
+    pool = await get_or_404(db, Pool.id, pool_id, "pool.not_found", "Pool not found")
     await db.delete(pool)
     await db.commit()
 
@@ -133,7 +134,7 @@ async def get_pool_allocation(
     """
     allocation = await compute_pool_lookthrough(db, portfolio_id, pool_id)
     if allocation is None:
-        raise HTTPException(status_code=404, detail="Pool not found")
+        raise api_error(404, "pool.not_found", "Pool not found")
     return allocation
 
 
@@ -143,7 +144,7 @@ async def add_product_to_pool(
     body: PoolProductAdd,
     db: AsyncSession = Depends(get_db),
 ):
-    pool = await get_or_404(db, Pool.id, pool_id, "Pool not found")
+    pool = await get_or_404(db, Pool.id, pool_id, "pool.not_found", "Pool not found")
 
     # Rule: a ticker can belong to at most one pool (per portfolio)
     any_pool = await db.execute(
@@ -152,9 +153,9 @@ async def add_product_to_pool(
         .where(PoolProduct.ticker == body.ticker, Pool.portfolio_id == pool.portfolio_id)
     )
     if any_pool.scalar_one_or_none():
-        raise HTTPException(
-            status_code=409,
-            detail=f"Ticker '{body.ticker}' is already assigned to another pool in this portfolio",
+        raise api_error(
+            409, "pool.ticker_taken",
+            "Ticker '{ticker}' is already assigned to another pool in this portfolio", ticker=body.ticker,
         )
 
     pp = PoolProduct(pool_id=pool_id, ticker=body.ticker)
@@ -177,6 +178,6 @@ async def remove_product_from_pool(
     )
     pp = result.scalar_one_or_none()
     if not pp:
-        raise HTTPException(status_code=404, detail="Ticker not found in pool")
+        raise api_error(404, "pool.ticker_not_in_pool", "Ticker not found in pool")
     await db.delete(pp)
     await db.commit()

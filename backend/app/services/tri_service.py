@@ -14,13 +14,10 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ApiError
 from app.models import DailySnapshot
 from app.services.cash_service import cash_eur_at
 from app.services.twrr_service import load_external_flows
-
-
-class TriUnavailable(LookupError):
-    """Nothing to compute an IRR from (no deposit, or no snapshot)."""
 
 
 def xirr(cash_flows: list[tuple[date, float]]) -> float:
@@ -51,13 +48,13 @@ def xirr(cash_flows: list[tuple[date, float]]) -> float:
 
 
 async def compute_tri(db: AsyncSession, portfolio_id: int) -> dict:
-    """The portfolio's IRR with its inputs. Raises TriUnavailable without a deposit or a
+    """The portfolio's IRR with its inputs. Raises ApiError (404) without a deposit or a
     snapshot."""
     flows = await load_external_flows(db, portfolio_id)
     # net deposit (flow > 0) → paid in → negative; net withdrawal → received → positive
     cash_flows = sorted((d, -amount) for d, amount in flows.items() if amount)
     if not cash_flows:
-        raise TriUnavailable("No cash flows found for this portfolio")
+        raise ApiError(404, "tri.no_cash_flows", "No cash flows found for this portfolio")
     total_investi = sum(-cf for _, cf in cash_flows if cf < 0)
     total_retire = sum(cf for _, cf in cash_flows if cf > 0)
 
@@ -66,7 +63,7 @@ async def compute_tri(db: AsyncSession, portfolio_id: int) -> dict:
         .order_by(DailySnapshot.date.desc(), DailySnapshot.id.desc()).limit(1)
     )).scalar_one_or_none()
     if snap is None:
-        raise TriUnavailable("No snapshot available")
+        raise ApiError(404, "tri.no_snapshot", "No snapshot available")
 
     # A snapshot computed before cash_eur existed gets its cash now (not stored: the startup
     # backfill does that).

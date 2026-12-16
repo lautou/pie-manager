@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.services.rebalancing_service import simulate_rebalancing
 
@@ -63,5 +64,5 @@ async def compute_rebalancing_endpoint(
         commission_pct=body.commission_pct, commission_min=body.commission_min,
     )
     if result is None:
-        raise HTTPException(status_code=404, detail="No active pools found for portfolio")
+        raise api_error(404, "rebalancing.no_pools", "No active pools found for portfolio")
     return result

@@ -977,5 +977,106 @@
       "Revenu": "Income",
       "Dépôt/Retrait": "Deposit/Withdrawal"
     }
+  },
+  "apiErrors": {
+    "admin": {
+      "database_unavailable": "Database unavailable",
+      "end_date_after_yesterday": "The end date cannot be later than yesterday ({{yesterday}})",
+      "setting_not_found": "Setting not found.",
+      "start_after_end": "The start date must be before the end date",
+      "task_not_found": "Task not found"
+    },
+    "backup": {
+      "dump_failed": "pg_dump failed: {{error}}",
+      "dump_file_required": "A .dump file is required",
+      "file_too_small": "The file is too small or empty",
+      "launch_failed": "Could not launch {{tool}}: {{error}}",
+      "reset_failed": "Could not reset the schema before the restore: {{error}}",
+      "restore_failed": "Restore failed: {{error}}"
+    },
+    "broker": {
+      "currency_required": "The currency cannot be empty",
+      "has_transactions": "Cannot delete: {{count}} transaction(s) are linked to this broker.",
+      "invalid_currency": "'{{value}}' is not a 3-letter currency code",
+      "is_cto_required": "The CTO flag cannot be empty",
+      "not_found": "Broker not found",
+      "unknown_fee_products": "Unknown fee product(s): {{tickers}}"
+    },
+    "cash": {
+      "forex_position_conflict": "{{broker}} holds {{currency}} cash: a {{ticker}} position can't be held on the same account",
+      "no_wallet": "{{broker}} holds no {{currency}} cash: add {{currency}} to its currencies first",
+      "wallet_forex_conflict": "{{broker}} holds a {{currency}}EUR=X position: it can't also hold {{currency}} cash",
+      "wallet_in_use": "Transactions on {{broker}} still use its {{currency}} cash: the {{currency}} wallet can't be removed",
+      "wallet_not_empty": "{{broker}} still holds {{currency}} cash: bring the balance to zero before removing the {{currency}} wallet"
+    },
+    "fee": {
+      "amount_not_positive": "Fee amount must be positive ({{ticker}})",
+      "not_allowed": "Linked fees are only allowed on an Actif transaction other than an Attribution",
+      "unknown_product": "Unknown fee product: {{ticker}}",
+      "wrong_currency": "Fee {{ticker}} is in {{currency}}: a linked fee must be in EUR or in the transaction's currency ({{tx_currency}})"
+    },
+    "fiscal": {
+      "entry_exists": "An entry already exists for tax year {{tax_year}} in this portfolio.",
+      "entry_not_found": "Entry not found."
+    },
+    "import": {
+      "failed": "Import failed: {{error}}",
+      "invalid_include_rows": "include_rows must be a JSON list of row numbers.",
+      "missing_sheet": "No 'Transactions' sheet in the file.",
+      "row_invalid": "Row {{row}}: {{errors}}",
+      "row_not_found": "Row {{row}}: not found in the file.",
+      "unreadable_file": "Unreadable file: a valid .xlsx file is required."
+    },
+    "indicators": {
+      "country_exists": "Country '{{code}}' already exists",
+      "invalid_country_code": "Invalid country code: '{{code}}' (lowercase letters, 2-3 chars)",
+      "invalid_currency": "Invalid currency: '{{value}}' (uppercase ISO 4217, 3 letters)",
+      "invalid_region_code": "Invalid region code: '{{code}}' (lowercase letters/digits/underscore, 2-20 chars)",
+      "invalid_sector_code": "Invalid sector code: '{{code}}' (lowercase letters, 2-20 chars)",
+      "last_premium_country": "Cannot delete the last remaining equity premium country",
+      "last_region": "Cannot delete the last remaining region",
+      "region_exists": "Region '{{code}}' already exists",
+      "sector_exists": "Sector '{{code}}' already exists",
+      "unknown_country": "Unknown country: {{code}}",
+      "unknown_region": "Unknown region: {{code}}",
+      "unknown_sector": "Unknown sector: {{code}}"
+    },
+    "job": {
+      "queue_unavailable": "Job queue unavailable"
+    },
+    "pool": {
+      "not_found": "Pool not found",
+      "ticker_not_in_pool": "Ticker not found in pool",
+      "ticker_taken": "Ticker '{{ticker}}' is already assigned to another pool in this portfolio"
+    },
+    "portfolio": {
+      "name_exists": "A portfolio with that name already exists",
+      "name_in_use": "That name is already in use",
+      "not_found": "Portfolio not found"
+    },
+    "prices": {
+      "ecb_future_date": "No ECB rate exists for a future date",
+      "ecb_no_rate": "The ECB publishes no reference rate for {{currency}}",
+      "ecb_unavailable": "ECB rate unavailable: {{error}}"
+    },
+    "product": {
+      "in_use": "This product is used in {{count}} transaction(s) and cannot be deleted.",
+      "not_found": "Product not found"
+    },
+    "rebalancing": {
+      "no_pools": "No active pools found for portfolio"
+    },
+    "snapshot": {
+      "no_daily_snapshot": "No daily snapshot for this portfolio on {{date}}"
+    },
+    "transaction": {
+      "broker_not_found": "Broker not found",
+      "broker_not_in_portfolio": "Broker does not belong to the specified portfolio",
+      "not_found": "Transaction not found"
+    },
+    "tri": {
+      "no_cash_flows": "No deposit or withdrawal recorded for this portfolio, the IRR cannot be computed",
+      "no_snapshot": "No snapshot available yet, the IRR cannot be computed"
+    }
   }
 }

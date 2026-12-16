@@ -22,6 +22,7 @@ from app.services.sector_performance_service import (
     update_sector_config,
 )
 from app.services.code_keyed_crud import crud_or_http
+from app.core.errors import error_detail
 
 router = APIRouter(tags=["sector-performance"])
 
@@ -95,12 +96,14 @@ async def post_sector(body: SectorPerfConfigCreate, db: AsyncSession = Depends(g
 async def put_sector(code: str, body: SectorPerfConfigUpdate, db: AsyncSession = Depends(get_db)):
     return await crud_or_http(update_sector_config(
         db, code, body.label, body.index_ticker, body.currency, body.index_label,
-    ), f"Unknown sector: {code}")
+    ), error_detail("indicators.unknown_sector", "Unknown sector: {code}", code=code))
 
 
 @router.delete("/sector-performance/sectors/{code}", status_code=204)
 async def delete_sector_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(delete_sector_config(db, code), f"Unknown sector: {code}")
+    await crud_or_http(
+        delete_sector_config(db, code), error_detail("indicators.unknown_sector", "Unknown sector: {code}", code=code),
+    )
 
 
 # ---------------------------------------------------------------------------

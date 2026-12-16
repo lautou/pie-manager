@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { AxiosError } from 'axios';
+import i18n from '../i18n';
 import { extractApiErrorMessage } from './errors';
 
 function axiosError(detail?: unknown): AxiosError {
@@ -9,20 +10,61 @@ function axiosError(detail?: unknown): AxiosError {
   return err;
 }
 
+const walletDetail = {
+  code: 'cash.no_wallet',
+  message: 'Degiro holds no USD cash: add USD to its currencies first',
+  params: { broker: 'Degiro', currency: 'USD' },
+};
+
 describe('extractApiErrorMessage', () => {
-  it('returns the FastAPI detail of an Axios error, not its generic message', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('fr');
+  });
+
+  it.each([
+    ['fr', 'Degiro ne détient pas de liquidités en USD : ajoutez d\'abord USD à ses devises'],
+    ['en', 'Degiro holds no USD cash: add USD to its currencies first'],
+  ])('translates a coded detail in %s with its params', async (lang, expected) => {
+    await i18n.changeLanguage(lang);
+    expect(extractApiErrorMessage(axiosError(walletDetail), 'fallback')).toBe(expected);
+  });
+
+  it('falls back to the English message of an unknown code', () => {
+    const detail = { code: 'nowhere.unknown_code', message: 'Something broke', params: {} };
+    expect(extractApiErrorMessage(axiosError(detail), 'fallback')).toBe('Something broke');
+  });
+
+  it('translates a coded detail without params', () => {
+    expect(extractApiErrorMessage(axiosError({ code: 'pool.not_found', message: 'Pool not found' }), 'fallback'))
+      .toBe('Pool introuvable');
+  });
+
+  it('returns a plain string detail as is', () => {
     expect(extractApiErrorMessage(axiosError('No EUR wallet'), 'fallback')).toBe('No EUR wallet');
   });
 
-  it('joins the messages of a request-validation detail list', () => {
-    const detail = [{ msg: 'field required' }, { msg: 'not a number' }, { loc: ['x'] }];
-    expect(extractApiErrorMessage(axiosError(detail), 'fallback')).toBe('field required ; not a number');
+  it('translates the 422 items whose type is a known code and keeps the others\' message', () => {
+    const detail = [
+      { type: 'broker.invalid_currency', msg: "'EU' is not a 3-letter currency code", ctx: { value: 'EU' } },
+      { type: 'missing', msg: 'Field required' },
+      { msg: 'not a number' },
+      { loc: ['x'] },
+    ];
+    expect(extractApiErrorMessage(axiosError(detail), 'fallback'))
+      .toBe("« EU » n'est pas un code devise à 3 lettres ; Field required ; not a number");
+  });
+
+  it('translates a known 422 type that carries no ctx', () => {
+    const detail = [{ type: 'broker.currency_required', msg: 'currency cannot be null' }];
+    expect(extractApiErrorMessage(axiosError(detail), 'fallback')).toBe('La devise ne peut pas être vide');
   });
 
   it.each([
     ['an Axios error with no detail', axiosError()],
     ['an Axios error with an empty detail', axiosError('')],
     ['an Axios error with a detail list holding no message', axiosError([{ loc: ['x'] }])],
+    ['an object detail that is not coded', axiosError({ reason: 'x' })],
+    ['a null detail', axiosError(null)],
     ['a non-Error rejection', 'network down'],
     ['a plain Error', new Error('Request failed with status code 400')],
     ['undefined', undefined],

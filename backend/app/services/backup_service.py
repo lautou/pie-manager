@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 
 from fastapi import HTTPException
 
+from app.core.errors import api_error
 from app.core.config import settings
 
 # A smaller upload can't be a pg_dump custom-format file.
@@ -47,11 +48,11 @@ def dump_database() -> bytes:
             capture_output=True, env=env,
         )
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Could not launch pg_dump: {exc}") from exc
+        raise api_error(500, "backup.launch_failed", "Could not launch {tool}: {error}", tool="pg_dump", error=str(exc)) from exc
     if result.returncode != 0:
-        raise HTTPException(
-            status_code=500,
-            detail=f"pg_dump failed: {result.stderr.decode(errors='replace')[:400]}",
+        raise api_error(
+            500, "backup.dump_failed", "pg_dump failed: {error}",
+            error=result.stderr.decode(errors='replace')[:400],
         )
     return result.stdout
 
@@ -75,10 +76,9 @@ def reset_public_schema(conn_args: list[str], env: dict[str, str]) -> None:
         capture_output=True, env=env,
     )
     if result.returncode != 0:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Could not reset schema before restore: "
-                    f"{result.stderr.decode(errors='replace')[:400]}",
+        raise api_error(
+            500, "backup.reset_failed", "Could not reset schema before restore: {error}",
+            error=result.stderr.decode(errors='replace')[:400],
         )
 
 
@@ -87,9 +87,9 @@ def restore_dump(filename: str | None, sql_bytes: bytes) -> None:
     first (see reset_public_schema), then pg_restore reloads it; --clean --if-exists stays for
     defense in depth but is a no-op against an already-empty schema."""
     if not filename or not filename.endswith(".dump"):
-        raise HTTPException(status_code=400, detail="Fichier .dump requis")
+        raise api_error(400, "backup.dump_file_required", "A .dump file is required")
     if len(sql_bytes) < MIN_DUMP_BYTES:
-        raise HTTPException(status_code=400, detail="Fichier trop petit ou vide")
+        raise api_error(400, "backup.file_too_small", "The file is too small or empty")
 
     conn_args, env = pg_conn_args()
 
@@ -101,7 +101,7 @@ def restore_dump(filename: str | None, sql_bytes: bytes) -> None:
         reset_public_schema(conn_args, env)
     except OSError as exc:
         os.unlink(tmpfile)
-        raise HTTPException(status_code=500, detail=f"Could not launch psql: {exc}") from exc
+        raise api_error(500, "backup.launch_failed", "Could not launch {tool}: {error}", tool="psql", error=str(exc)) from exc
     except HTTPException:
         os.unlink(tmpfile)
         raise
@@ -117,7 +117,7 @@ def restore_dump(filename: str | None, sql_bytes: bytes) -> None:
             capture_output=True, env=env,
         )
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Could not launch pg_restore: {exc}") from exc
+        raise api_error(500, "backup.launch_failed", "Could not launch {tool}: {error}", tool="pg_restore", error=str(exc)) from exc
     finally:
         os.unlink(tmpfile)
 
@@ -128,7 +128,7 @@ def restore_dump(filename: str | None, sql_bytes: bytes) -> None:
         # Fatal if: critical errors OR non-empty stderr with no known "error:" lines.
         # Otherwise only transaction_timeout (non-critical on PG16): success.
         if critical or (not error_lines and stderr_text.strip()):
-            raise HTTPException(
-                status_code=500,
-                detail=f"Restore failed: {chr(10).join((critical or [stderr_text[:400]])[:5])}",
+            raise api_error(
+                500, "backup.restore_failed", "Restore failed: {error}",
+                error="\n".join((critical or [stderr_text[:400]])[:5]),
             )

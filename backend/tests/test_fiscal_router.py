@@ -89,7 +89,7 @@ async def test_unique_constraint_same_year(client):
         "amount_eur": -3000.0,
     })
     assert r.status_code == 400, r.text
-    assert "2021" in r.json()["detail"]
+    assert (r.json()["detail"]["code"], r.json()["detail"]["params"]) == ("fiscal.entry_exists", {"tax_year": 2021})
 
 
 async def test_update_nonexistent_returns_404(client):

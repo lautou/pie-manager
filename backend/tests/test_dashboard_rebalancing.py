@@ -26,7 +26,7 @@ async def test_rebalancing_no_pools_returns_404(client, db_session):
     r = await client.post("/api/dashboard/rebalancing",
                           json={"portfolio_id": uid, "external_injection": 0.0})
     assert r.status_code == 404
-    assert "No active pools" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "rebalancing.no_pools"
 
 
 @pytest.mark.asyncio

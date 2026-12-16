@@ -5,8 +5,10 @@ country universe CRUD and the trailing-1-year, EUR-adjusted Top-N ranking shown 
 "Performance des marchés" tab of the Indicateurs page.
 
 Split from app/tasks/country_performance.py the same way macro_indicators_service.py is
-split from tasks/macro_indicators.py: this module owns DB reads/writes and the ranking
-computation, the task module owns the Yahoo HTTP fetching and PgQueuer scheduling.
+split from tasks/macro_indicators.py: this module owns DB reads/writes and the Top-N setting,
+the task module owns the Yahoo HTTP fetching and PgQueuer scheduling. The ranking computation
+itself is the generic performance_universe.compute_universe_performance (shared with the
+sector and bond universes), called with this universe's Top N.
 
 Deliberately NOT a variant of macro_indicators_service.compute_ratio_indicator — that
 function computes a continuous rebased ratio between two inner-joined series (for a line
@@ -16,8 +18,6 @@ chart with a moving average); this one only needs two point-in-time snapshots pe
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
-from datetime import date, timedelta
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,8 +26,12 @@ from app.models.country_performance import CountryPerfConfig
 from app.models.system_setting import SystemSetting
 from app.services.code_keyed_crud import make_code_keyed_crud
 from app.core.errors import ApiError
-from app.services.macro_series_price_service import get_series
-from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS, compute_trailing_performance
+from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS  # noqa: F401
+from app.services.performance_universe import (
+    PerformanceUniverse,
+    UniversePerformanceResult,
+    compute_universe_performance,
+)
 
 _COUNTRY_CODE_RE = re.compile(r"^[a-z]{2,3}$")
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
@@ -110,15 +114,11 @@ async def get_top_n(db: AsyncSession) -> int:
 # Ranking
 # ---------------------------------------------------------------------------
 
-@dataclass
-class CountryPerformanceResult:
-    code: str
-    label: str
-    currency: str
-    perf_pct: float
-    latest_date: date
-    anchor_date: date
-    index_label: str
+class CountryPerformanceResult(UniversePerformanceResult):
+    pass
+
+
+COUNTRY_UNIVERSE = PerformanceUniverse(series_key_template="country_{code}_equity", result_cls=CountryPerformanceResult)
 
 
 async def compute_country_performance(
@@ -146,31 +146,4 @@ async def compute_country_performance(
     if top_n is None:
         top_n = await get_top_n(db)
 
-    today = date.today()
-    anchor_target = today - timedelta(days=TRAILING_WINDOW_DAYS)
-    fx_cache: dict[str, dict[date, float]] = {}
-    results: list[CountryPerformanceResult] = []
-
-    for cfg in configs:
-        index_series = await get_series(db, f"country_{cfg.code}_equity")
-
-        fx_series = None
-        if cfg.currency != "EUR":
-            if cfg.currency not in fx_cache:
-                fx_cache[cfg.currency] = await get_series(db, f"fx_{cfg.currency.lower()}")
-            fx_series = fx_cache[cfg.currency]
-
-        perf = compute_trailing_performance(index_series, fx_series, today, anchor_target, ASOF_TOLERANCE_DAYS)
-        if perf is None:
-            continue
-
-        results.append(CountryPerformanceResult(
-            code=cfg.code, label=cfg.label, currency=cfg.currency,
-            perf_pct=perf.perf_pct, latest_date=perf.latest_date, anchor_date=perf.anchor_date,
-            index_label=cfg.index_label,
-        ))
-
-    results.sort(key=lambda r: r.perf_pct, reverse=True)  # rank all, best first
-    top = results[:top_n]
-    top.sort(key=lambda r: r.perf_pct)  # re-sort ascending for chart display
-    return top
+    return await compute_universe_performance(db, COUNTRY_UNIVERSE, configs, top_n=top_n)

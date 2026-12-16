@@ -676,11 +676,25 @@ computed pool membership live and correctly.
 despite a confirmed-correct backend response, suspect a missing `invalidateQueries` call before
 suspecting the data.
 
-Shared helpers own these lists, so add a new key there rather than at a call site:
-`invalidatePortfolioQueries` (after any transaction change, including realized gains, the
-current-year tax simulation and pool allocation), `invalidatePoolDependents` (after any pool or
-pool-ticker change) and `REFRESH_KEYS` (after a price sync). An invalidated key must match a
-real query key: `['accounts']` and `'positions'` once matched nothing and refreshed nothing.
+**The API layer owns every key and every refresh; pages and hooks never list keys.** Layout of
+`frontend/src/api/`:
+- `queryKeys.ts` (`qk`) builds every query key. It turns portfolio ids into strings, since a URL
+  gives a string and the API a number, and TanStack compares keys strictly.
+- `invalidation.ts` holds the lists of screens a change refreshes: `invalidatePortfolioQueries`
+  (any transaction change), `invalidatePoolDependents` (pools and pool tickers),
+  `invalidateBrokerDependents` (creating a broker, or changing its currencies or CTO flag) and
+  `REFRESH_KEYS`/`invalidateLiveData` (price sync). Add a key there, never at a call site.
+- One file per domain (`brokers.ts`, `pools.ts`...), re-exported by `queries.ts`. Pages import
+  from `queries.ts` and tests mock it. Only `api/` imports `apiClient`.
+- Every write is a mutation hook that refreshes what it affects once it succeeds: TanStack's
+  `useMutation`, or `useInvalidatingMutation` (`mutation.ts`), which returns a function with the
+  API call's own signature so a page keeps its own loading and error state.
+
+In tests, `tests/utils/queries-mock.ts`'s `withMutationHooks` turns each mocked mutation hook
+into the mocked API function it wraps, so a page test asserts on `createProduct` and the like.
+Which keys each mutation refreshes is tested in `api/mutations.test.ts`. An invalidated key must
+match a real query key: `['accounts']` and `'positions'` once matched nothing and refreshed
+nothing.
 
 ## UX design decisions — do not revisit
 

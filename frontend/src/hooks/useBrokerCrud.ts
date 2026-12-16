@@ -7,8 +7,9 @@
 // useTransactionForm.ts's own extraction of TransactionsPage.tsx's TransactionModal).
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient } from '@tanstack/react-query';
-import { createBrokerAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerPortfoliosAPI, updateBrokerDefaultFeesAPI } from '../api/queries';
+import {
+  useCreateBroker, useUpdateBroker, useDeleteBroker, useUpdateBrokerPortfolios, useUpdateBrokerDefaultFees,
+} from '../api/queries';
 import type { Broker, User } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
 
@@ -30,7 +31,13 @@ export const parseCurrencyList = (text: string): string[] =>
 
 export function useBrokerCrud(portfolios: User[]) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
+  // Each call refreshes what it affects: creating or editing a broker also reaches its wallets
+  // (accounts summary, dashboard) and, through is_cto, the Tax page.
+  const createBrokerAPI = useCreateBroker();
+  const updateBrokerAPI = useUpdateBroker();
+  const deleteBrokerAPI = useDeleteBroker();
+  const updateBrokerPortfoliosAPI = useUpdateBrokerPortfolios();
+  const updateBrokerDefaultFeesAPI = useUpdateBrokerDefaultFees();
 
   const [brokerModal, setBrokerModal] = useState<'new' | 'edit' | null>(null);
   const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', cash_currencies: '', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
@@ -78,12 +85,6 @@ export function useBrokerCrud(portfolios: User[]) {
           await updateBrokerDefaultFeesAPI(brokerEditingId, brokerForm.default_fee_tickers);
         }
       }
-      qc.invalidateQueries({ queryKey: ['brokers'] });
-      // Wallets shown on the accounts summary and the dashboard follow the currencies.
-      qc.invalidateQueries({ queryKey: ['accounts-summary'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
-      // is_cto decides which brokers count toward realized gains on the Tax page.
-      qc.invalidateQueries({ queryKey: ['fiscal-current-year-pv'] });
       closeBrokerModal();
     } catch (e) { setBrokerError(extractApiErrorMessage(e, 'Erreur')); }
     finally { setBrokerSaving(false); }
@@ -97,7 +98,6 @@ export function useBrokerCrud(portfolios: User[]) {
     setIsDeletingBroker(true);
     try {
       await deleteBrokerAPI(brokerDeleteTarget.id);
-      qc.invalidateQueries({ queryKey: ['brokers'] });
       setBrokerDeleteTarget(null);
       setDeleteBrokerError(null);
     } catch (e) { setDeleteBrokerError(extractApiErrorMessage(e, 'Impossible de supprimer')); }

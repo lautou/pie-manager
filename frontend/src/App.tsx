@@ -22,15 +22,8 @@ import {
 import { Component, useCallback, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 
-import { useQuery } from '@tanstack/react-query';
-import apiClient from './api/client';
-
 function AppVersion() {
-  const { data } = useQuery<{ version: string }>({
-    queryKey: ['app-version'],
-    queryFn: /* v8 ignore next -- @preserve */ async () => (await apiClient.get<{ version: string }>('/api/admin/version')).data,
-    staleTime: Infinity,
-  });
+  const { data } = useAppVersion();
   if (!data?.version) return null;
   return (
     <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.78rem', fontFamily: 'monospace', marginLeft: '0.5rem' }}>
@@ -67,7 +60,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     return this.props.children;
   }
 }
-import { usePortfolios, useGitHubUpdateStatus } from './api/queries';
+import { usePortfolios, useGitHubUpdateStatus, useAppVersion } from './api/queries';
 import { useAutoRefresh } from './hooks/useAutoRefresh';
 import RefreshBanner from './components/RefreshBanner';
 import PortfolioSelectPage from './pages/PortfolioSelectPage';

@@ -13,13 +13,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import FrDatePicker from '../components/FrDatePicker';
 import ConfirmModal from '../components/ConfirmModal';
 import {
-  triggerRecompute, getTaskStatus,
+  triggerRecompute, getTaskStatus, refreshPrices, restoreBackup, invalidateLiveData,
 } from '../api/queries';
-import { REFRESH_KEYS } from '../hooks/useAutoRefresh';
 import { useSyncStatus, formatSyncDateTime } from '../hooks/useSyncStatus';
 import { localDateStr } from '../utils/format';
 import { extractApiErrorMessage } from '../utils/errors';
-import apiClient from '../api/client';
 import type { TaskStatus } from '../api/queries';
 
 const yesterday = () => localDateStr(-1);
@@ -77,10 +75,10 @@ export default function SystemAdminPage() {
   const handleManualSync = async () => {
     setIsSyncing(true);
     try {
-      await apiClient.post('/api/admin/refresh-prices');
+      await refreshPrices();
       // Give the worker a few seconds then refresh status + data
       schedule(() => {
-        REFRESH_KEYS.forEach((key) => qc.invalidateQueries({ queryKey: [key] }));
+        invalidateLiveData(qc);
         setIsSyncing(false);
       }, 4000);
     } catch {
@@ -129,9 +127,7 @@ export default function SystemAdminPage() {
     setIsRestoring(true);
     setRestoreMsg(null);
     try {
-      const form = new FormData();
-      form.append('file', file);
-      await apiClient.post('/api/admin/restore', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await restoreBackup(file);
       setRestoreMsg({ type: 'success', text: 'Restauration réussie. Rechargez la page pour voir les données mises à jour.' });
     } catch (err) {
       setRestoreMsg({ type: 'danger', text: extractApiErrorMessage(err, String(err)) });

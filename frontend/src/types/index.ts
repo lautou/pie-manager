@@ -207,18 +207,6 @@ export interface CreatePricePayload {
   source: string;
 }
 
-export interface HoldingValueEntry {
-  unit_price: number;
-  ticker: string;
-  product_name: string;
-  value_eur: number;
-}
-
-export interface DailyHoldingValues {
-  date: string;
-  positions: HoldingValueEntry[];
-}
-
 export interface RebalancingPoolResult {
   id: number;
   name: string;

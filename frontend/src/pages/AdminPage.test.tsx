@@ -15,14 +15,6 @@ vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }));
 
-// Mock @tanstack/react-query
-const mockInvalidateQueries = vi.fn();
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({
-    invalidateQueries: mockInvalidateQueries,
-  }),
-}));
-
 // Mock PatternFly core
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
@@ -47,9 +39,8 @@ const mockUsePoolProducts = vi.fn();
 const mockUseProducts = vi.fn();
 const mockUseAccounts = vi.fn();
 const mockUseAllBrokers = vi.fn();
-const mockInvalidatePoolDependents = vi.fn();
 
-vi.mock('../api/queries', () => ({
+vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-mock')).withMutationHooks({
   usePools: (...args: any[]) => mockUsePools(...args),
   usePoolProducts: (...args: any[]) => mockUsePoolProducts(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),
@@ -60,7 +51,6 @@ vi.mock('../api/queries', () => ({
   deletePool: vi.fn().mockResolvedValue(undefined),
   addTickerToPool: vi.fn().mockResolvedValue(undefined),
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
-  invalidatePoolDependents: (...args: any[]) => mockInvalidatePoolDependents(...args),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
   updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
 }));
@@ -330,8 +320,6 @@ describe('AdminPage — coverage for uncovered branches', () => {
     await user.click(editBtn!);
     await user.click(screen.getByText('Enregistrer'));
     await rtlWaitFor(() => expect(updatePool).toHaveBeenCalled());
-    // A new target changes every pool gap shown on the dashboard
-    await rtlWaitFor(() => expect(mockInvalidatePoolDependents).toHaveBeenCalled());
   }, 10000);
 
   it('savePool: invalid target_pct shows error', async () => {
@@ -384,8 +372,6 @@ describe('AdminPage — coverage for uncovered branches', () => {
     await user.click(deleteBtn!);
     await user.click(screen.getByText('Supprimer'));
     expect(deletePool).toHaveBeenCalled();
-    // Removing a pool changes the dashboard and holdings pool figures too
-    await rtlWaitFor(() => expect(mockInvalidatePoolDependents).toHaveBeenCalled());
   }, 10000);
 
   it('handleDelete: cancel in modal does not call deletePool', async () => {
@@ -803,8 +789,6 @@ describe('AdminPage — AccountAssignmentManager coverage', () => {
 
     await user.click(screen.getAllByRole('checkbox')[0]);
     expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(1, []);
-    // The broker lists are cached under ['brokers', ...]; ['accounts'] matches no query
-    await rtlWaitFor(() => expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['brokers'] }));
   }, 10000);
 
   it('clicking an unassigned account checkbox adds the portfolio id to its assignment list', async () => {

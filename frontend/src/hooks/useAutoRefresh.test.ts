@@ -70,7 +70,7 @@ describe('useAutoRefresh', () => {
     // One invalidation call per key in REFRESH_KEYS
     expect(qc.invalidateQueries).toHaveBeenCalledTimes(REFRESH_KEYS.length);
     for (const key of REFRESH_KEYS) {
-      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [key] });
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: key });
     }
   });
 
@@ -140,12 +140,11 @@ describe('useAutoRefresh', () => {
     expect(apiClient.post).toHaveBeenCalledWith('/api/admin/fill-missing-snapshots');
   });
 
-  it('exports REFRESH_KEYS as non-empty array of strings', () => {
-    expect(Array.isArray(REFRESH_KEYS)).toBe(true);
-    expect(REFRESH_KEYS.length).toBeGreaterThan(0);
-    for (const key of REFRESH_KEYS) {
-      expect(typeof key).toBe('string');
-    }
+  it('refreshes everything a price sync changes', () => {
+    expect(REFRESH_KEYS).toEqual([
+      ['dashboard'], ['holdings'], ['accounts-summary'], ['capital-gains'], ['pool-allocation'],
+      ['tri'], ['snapshots'], ['sync-status'],
+    ]);
   });
 
   it('exports REFRESH_INTERVAL_MS as a positive number', () => {
@@ -194,7 +193,7 @@ describe('useAutoRefresh', () => {
 
       expect(qc.invalidateQueries).toHaveBeenCalledTimes(REFRESH_KEYS.length);
       for (const key of REFRESH_KEYS) {
-        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [key] });
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: key });
       }
     });
 

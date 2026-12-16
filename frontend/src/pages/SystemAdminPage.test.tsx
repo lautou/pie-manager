@@ -69,7 +69,9 @@ const mockUseSystemSetting = vi.fn();
 const mockUseSetSystemSetting = vi.fn();
 const mockUseDeleteSystemSetting = vi.fn();
 
-vi.mock('../api/queries', () => ({
+vi.mock('../api/queries', async (importOriginal) => ({
+  // Real API functions (simulateRebalancing, refreshPrices, restoreBackup...) on the mocked apiClient.
+  ...(await importOriginal<object>()),
   triggerRecompute: (...args: any[]) => mockTriggerRecompute(...args),
   getTaskStatus: (...args: any[]) => mockGetTaskStatus(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),

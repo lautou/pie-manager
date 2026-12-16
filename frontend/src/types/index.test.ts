@@ -8,7 +8,7 @@ import type {
   User, Product, Broker, AccountPosition, AccountSummary,
   Transaction, Pool, DailySnapshot, PoolValue, DailyWithPools,
   MonthlySnapshot, PoolDashboard, Dashboard, Holding,
-  AssetPrice, CreatePricePayload, HoldingValueEntry, DailyHoldingValues,
+  AssetPrice, CreatePricePayload,
   RebalancingPoolResult, RebalancingResult,
 } from './index';
 
@@ -109,16 +109,6 @@ describe('types/index', () => {
       ticker: 'AAPL', date: '2024-01-01', price: 150, currency: 'USD', source: 'manual',
     };
     expect(createPricePayload.source).toBe('manual');
-
-    const holdingEntry: HoldingValueEntry = {
-      unit_price: 150, ticker: 'AAPL', product_name: 'Apple', value_eur: 1500,
-    };
-    expect(holdingEntry.unit_price).toBe(150);
-
-    const dailyHoldingVal: DailyHoldingValues = {
-      date: '2024-01-01', positions: [],
-    };
-    expect(dailyHoldingVal.date).toBe('2024-01-01');
 
     const rebalPool: RebalancingPoolResult = {
       id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25,

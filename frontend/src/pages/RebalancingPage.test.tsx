@@ -88,7 +88,9 @@ vi.mock('../api/client', () => ({
 // Mock API queries
 const mockUseDashboard = vi.fn();
 
-vi.mock('../api/queries', () => ({
+vi.mock('../api/queries', async (importOriginal) => ({
+  // Real API functions (simulateRebalancing, refreshPrices, restoreBackup...) on the mocked apiClient.
+  ...(await importOriginal<object>()),
   useDashboard: (...args: any[]) => mockUseDashboard(...args),
   // No rebalancing.tolerance_* rows saved → components fall back to their defaults (1% / 2%).
   useSystemSetting: () => ({ data: undefined }),

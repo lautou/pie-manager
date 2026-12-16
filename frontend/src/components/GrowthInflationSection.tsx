@@ -64,6 +64,7 @@ export default function GrowthInflationSection() {
         belowLabel={t('indicators.growthBelow')}
         interpretationAbove={t('indicators.growthInterpretationAbove')}
         interpretationBelow={t('indicators.growthInterpretationBelow')}
+        defaultDenominatorLabel={t('configGenerale.defaults.oilLabel')}
       />
       <RatioIndicatorChart
         title={t('indicators.inflationTitle', { region: regionLabel })}
@@ -73,6 +74,7 @@ export default function GrowthInflationSection() {
         belowLabel={t('indicators.inflationBelow')}
         interpretationAbove={t('indicators.inflationInterpretationAbove')}
         interpretationBelow={t('indicators.inflationInterpretationBelow')}
+        defaultDenominatorLabel={t('configGenerale.defaults.goldLabel')}
       />
       {region && <QuadrantCard region={region} regionLabel={regionLabel} />}
     </div>

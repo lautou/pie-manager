@@ -44,7 +44,7 @@ async def test_get_growth_indicator_defaults_to_us(client, db_session):
     assert body["numerator_ticker"] == "^SPXEW"
     assert body["denominator_ticker"] == "CL=F"
     assert body["numerator_label"] == "S&P 500 Equal Weight"
-    assert body["denominator_label"] == "Pétrole (WTI)"
+    assert body["denominator_label"] is None  # unset: the frontend shows its own default
 
 
 @pytest.mark.asyncio
@@ -92,7 +92,7 @@ async def test_get_inflation_indicator_defaults_to_us(client, db_session):
     assert body["numerator_ticker"] == "GOVT"
     assert body["denominator_ticker"] == "GC=F"
     assert body["numerator_label"] == "Obligations Trésor"
-    assert body["denominator_label"] == "Or"
+    assert body["denominator_label"] is None
 
 
 @pytest.mark.asyncio

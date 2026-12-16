@@ -322,24 +322,33 @@ describe('AdminPage — coverage for uncovered branches', () => {
     await rtlWaitFor(() => expect(updatePool).toHaveBeenCalled());
   }, 10000);
 
-  it('savePool: invalid target_pct shows error', async () => {
+  const fillNewPool = async (user: ReturnType<typeof userEvent.setup>, target: string) => {
+    await user.click(screen.getByRole('button', { name: /Nouveau pool/ }));
+    await user.type(screen.getAllByRole('textbox')[0], 'ValidName');
+    const pct = screen.getAllByRole('spinbutton')[0];
+    await user.clear(pct);
+    await user.type(pct, target);
+    await user.click(screen.getByText('Enregistrer'));
+  };
+
+  it('savePool: a target outside 0-100% shows an error and saves nothing', async () => {
+    const { createPool } = await import('../api/queries');
+    vi.mocked(createPool).mockClear();
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
+    await fillNewPool(user, '150');
+    expect(screen.getByText('Cible invalide (0–100%)')).toBeInTheDocument();
+    expect(createPool).not.toHaveBeenCalled();
+  }, 10000);
 
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      const textInputs = screen.getAllByRole('textbox');
-      await user.type(textInputs[0], 'ValidName');
-      const numberInputs = screen.getAllByRole('spinbutton');
-      if (numberInputs.length > 0) {
-        await user.clear(numberInputs[0]);
-        await user.type(numberInputs[0], '0');
-      }
-      await user.click(screen.getByText('Enregistrer'));
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
+  it('savePool: a 0% target is valid (a pool kept at 0%, like a legacy one)', async () => {
+    const { createPool } = await import('../api/queries');
+    vi.mocked(createPool).mockClear();
+    const user = userEvent.setup({ delay: null });
+    render(<AdminPage />);
+    await fillNewPool(user, '0');
+    expect(screen.queryByText('Cible invalide (0–100%)')).not.toBeInTheDocument();
+    expect(createPool).toHaveBeenCalledWith(expect.objectContaining({ name: 'ValidName', target_pct: 0 }));
   }, 10000);
 
   it('savePool: API error shows error message', async () => {

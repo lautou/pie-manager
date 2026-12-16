@@ -64,6 +64,7 @@ const baseData: RatioIndicator = {
 const interpretationProps = {
   interpretationAbove: 'Interprétation haut',
   interpretationBelow: 'Interprétation bas',
+  defaultDenominatorLabel: 'Pétrole par défaut',
 };
 
 function getChartContainer() {
@@ -136,12 +137,13 @@ describe('RatioIndicatorChart', () => {
     expect(legend).not.toContain('^SPXEW');
   });
 
-  it('falls back to the raw ticker in the legend when no descriptive label is provided', () => {
+  it('without labels, shows the numerator ticker and the translated default denominator name', () => {
     const noLabels: RatioIndicator = { ...baseData, numerator_label: null, denominator_label: null };
     render(<RatioIndicatorChart title="Growth" data={noLabels} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
     const legend = screen.getByTestId('legend-names').textContent ?? '';
     expect(legend).toContain('^SPXEW');
-    expect(legend).toContain('CL=F');
+    expect(legend).toContain('Pétrole par défaut');
+    expect(legend).not.toContain('CL=F');
   });
 
   it('picks up the initial container width from getBoundingClientRect', () => {

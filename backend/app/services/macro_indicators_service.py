@@ -30,33 +30,31 @@ DEFAULT_TICKERS: dict[str, str] = {
     "oil": "CL=F",    # shared across every region's growth ratio
     "gold": "GC=F",   # shared across every region's inflation ratio
 }
-# Human-readable names for the shared oil/gold tickers, shown in chart legends instead of
-# the raw ticker — same "nothing hardcoded" rule as the tickers: overridable via SystemSetting.
-DEFAULT_TICKER_LABELS: dict[str, str] = {
-    "oil": "Pétrole (WTI)",
-    "gold": "Or",
-}
+# The oil/gold legend names are optional SystemSettings (macro.ticker.<series>.label). When
+# unset the API returns None and the frontend shows its own translated default, so the
+# legend follows the UI language.
 DEFAULT_MA_YEARS = 7.0
 _DAYS_PER_YEAR = 365.25
 _REGION_CODE_RE = re.compile(r"^[a-z0-9_]{2,20}$")
 
 
-async def get_macro_settings(db: AsyncSession) -> dict[str, str | float]:
+async def get_macro_settings(db: AsyncSession) -> dict[str, str | float | None]:
     """Reads the macro.* SystemSetting keys (oil/gold tickers + labels + ma_years), falling
     back to defaults for any that are unset. Used by both the fetch task and the ratio
-    computation. Returns e.g. {"oil": "CL=F", "oil_label": "Pétrole (WTI)", ...}."""
+    computation. Returns e.g. {"oil": "CL=F", "oil_label": None, ...}: a label is None
+    when its setting is unset."""
     ticker_keys = [f"macro.ticker.{series}" for series in DEFAULT_TICKERS]
-    label_keys = [f"macro.ticker.{series}.label" for series in DEFAULT_TICKER_LABELS]
+    label_keys = [f"macro.ticker.{series}.label" for series in DEFAULT_TICKERS]
     keys = ticker_keys + label_keys + ["macro.ma_years"]
     result = await db.execute(select(SystemSetting).where(SystemSetting.key.in_(keys)))
     stored = {row.key: row.value for row in result.scalars().all()}
 
-    settings: dict[str, str | float] = {
+    settings: dict[str, str | float | None] = {
         series: stored.get(f"macro.ticker.{series}", default)
         for series, default in DEFAULT_TICKERS.items()
     }
-    for series, default in DEFAULT_TICKER_LABELS.items():
-        settings[f"{series}_label"] = stored.get(f"macro.ticker.{series}.label", default)
+    for series in DEFAULT_TICKERS:
+        settings[f"{series}_label"] = stored.get(f"macro.ticker.{series}.label")
     settings["ma_years"] = float(stored.get("macro.ma_years", DEFAULT_MA_YEARS))
     return settings
 

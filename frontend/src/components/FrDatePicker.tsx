@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { DatePicker } from '@patternfly/react-core';
+import { useTranslation } from 'react-i18next';
 import { dateFormat, dateParse, isoToDisplay, dateToISO } from './FrDatePicker.utils';
 
 interface FrDatePickerProps {
@@ -14,9 +15,10 @@ export default function FrDatePicker({
   value,
   onChange,
   id,
-  placeholder = 'jj/mm/aaaa',
+  placeholder,
   isDisabled = false,
 }: FrDatePickerProps) {
+  const { t } = useTranslation();
   return (
     // Wrapper intercepts focus to select all text in the inner <input>,
     // so the user can immediately type a new date without manual selection.
@@ -41,7 +43,7 @@ export default function FrDatePicker({
         value={isoToDisplay(value)}
         dateFormat={dateFormat}
         dateParse={dateParse}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t('common.datePlaceholder')}
         isDisabled={isDisabled}
         onChange={(_evt, _strVal, date) => {
           if (date && !isNaN(date.getTime())) {

@@ -104,12 +104,10 @@ export const formatPrice = (val: number, currency = 'EUR', maxDecimals = 4): str
  * For non-EUR: appends the currency code instead of symbol.
  */
 export const formatUnitPrice = (val: number, currency = 'EUR'): string => {
-  const fmt = numberFormat({
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
-  });
-  if (currency === 'EUR') return `${fmt.format(val)} €`;
-  return `${fmt.format(val)} ${currency}`;
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 4 };
+  // The euro sign goes where the UI locale puts it ("181,96 €" / "€181.96"), like formatEUR.
+  if (currency === 'EUR') return numberFormat({ ...EUR, ...digits }).format(val);
+  return `${numberFormat(digits).format(val)} ${currency}`;
 };
 
 /**

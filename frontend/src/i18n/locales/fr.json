@@ -51,6 +51,7 @@
     "deleteError": "Erreur lors de la suppression"
   },
   "common": {
+    "datePlaceholder": "jj/mm/aaaa",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "cancel": "Annuler",

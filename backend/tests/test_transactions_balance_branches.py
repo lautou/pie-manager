@@ -29,13 +29,10 @@ _LAST_WEEK = (date.today() - timedelta(days=7)).isoformat()
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_create_transaction_non_eur_balance_currency_not_auto_set(client, db_session):
+async def test_create_transaction_non_eur_balance_currency_follows_its_own_chain(client, db_session):
     """
-    Branch 178->185: when currency != 'EUR', balance_currency is NOT auto-set from balance_eur.
-
-    Scenario: prev balance exists (507.83€), new tx in USD.
-    balance_eur = prev_balance + total_amount_eur (auto-calc).
-    balance_currency must NOT be set automatically (it's in USD, not the same as balance_eur).
+    A USD row after an EUR balance (507.83€): balance_eur continues the account's chain, while
+    balance_currency is never copied from it and starts the USD chain instead (issue #209).
     """
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
@@ -900,11 +897,8 @@ async def test_update_transaction_no_date_change_delta_eur_sets_balance_currency
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_update_transaction_date_changed_non_eur_balance_currency_not_set(client, db_session):
+async def test_update_transaction_date_changed_non_eur_balance_currency_rebuilt_in_usd(client, db_session):
     """
-    Branch 273->282 false: when prev_balance is not None AND currency != 'EUR',
-    balance_eur is set but balance_currency is NOT auto-set.
-
     Move a USD (non-EUR) tx to a position where a prior EUR balance exists.
     balance_eur is computed; balance_currency is never copied from balance_eur: it is rebuilt
     in USD at the new position (issue #213), here starting the USD chain (issue #209).
@@ -955,7 +949,6 @@ async def test_update_transaction_date_changed_non_eur_balance_currency_not_set(
 
     # Move tx from Mar to Feb (between anchor at Jan and old position at Mar)
     # date_changed=True; after move, prior balance = anchor's balance_eur (500.0)
-    # currency = "USD" (non-EUR) → branch 273->282 false → balance_currency not copied
     r = await client.put(f"/api/transactions/{tx.id}", json={"date": "2025-02-01"})
     assert r.status_code == 200
     data = r.json()
@@ -971,12 +964,10 @@ async def test_update_transaction_date_changed_non_eur_balance_currency_not_set(
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_update_transaction_no_date_change_non_eur_auto_calc_no_balance_currency(client, db_session):
+async def test_update_transaction_no_date_change_non_eur_balance_currency_from_usd_chain(client, db_session):
     """
-    Branch 313->316 false: in the else branch (no date change), when balance_eur is None
-    and prev_balance is found AND currency != 'EUR', balance_currency is NOT set.
-
-    Tests the false path of `if tx.currency == "EUR" and tx.balance_currency is None`.
+    An edit without a date change fills a missing balance_eur from the EUR balance before it;
+    the USD row's balance_currency comes from its USD chain, never from balance_eur.
     """
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
@@ -1038,10 +1029,10 @@ async def test_update_transaction_no_date_change_non_eur_auto_calc_no_balance_cu
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_update_transaction_no_date_change_delta_non_eur_no_balance_currency(client, db_session):
+async def test_update_transaction_no_date_change_delta_non_eur_balance_currency_from_usd_chain(client, db_session):
     """
-    Branch 322->326 false: in the else branch (no date change), when delta != 0
-    AND balance_eur is not None AND currency != 'EUR', balance_currency is NOT set.
+    An amount edit without a date change shifts balance_eur by the delta; the USD row's
+    balance_currency is rebuilt in USD (issue #213), never copied from balance_eur.
     """
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker

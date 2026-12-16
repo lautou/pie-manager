@@ -41,7 +41,7 @@ export async function getTaskStatus(taskId: string): Promise<TaskStatus> {
 // ── GitHub update check ───────────────────────────────────────────────────
 
 export interface GitHubUpdateStatus {
-  status: 'never' | 'up_to_date' | 'update_available' | 'no_token' | 'error';
+  status: 'never' | 'up_to_date' | 'update_available' | 'error';
   current_version: string | null;
   latest_version: string | null;
   release_url: string | null;

@@ -17,10 +17,8 @@ can't regress a working badge back into an 'error' state.
 
 lautou/pie-manager is a public repository, so the unauthenticated GitHub API is used
 directly — no token, no rate-limit concern at a once-per-6h check frequency (well under the
-60 requests/hour unauthenticated cap). The frontend's GitHubUpdateStatus.status type also
-allows 'no_token', anticipating an optional PAT for a higher rate limit; not needed here and
-deliberately not implemented, since no version of the check this app performs can ever
-require it.
+60 requests/hour unauthenticated cap). An early version stored an optional token in the
+`github_api_token` setting; nothing ever read it and migration ff55aa66bb77 deletes it.
 """
 
 import json

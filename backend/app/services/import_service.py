@@ -225,20 +225,21 @@ def _parse_numeric_field(raw: dict, field: str, errors: list[str]) -> Optional[f
         return None
 
 
-def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
-    """Pure function: maps one raw spreadsheet row to a resolved transaction or errors.
-    Never touches the database — duplicate detection happens separately, after every row
-    has been independently resolved."""
-    errors: list[str] = []
-    warnings: list[str] = []
-
+def _resolve_sens(raw: dict, errors: list[str]) -> tuple[object, Optional[SensRule]]:
+    """Looks up the row's Sens in SENS_RULES (None and an error when unknown)."""
     sens = _clean_str(raw.get("Sens"))
     rule = SENS_RULES.get(sens) if isinstance(sens, str) else None
     if rule is None:
         errors.append(
             f"Sens '{_display(sens)}' invalide — valeurs autorisées : {', '.join(SENS_RULES)}."
         )
+    return sens, rule
 
+
+def _resolve_portfolio_and_broker(
+    raw: dict, ref: ReferenceData, errors: list[str]
+) -> tuple[Optional[Portfolio], Optional[Broker]]:
+    """Resolves Portefeuille and Compte by name; the broker must be attached to the portfolio."""
     portfolio_name = _clean_str(raw.get("Portefeuille"))
     portfolio = ref.portfolios_by_name.get(portfolio_name) if portfolio_name else None
     if portfolio is None:
@@ -262,7 +263,13 @@ def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
                 f"Le compte '{_display(broker_name)}' n'est pas rattaché au portefeuille '{_display(portfolio_name)}'."
             )
             broker = None
+    return portfolio, broker
 
+
+def _resolve_product(
+    raw: dict, ref: ReferenceData, sens: object, rule: Optional[SensRule], errors: list[str]
+) -> tuple[object, Optional[Product]]:
+    """Resolves the Ticker and checks its product kind matches what the Sens expects."""
     ticker = _clean_str(raw.get("Ticker"))
     product = ref.products_by_ticker.get(ticker) if ticker else None
     if product is None:
@@ -283,13 +290,11 @@ def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
                 f"Le Sens '{_display(sens)}' n'est pas compatible avec le ticker '{_display(ticker)}' "
                 f"(attendu : {TICKER_KIND_LABELS[kind]})."
             )
+    return ticker, product
 
-    quantity_input = _parse_numeric_field(raw, "Quantité", errors)
-    price_input = _parse_numeric_field(raw, "Prix unitaire", errors)
-    rate_input = _parse_numeric_field(raw, "Taux de change", errors)
-    courtage_input = _parse_numeric_field(raw, "Courtage (EUR)", errors) or 0.0
-    ttf_input = _parse_numeric_field(raw, "TTF (EUR)", errors) or 0.0
 
+def _parse_row_date(raw: dict, errors: list[str]) -> Optional[Date]:
+    """Parses the Date cell, appending an error (and returning None) when missing or invalid."""
     try:
         tx_date = _parse_date(raw.get("Date"))
         if tx_date is None:
@@ -297,59 +302,117 @@ def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
     except ValueError:
         errors.append(f"Date '{raw.get('Date')}' invalide.")
         tx_date = None
+    return tx_date
+
+
+def _apply_quantity_and_price_rule(
+    rule: SensRule,
+    sens: object,
+    quantity_input: Optional[float],
+    price_input: Optional[float],
+    errors: list[str],
+) -> tuple[Optional[float], Optional[float]]:
+    """Checks Quantité and Prix unitaire against the Sens rule, returning them with the rule's
+    fixed/default values applied."""
+    if rule.qty_fixed is not None:
+        if quantity_input is not None and abs(quantity_input - rule.qty_fixed) > FLOAT_TOL:
+            errors.append(f"Quantité doit valoir {rule.qty_fixed} (ou être vide) pour le Sens '{sens}'.")
+        quantity_input = rule.qty_fixed
+    elif quantity_input is None or quantity_input <= 0:
+        errors.append("Quantité doit être un nombre strictement positif.")
+
+    if rule.price_mode == "forced_one":
+        if price_input is not None and abs(price_input - 1.0) > FLOAT_TOL:
+            errors.append(f"Prix unitaire doit valoir 1.0 (ou être vide) pour le Sens '{sens}'.")
+        price_input = 1.0
+    elif rule.price_mode == "optional_zero":
+        if price_input is None:
+            price_input = 0.0
+        elif price_input < 0:
+            errors.append("Prix unitaire ne peut pas être négatif.")
+    else:  # as_entered
+        if price_input is None or price_input <= 0:
+            errors.append("Prix unitaire doit être un nombre strictement positif.")
+    return quantity_input, price_input
+
+
+def _check_legacy_fee_amounts(
+    rule: SensRule,
+    sens: object,
+    courtage_input: float,
+    ttf_input: float,
+    product: Optional[Product],
+    ticker: object,
+    errors: list[str],
+    warnings: list[str],
+) -> None:
+    """Checks the legacy Courtage (EUR)/TTF (EUR) columns against the Sens rule."""
+    if courtage_input < 0:
+        errors.append("Courtage (EUR) ne peut pas être négatif.")
+    elif courtage_input > 0 and not rule.courtage_allowed:
+        errors.append(f"Courtage (EUR) doit être nul pour le Sens '{sens}'.")
+
+    if ttf_input < 0:
+        errors.append("TTF (EUR) ne peut pas être négatif.")
+    elif ttf_input > 0 and not rule.ttf_allowed:
+        errors.append(f"TTF (EUR) doit être nul pour le Sens '{sens}'.")
+    elif ttf_input > 0 and product is not None and not product.is_ttf_eligible:
+        warnings.append(
+            f"TTF (EUR) renseignée mais le produit '{ticker}' n'est pas marqué éligible TTF."
+        )
+
+
+def _check_currency_and_rate(
+    ticker: str, product: Product, devise: object, rate_input: Optional[float], errors: list[str]
+) -> Optional[float]:
+    """Checks Devise against the product's expected currency and the exchange rate against it,
+    returning the rate (1.0 when left blank on a EUR row)."""
+    expected_currency = _expected_currency(ticker, product)
+    if devise != expected_currency:
+        errors.append(
+            f"Devise '{_display(devise)}' incorrecte pour '{ticker}' — attendu '{expected_currency}'."
+        )
+    if rate_input is None:
+        if expected_currency == "EUR":
+            rate_input = 1.0
+        else:
+            errors.append("Taux de change requis pour une devise non-EUR.")
+    elif rate_input <= 0:
+        errors.append("Taux de change doit être strictement positif.")
+    elif expected_currency == "EUR" and abs(rate_input - 1.0) > FLOAT_TOL:
+        errors.append("Taux de change doit valoir 1.0 pour une transaction en EUR.")
+    return rate_input
+
+
+def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
+    """Pure function: maps one raw spreadsheet row to a resolved transaction or errors.
+    Never touches the database — duplicate detection happens separately, after every row
+    has been independently resolved."""
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    sens, rule = _resolve_sens(raw, errors)
+    portfolio, broker = _resolve_portfolio_and_broker(raw, ref, errors)
+    ticker, product = _resolve_product(raw, ref, sens, rule, errors)
+
+    quantity_input = _parse_numeric_field(raw, "Quantité", errors)
+    price_input = _parse_numeric_field(raw, "Prix unitaire", errors)
+    rate_input = _parse_numeric_field(raw, "Taux de change", errors)
+    courtage_input = _parse_numeric_field(raw, "Courtage (EUR)", errors) or 0.0
+    ttf_input = _parse_numeric_field(raw, "TTF (EUR)", errors) or 0.0
+
+    tx_date = _parse_row_date(raw, errors)
 
     devise = _clean_str(raw.get("Devise"))
 
     if rule is not None:
-        if rule.qty_fixed is not None:
-            if quantity_input is not None and abs(quantity_input - rule.qty_fixed) > FLOAT_TOL:
-                errors.append(f"Quantité doit valoir {rule.qty_fixed} (ou être vide) pour le Sens '{sens}'.")
-            quantity_input = rule.qty_fixed
-        elif quantity_input is None or quantity_input <= 0:
-            errors.append("Quantité doit être un nombre strictement positif.")
-
-        if rule.price_mode == "forced_one":
-            if price_input is not None and abs(price_input - 1.0) > FLOAT_TOL:
-                errors.append(f"Prix unitaire doit valoir 1.0 (ou être vide) pour le Sens '{sens}'.")
-            price_input = 1.0
-        elif rule.price_mode == "optional_zero":
-            if price_input is None:
-                price_input = 0.0
-            elif price_input < 0:
-                errors.append("Prix unitaire ne peut pas être négatif.")
-        else:  # as_entered
-            if price_input is None or price_input <= 0:
-                errors.append("Prix unitaire doit être un nombre strictement positif.")
-
-        if courtage_input < 0:
-            errors.append("Courtage (EUR) ne peut pas être négatif.")
-        elif courtage_input > 0 and not rule.courtage_allowed:
-            errors.append(f"Courtage (EUR) doit être nul pour le Sens '{sens}'.")
-
-        if ttf_input < 0:
-            errors.append("TTF (EUR) ne peut pas être négatif.")
-        elif ttf_input > 0 and not rule.ttf_allowed:
-            errors.append(f"TTF (EUR) doit être nul pour le Sens '{sens}'.")
-        elif ttf_input > 0 and product is not None and not product.is_ttf_eligible:
-            warnings.append(
-                f"TTF (EUR) renseignée mais le produit '{ticker}' n'est pas marqué éligible TTF."
-            )
+        quantity_input, price_input = _apply_quantity_and_price_rule(
+            rule, sens, quantity_input, price_input, errors
+        )
+        _check_legacy_fee_amounts(rule, sens, courtage_input, ttf_input, product, ticker, errors, warnings)
 
     if product is not None:
-        expected_currency = _expected_currency(ticker, product)
-        if devise != expected_currency:
-            errors.append(
-                f"Devise '{_display(devise)}' incorrecte pour '{ticker}' — attendu '{expected_currency}'."
-            )
-        if rate_input is None:
-            if expected_currency == "EUR":
-                rate_input = 1.0
-            else:
-                errors.append("Taux de change requis pour une devise non-EUR.")
-        elif rate_input <= 0:
-            errors.append("Taux de change doit être strictement positif.")
-        elif expected_currency == "EUR" and abs(rate_input - 1.0) > FLOAT_TOL:
-            errors.append("Taux de change doit valoir 1.0 pour une transaction en EUR.")
+        rate_input = _check_currency_and_rate(ticker, product, devise, rate_input, errors)
 
     if errors:
         return RowResult(row_number=row_number, status="error", sens=sens, errors=errors, warnings=warnings)

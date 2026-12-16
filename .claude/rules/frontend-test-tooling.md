@@ -98,9 +98,9 @@ continuing on the next line, even once the general upstream fix chain
 ([oxc-project/oxc#20549](https://github.com/oxc-project/oxc/issues/20549) → `oxc` 0.123.0 →
 `rolldown` 1.0.0-rc.13 → `vite@8.0.8`) has shipped. **Fix: move the comment to be the immediate
 leading line of the specific property/expression that contains the branch**, not before an
-outer wrapper several tokens/lines away — e.g. `useSortable({ data, defaultCol: 'x', /* v8
-ignore next -- @preserve */ getValue: (a, col) => ... })` with the comment directly above
-`getValue`, not above the whole `useSortable(...)` call. If a future `v8 ignore next` addition
+outer wrapper several tokens/lines away — e.g. `useColumnSort(data, byValue(/* v8 ignore
+next -- @preserve */ (a, col) => ...), 'x')` with the comment directly above the `getValue`
+arrow passed to `byValue`, not above the whole `useColumnSort(...)` call. If a future `v8 ignore next` addition
 shows a branch/statement coverage gap that disappears when temporarily removing the surrounding
 multi-line expression, check comment placement mid-expression first before assuming a new
 upstream regression.

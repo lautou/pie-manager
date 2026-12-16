@@ -832,6 +832,16 @@ is just the map of where tests live and which CI job runs them.)
 - CI/CD: `ci.yml` job `validate` runs TypeScript + vitest + coverage (no DB); `ci.yml` job
   `integration-tests` runs full pytest with ephemeral PostgreSQL.
 
+**Workflow hardening rules** (apply to any new step or workflow):
+- Pin every action to a full commit SHA with its tag as a comment (`@<sha> # v7.0.1`);
+  Dependabot's `github-actions` entry bumps both.
+- Each workflow sets `permissions: contents: read` at the top, since the repository default
+  token is read-write; only a job that publishes a release raises its own permissions.
+- `actions/checkout` uses `persist-credentials: false`, except in the release job that
+  pushes `CHANGELOG.md`.
+- The Go version lives only in the two installer `go.mod` files; `setup-go` reads it with
+  `go-version-file`. Keep both modules on the same supported Go release.
+
 **Expected noise in `integration-tests`' Postgres service container**: `WARNING: no usable
 system locales were found` (Alpine ships no locale data, Postgres falls back to `C`, harmless —
 no locale-sensitive collation in this app's schema/queries) and `initdb: warning: enabling

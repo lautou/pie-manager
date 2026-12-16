@@ -13,6 +13,7 @@ import { extractApiErrorMessage } from '../../utils/errors';
 import { valueLabel } from '../../utils/valueLabels';
 import { useColumnSort } from '../../hooks/useColumnSort';
 import ProductFormModal, { EMPTY_FORM, type ProductForm } from './ProductFormModal';
+import { compareText } from '../../utils/compare';
 
 type ProductSortCol = 'ticker' | 'name' | 'category' | 'currency';
 
@@ -39,7 +40,7 @@ export default function ProductManager() {
   const [compositionTicker, setCompositionTicker] = useState<string | null>(null);
 
   const { sorted: sortedProducts, toggle: toggleSort, indicator: ind } = useColumnSort<Product, ProductSortCol>(
-    products, (a, b, col) => (a[col] as string).localeCompare(b[col] as string), 'ticker',
+    products, (a, b, col) => compareText(a[col] as string, b[col] as string), 'ticker',
   );
 
   const openAdd = () => { setForm(EMPTY_FORM); setFormError(''); setEditingProduct(null); setModalMode('add'); };

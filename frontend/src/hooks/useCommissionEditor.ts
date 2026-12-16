@@ -8,6 +8,7 @@ import { useUpdateAllowedTickers, useUpdateCommissionSchedule, useUpdateFXCommis
 import type { CommissionTier, Product } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
 import i18n from '../i18n';
+import { compareText } from '../utils/compare';
 
 export type CommissionEditMode = 'commission' | 'tickers' | 'fx';
 
@@ -35,11 +36,11 @@ export function useCommissionEditor(allProducts: Product[]) {
   const tickersAvailable = allProducts
     .filter(p => !selectedTickers.includes(p.ticker))
     .filter(p => !tickerFilterLeft || p.ticker.includes(tickerFilterLeft.toUpperCase()) || p.name.toLowerCase().includes(tickerFilterLeft.toLowerCase()))
-    .sort((a, b) => a.ticker.localeCompare(b.ticker));
+    .sort((a, b) => compareText(a.ticker, b.ticker));
   const tickersAllowed = allProducts
     .filter(p => selectedTickers.includes(p.ticker))
     .filter(p => !tickerFilterRight || p.ticker.includes(tickerFilterRight.toUpperCase()) || p.name.toLowerCase().includes(tickerFilterRight.toLowerCase()))
-    .sort((a, b) => a.ticker.localeCompare(b.ticker));
+    .sort((a, b) => compareText(a.ticker, b.ticker));
   const tickersUnknown = selectedTickers.filter(t => !allProducts.find(p => p.ticker === t));
   const addTicker = (t: string) => setSelectedTickers(s => [...s, t]);
   const removeTicker = (t: string) => setSelectedTickers(s => s.filter(x => x !== t));

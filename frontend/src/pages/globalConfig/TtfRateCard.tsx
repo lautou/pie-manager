@@ -2,8 +2,9 @@
 /** "Taux TTF" card: edits the `ttf_rate` system setting (stored as a fraction, typed in %). */
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardBody, CardTitle } from '@patternfly/react-core';
+import { Alert, Card, CardBody, CardTitle } from '@patternfly/react-core';
 import { useSystemSetting, useSetSystemSetting } from '../../api/queries';
+import { extractApiErrorMessage } from '../../utils/errors';
 
 export default function TtfRateCard() {
   const { t } = useTranslation();
@@ -11,6 +12,7 @@ export default function TtfRateCard() {
   const setSettingMutation = useSetSystemSetting();
   const [ttfRate, setTtfRate] = useState<string>('0.40');
   const [ttfSaved, setTtfSaved] = useState(false);
+  const [ttfError, setTtfError] = useState('');
 
   useEffect(() => {
     if (ttfSetting?.value) {
@@ -19,7 +21,13 @@ export default function TtfRateCard() {
   }, [ttfSetting]);
 
   const saveTTF = async () => {
-    await setSettingMutation.mutateAsync({ key: 'ttf_rate', value: String(parseFloat(ttfRate) / 100) });
+    setTtfError('');
+    try {
+      await setSettingMutation.mutateAsync({ key: 'ttf_rate', value: String(parseFloat(ttfRate) / 100) });
+    } catch (e) {
+      setTtfError(extractApiErrorMessage(e, t('error.saveError')));
+      return;
+    }
     setTtfSaved(true);
     setTimeout(() => setTtfSaved(false), 2000);
   };
@@ -51,6 +59,7 @@ export default function TtfRateCard() {
             {setSettingMutation.isPending ? `${t('common.save')}…` : ttfSaved ? `✓ ${t('common.save')}` : t('common.save')}
           </button>
         </div>
+        {ttfError && <Alert variant="danger" isInline title={t('error.saveFailed')} style={{ marginTop: '0.75rem' }}>{ttfError}</Alert>}
         <p style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.5rem' }}>
           {t('configGenerale.ttfCard.current')}
         </p>

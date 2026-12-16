@@ -237,10 +237,10 @@ async def test_rebalancing_legacy_pool_with_value_blocks_injection_only(client, 
 
 
 @pytest.mark.asyncio
-async def test_rebalancing_manuel_asset_uses_price_as_total_value(client, db_session):
+async def test_rebalancing_gold_asset_uses_price_as_total_value(client, db_session):
     """
-    Manuel category assets (OR.PHYSIQUE): price in asset_prices IS the total
-    portfolio value, not a per-unit price. Lines 493-495: val += price_eur.
+    Or physique assets (OR.PHYSIQUE): price in asset_prices IS the position's total value,
+    not a per-unit price.
     """
     uid = await async_create_portfolio(client, f"reb-manuel-{id(db_session)}")
     account = Broker(name="Test", currency="EUR")
@@ -255,7 +255,13 @@ async def test_rebalancing_manuel_asset_uses_price_as_total_value(client, db_ses
     db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
     db_session.add(PoolProduct(pool_id=pool.id, ticker=ticker))
 
-    # Manuel: price = total value (e.g. 8000€ worth of gold)
+    # A held position (a buy): a sold-out one is worth nothing
+    db_session.add(Transaction(
+        portfolio_id=uid, account_id=account.id, date=date(2025, 3, 1), type="Actif", ticker=ticker,
+        currency="EUR", exchange_rate=1.0, quantity=-1.0, unit_price=8000.0, unit_price_eur=8000.0,
+        total_amount=-8000.0, total_amount_eur=-8000.0,
+    ))
+    # Or physique: price = total value (e.g. 8000€ worth of gold)
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 4, 1),
                               price=8000.0, currency="EUR", source="manual"))
     await db_session.flush()

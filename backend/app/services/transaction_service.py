@@ -434,6 +434,42 @@ async def _sync_linked_fees(
         await _create_fee_transaction(db, tx, ticker, amount, currency)
 
 
+async def _enter_running_balances(db: AsyncSession, tx: Transaction) -> None:
+    """Gives a newly added row its running balances and shifts the later rows' by its amount.
+
+    balance_eur continues the account's chain (set unless given); balance_currency mirrors it
+    on an EUR row and continues the currency's own chain on a non-EUR row. A free share
+    Attribution never gets one: it moved no cash, even though total_amount_eur may carry a
+    recorded fair-value cost basis for WACOP (see _contributes_to_ledger); it displays "—".
+
+    The shift covers a row entered after the fact (a missing fee, a backfilled trade): every
+    later balance must move by the same amount.
+    """
+    if not _contributes_to_ledger(tx.operation):
+        return
+    if tx.balance_eur is None:
+        prev_balance = await _prev_balance_eur(db, tx.account_id, tx.portfolio_id, tx.date, tx.id)
+        if prev_balance is not None:
+            tx.balance_eur = _no_neg_zero(r2(prev_balance + tx.total_amount_eur))
+            if tx.currency == "EUR" and tx.balance_currency is None:
+                tx.balance_currency = tx.balance_eur
+            # total_amount = quantity × unit_price in the row's own currency
+            elif tx.balance_currency is None and _tracks_currency_balance(tx):
+                prev_curr_balance = await _prev_balance_currency(
+                    db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id,
+                )
+                if prev_curr_balance is not None:
+                    tx.balance_currency = _no_neg_zero(r2(prev_curr_balance + tx.total_amount))
+
+    if tx.total_amount_eur != 0:
+        await _propagate_balance_eur_delta(db, tx.account_id, tx.portfolio_id, tx.date, tx.id, tx.total_amount_eur)
+    if (tx.currency != "EUR" and tx.balance_currency is not None and tx.total_amount != 0
+            and _tracks_currency_balance(tx)):
+        await _propagate_balance_currency_delta(
+            db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id, tx.total_amount,
+        )
+
+
 async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> Transaction:
     """Everything create_transaction does up to (but not including) commit/refresh/snapshot
     trigger. Extracted so the bulk-import feature can call this once per row inside a single
@@ -465,41 +501,7 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
     db.add(tx)
     await db.flush()  # get tx.id before updating account and balance
 
-    # Auto-calculate balance_eur (Contrevaleur solde EUR) when not provided.
-    # Find the most recent transaction for this account that has a known balance,
-    # then add the current transaction's amount on top. A free share Attribution
-    # never gets a balance_eur/balance_currency — it never moved any cash, even
-    # though total_amount_eur may carry a recorded fair-value cost basis for WACOP
-    # (see _contributes_to_ledger). It stays None and displays "—" in the UI.
-    if tx.balance_eur is None and _contributes_to_ledger(tx.operation):
-        prev_balance = await _prev_balance_eur(db, tx.account_id, tx.portfolio_id, tx.date, tx.id)
-        if prev_balance is not None:
-            tx.balance_eur = _no_neg_zero(r2(prev_balance + tx.total_amount_eur))
-            # For EUR transactions, balance_currency equals balance_eur
-            if tx.currency == "EUR" and tx.balance_currency is None:
-                tx.balance_currency = tx.balance_eur
-            # For non-EUR transactions, compute balance_currency as a running sum in
-            # the native currency. total_amount = quantity × unit_price in that currency.
-            elif tx.balance_currency is None and _tracks_currency_balance(tx):
-                prev_curr_balance = await _prev_balance_currency(
-                    db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id,
-                )
-                if prev_curr_balance is not None:
-                    tx.balance_currency = _no_neg_zero(r2(prev_curr_balance + tx.total_amount))
-
-    # Retroactive update: propagate this transaction's amount to all SUBSEQUENT
-    # transactions for the same account that have a known balance_eur.
-    # Use case: adding a missing transaction from the past (e.g. a fee entered
-    # after the fact). The subsequent balance_eur values must shift by the same delta.
-    if tx.total_amount_eur != 0 and _contributes_to_ledger(tx.operation):
-        await _propagate_balance_eur_delta(db, tx.account_id, tx.portfolio_id, tx.date, tx.id, tx.total_amount_eur)
-    # Retroactive update for non-EUR balance_currency: propagate to subsequent
-    # transactions in the same currency on the same account.
-    if (tx.currency != "EUR" and tx.balance_currency is not None and tx.total_amount != 0
-            and _contributes_to_ledger(tx.operation) and _tracks_currency_balance(tx)):
-        await _propagate_balance_currency_delta(
-            db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id, tx.total_amount,
-        )
+    await _enter_running_balances(db, tx)
 
     # Any transaction moves its wallet (deposit, buy, sell, fee, dividend), see cash_service
     await apply_transaction_cash(db, tx)
@@ -526,21 +528,9 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
         )
         db.add(sibling)
         await db.flush()
-        # Calculate balance_eur for the sibling (same logic as main transaction).
-        # A sibling of an Attribution parent never gets a balance_eur either (see
-        # _contributes_to_ledger).
-        if _contributes_to_ledger(sibling.operation):
-            prev_sib_balance = await _prev_balance_eur(db, sibling.account_id, sibling.portfolio_id, sibling.date, sibling.id)
-            if prev_sib_balance is not None:
-                sibling.balance_eur = _no_neg_zero(r2(prev_sib_balance + sibling.total_amount_eur))
-                if sibling.currency == "EUR":
-                    sibling.balance_currency = sibling.balance_eur
-                elif _tracks_currency_balance(sibling):
-                    prev_sib_curr_balance = await _prev_balance_currency(
-                        db, sibling.account_id, sibling.portfolio_id, sibling.currency, sibling.date, sibling.id,
-                    )
-                    if prev_sib_curr_balance is not None:
-                        sibling.balance_currency = _no_neg_zero(r2(prev_sib_curr_balance + sibling.total_amount))
+        # Same balances as any new row, including the shift of every later row's balance: a
+        # backfilled multi-execution order must move them by each execution, not just the first.
+        await _enter_running_balances(db, sibling)
         await apply_transaction_cash(db, sibling)
 
     # Linked fee rows, each on its own FRAIS.* product (never the parent asset's ticker) so

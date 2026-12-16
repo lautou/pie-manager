@@ -32,7 +32,9 @@ def compute_pool_values(
     Rules:
     - Cash products (LIQUIDITE.*) are skipped (tracked separately via account cash wallets).
     - Or physique instrument type: price in asset_prices IS the total value of the
-      asset (physical gold), not a per-unit price.
+      asset (physical gold), not a per-unit price, counted only while the position is held
+      (like price_service.position_value_eur): a sold-out position is worth nothing even
+      though its last total-value price remains.
     - All other instrument types: value = qty * price_eur.
     - Tickers with no price data are skipped (contribute 0).
 
@@ -60,11 +62,12 @@ def compute_pool_values(
                 continue
             price, price_currency = price_tuple
             price_eur = _to_eur(price, price_currency, spot_rates)
+            qty = positions.get(ticker, 0.0)
             if instrument_type == "Or physique":
                 # Price stores the TOTAL value of the physical asset (not per unit)
-                pool_val += price_eur
+                if qty > 0:
+                    pool_val += price_eur
             else:
-                qty = positions.get(ticker, 0.0)
                 pool_val += qty * price_eur
         pool_values[pool.id] = pool_val
     return pool_values

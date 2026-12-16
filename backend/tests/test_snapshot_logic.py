@@ -355,10 +355,10 @@ async def test_daily_snapshot_skips_liquidite_euro(db_session):
 
 
 @pytest.mark.asyncio
-async def test_daily_snapshot_manuel_category_uses_price_as_total(db_session):
+async def test_daily_snapshot_gold_uses_price_as_total(db_session):
     """
-    'Manuel' category: price in asset_prices IS the total value (lines 46-49).
-    qty is irrelevant — only price matters.
+    Or physique: the price in asset_prices IS the position's total value, counted while the
+    position is held (a buy, quantity -1), whatever the quantity.
     """
     uid, aid, pool_id = await _setup_portfolio(db_session)
     manuel_ticker = f"OR.PHYS.{uid}"
@@ -370,9 +370,9 @@ async def test_daily_snapshot_manuel_category_uses_price_as_total(db_session):
     db_session.add(Transaction(
         portfolio_id=uid, account_id=aid, date=snap_date,
         type="Actif", ticker=manuel_ticker, currency="EUR",
-        exchange_rate=1.0, quantity=1.0,
+        exchange_rate=1.0, quantity=-1.0,
         unit_price=15_000.0, unit_price_eur=15_000.0,
-        total_amount=15_000.0, total_amount_eur=15_000.0,
+        total_amount=-15_000.0, total_amount_eur=-15_000.0,
     ))
     db_session.add(AssetPrice(ticker=manuel_ticker, date=snap_date, price=15_000.0, currency="EUR", source="manual"))
     await db_session.flush()

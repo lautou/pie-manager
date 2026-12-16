@@ -434,6 +434,19 @@ describe('RatioIndicatorChart', () => {
     expect(tooltip).toHaveTextContent('105.00');
   });
 
+  it('a brush drag clears the hover crosshair, so it does not come back once the zoom ends', () => {
+    render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
+    const container = getChartContainer();
+    fireEvent.mouseMove(container, { clientX: 780 });
+    expect(screen.getByTestId('crosshair-tooltip')).toBeInTheDocument();
+    fireEvent.mouseDown(container, { clientX: 100 });
+    fireEvent.mouseMove(container, { clientX: 400 });
+    fireEvent.mouseUp(container);
+    // No mouse move since the drag ended: the old crosshair must not reappear.
+    expect(screen.queryByTestId('crosshair-tooltip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('crosshair-line')).not.toBeInTheDocument();
+  });
+
   it('hovering near the start of the plot area shows the nearest (first) data point', () => {
     render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
     const container = getChartContainer();

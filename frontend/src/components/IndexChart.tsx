@@ -150,13 +150,18 @@ export default function IndexChart({
     setIsManuallyZoomed(true);
   };
 
+  // The x range the pointer maps onto, for the brush zoom and the crosshair alike: the total
+  // series, or a strategy series when the total one is empty (e.g. in the strategy view).
+  const baseData = totalIndexData.length ? totalIndexData : offIndexData.length ? offIndexData : defIndexData;
+  const visibleRange = visibleTimeRange(zoomIndex?.x, seriesTimeRange(baseData, timeOfPoint));
+
   const { pointer, startBrush, dragBrush, endBrush, cancelBrush, onZoomDomainChange } = useChartZoom({
     chartRef: indexChartRef,
     brush, setBrush,
     createBrush: (x) => ({ startX: x, endX: x, active: true, chartId: 'index' as const }),
     paddingLeft: CHART_PADDING_LEFT,
     paddingRight: CHART_PADDING_RIGHT,
-    visibleRange: visibleTimeRange(zoomIndex?.x, seriesTimeRange(totalIndexData, timeOfPoint)),
+    visibleRange,
     onBrushZoom: (start, end) => applyZoom({ x: [start, end] }),
     onContainerZoom: applyZoom,
   });
@@ -169,9 +174,7 @@ export default function IndexChart({
     // Update brush drag if active; the crosshair only shows while not dragging a brush
     if (dragBrush(xPx)) { setCrosshair(null); return; }
 
-    const baseData = totalIndexData.length ? totalIndexData : offIndexData.length ? offIndexData : defIndexData;
-    const range = visibleTimeRange(zoomIndex?.x, seriesTimeRange(baseData, timeOfPoint));
-    const tMs = range && pointerTime(xPx, width, CHART_PADDING_LEFT, CHART_PADDING_RIGHT, range);
+    const tMs = visibleRange && pointerTime(xPx, width, CHART_PADDING_LEFT, CHART_PADDING_RIGHT, visibleRange);
     if (tMs === null) { setCrosshair(null); return; }
 
     const findNearest = (data: { x: Date; y: number }[]): { x: Date; y: number } | null =>

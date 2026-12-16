@@ -44,6 +44,7 @@ import { TRANSACTION_TYPES, cashTicker, isCashTicker } from '../utils/transactio
 import { currencyColors, legendCurrencies } from '../utils/currencyColors';
 import { useTransactionForm, defaultExecRow } from '../hooks/useTransactionForm';
 import FeeLinesEditor from '../components/FeeLinesEditor';
+import EcbRateButton from '../components/EcbRateButton';
 import { totalFeesEur } from '../utils/feeLines';
 
 // Use centralized fr-FR formatters
@@ -272,6 +273,9 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
                 }}
                 style={{ width: '140px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
               />
+              {!isEurCurrency && (
+                <EcbRateButton currency={form.currency} date={form.date} onRate={(rate) => setField('exchange_rate', rate)} />
+              )}
             </FormGroup>
           )}
         </>

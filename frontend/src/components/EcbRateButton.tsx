@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// "ECB rate" button next to a transaction's exchange rate field: on click only, fills the field
+// with the ECB reference rate of the transaction's date (the last business day before, on a
+// weekend or holiday) and says which day it comes from. The broker's own rate always wins
+// when the statement shows one (see CLAUDE.md, "Exchange rate").
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@patternfly/react-core';
+import { fetchEcbRate } from '../api/queries';
+import { extractApiErrorMessage } from '../utils/errors';
+import { formatDate } from '../utils/format';
+
+interface Props {
+  currency: string;
+  date: string;
+  onRate: (rate: number) => void;
+}
+
+export default function EcbRateButton({ currency, date, onRate }: Props) {
+  const { t } = useTranslation();
+  const [loading, setLoading] = useState(false);
+  const [note, setNote] = useState<{ text: string; isError: boolean } | null>(null);
+
+  const handleClick = async () => {
+    setLoading(true);
+    setNote(null);
+    try {
+      const found = await fetchEcbRate(currency, date);
+      onRate(found.rate);
+      setNote({
+        text: t('transactions.ecbRateNote', { date: formatDate(found.ecb_date), value: found.ecb_value, currency }),
+        isError: false,
+      });
+    } catch (err) {
+      setNote({ text: extractApiErrorMessage(err, t('transactions.ecbRateError')), isError: true });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div style={{ marginTop: '0.25rem' }}>
+      <Button variant="link" isInline size="sm" onClick={handleClick} isDisabled={loading || !currency || !date}>
+        {t('transactions.ecbRate')}
+      </Button>
+      {note && (
+        <div style={{ fontSize: '0.75rem', color: note.isError ? '#C9190B' : '#6A6E73' }}>{note.text}</div>
+      )}
+    </div>
+  );
+}

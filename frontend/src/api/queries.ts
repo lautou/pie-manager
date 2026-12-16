@@ -118,6 +118,20 @@ export async function updateBrokerDefaultFeesAPI(brokerId: number, tickers: stri
   return (await apiClient.put<Broker>(`/api/brokers/${brokerId}/default-fees`, { default_fee_tickers: tickers })).data;
 }
 
+// ECB reference rate of a currency on a date (or the last business day before), as EUR per
+// unit. Only fetched when the user clicks the form's "ECB rate" button: the recorded rate stays
+// the broker's contractual one.
+export interface EcbRate {
+  currency: string;
+  rate: number;
+  ecb_value: number;
+  ecb_date: string;
+}
+
+export async function fetchEcbRate(currency: string, date: string): Promise<EcbRate> {
+  return (await apiClient.get<EcbRate>('/api/prices/ecb-rate', { params: { currency, date } })).data;
+}
+
 export async function deleteBrokerAPI(brokerId: number): Promise<void> {
   await apiClient.delete(`/api/brokers/${brokerId}`);
 }

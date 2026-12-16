@@ -247,7 +247,10 @@
       "eurEquivalent": "≈ {{amount}}",
       "empty": "Aucun frais"
     },
-    "walletLabel": "Liquidités {{currency}}"
+    "walletLabel": "Liquidités {{currency}}",
+    "ecbRate": "Taux BCE du jour",
+    "ecbRateNote": "Taux de référence BCE du {{date}} : 1 EUR = {{value}} {{currency}}",
+    "ecbRateError": "Taux BCE indisponible"
   },
   "import": {
     "title": "Import de transactions",

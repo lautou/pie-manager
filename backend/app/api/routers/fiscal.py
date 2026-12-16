@@ -21,6 +21,7 @@ from app.models.fiscal import FiscalCarryForward
 from app.models.broker import Broker
 from app.models.portfolio_account import PortfolioAccount
 from app.api.deps import get_or_404
+from app.services.cash_service import is_forex_ticker
 
 router = APIRouter(tags=["fiscal"])
 
@@ -109,8 +110,8 @@ async def delete_carry_forward(
 
 # ── Current-year realized PV (CTO only, excl. JPYEUR=X) ──────────────────────
 
-# Tickers excluded from fiscal PV computation (movable property, different tax regime)
-_FISCAL_EXCLUDED_TICKERS = {"JPYEUR=X", "USDEUR=X", "GBPEUR=X", "CHFEUR=X"}
+# Forex positions (any XXXEUR=X ticker, see cash_service.is_forex_ticker) are excluded from
+# fiscal PV computation: movable property, different tax regime.
 
 
 class FiscalPvDetail(BaseModel):
@@ -175,7 +176,7 @@ async def _get_loss_harvesting_candidates(
     for cto_id in cto_ids:
         cto_pv = await compute_capital_gains(db, portfolio_id, account_id=cto_id, force_include_fees=True)
         for t in cto_pv.tickers:
-            if t.ticker in _FISCAL_EXCLUDED_TICKERS or t.qty_held <= 0:
+            if is_forex_ticker(t.ticker) or t.qty_held <= 0:
                 continue
             per_account.append({
                 "account_id": cto_id,
@@ -259,7 +260,7 @@ async def get_current_year_pv(
     year_str = str(fiscal_year)
     details: list[FiscalPvDetail] = []
     for ticker_data in pv_data.tickers:
-        if ticker_data.ticker in _FISCAL_EXCLUDED_TICKERS:
+        if is_forex_ticker(ticker_data.ticker):
             continue
         for ev in ticker_data.events:
             ev_year = ev.date[:4] if isinstance(ev.date, str) else str(ev.date)[:4]

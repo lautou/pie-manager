@@ -42,6 +42,8 @@ class TransactionOut(BaseModel):
     total_amount_eur: float
     balance_currency: Optional[float]
     balance_eur: Optional[float]
+    # The cash wallet this row moved (None: forex position or share grant), issue #186
+    cash_currency: Optional[str] = None
     fractional_parent_id: Optional[int]
     linked_transaction_id: Optional[int]
     operation: Optional[str] = None

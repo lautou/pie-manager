@@ -48,6 +48,10 @@ class Transaction(Base):
     # Running balance on the account in native currency and EUR
     balance_currency: Mapped[float | None] = mapped_column(Float, nullable=True)
     balance_eur: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Cash wallet this row moved (issue #186): its currency, or None when it moved no cash
+    # (forex-position row, share grant). Editing or deleting the row reverses this wallet,
+    # whatever the broker's wallets are now. See cash_service.settlement_currency.
+    cash_currency: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
     # Optional link to a paired transaction (e.g. EUR withdrawal that funded
     # a foreign-currency asset purchase, or the two legs of a forex swap).

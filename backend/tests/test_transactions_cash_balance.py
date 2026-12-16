@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Non-regression tests for cash_balance_eur auto-update on transaction create/update/delete:
+Non-regression tests for the EUR cash wallet auto-update on transaction create/update/delete:
 plain cash-affecting transactions (deposits, stock trades, dividends), forex-position
-exclusions (JPYEUR=X etc. never touch cash_balance_eur, only a EUR-denominated fee linked to
+exclusions (JPYEUR=X etc. never touch the EUR cash wallet, only a EUR-denominated fee linked to
 one does), Attribution's cash-neutral/no-running-balance behavior, and balance_eur/
 balance_currency auto-calculation and cross-transaction propagation.
 
 Split out of the former test_transactions.py — see test_transactions_crud.py's own header
 for the full split rationale and why each split file duplicates its own header.
 """
+from tests.helpers import eur_wallet, eur_cash
 import pytest
 from datetime import date, timedelta
 from sqlalchemy import select
@@ -20,13 +21,13 @@ _LAST_WEEK = (date.today() - timedelta(days=7)).isoformat()
 
 
 # ---------------------------------------------------------------------------
-# cash_balance_eur auto-update — applies to all transaction types
+# the EUR cash wallet auto-update — applies to all transaction types
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_create_transaction_updates_cash_balance(client, db_session):
     """
-    Creating ANY transaction updates account.cash_balance_eur by total_amount_eur.
+    Creating ANY transaction updates the account's EUR wallet by total_amount_eur.
     - LIQUIDITE.EURO deposit (+40€) → cash increases
     - Stock buy (-1500€) → cash decreases
     - Dividend (+40€) → cash increases
@@ -44,7 +45,7 @@ async def test_create_transaction_updates_cash_balance(client, db_session):
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=507.83)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(507.83))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -61,12 +62,12 @@ async def test_create_transaction_updates_cash_balance(client, db_session):
     assert r.status_code == 201
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(507.83 + 40.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(507.83 + 40.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_delete_transaction_restores_cash_balance(client, db_session):
-    """Deleting any transaction restores cash_balance_eur (generic, not LIQUIDITE.EURO-specific)."""
+    """Deleting any transaction restores the EUR cash wallet (generic, not LIQUIDITE.EURO-specific)."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -79,7 +80,7 @@ async def test_delete_transaction_restores_cash_balance(client, db_session):
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=200.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(200.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -96,18 +97,18 @@ async def test_delete_transaction_restores_cash_balance(client, db_session):
     assert r_create.status_code == 201
     tx_id = r_create.json()["id"]
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(300.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(300.0, abs=0.01)
 
     r_del = await client.delete(f"/api/transactions/{tx_id}")
     assert r_del.status_code == 204
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(200.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(200.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_stock_buy_decreases_cash_balance(client, db_session):
-    """Buying a stock (negative total_amount_eur) decreases cash_balance_eur."""
+    """Buying a stock (negative total_amount_eur) decreases the EUR cash wallet."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -120,7 +121,7 @@ async def test_stock_buy_decreases_cash_balance(client, db_session):
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=1000.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(1000.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -137,13 +138,13 @@ async def test_stock_buy_decreases_cash_balance(client, db_session):
 
     # total_amount_eur = -5 × 150 × 0.92 = -690 EUR → cash decreases
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(1000.0 + (-5.0 * 150.0 * 0.92), abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0 + (-5.0 * 150.0 * 0.92), abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_multiple_same_day_liquidite_transactions_cumulate(client, db_session):
     """
-    Multiple LIQUIDITE.EURO transactions on the same day all update cash_balance_eur.
+    Multiple LIQUIDITE.EURO transactions on the same day all update the EUR cash wallet.
     Adding +40€ then +160€ → balance increases by 200€ total.
     """
     from app.models.portfolio import Portfolio
@@ -158,7 +159,7 @@ async def test_multiple_same_day_liquidite_transactions_cumulate(client, db_sess
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=100.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(100.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -178,17 +179,17 @@ async def test_multiple_same_day_liquidite_transactions_cumulate(client, db_sess
     })
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(300.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(300.0, abs=0.01)
 
 
 # ---------------------------------------------------------------------------
-# cash_balance_eur — forex-position transactions (JPYEUR=X etc.) are excluded
+# the EUR cash wallet — forex-position transactions (JPYEUR=X etc.) are excluded
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_create_forex_position_buy_does_not_change_cash_balance(client, db_session):
     """
-    Buying a currency-pair position (JPYEUR=X) must NOT change cash_balance_eur:
+    Buying a currency-pair position (JPYEUR=X) must NOT change the EUR cash wallet:
     it's a conversion (EUR wallet -> JPY holding), not a real EUR cash flow. The
     EUR side is captured separately by a manually-entered LIQUIDITE.EUR transaction.
     """
@@ -204,7 +205,7 @@ async def test_create_forex_position_buy_does_not_change_cash_balance(client, db
     account = Broker(name="Revolut", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=100.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(100.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -221,12 +222,12 @@ async def test_create_forex_position_buy_does_not_change_cash_balance(client, db
     assert r.status_code == 201
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(100.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(100.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_create_forex_position_sell_does_not_change_cash_balance(client, db_session):
-    """Selling a currency-pair position (negative quantity) also leaves cash_balance_eur untouched."""
+    """Selling a currency-pair position (negative quantity) also leaves the EUR cash wallet untouched."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -239,7 +240,7 @@ async def test_create_forex_position_sell_does_not_change_cash_balance(client, d
     account = Broker(name="Revolut", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=42.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(42.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -256,12 +257,12 @@ async def test_create_forex_position_sell_does_not_change_cash_balance(client, d
     assert r.status_code == 201
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(42.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(42.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_fractional_sibling_forex_position_does_not_change_cash_balance(client, db_session):
-    """A fractional sibling execution on a forex-pair order also leaves cash_balance_eur untouched."""
+    """A fractional sibling execution on a forex-pair order also leaves the EUR cash wallet untouched."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -274,7 +275,7 @@ async def test_fractional_sibling_forex_position_does_not_change_cash_balance(cl
     account = Broker(name="Revolut", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=250.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(250.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -294,14 +295,14 @@ async def test_fractional_sibling_forex_position_does_not_change_cash_balance(cl
     assert r.status_code == 201
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(250.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(250.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_fee_linked_to_forex_position_still_changes_cash_balance(client, db_session):
     """
     A EUR-denominated fee (e.g. Revolut FX commission) linked to a JPYEUR=X buy
-    is a real cash cost and must still reduce cash_balance_eur, even though the
+    is a real cash cost and must still reduce the EUR cash wallet, even though the
     parent transaction itself is a forex position (skipped for cash purposes).
     """
     from app.models.portfolio import Portfolio
@@ -318,7 +319,7 @@ async def test_fee_linked_to_forex_position_still_changes_cash_balance(client, d
     account = Broker(name="Revolut", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=100.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(100.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -347,12 +348,12 @@ async def test_fee_linked_to_forex_position_still_changes_cash_balance(client, d
 
     # The forex buy itself contributes nothing; only the 5€ fee reduces cash
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(100.0 - 5.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(100.0 - 5.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_delete_forex_position_transaction_is_noop_on_cash_balance(client, db_session):
-    """Deleting a forex-position transaction is symmetric: it never touched cash_balance_eur, so removing it doesn't either."""
+    """Deleting a forex-position transaction is symmetric: it never touched the EUR cash wallet, so removing it doesn't either."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -365,7 +366,7 @@ async def test_delete_forex_position_transaction_is_noop_on_cash_balance(client,
     account = Broker(name="Revolut", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=0.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(0.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -382,18 +383,18 @@ async def test_delete_forex_position_transaction_is_noop_on_cash_balance(client,
     assert r_create.status_code == 201
     tx_id = r_create.json()["id"]
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(0.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(0.0, abs=0.01)
 
     r_del = await client.delete(f"/api/transactions/{tx_id}")
     assert r_del.status_code == 204
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(0.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(0.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_update_forex_position_transaction_does_not_change_cash_balance(client, db_session):
-    """Changing a forex-position transaction's quantity/rate must not affect cash_balance_eur."""
+    """Changing a forex-position transaction's quantity/rate must not affect the EUR cash wallet."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -406,7 +407,7 @@ async def test_update_forex_position_transaction_does_not_change_cash_balance(cl
     account = Broker(name="Revolut", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=17.5)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(17.5))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -423,7 +424,7 @@ async def test_update_forex_position_transaction_does_not_change_cash_balance(cl
     assert r_create.status_code == 201
     tx_id = r_create.json()["id"]
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(17.5, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(17.5, abs=0.01)
 
     r_update = await client.put(f"/api/transactions/{tx_id}", json={
         "portfolio_id": uid, "account_id": aid,
@@ -434,7 +435,7 @@ async def test_update_forex_position_transaction_does_not_change_cash_balance(cl
     assert r_update.status_code == 200
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(17.5, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(17.5, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -442,7 +443,7 @@ async def test_create_attribution_does_not_change_cash_balance_or_get_a_running_
     """
     A free share Attribution's total_amount_eur may carry a recorded fair-value
     cost basis (used by WACOP), but no real cash changes hands: it must not touch
-    cash_balance_eur, and its own balance_eur/balance_currency must stay null so
+    the EUR cash wallet, and its own balance_eur/balance_currency must stay null so
     the UI displays "—" instead of a bogus running balance.
     """
     from app.models.portfolio import Portfolio
@@ -457,7 +458,7 @@ async def test_create_attribution_does_not_change_cash_balance_or_get_a_running_
     account = Broker(name="BourseDirect PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=1000.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(1000.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -478,7 +479,7 @@ async def test_create_attribution_does_not_change_cash_balance_or_get_a_running_
     assert body["balance_currency"] is None
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(1000.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -498,7 +499,7 @@ async def test_fractional_sibling_attribution_does_not_get_a_running_balance(cli
     account = Broker(name="BourseDirect PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=1000.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(1000.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -527,12 +528,12 @@ async def test_fractional_sibling_attribution_does_not_get_a_running_balance(cli
     assert siblings[0].balance_currency is None
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(1000.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_delete_attribution_transaction_is_noop_on_cash_balance(client, db_session):
-    """Deleting an Attribution never touched cash_balance_eur, so removing it doesn't either."""
+    """Deleting an Attribution never touched the EUR cash wallet, so removing it doesn't either."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -546,7 +547,7 @@ async def test_delete_attribution_transaction_is_noop_on_cash_balance(client, db
     db_session.add(account)
     await db_session.flush()
     initial_balance = 1000.0
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=initial_balance)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(initial_balance))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -568,12 +569,12 @@ async def test_delete_attribution_transaction_is_noop_on_cash_balance(client, db
     assert r_del.status_code == 204
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(initial_balance, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(initial_balance, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_update_attribution_amount_does_not_change_cash_balance(client, db_session):
-    """Changing an Attribution's price (same date) must not touch cash_balance_eur
+    """Changing an Attribution's price (same date) must not touch the EUR cash wallet
     or propagate any running-balance delta to other transactions."""
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
@@ -587,7 +588,7 @@ async def test_update_attribution_amount_does_not_change_cash_balance(client, db
     account = Broker(name="BourseDirect PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=1000.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(1000.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -610,7 +611,7 @@ async def test_update_attribution_amount_does_not_change_cash_balance(client, db
     assert r_update.json()["balance_eur"] is None
 
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(1000.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -630,7 +631,7 @@ async def test_update_attribution_date_does_not_recompute_or_propagate_balance(c
     account = Broker(name="BourseDirect PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=1000.0))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(1000.0)))
     await db_session.flush()
     aid = account.id
 
@@ -689,7 +690,7 @@ async def test_create_transaction_auto_calculates_balance_eur(client, db_session
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=507.83))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(507.83)))
     await db_session.flush()
     aid = account.id
 
@@ -852,7 +853,7 @@ async def test_update_transaction_auto_calculates_balance_eur_when_null(client, 
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=507.83))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(507.83)))
     await db_session.flush()
     aid = account.id
 

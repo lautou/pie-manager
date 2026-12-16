@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import logging
 from decimal import Decimal, ROUND_HALF_UP
 from datetime import date
 from typing import Optional
@@ -8,9 +9,15 @@ from sqlalchemy.orm import aliased
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.broker import Broker
 from app.models.price import AssetPrice
 from app.models.product import Product
 from app.models.transaction import Transaction
+
+logger = logging.getLogger(__name__)
+# Currencies already reported as having no EUR rate, so the warning shows once per process
+# rather than once per converted price.
+_missing_rate_warned: set[str] = set()
 
 
 def r2(val: float) -> float:
@@ -23,18 +30,35 @@ def r2(val: float) -> float:
     return float(Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _rate_currency(currency: str) -> str:
+    """The currency whose EUR rate converts a price in `currency` (pence use the pound's)."""
+    return "GBP" if currency == "GBp" else currency
+
+
 async def get_active_tickers(db: AsyncSession) -> list[tuple[str, str]]:
-    """Returns list of (ticker, currency) for non-manual, non-fee products."""
+    """Returns list of (ticker, currency) for non-manual, non-fee products, including the
+    `<CUR>EUR=X` rate of every non-EUR currency a product is priced in or a broker holds cash
+    in (issue #186): without it, _to_eur leaves an amount in that currency unconverted.
+
+    A rate with no product yet gets one (flushed, the caller commits): asset_prices rows
+    reference products, so the price sync couldn't store it otherwise."""
+    currencies = {_rate_currency(c) for c in (await db.execute(select(Product.currency).distinct())).scalars()}
+    for main, extra in (await db.execute(select(Broker.currency, Broker.cash_currencies))).all():
+        currencies.update([main, *(extra or [])])
+    rate_tickers = {f"{c}EUR=X": c for c in currencies - {"EUR"}}
+    existing = set((await db.execute(select(Product.ticker).where(Product.ticker.in_(rate_tickers)))).scalars())
+    for ticker, currency in sorted(rate_tickers.items()):
+        if ticker not in existing:
+            db.add(Product(ticker=ticker, name=f"{currency}/EUR", category="Actif", instrument_type="Cash", currency="EUR"))
+    await db.flush()
+
     result = await db.execute(
         select(Product.ticker, Product.currency).where(
             Product.category != "Frais",
             or_(Product.instrument_type != "Or physique", Product.instrument_type.is_(None)),
         )
     )
-    tickers = []
-    for ticker, currency in result.all():
-        tickers.append((ticker, currency))
-    return tickers
+    return [(ticker, currency) for ticker, currency in result.all()]
 
 
 async def upsert_price(
@@ -69,12 +93,18 @@ async def get_price_on_date(
     return (row.price, row.currency) if row else None
 
 
+# Below this, a summed quantity is float noise from fractional rows, not a position: SUM() over
+# a fully sold position can return -1.6e-15 or +1.6e-15 depending on the query plan's row order.
+HELD_QTY_EPSILON = 1e-9
+
+
 def held_quantity(raw_qty: float, instrument_type: str | None) -> float:
     """Convert a raw (signed) summed transaction quantity into a non-negative "units held"
     figure, per this app's sign convention: Cash instruments accumulate positive on deposit
     (raw_qty already means "held"), everything else accumulates negative on buy (so
-    held = -raw_qty)."""
-    return max(0.0, raw_qty) if instrument_type == "Cash" else max(0.0, -raw_qty)
+    held = -raw_qty). A residue below HELD_QTY_EPSILON counts as nothing held."""
+    held = raw_qty if instrument_type == "Cash" else -raw_qty
+    return held if held > HELD_QTY_EPSILON else 0.0
 
 
 def position_value_eur(held: float, price_eur: float, instrument_type: str | None) -> float:
@@ -197,8 +227,9 @@ def _to_eur(price: float, currency: str, spot_rates: dict[str, float]) -> float:
     """Convert a price to EUR using known spot rates (from asset_prices for forex tickers).
 
     Handles GBp (pence) → GBP → EUR conversion automatically.
-    Falls back to returning the price unchanged if no rate is available (logs no warning
-    at import time; callers should log when rate is missing).
+    Falls back to returning the price unchanged if no rate is available, and logs a warning
+    the first time a currency has none (the price sync fetches every currency's rate, see
+    get_active_tickers).
     """
     if currency == "EUR":
         return price
@@ -210,5 +241,7 @@ def _to_eur(price: float, currency: str, spot_rates: dict[str, float]) -> float:
     rate = spot_rates.get(rate_key)
     if rate is not None:
         return price * rate
-    # No conversion rate available — return as-is (caller should log a warning)
+    if currency not in _missing_rate_warned:
+        _missing_rate_warned.add(currency)
+        logger.warning("No %s rate known: amounts in %s are counted unconverted", rate_key, currency)
     return price

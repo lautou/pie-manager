@@ -22,7 +22,25 @@ from app.models.price import AssetPrice
 from app.models.transaction import Transaction
 from app.models.snapshot import DailySnapshot
 from app.models.portfolio_account import PortfolioAccount
+from app.models.account_cash_balance import AccountCashBalance
 from app.models.macro_indicator import MacroSeriesPrice
+
+def eur_wallet(balance: float) -> list[AccountCashBalance]:
+    """cash_balances for a new PortfolioAccount holding `balance` in its EUR wallet."""
+    return [AccountCashBalance(currency="EUR", balance=balance)]
+
+
+async def wallet_balance(db, portfolio_id: int, broker_id: int, currency: str = "EUR") -> float:
+    """Current balance of one account wallet, read fresh from the database (0 if the
+    wallet has no row yet)."""
+    w = await db.get(AccountCashBalance, (portfolio_id, broker_id, currency), populate_existing=True)
+    return w.balance if w is not None else 0.0
+
+
+async def eur_cash(db, pa: PortfolioAccount) -> float:
+    """The EUR wallet balance of an account, read fresh from the database."""
+    return await wallet_balance(db, pa.portfolio_id, pa.broker_id)
+
 
 # ---------------------------------------------------------------------------
 # Shared fixture/seed helpers for the country/sector-performance and equity-premium
@@ -156,7 +174,7 @@ async def full_dashboard_setup(db, suffix: str) -> dict:
     account = Broker(name="Degiro", currency="EUR")
     db.add(account)
     await db.flush()
-    db.add(PortfolioAccount(portfolio_id=portfolio_id, broker_id=account.id, cash_balance_eur=1000.0))
+    db.add(PortfolioAccount(portfolio_id=portfolio_id, broker_id=account.id, cash_balances=eur_wallet(1000.0)))
     await db.flush()
 
     # Ensure LIQUIDITE.EURO product exists (may already exist from a previous test)

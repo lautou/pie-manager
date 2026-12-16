@@ -7,6 +7,7 @@ linked Frais rows when their parent transaction is removed.
 Split out of the former test_transactions.py — see test_transactions_crud.py's own header
 for the full split rationale and why each split file duplicates its own header.
 """
+from tests.helpers import eur_wallet, eur_cash
 import pytest
 from datetime import date
 
@@ -36,7 +37,7 @@ async def test_create_actif_with_courtage_creates_linked_frais(client, db_sessio
     account = Broker(name="Degiro", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=1000.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(1000.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -66,10 +67,10 @@ async def test_create_actif_with_courtage_creates_linked_frais(client, db_sessio
     assert f.ticker == "FRAIS.COURTAGE.EUR"
     assert f.total_amount_eur == pytest.approx(-0.99, abs=0.001)
 
-    # cash_balance_eur reduced by buy amount + courtage
+    # the EUR cash wallet reduced by buy amount + courtage
     await db_session.refresh(pa)
     expected_balance = 1000.0 + (-9.0 * 77.42) - 0.99
-    assert pa.cash_balance_eur == pytest.approx(expected_balance, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(expected_balance, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -89,7 +90,7 @@ async def test_create_actif_with_courtage_and_ttf(client, db_session):
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=2000.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(2000.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -123,7 +124,7 @@ async def test_create_actif_with_courtage_and_ttf(client, db_session):
     # cash balance reduced by all 3 amounts
     await db_session.refresh(pa)
     expected = 2000.0 + (-5.0 * 180.0) - 1.90 - 3.60
-    assert pa.cash_balance_eur == pytest.approx(expected, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(expected, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -205,7 +206,7 @@ async def test_delete_actif_also_deletes_linked_frais(client, db_session):
     account = Broker(name="Degiro", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=initial_balance)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(initial_balance))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -246,7 +247,7 @@ async def test_delete_actif_also_deletes_linked_frais(client, db_session):
 
     # Cash balance should be fully restored
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(initial_balance, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(initial_balance, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -332,7 +333,7 @@ async def test_update_actif_replaces_linked_frais(client, db_session):
     assert len(res.scalars().all()) == 2
 
     await db_session.refresh(pa)
-    balance_after_create = pa.cash_balance_eur
+    balance_after_create = (await eur_cash(db_session, pa))
 
     # Now update: change courtage to 2.50€, remove TTF (0€)
     r2 = await client.put(f"/api/transactions/{parent_id}", json={
@@ -351,7 +352,7 @@ async def test_update_actif_replaces_linked_frais(client, db_session):
     # cash balance: was reduced by 1.90+3.20=5.10, now reduced by 2.50 → net delta = +2.60
     await db_session.refresh(pa)
     expected = balance_after_create + (1.90 + 3.20) - 2.50  # reverse old, apply new
-    assert pa.cash_balance_eur == pytest.approx(expected, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(expected, abs=0.01)
 
 
 @pytest.mark.asyncio

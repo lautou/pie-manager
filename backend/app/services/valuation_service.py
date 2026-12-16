@@ -14,6 +14,7 @@ from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.cash_service import is_cash_ticker
 from app.services.price_service import _to_eur, get_price_on_date
 
 
@@ -29,7 +30,7 @@ def compute_pool_values(
     Compute {pool_id: value_eur} from pre-loaded price and position data.
 
     Rules:
-    - LIQUIDITE.EURO is skipped (tracked separately via account cash balances).
+    - Cash products (LIQUIDITE.*) are skipped (tracked separately via account cash wallets).
     - Or physique instrument type: price in asset_prices IS the total value of the
       asset (physical gold), not a per-unit price.
     - All other instrument types: value = qty * price_eur.
@@ -51,8 +52,8 @@ def compute_pool_values(
     for pool in pools:
         pool_val = 0.0
         for ticker in tickers_by_pool.get(pool.id, []):
-            if ticker == "LIQUIDITE.EURO":
-                continue  # Liquidity tracked separately via account cash balances
+            if is_cash_ticker(ticker):
+                continue  # Liquidity tracked separately via account cash wallets
             instrument_type = product_instrument_types.get(ticker, "")
             price_tuple = prices.get(ticker)
             if price_tuple is None:

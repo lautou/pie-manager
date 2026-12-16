@@ -13,7 +13,7 @@ from app.models.transaction import Transaction
 from app.models.snapshot import DailySnapshot, MonthlySnapshot
 from app.models.portfolio_account import PortfolioAccount
 
-from tests.helpers import create_portfolio as async_create_portfolio, full_dashboard_setup as _full_setup
+from tests.helpers import create_portfolio as async_create_portfolio, full_dashboard_setup as _full_setup, eur_wallet
 
 
 # ---------------------------------------------------------------------------
@@ -173,7 +173,7 @@ async def test_dashboard_pools_with_no_products_uses_empty_prices(client, db_ses
     account = Broker(name="Test", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=500.0))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(500.0)))
     await db_session.flush()
 
     # Ensure LIQUIDITE.EURO product exists and add a cash deposit transaction
@@ -228,7 +228,7 @@ async def test_dashboard_liquidite_euro_in_pool_is_skipped(client, db_session):
     account = Broker(name="Test", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=1000.0))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(1000.0)))
     await db_session.flush()
 
     liq_ticker = "LIQUIDITE.EURO"
@@ -394,7 +394,7 @@ async def test_dashboard_total_zero_gives_zero_current_pct(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# _get_liquidity_eur regression — must use cash_balance_eur, not LIQUIDITE.EURO
+# _get_liquidity_eur regression — must use the EUR cash wallet, not LIQUIDITE.EURO
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -404,9 +404,9 @@ async def test_liquidity_uses_account_cash_balance_not_liquidite_transactions(cl
     returning all historical deposits (~209 k€) instead of the real current
     cash balance (~547 €).
 
-    The fix uses SUM(account.cash_balance_eur) which is the same source as the
+    The fix uses the sum of the accounts' cash wallets which is the same source as the
     Comptes page.  This test verifies:
-    - liquidity_eur = SUM(cash_balance_eur) across accounts
+    - liquidity_eur = sum of the cash wallets across accounts
     - NOT the sum of LIQUIDITE.EURO transactions
     """
     uid = id(db_session)
@@ -419,8 +419,8 @@ async def test_liquidity_uses_account_cash_balance_not_liquidite_transactions(cl
     acc2 = Broker(name="Degiro", currency="EUR")
     db_session.add_all([acc1, acc2])
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=acc1.id, cash_balance_eur=500.00))
-    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=acc2.id, cash_balance_eur=47.49))
+    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=acc1.id, cash_balances=eur_wallet(500.00)))
+    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=acc2.id, cash_balances=eur_wallet(47.49)))
     await db_session.flush()
 
     # Add a pool so the dashboard endpoint doesn't return early
@@ -448,10 +448,10 @@ async def test_liquidity_uses_account_cash_balance_not_liquidite_transactions(cl
     assert r.status_code == 200
     data = r.json()
 
-    # Must reflect cash_balance_eur total (547.49), NOT the LIQUIDITE.EURO sum (100 000)
+    # Must reflect the EUR cash wallet total (547.49), NOT the LIQUIDITE.EURO sum (100 000)
     assert abs(data["liquidity_eur"] - 547.49) < 0.01, (
-        f"Expected ~547.49 (sum of cash_balance_eur) but got {data['liquidity_eur']}. "
-        "Regression: _get_liquidity_eur must use account.cash_balance_eur, "
+        f"Expected ~547.49 (sum of the cash wallets) but got {data['liquidity_eur']}. "
+        "Regression: _get_liquidity_eur must use the account cash wallets, "
         "not LIQUIDITE.EURO transaction sum."
     )
 

@@ -10,6 +10,7 @@ from app.core.database import get_db
 from app.models import Product
 from app.models.transaction import Transaction
 from app.api.deps import get_or_404, ensure_unreferenced
+from app.core.errors import error_detail
 
 router = APIRouter(tags=["products"])
 
@@ -75,7 +76,7 @@ async def create_product(body: ProductCreate, db: AsyncSession = Depends(get_db)
 async def update_product(
     ticker: str, body: ProductUpdate, db: AsyncSession = Depends(get_db)
 ):
-    product = await get_or_404(db, Product.ticker, ticker, "Product not found")
+    product = await get_or_404(db, Product.ticker, ticker, "product.not_found", "Product not found")
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(product, field, value)
     await db.commit()
@@ -85,10 +86,12 @@ async def update_product(
 
 @router.delete("/{ticker}", status_code=204)
 async def delete_product(ticker: str, db: AsyncSession = Depends(get_db)):
-    product = await get_or_404(db, Product.ticker, ticker, "Product not found")
+    product = await get_or_404(db, Product.ticker, ticker, "product.not_found", "Product not found")
     await ensure_unreferenced(
         db, Transaction.ticker, ticker,
-        lambda n: f"This product is used in {n} transaction(s) and cannot be deleted.",
+        lambda n: error_detail(
+            "product.in_use", "This product is used in {count} transaction(s) and cannot be deleted.", count=n,
+        ),
     )
     await db.delete(product)
     await db.commit()

@@ -283,7 +283,7 @@ async def test_create_non_actif_with_fee_lines_is_rejected(client, db_session):
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 9.99}],
     })
     assert r.status_code == 400
-    assert "only allowed on an Actif" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "fee.not_allowed"
     res = await db_session.execute(select(TxModel).where(TxModel.portfolio_id == uid))
     assert res.scalars().all() == []
 

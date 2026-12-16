@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 from typing import Optional
 from datetime import date, datetime
 
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.services.holdings_service import list_priced_holdings
 from app.services.etf_holdings_service import get_composition
@@ -64,7 +65,7 @@ async def get_ticker_composition(ticker: str, db: AsyncSession = Depends(get_db)
     """Top-10 holdings + sector weightings for one ticker — see the "click a ticker" modal."""
     composition = await get_composition(db, ticker)
     if composition is None:
-        raise HTTPException(status_code=404, detail="Product not found")
+        raise api_error(404, "product.not_found", "Product not found")
     return composition
 
 

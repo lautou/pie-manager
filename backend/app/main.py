@@ -11,6 +11,7 @@ from app.api.routers import sector_performance
 from app.api.routers import equity_premium
 from app.api.routers import bond_performance
 from app.core.config import settings
+from app.core.errors import ApiError, api_error_handler
 from app.frontend import mount_frontend
 
 
@@ -84,6 +85,7 @@ app = FastAPI(
     lifespan=lifespan,
     redirect_slashes=False,   # prevent 307 redirects on missing trailing slashes
 )
+app.add_exception_handler(ApiError, api_error_handler)
 
 app.add_middleware(
     CORSMiddleware,

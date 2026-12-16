@@ -4,7 +4,7 @@ import json
 from datetime import date, timedelta, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, UploadFile, File
 from sqlalchemy import text
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -12,6 +12,7 @@ from pgqueuer import Queries
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import api_error
 from app.tasks import job_runs
 from app.services.backup_service import dump_database, restore_dump
 from app.core.database import get_db
@@ -87,9 +88,9 @@ async def fill_missing_snapshots_endpoint(queries: Queries = Depends(get_pgq_que
 async def trigger_recompute(body: RecomputeRequest, queries: Queries = Depends(get_pgq_queries)):
     end = body.end_date or yesterday()
     if end > yesterday():
-        raise HTTPException(status_code=400, detail=f"end_date cannot exceed yesterday ({yesterday()})")
+        raise api_error(400, "admin.end_date_after_yesterday", "end_date cannot exceed yesterday ({yesterday})", yesterday=yesterday().isoformat())
     if body.start_date > end:
-        raise HTTPException(status_code=400, detail="start_date must be before end_date")
+        raise api_error(400, "admin.start_after_end", "start_date must be before end_date")
 
     # Created here (not inside the PgQueuer entrypoint) so the client gets a pollable task_id
     # back immediately, even before the job is picked up — see snapshots.py's
@@ -103,7 +104,7 @@ async def trigger_recompute(body: RecomputeRequest, queries: Queries = Depends(g
         await queries.enqueue("recompute_snapshots_range", payload=payload)
     except Exception as exc:
         await job_runs.finish_run(run_id, status="failed", error=str(exc)[:200])
-        raise HTTPException(status_code=503, detail="Job queue unavailable") from exc
+        raise api_error(503, "job.queue_unavailable", "Job queue unavailable") from exc
     return {"task_id": str(run_id)}
 
 
@@ -112,7 +113,7 @@ async def get_task_status(task_id: str):
     try:
         run_id = int(task_id)
     except ValueError:
-        raise HTTPException(status_code=404, detail="Task not found")
+        raise api_error(404, "admin.task_not_found", "Task not found")
     run = await job_runs.get_by_id(run_id)
     return TaskStatus(task_id=task_id, **job_runs.to_task_status_dict(run))
 
@@ -125,7 +126,7 @@ async def get_setting(key: str, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(SystemSetting).where(SystemSetting.key == key))
     setting = result.scalar_one_or_none()
     if not setting:
-        raise HTTPException(status_code=404, detail="Setting not found.")
+        raise api_error(404, "admin.setting_not_found", "Setting not found.")
     return {"key": setting.key, "value": setting.value}
 
 
@@ -164,7 +165,7 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         await db.execute(text("SELECT 1"))
         return {"status": "healthy"}
     except Exception:
-        raise HTTPException(status_code=503, detail="Database unavailable")
+        raise api_error(503, "admin.database_unavailable", "Database unavailable")
 
 
 # ── Version ───────────────────────────────────────────────────────────────

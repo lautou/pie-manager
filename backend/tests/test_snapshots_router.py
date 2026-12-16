@@ -421,6 +421,11 @@ async def test_create_monthly_snapshot_no_daily_returns_422(client, db_session):
     r = await client.post("/api/snapshots/monthly",
                           json={"portfolio_id": uid, "date": "2025-06-30"})
     assert r.status_code == 422
+    assert r.json()["detail"] == {
+        "code": "snapshot.no_daily_snapshot",
+        "message": "No daily snapshot for this portfolio on 2025-06-30",
+        "params": {"date": "2025-06-30"},
+    }
 
 
 # ---------------------------------------------------------------------------

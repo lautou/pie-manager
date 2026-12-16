@@ -63,7 +63,7 @@ async def test_validate_missing_transactions_sheet_returns_400(client, db_sessio
     content = _make_xlsx([], sheet_name="Autre")
     r = await client.post("/api/transactions/import/validate", files=_upload_files(content))
     assert r.status_code == 400
-    assert "Transactions" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "import.missing_sheet"
 
 
 @pytest.mark.asyncio
@@ -73,7 +73,7 @@ async def test_validate_corrupt_non_xlsx_file_returns_400_not_500(client, db_ses
     subclass, so this exercises the normalization in parse_uploaded_workbook."""
     r = await client.post("/api/transactions/import/validate", files=_upload_files(b"not an excel file at all"))
     assert r.status_code == 400
-    assert "illisible" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "import.unreadable_file"
 
 
 @pytest.mark.asyncio
@@ -111,7 +111,7 @@ async def test_validate_skips_fully_blank_rows(client, db_session):
 async def test_validate_zero_byte_file_returns_400_not_500(client, db_session):
     r = await client.post("/api/transactions/import/validate", files=_upload_files(b""))
     assert r.status_code == 400
-    assert "illisible" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "import.unreadable_file"
 
 
 @pytest.mark.asyncio

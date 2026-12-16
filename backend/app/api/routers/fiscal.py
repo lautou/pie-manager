@@ -10,7 +10,7 @@ DELETE /fiscal/carry-forward/{id}             → delete
 from __future__ import annotations
 
 from datetime import date
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.models.fiscal import FiscalCarryForward
 from app.api.deps import get_or_404
+from app.core.errors import api_error
 from app.services.fiscal_service import compute_current_year_pv
 
 router = APIRouter(tags=["fiscal"])
@@ -76,9 +77,9 @@ async def create_carry_forward(
         await db.refresh(entry)
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(
-            status_code=400,
-            detail=f"An entry already exists for tax year {body.tax_year} in this portfolio.",
+        raise api_error(
+            400, "fiscal.entry_exists",
+            "An entry already exists for tax year {tax_year} in this portfolio.", tax_year=body.tax_year,
         )
     return entry
 
@@ -89,7 +90,7 @@ async def update_carry_forward(
     body: CarryForwardUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    entry = await get_or_404(db, FiscalCarryForward.id, entry_id, "Entry not found.")
+    entry = await get_or_404(db, FiscalCarryForward.id, entry_id, "fiscal.entry_not_found", "Entry not found.")
     entry.amount_eur = body.amount_eur
     await db.commit()
     await db.refresh(entry)
@@ -101,7 +102,7 @@ async def delete_carry_forward(
     entry_id: int,
     db: AsyncSession = Depends(get_db),
 ):
-    entry = await get_or_404(db, FiscalCarryForward.id, entry_id, "Entry not found.")
+    entry = await get_or_404(db, FiscalCarryForward.id, entry_id, "fiscal.entry_not_found", "Entry not found.")
     await db.delete(entry)
     await db.commit()
 

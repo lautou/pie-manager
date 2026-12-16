@@ -24,6 +24,7 @@ from app.services.bond_performance_service import (
     update_bond_config,
 )
 from app.services.code_keyed_crud import crud_or_http
+from app.core.errors import error_detail
 
 router = APIRouter(tags=["bond-performance"])
 
@@ -97,12 +98,14 @@ async def post_bond_country(body: BondPerfConfigCreate, db: AsyncSession = Depen
 async def put_bond_country(code: str, body: BondPerfConfigUpdate, db: AsyncSession = Depends(get_db)):
     return await crud_or_http(update_bond_config(
         db, code, body.label, body.index_ticker, body.currency, body.index_label,
-    ), f"Unknown country: {code}")
+    ), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code))
 
 
 @router.delete("/bond-performance/countries/{code}", status_code=204)
 async def delete_bond_country_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(delete_bond_config(db, code), f"Unknown country: {code}")
+    await crud_or_http(
+        delete_bond_config(db, code), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code),
+    )
 
 
 # ---------------------------------------------------------------------------

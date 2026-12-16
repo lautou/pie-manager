@@ -135,7 +135,7 @@ async def test_delete_product_blocked_by_transaction(client, db_session):
 
     r = await client.delete(f"/api/products/{ticker}")
     assert r.status_code == 400
-    assert "transaction" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "product.in_use"
 
 
 # ---------------------------------------------------------------------------

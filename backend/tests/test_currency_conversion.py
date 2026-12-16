@@ -187,7 +187,7 @@ async def test_create_transaction_rejects_wrong_account_owner(client):
     })
 
     assert r.status_code == 400
-    assert "portfolio_id mismatch" in r.json()["detail"].lower() or "belong" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "transaction.broker_not_in_portfolio"
 
 
 @pytest.mark.asyncio

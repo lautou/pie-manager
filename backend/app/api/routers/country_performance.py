@@ -24,6 +24,7 @@ from app.services.country_performance_service import (
     update_country_config,
 )
 from app.services.code_keyed_crud import crud_or_http
+from app.core.errors import error_detail
 
 router = APIRouter(tags=["country-performance"])
 
@@ -97,12 +98,14 @@ async def post_country(body: CountryPerfConfigCreate, db: AsyncSession = Depends
 async def put_country(code: str, body: CountryPerfConfigUpdate, db: AsyncSession = Depends(get_db)):
     return await crud_or_http(update_country_config(
         db, code, body.label, body.index_ticker, body.currency, body.index_label,
-    ), f"Unknown country: {code}")
+    ), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code))
 
 
 @router.delete("/country-performance/countries/{code}", status_code=204)
 async def delete_country_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(delete_country_config(db, code), f"Unknown country: {code}")
+    await crud_or_http(
+        delete_country_config(db, code), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code),
+    )
 
 
 # ---------------------------------------------------------------------------

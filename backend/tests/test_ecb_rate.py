@@ -88,4 +88,4 @@ async def test_unreachable_ecb_is_a_502(client, ecb):
     ecb["handler"] = boom
     r = await client.get("/api/prices/ecb-rate", params={"currency": "USD", "date": "2026-03-02"})
     assert r.status_code == 502
-    assert "down" in r.json()["detail"]
+    assert r.json()["detail"]["params"] == {"error": "down"}

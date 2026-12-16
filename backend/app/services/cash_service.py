@@ -21,10 +21,10 @@ import re
 from datetime import date
 from typing import Iterable, Optional
 
-from fastapi import HTTPException
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import api_error
 from app.models import AccountCashBalance, Broker, PortfolioAccount, Product, Transaction
 from app.services.price_service import get_spot_rates, to_eur, r2
 
@@ -84,9 +84,9 @@ def settlement_currency(
         return tx_currency
     if broker.currency == "EUR":
         return "EUR"
-    raise HTTPException(
-        status_code=400,
-        detail=f"{broker.name} holds no {tx_currency} cash: add {tx_currency} to its currencies first",
+    raise api_error(
+        400, "cash.no_wallet", "{broker} holds no {currency} cash: add {currency} to its currencies first",
+        broker=broker.name, currency=tx_currency,
     )
 
 
@@ -114,9 +114,10 @@ def check_forex_position_allowed(broker: Broker, ticker: str, tx_type: str) -> N
         return
     currency = ticker[:3]
     if currency in broker_wallets(broker):
-        raise HTTPException(
-            status_code=400,
-            detail=f"{broker.name} holds {currency} cash: a {ticker} position can't be held on the same account",
+        raise api_error(
+            400, "cash.forex_position_conflict",
+            "{broker} holds {currency} cash: a {ticker} position can't be held on the same account",
+            broker=broker.name, currency=currency, ticker=ticker,
         )
 
 
@@ -242,17 +243,19 @@ async def check_wallets_change(db: AsyncSession, broker: Broker, new_wallets: li
             AccountCashBalance.broker_id == broker.id, AccountCashBalance.currency == currency,
         ))).scalars().all()
         if any(abs(r.balance) >= _ZERO_TOLERANCE for r in rows):
-            raise HTTPException(
-                status_code=400,
-                detail=f"{broker.name} still holds {currency} cash: bring the balance to zero before removing the {currency} wallet",
+            raise api_error(
+                400, "cash.wallet_not_empty",
+                "{broker} still holds {currency} cash: bring the balance to zero before removing the {currency} wallet",
+                broker=broker.name, currency=currency,
             )
         referenced = (await db.execute(select(Transaction.id).where(
             Transaction.account_id == broker.id, Transaction.cash_currency == currency,
         ).limit(1))).scalar_one_or_none()
         if referenced is not None:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Transactions on {broker.name} still use its {currency} cash: the {currency} wallet can't be removed",
+            raise api_error(
+                400, "cash.wallet_in_use",
+                "Transactions on {broker} still use its {currency} cash: the {currency} wallet can't be removed",
+                broker=broker.name, currency=currency,
             )
         for row in rows:
             await db.delete(row)
@@ -262,8 +265,9 @@ async def check_wallets_change(db: AsyncSession, broker: Broker, new_wallets: li
             Transaction.type != "Frais",
         ).limit(1))).scalar_one_or_none()
         if forex is not None:
-            raise HTTPException(
-                status_code=400,
-                detail=f"{broker.name} holds a {currency}EUR=X position: it can't also hold {currency} cash",
+            raise api_error(
+                400, "cash.wallet_forex_conflict",
+                "{broker} holds a {currency}EUR=X position: it can't also hold {currency} cash",
+                broker=broker.name, currency=currency,
             )
     await ensure_cash_products(db, [c for c in new_wallets if c != "EUR"])

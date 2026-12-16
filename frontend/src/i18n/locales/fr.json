@@ -977,5 +977,106 @@
       "Revenu": "Revenu",
       "Dépôt/Retrait": "Dépôt/Retrait"
     }
+  },
+  "apiErrors": {
+    "admin": {
+      "database_unavailable": "Base de données indisponible",
+      "end_date_after_yesterday": "La date de fin ne peut pas dépasser hier ({{yesterday}})",
+      "setting_not_found": "Réglage introuvable.",
+      "start_after_end": "La date de début doit précéder la date de fin",
+      "task_not_found": "Tâche introuvable"
+    },
+    "backup": {
+      "dump_failed": "Échec de pg_dump : {{error}}",
+      "dump_file_required": "Fichier .dump requis",
+      "file_too_small": "Fichier trop petit ou vide",
+      "launch_failed": "Impossible de lancer {{tool}} : {{error}}",
+      "reset_failed": "Impossible de réinitialiser le schéma avant la restauration : {{error}}",
+      "restore_failed": "Échec de la restauration : {{error}}"
+    },
+    "broker": {
+      "currency_required": "La devise ne peut pas être vide",
+      "has_transactions": "Suppression impossible : {{count}} transaction(s) sont liées à ce courtier.",
+      "invalid_currency": "« {{value}} » n'est pas un code devise à 3 lettres",
+      "is_cto_required": "L'indicateur CTO ne peut pas être vide",
+      "not_found": "Courtier introuvable",
+      "unknown_fee_products": "Produit(s) de frais inconnu(s) : {{tickers}}"
+    },
+    "cash": {
+      "forex_position_conflict": "{{broker}} détient des liquidités en {{currency}} : une position {{ticker}} ne peut pas être détenue sur le même compte",
+      "no_wallet": "{{broker}} ne détient pas de liquidités en {{currency}} : ajoutez d'abord {{currency}} à ses devises",
+      "wallet_forex_conflict": "{{broker}} détient une position {{currency}}EUR=X : il ne peut pas aussi détenir de liquidités en {{currency}}",
+      "wallet_in_use": "Des transactions de {{broker}} utilisent encore ses liquidités en {{currency}} : le portefeuille {{currency}} ne peut pas être retiré",
+      "wallet_not_empty": "{{broker}} détient encore des liquidités en {{currency}} : ramenez le solde à zéro avant de retirer le portefeuille {{currency}}"
+    },
+    "fee": {
+      "amount_not_positive": "Le montant des frais doit être positif ({{ticker}})",
+      "not_allowed": "Les frais liés ne sont autorisés que sur une transaction Actif autre qu'une Attribution",
+      "unknown_product": "Produit de frais inconnu : {{ticker}}",
+      "wrong_currency": "Les frais {{ticker}} sont en {{currency}} : des frais liés doivent être en EUR ou dans la devise de la transaction ({{tx_currency}})"
+    },
+    "fiscal": {
+      "entry_exists": "Une entrée existe déjà pour l'année fiscale {{tax_year}} dans ce portefeuille.",
+      "entry_not_found": "Entrée introuvable."
+    },
+    "import": {
+      "failed": "Échec de l'import : {{error}}",
+      "invalid_include_rows": "include_rows doit être une liste JSON de numéros de ligne.",
+      "missing_sheet": "Feuille « Transactions » introuvable dans le fichier.",
+      "row_invalid": "Ligne {{row}} : {{errors}}",
+      "row_not_found": "Ligne {{row}} : introuvable dans le fichier.",
+      "unreadable_file": "Fichier illisible : un fichier .xlsx valide est requis."
+    },
+    "indicators": {
+      "country_exists": "Le pays « {{code}} » existe déjà",
+      "invalid_country_code": "Code pays invalide : « {{code}} » (lettres minuscules, 2 à 3 caractères)",
+      "invalid_currency": "Devise invalide : « {{value}} » (ISO 4217 en majuscules, 3 lettres)",
+      "invalid_region_code": "Code région invalide : « {{code}} » (lettres minuscules, chiffres ou tiret bas, 2 à 20 caractères)",
+      "invalid_sector_code": "Code secteur invalide : « {{code}} » (lettres minuscules, 2 à 20 caractères)",
+      "last_premium_country": "Impossible de supprimer le dernier pays de la prime de risque actions",
+      "last_region": "Impossible de supprimer la dernière région",
+      "region_exists": "La région « {{code}} » existe déjà",
+      "sector_exists": "Le secteur « {{code}} » existe déjà",
+      "unknown_country": "Pays inconnu : {{code}}",
+      "unknown_region": "Région inconnue : {{code}}",
+      "unknown_sector": "Secteur inconnu : {{code}}"
+    },
+    "job": {
+      "queue_unavailable": "File de tâches indisponible"
+    },
+    "pool": {
+      "not_found": "Pool introuvable",
+      "ticker_not_in_pool": "Ticker absent du pool",
+      "ticker_taken": "Le ticker « {{ticker}} » est déjà affecté à un autre pool de ce portefeuille"
+    },
+    "portfolio": {
+      "name_exists": "Un portefeuille porte déjà ce nom",
+      "name_in_use": "Ce nom est déjà utilisé",
+      "not_found": "Portefeuille introuvable"
+    },
+    "prices": {
+      "ecb_future_date": "Aucun taux BCE n'existe pour une date future",
+      "ecb_no_rate": "La BCE ne publie pas de taux de référence pour {{currency}}",
+      "ecb_unavailable": "Taux BCE indisponible : {{error}}"
+    },
+    "product": {
+      "in_use": "Ce produit est utilisé dans {{count}} transaction(s) et ne peut pas être supprimé.",
+      "not_found": "Produit introuvable"
+    },
+    "rebalancing": {
+      "no_pools": "Aucun pool actif pour ce portefeuille"
+    },
+    "snapshot": {
+      "no_daily_snapshot": "Aucun snapshot quotidien pour ce portefeuille au {{date}}"
+    },
+    "transaction": {
+      "broker_not_found": "Courtier introuvable",
+      "broker_not_in_portfolio": "Le courtier n'appartient pas au portefeuille indiqué",
+      "not_found": "Transaction introuvable"
+    },
+    "tri": {
+      "no_cash_flows": "Aucun dépôt ni retrait enregistré pour ce portefeuille, le TRI ne peut pas être calculé",
+      "no_snapshot": "Aucun snapshot disponible pour l'instant, le TRI ne peut pas être calculé"
+    }
   }
 }

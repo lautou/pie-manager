@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 
 from app.core.database import get_db
-from app.services.tri_service import TriUnavailable, compute_tri
+from app.services.tri_service import compute_tri
 
 router = APIRouter(tags=["dashboard"])
 
@@ -25,7 +25,4 @@ async def get_tri(
     db: AsyncSession = Depends(get_db),
 ):
     """IRR (XIRR) of the whole portfolio, see tri_service."""
-    try:
-        return TRIOut(**await compute_tri(db, portfolio_id))
-    except TriUnavailable as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+    return TRIOut(**await compute_tri(db, portfolio_id))

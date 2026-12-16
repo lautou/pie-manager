@@ -25,7 +25,7 @@ async def test_tri_no_transactions_returns_404(client, db_session):
     uid = await async_create_portfolio(client, f"TRI-NoTx-{id(db_session)}")
     r = await client.get("/api/dashboard/tri", params={"portfolio_id": uid})
     assert r.status_code == 404
-    assert "cash flows" in r.json()["detail"].lower()
+    assert r.json()["detail"]["code"] == "tri.no_cash_flows"
 
 
 @pytest.mark.asyncio
@@ -62,6 +62,7 @@ async def test_tri_no_snapshot_returns_404(client, db_session):
 
     r = await client.get("/api/dashboard/tri", params={"portfolio_id": uid})
     assert r.status_code == 404
+    assert r.json()["detail"]["code"] == "tri.no_snapshot"
 
 
 @pytest.mark.asyncio

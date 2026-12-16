@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.equity_premium import EquityPremiumConfig
 from app.services.code_keyed_crud import make_code_keyed_crud
+from app.core.errors import ApiError
 from app.services.macro_series_price_service import get_series
 from app.services.performance_math import ASOF_TOLERANCE_DAYS, asof
 
@@ -41,9 +42,15 @@ _PREMIUM_CODE_RE = re.compile(r"^[a-z]{2,3}$")
 _premium_crud = make_code_keyed_crud(
     model_cls=EquityPremiumConfig,
     code_re=_PREMIUM_CODE_RE,
-    invalid_code_message=lambda code: f"Invalid country code: {code!r} (lowercase letters, 2-3 chars)",
-    duplicate_message=lambda code: f"Country '{code}' already exists",
-    last_row_guard_message="Cannot delete the last remaining equity premium country",
+    invalid_code_message=lambda code: ApiError(
+        400, "indicators.invalid_country_code", "Invalid country code: '{code}' (lowercase letters, 2-3 chars)", code=code,
+    ),
+    duplicate_message=lambda code: ApiError(
+        400, "indicators.country_exists", "Country '{code}' already exists", code=code,
+    ),
+    last_row_guard_message=lambda: ApiError(
+        400, "indicators.last_premium_country", "Cannot delete the last remaining equity premium country",
+    ),
 )
 
 

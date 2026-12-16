@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import date
 
+from app.core.errors import api_error
 from app.core.database import get_db
 from app.models import DailySnapshot, MonthlySnapshot, Pool
 from app.services.price_service import r2
@@ -173,6 +174,7 @@ async def create_monthly_snapshot(
 
     try:
         snapshot = await compute_monthly_snapshot(db, body.portfolio_id, body.date)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+    except ValueError:
+        raise api_error(422, "snapshot.no_daily_snapshot",
+                        "No daily snapshot for this portfolio on {date}", date=body.date.isoformat())
     return snapshot

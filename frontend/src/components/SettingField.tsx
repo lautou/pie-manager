@@ -5,7 +5,7 @@ import { useSetSystemSetting, useSystemSetting } from '../api/queries';
 
 /** A single SystemSetting-backed labeled input + save button. Seeds its initial value from
  * `defaultValue` until a saved override exists, matching the pattern already established by
- * GlobalConfigPage's "Taux TTF" card. */
+ * the "Taux TTF" card (pages/globalConfig/TtfRateCard.tsx). */
 export default function SettingField({ settingKey, label, defaultValue, type = 'text' }: {
   settingKey: string; label: string; defaultValue: string; type?: 'text' | 'number';
 }) {

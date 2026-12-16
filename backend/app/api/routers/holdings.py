@@ -9,6 +9,7 @@ from datetime import date, datetime
 
 from app.core.database import get_db
 from app.models import Pool, PoolProduct, AssetPrice, Transaction, Product
+from app.services.cash_service import cash_ticker_clause
 from app.services.price_service import _to_eur, held_quantity, position_value_eur
 from app.services.dashboard_service import (
     _get_latest_price_rows,
@@ -150,7 +151,6 @@ async def get_holdings_at_date(
     price_service.get_forex_position_adjustments) are delegated to dashboard_service.get_holdings,
     the same as the live /holdings endpoint, rather than re-summing transactions here."""
     holdings = await get_portfolio_holdings(db, portfolio_id, as_of=snap_date)
-    holdings.pop("LIQUIDITE.EURO", None)
 
     if not holdings:
         return []
@@ -236,7 +236,7 @@ async def get_daily_holding_values(
         .where(
             Transaction.portfolio_id == portfolio_id,
             Transaction.type == "Actif",
-            Transaction.ticker != "LIQUIDITE.EURO",
+            ~cash_ticker_clause(Transaction.ticker),
         )
         .distinct()
     )

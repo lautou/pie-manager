@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.models import DailySnapshot, Transaction
+from app.services.cash_service import cash_ticker_clause
 from app.services.snapshot_service import dedupe_snapshots_by_date
 
 router = APIRouter(tags=["dashboard"])
@@ -101,19 +102,19 @@ async def get_tri(
 ):
     """
     Compute the IRR (XIRR) for the full portfolio:
-    - Negative cash flows = LIQUIDITE.EURO deposits (money taken out of pocket)
-    - Positive cash flows = negative LIQUIDITE.EURO withdrawals (money received)
+    - Negative cash flows = LIQUIDITE.* deposits, any currency (money taken out of pocket)
+    - Positive cash flows = negative LIQUIDITE.* withdrawals (money received)
     - Terminal value      = total portfolio value today
     """
     from datetime import date as date_cls
     import math
 
-    # 1. Fetch all LIQUIDITE.EURO cash flows (all accounts)
+    # 1. Fetch all LIQUIDITE.* cash flows (all accounts, every currency, in EUR)
     result = await db.execute(
         select(Transaction.date, Transaction.quantity, Transaction.total_amount_eur)
         .where(
             Transaction.portfolio_id == portfolio_id,
-            Transaction.ticker == "LIQUIDITE.EURO",
+            cash_ticker_clause(Transaction.ticker),
             Transaction.type == "Actif",
         )
         .order_by(Transaction.date)

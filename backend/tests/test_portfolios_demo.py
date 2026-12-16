@@ -7,6 +7,7 @@ from datetime import date as date_cls
 import pytest
 from sqlalchemy import select
 
+from tests.helpers import wallet_balance
 from app.models.broker import Broker
 from app.models.portfolio_account import PortfolioAccount
 from app.models.pool import Pool, PoolProduct
@@ -82,13 +83,9 @@ async def test_demo_portfolio_seeds_cash_and_example_products(client, db_session
     r = await client.post("/api/portfolios/demo")
     pid = r.json()["id"]
 
-    account = (await db_session.execute(
-        select(PortfolioAccount).where(
-            PortfolioAccount.portfolio_id == pid, PortfolioAccount.broker_id == broker.id,
-        )
-    )).scalar_one()
-    assert account.cash_balance_eur < 10_000.0
-    assert account.cash_balance_eur > 0  # purchases must not overdraw the demo deposit
+    cash = await wallet_balance(db_session, pid, broker.id)
+    assert cash < 10_000.0
+    assert cash > 0  # purchases must not overdraw the demo deposit
 
     # LIQUIDITE.EURO and FRAIS.COURTAGE.EUR auto-created since this install had neither.
     for ticker in ("LIQUIDITE.EURO", "FRAIS.COURTAGE.EUR"):

@@ -4,7 +4,7 @@ Non-regression tests for transaction CRUD endpoints: create, list (incl. filters
 pagination), update, delete, and create/update error paths.
 
 Split out of the former test_transactions.py (3,757 lines) into 5 per-concern files —
-this one (CRUD), test_transactions_cash_balance.py (cash_balance_eur auto-update, incl.
+this one (CRUD), test_transactions_cash_balance.py (the EUR cash wallet auto-update, incl.
 forex-position/Attribution exclusions), test_transactions_balance_branches.py (balance_eur/
 balance_currency branch-coverage cluster), test_transactions_fees.py (Courtage+TTF cascade),
 and test_transactions_fractional.py (fractional/multi-execution orders) — mirroring the same

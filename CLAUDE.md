@@ -266,7 +266,7 @@ end-user docs for the production install are a separate matter.
 **`pie-manager_postgres_1` holds real personal portfolio data — never experiment against it.**
 Beyond a read-only `SELECT`, use an isolated throwaway container instead (see
 `.claude/rules/alembic-migrations.md`). Exception: a one-time manual correction after the
-user has explicitly confirmed the target value (e.g. fixing one wrong `cash_balance_eur` row).
+user has explicitly confirmed the target value (e.g. fixing one wrong `account_cash_balances` row).
 
 ### Removing a single container fails with "has dependent containers"
 
@@ -321,13 +321,31 @@ already maps 1:1 to the host caller instead of chowning anything.
   - API: `GET/POST/PUT/DELETE /api/brokers/`
   - Python model: `app.models.broker.Broker`
 
-- **`portfolio_accounts`** — join table Broker × Portfolio = the "Account"
-  - Holds `cash_balance_eur` **per (broker, portfolio)** — key: `(portfolio_id, broker_id)`
-  - Single source of truth for cash. Never sum LIQUIDITE.EURO transactions.
-  - `_update_account_cash_balance(db, account_id, portfolio_id, delta, tx_type, ticker,
-    operation=None)` → writes here (the `tx_type`/`ticker` args gate the forex-position/
-    Attribution skip logic, see "Transaction running-balance display" below)
-  - `_get_liquidity_eur()` → `SUM(portfolio_accounts.cash_balance_eur) WHERE portfolio_id=X`
+- **`portfolio_accounts`** — join table Broker × Portfolio = the "Account", key
+  `(portfolio_id, broker_id)`. Its cash lives in `account_cash_balances`, see "Cash wallets per
+  currency" below.
+
+## Cash wallets per currency (issue #186) — critical business rule
+
+`account_cash_balances(portfolio_id, broker_id, currency, balance)` is the single source of truth
+for cash: one wallet per account and currency, `balance` in that currency, never converted. Never
+sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
+- An account holds wallets in its broker's main currency (`Broker.currency`, editable) plus
+  `Broker.cash_currencies`. `check_wallets_change` refuses removing a wallet that still holds
+  cash or that a transaction still records, and a wallet in a currency the broker holds a
+  `XXXEUR=X` forex position in (the two can't share an account).
+- `settlement_currency` picks the wallet a new row moves: none for a forex-position row (not a
+  fee) or a share grant; the row's currency if the account holds it (native `total_amount`);
+  otherwise the EUR wallet by `total_amount_eur` on a EUR broker; otherwise a 400.
+- The row records it in `transactions.cash_currency`; edit and delete reverse that recorded
+  wallet. An edit re-decides it only when currency/ticker/type/operation really changed.
+- Totals (`cash_balance_eur` in the accounts summary, dashboard liquidity, rebalancing) value
+  every wallet at today's `<CUR>EUR=X` rate. The price sync creates and fetches that rate for
+  every currency in use (`get_active_tickers`); `_to_eur` logs a missing rate once.
+- `balance_currency` (non-EUR chain) only follows rows whose currency's money really moved
+  (`_tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
+- LIQUIDITE.* rows are excluded from holdings and positions everywhere (`cash_ticker_clause`),
+  and they are the contributions in performance and IRR (every currency, in EUR).
 
 **Transaction ledger logic lives in `app/services/transaction_service.py`, not the router**
 (`git log --grep 'extract transaction ledger'`). `create_transaction_core`/
@@ -499,29 +517,22 @@ same-day-same-currency row shows "—" regardless of what its own `balance_eur`/
 `balance_currency` columns actually contain. A raw-data "chain consistency" check
 (`balance == prev + amount`) will flag many rows that are never rendered at all.
 
-**`portfolio_accounts.cash_balance_eur` has the same contamination risk as `balance_eur`, for the
-same root cause:** `_update_account_cash_balance()` used to add `total_amount_eur` for *every*
-transaction type/currency uniformly (JPYEUR=X buys/sells included), so on any broker mixing EUR
-activity with a forex position (Revolut, IBKR) it diverged from the real EUR cash position.
+**The account cash balance had the same contamination risk as `balance_eur`, for the same root
+cause:** it used to add `total_amount_eur` for *every* transaction type/currency uniformly
+(JPYEUR=X buys/sells included), so on any broker mixing EUR activity with a forex position
+(Revolut, IBKR) it diverged from the real EUR cash position. Forex-position rows (a `XXXEUR=X`
+ticker, not a fee) now move no wallet (`cash_service._moves_no_cash`): a forex buy/sell tracks a
+*currency conversion*, whose EUR side is the separate, manually-entered LIQUIDITE.EURO row. A fee
+sharing that ticker still moves cash (a real cost).
 
-**Fix (in `_update_account_cash_balance`, `transaction_service.py`): forex-position transactions
-(`ticker` ending in `EUR=X`, e.g. `JPYEUR=X`) no longer touch `cash_balance_eur` at all**, except
-fee transactions (`type='Frais'`) sharing that ticker for product-linkage, which still do (a
-EUR-denominated Revolut FX commission is a real cash cost). Rationale: a forex buy/sell tracks a
-*currency conversion* (EUR wallet → JPY holding, valued for WACOP/PV via
-`pv_service.py`'s `instrument_type='Cash' AND ticker not LIKE 'LIQUIDITE.%'` distinction), not a real EUR
-cash flow — the EUR side of that conversion is already captured by the separate, manually-entered
-`LIQUIDITE.EUR` deposit/withdrawal pair. See `_is_forex_position()` next to
-`_update_account_cash_balance` for the exact rule.
-
-**This is a going-forward fix only — it does not retroactively recompute history.**
-`cash_balance_eur` is a stateful running total shaped by years of now-deleted/edited
-transactions; it cannot be safely reconstructed from today's transaction snapshot (confirmed:
-`SUM(total_amount_eur) WHERE currency='EUR'` today ≠ either broker's real, confirmed balance —
-see the two contradictory examples below, still valid). A currently-wrong account must be
-corrected with a one-time, targeted `UPDATE portfolio_accounts SET cash_balance_eur = <verified
-value>` for that specific `(broker_id, portfolio_id)` row — never a formula, never a bulk
-rewrite. Revolut/Portfolio 1 was corrected this way (confirmed real balance: 0,00€).
+**A stored balance is a stateful running total shaped by years of deleted/edited transactions; it
+cannot be safely reconstructed from today's transaction snapshot** (confirmed:
+`SUM(total_amount_eur) WHERE currency='EUR'` ≠ either broker's real, confirmed balance — see the
+two contradictory examples below). A currently-wrong account must be corrected with a one-time,
+targeted `UPDATE account_cash_balances SET balance = <verified value>` for that specific
+`(portfolio_id, broker_id, currency)` row — never a formula, never a bulk rewrite. Revolut/
+Portfolio 1 was corrected this way (confirmed real balance: 0,00€). The issue #186 migration
+copied each old `portfolio_accounts.cash_balance_eur` into its account's EUR wallet unchanged.
 
 **There is no single derived SQL formula that reliably reconstructs the true EUR cash balance
 across brokers — do not assume one, and do not invent one under pressure to "fix" a reported
@@ -548,13 +559,13 @@ not `(account_id, portfolio_id)`, letting one portfolio's running balance leak i
 bulk-corrected (safe — 100% EUR, no forex ambiguity). Revolut/IBKR's *transaction-level*
 `balance_eur`/`balance_currency` history was **left uncorrected** — a bulk fix there needs
 computing across mixed EUR+JPY activity, which isn't a simple sum (see above); don't attempt one
-without re-deriving the exact formula first. Separate from `portfolio_accounts.cash_balance_eur`,
-which IBKR's has always been accurate and Revolut's is now individually corrected.
+without re-deriving the exact formula first. Separate from the account's EUR wallet, which
+IBKR's has always been accurate and Revolut's is now individually corrected.
 
 **Known bug, fixed (`git log --grep 'propagate fee delta'`): an auto-linked courtage/TTF `Frais`
 row never shifted the running balance of transactions already recorded at a later date.**
 `_create_fee_transaction` computed the fee's own `balance_eur` but never called
-`_propagate_balance_eur_delta` — the fee's cash impact reached `cash_balance_eur` correctly, but
+`_propagate_balance_eur_delta` — the fee's cash impact reached the account balance correctly, but
 never the "Contrevaleur solde EUR" display of a transaction entered earlier and dated later (the
 normal case when backfilling a past trade after more recent ones already exist). A second,
 related gap in the same function: `_propagate_balance_eur_delta` only updated `balance_eur`,
@@ -562,13 +573,12 @@ never `balance_currency` — for an EUR row the two must always be equal, so a p
 silently made them diverge (visible as the two columns disagreeing on one row). Both fixed in
 `transaction_service.py`. Affected real data on `auCoffre.com`/Portfolio 1 (7 transactions,
 2026-09-01 through 2026-10-12) was corrected with a one-time, verified `UPDATE` per row, cross-
-checked against the account's own `cash_balance_eur` — same discipline as the corrections above,
+checked against the account's own cash balance — same discipline as the corrections above,
 safe here because this account is 100% EUR with no forex activity.
 
-**`update_transaction`'s `date_changed` branch also applies the cash-balance delta**
-(`cash_delta = tx.total_amount_eur - old_total_eur` → `_update_account_cash_balance` when
-non-zero), matching the non-date-move branch — editing date and amount together previously
-dropped the amount's cash impact silently.
+**An edit reconciles the wallets once, after both branches** (`_move_wallet_after_update`), so
+editing date and amount together keeps the amount's cash impact (the `date_changed` branch once
+dropped it silently).
 
 ## Health check endpoint
 
@@ -638,24 +648,23 @@ execution time. It differs from the market rate displayed in asset_prices.
 → The user always enters the rate explicitly provided by their financial institution.
 → This is intentional and does not constitute a UX improvement to implement.
 
-### Stale cash_balance_eur alert — obsolete improvement
+### Stale cash balance alert — obsolete improvement
 
 **Decision: do not implement.**
 
-All transactions go exclusively through the UI → `_update_account_cash_balance()` is the
-only update path → desynchronization **between two competing update paths** is impossible in
-the current workflow.
+All transactions go exclusively through the UI → `cash_service` (`apply_transaction_cash`/
+`move_wallet`) is the only update path → desynchronization **between two competing update
+paths** is impossible in the current workflow.
 
 → Do not re-propose an alert for that specific scenario (e.g. a stale-import-vs-UI mismatch).
 
-**This does not mean `cash_balance_eur` itself can't be wrong.** A single-path *logic* bug can
-still corrupt it — confirmed for real: Revolut/Portfolio 1's `cash_balance_eur` read -108,20€
-against a real balance of 0,00€, caused by forex-position transactions contaminating the EUR
-balance inside `_update_account_cash_balance()` itself (see "Transaction running-balance
-display" above for the full fix and the manual one-time correction). If a *different* kind of
-staleness/correctness concern is raised in the future (not the two-path desync this decision
-rejects), evaluate it on its own merits rather than citing this decision as blanket proof
-`cash_balance_eur` is always trustworthy.
+**This does not mean a stored cash balance can't be wrong.** A single-path *logic* bug can still
+corrupt it — confirmed for real: Revolut/Portfolio 1's balance read -108,20€ against a real
+balance of 0,00€, caused by forex-position transactions contaminating the EUR balance inside the
+update path itself (see "Transaction running-balance display" above for the fix and the manual
+one-time correction). If a *different* kind of staleness/correctness concern is raised in the
+future (not the two-path desync this decision rejects), evaluate it on its own merits rather than
+citing this decision as blanket proof the balance is always trustworthy.
 
 ### Fee subcategory on Transaction — design decision: DO NOT IMPLEMENT
 
@@ -755,6 +764,7 @@ is just the map of where tests live and which CI job runs them.)
     `test_transactions_balance_branches.py`, `test_transactions_fees.py`,
     `test_transactions_fractional.py` (split by concern from a single former
     `test_transactions.py`), `test_portfolios.py`, `test_accounts_router.py` — CRUD
+  - `test_cash_wallets.py` — cash wallets per currency (issue #186, `cash_service.py`)
   - `test_pv_service.py` — WACOP and capital gains calculation
   - `test_rebalancing_service.py` — rebalancing logic (pure Python, no DB)
   - `test_price_sync.py` — Yahoo Finance price sync (httpx mocks, no DB)

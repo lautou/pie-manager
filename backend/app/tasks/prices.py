@@ -14,6 +14,7 @@ from datetime import datetime, date, timezone
 import httpx
 
 from app.tasks.yahoo_fetch import fetch_yahoo_chart
+from app.services.cash_service import is_cash_ticker
 from app.services.price_service import get_active_tickers
 
 
@@ -51,6 +52,7 @@ async def _run_price_refresh() -> dict:
     try:
         async with Session() as db:
             tickers_currencies = await get_active_tickers(db)
+            await db.commit()  # keeps the rate products get_active_tickers may have created
     finally:
         await eng.dispose()
 
@@ -58,7 +60,7 @@ async def _run_price_refresh() -> dict:
     seen: set[str] = set()
     to_fetch: list[tuple[str, str]] = []
     for ticker, currency in tickers_currencies:
-        if ticker == "LIQUIDITE.EURO" or ticker in seen:
+        if is_cash_ticker(ticker) or ticker in seen:
             continue
         seen.add(ticker)
         to_fetch.append((ticker, currency))

@@ -131,7 +131,7 @@ def compute_injection_total_needed(pools: list[PoolRebalanceInput]) -> float | N
 
 def compute_rebalancing(
     pools: list[PoolRebalanceInput],
-    liquidity_available: float,  # LIQUIDITE.EURO balance
+    liquidity_available: float,  # every cash wallet, in EUR at today's rate
     external_injection: float,   # additional cash to inject (user input)
     commission_pct: float = 0.0,  # broker commission percentage (e.g. 0.1 = 0.1%)
     commission_min: float = 0.0,  # minimum fee per trade in EUR

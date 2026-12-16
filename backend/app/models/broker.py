@@ -10,13 +10,15 @@ class Broker(Base):
     """Global broker entity (Degiro, IBKR, Revolut…).
 
     Configuration (commissions, allowed tickers, FX params) shared across all portfolios.
-    Per-portfolio cash balance is tracked on the PortfolioAccount join table.
+    Per-portfolio cash is tracked per currency in account_cash_balances.
     """
     __tablename__ = "brokers"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    # Main cash wallet: always exists (issue #186). Other wallets are listed in cash_currencies.
     currency: Mapped[str] = mapped_column(String(10), default="EUR")
+    cash_currencies: Mapped[list | None] = mapped_column(JSON, nullable=True)
     is_cto: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     commission_schedule: Mapped[list | None] = mapped_column(JSON, nullable=True)
     allowed_tickers: Mapped[list | None] = mapped_column(JSON, nullable=True)

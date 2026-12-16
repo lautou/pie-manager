@@ -11,6 +11,7 @@ from app.models.pool import Pool
 from app.models.product import Product
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot, MonthlySnapshot, MonthlyPoolSnapshot
 from app.models.transaction import Transaction
+from app.services.cash_service import cash_ticker_clause, is_cash_ticker
 from app.services.valuation_service import compute_pool_values, load_prices_at_date
 from app.services.dashboard_service import get_holdings, _get_spot_rates
 
@@ -54,7 +55,7 @@ async def compute_daily_snapshot(db: AsyncSession, portfolio_id: int, snap_date:
     }
 
     # Pre-load prices for all non-liquidity tickers at snap_date in one batch
-    priced_tickers = all_tickers - {"LIQUIDITE.EURO"}
+    priced_tickers = {t for t in all_tickers if not is_cash_ticker(t)}
     prices = await load_prices_at_date(db, priced_tickers, snap_date)
 
     # Compute pool values using the shared valuation logic
@@ -104,7 +105,7 @@ async def compute_daily_snapshot(db: AsyncSession, portfolio_id: int, snap_date:
 async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_date: date) -> MonthlySnapshot:
     """
     Computes monthly performance snapshot.
-    Contributions = LIQUIDITE.EURO "Actif" transactions since last snapshot.
+    Contributions = LIQUIDITE.* "Actif" transactions (every currency) since last snapshot.
     """
     # Get previous monthly snapshot
     prev_result = await db.execute(
@@ -131,13 +132,13 @@ async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_dat
 
     total = daily_snap.total_eur
 
-    # Contributions = sum of LIQUIDITE.EURO "Actif" transactions in period
+    # Contributions = sum of LIQUIDITE.* "Actif" transactions in period, in EUR
     contrib_result = await db.execute(
         select(Transaction)
         .where(
             and_(
                 Transaction.portfolio_id == portfolio_id,
-                Transaction.ticker == "LIQUIDITE.EURO",
+                cash_ticker_clause(Transaction.ticker),
                 Transaction.type == "Actif",
                 Transaction.date > prev_date,
                 Transaction.date <= snap_date,

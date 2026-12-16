@@ -15,11 +15,12 @@ from app.models import Portfolio, Broker, PortfolioAccount, Pool, PoolProduct, P
 from app.models.price import AssetPrice
 from app.utils.datetime_utils import to_utc_iso
 from app.api.deps import get_or_404
+from app.services.cash_service import cash_ticker
 from app.services.transaction_service import FeeLine, TransactionCreate, create_transaction_core, trigger_snapshot_recompute
 
 router = APIRouter(tags=["portfolios"])
 
-CASH_TICKER = "LIQUIDITE.EURO"
+CASH_TICKER = cash_ticker("EUR")
 DEMO_DEPOSIT_EUR = 10_000.0
 DEMO_PURCHASE_TARGET_EUR = 3_000.0
 # Or physique's own convention (see the root CLAUDE.md's "Transaction conventions"): quantity

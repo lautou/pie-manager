@@ -21,7 +21,7 @@ from app.services.macro_series_price_service import get_series as real_get_serie
 from tests.helpers import FIXED_TODAY, ANCHOR_TARGET, make_fixed_today_fixture, seed_series_points as _seed
 from tests.helpers import raises_api_error
 
-_fixed_today = make_fixed_today_fixture("app.services.bond_performance_service")
+_fixed_today = make_fixed_today_fixture("app.services.performance_universe")
 
 
 # ---------------------------------------------------------------------------
@@ -152,7 +152,7 @@ async def test_compute_bond_performance_shares_fx_series_across_same_currency(db
         call_log.append(series)
         return await real_get_series(db, series)
 
-    with patch("app.services.bond_performance_service.get_series", side_effect=_counting_get_series):
+    with patch("app.services.performance_universe.get_series", side_effect=_counting_get_series):
         results = await compute_bond_performance(db_session)
 
     assert call_log.count("fx_usd") == 1

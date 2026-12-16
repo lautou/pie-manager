@@ -17,6 +17,11 @@ paths:
   - "backend/app/tasks/etf_holdings.py"
   - "backend/app/services/sector_performance_service.py"
   - "backend/app/services/performance_math.py"
+  - "backend/app/services/performance_universe.py"
+  - "backend/app/tasks/performance_universe_refresh.py"
+  - "backend/app/tasks/country_performance.py"
+  - "backend/app/tasks/bond_performance.py"
+  - "backend/app/services/bond_performance_service.py"
   - "backend/app/tasks/sector_performance.py"
   - "backend/app/api/routers/sector_performance.py"
   - "frontend/src/components/SectorPerformanceSection.tsx"
@@ -59,6 +64,21 @@ impossible to ignore:
   didn't all display and validate fields in the same order as their table columns (a
   pre-existing inconsistency across those components, preserved rather than silently
   "fixed" by this extraction).
+- **Backend, performance side** (country/sector/bond leaderboards): one generic refresh,
+  `app/tasks/performance_universe_refresh.py`'s `run_performance_universe_refresh(universe,
+  list_configs)` (`HISTORY_WINDOW_DAYS = 450`), and one generic computation,
+  `app/services/performance_universe.py`'s `compute_universe_performance(db, universe, configs,
+  top_n=None)` (`top_n=None`: every valid row ascending; an int: rank best-first, keep the top
+  N, re-sort ascending). A universe is a `PerformanceUniverse(series_key_template,
+  result_cls)` defined in its service module (`COUNTRY_UNIVERSE` = `country_{code}_equity`,
+  `SECTOR_UNIVERSE` = `sector_{code}_equity`, `BOND_UNIVERSE` = `bond_{code}_govt`); FX keys
+  and tickers come from the shared `fx_series_key`/`fx_ticker` (`fx_{currency}`,
+  `{CCY}EUR=X`). Same thin-wrapper rule as the CRUD: `_run_*_performance_refresh` and
+  `compute_*_performance` keep their names and signatures, so `pgq_app.py` and routers didn't
+  change. Each task wrapper passes its own module's `list_*_configs` at call time (tests patch
+  it there); `fetch_yahoo_history`/`replace_series_prices`/`httpx` and the service-side
+  `get_series`/`date` are patched on the generic modules. A next universe needs a model, CRUD
+  wrappers, a `PerformanceUniverse`, and two one-line wrappers.
 
 **When adding a 5th code-keyed universe** (another `{code, label, ...}` CRUD table + admin
 manager), use both of these instead of copying an existing service/manager file — that's
@@ -246,8 +266,9 @@ FX series has no snapshot within `ASOF_TOLERANCE_DAYS` (10) of "today" or "~1 ye
 excluded from ranking rather than distorting it with stale data. **The `asof()` lookup and the
 actual multiplicative-FX math now live in the shared `app/services/performance_math.py`**
 (extracted when `sector_performance_service.py` needed the identical computation for a second,
-unrelated universe — see the "Sector performance" section below) — this service only owns the
-CRUD, the per-currency FX cache, and the Top-N select/re-sort around it.
+unrelated universe — see the "Sector performance" section below), and the per-currency FX
+cache and Top-N select/re-sort in the generic `performance_universe.compute_universe_performance`
+(see "Shared CRUD abstractions" above) — this service only owns the CRUD and the Top-N setting.
 
 **Storage reuses `MacroSeriesPrice`** (no new price table) via a distinct series-key
 namespace: `country_{code}_equity` per country, `fx_{currency}` per **distinct non-EUR
@@ -344,7 +365,8 @@ points since 2007-01-05, fresh through 2026-08-21.
 though `or`/`petrole` fetch the exact same tickers (`GC=F`/`CL=F`) the growth/inflation ratio
 already fetches under those series keys. Each `SectorPerfConfig` row — including `or`/
 `petrole` — independently fetches its own ticker into its own `sector_{code}_equity` series
-(`app/tasks/sector_performance.py`, structurally identical to `country_performance.py`'s task).
+(`app/tasks/sector_performance.py`, a thin wrapper over the same generic
+`performance_universe_refresh.py` as `country_performance.py`'s task).
 This was a deliberate trade: a small redundant daily Yahoo fetch, in exchange for a fully
 generic, symmetric CRUD entity with zero special-casing between rows — consistent with how
 `MacroRegion` and `CountryPerfConfig` already coexist as fully independent tables that can
@@ -610,8 +632,9 @@ universe (`MacroRegion`, `EquityPremiumConfig`) keeps the `equity_*`/`bond_*` sp
 `equity_premium_configs`' `premium_{code}_bond_yield` (a yield snapshot, not a price series) and
 from `country_{code}_equity` (the equity-leaderboard series for the same countries). Backend
 task `app/tasks/bond_performance.py` and service `app/services/bond_performance_service.py`
-mirror `country_performance.py`/`sector_performance_service.py` exactly: `HISTORY_WINDOW_DAYS =
-450`, `fetch_yahoo_history` + `replace_series_prices`, `compute_bond_performance()` sorted
+are thin wrappers over the same generic refresh and computation as country/sector (see "Shared
+CRUD abstractions" above): `HISTORY_WINDOW_DAYS = 450`, `fetch_yahoo_history` +
+`replace_series_prices`, `compute_bond_performance()` sorted
 ascending with no Top-N truncation (no `country_perf.top_n`-style setting for this universe,
 same as sector performance).
 

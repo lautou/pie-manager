@@ -4,9 +4,9 @@ Shared pure-math core for every trailing-window, EUR-adjusted performance calcul
 this app — extracted from country_performance_service.py (its original, sole owner) when
 sector_performance_service.py needed the identical computation for a second, unrelated
 universe (4 commodities vs ~20 countries). Deliberately holds ONLY the pure per-row math and
-the as-of lookup helper; CRUD, Top-N truncation/ranking, and per-currency FX-series
-caching/dedup stay in each service module, since those differ (country ranks + truncates to
-Top N, sector doesn't rank at all — just returns all configured rows ascending).
+the as-of lookup helper. The per-universe loop (per-currency FX-series caching/dedup, the
+optional Top-N truncation country uses, the ascending sort) is the generic
+performance_universe.compute_universe_performance; CRUD stays in each service module.
 """
 from __future__ import annotations
 

@@ -15,6 +15,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct, makeTransaction } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -106,17 +108,15 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
-const mockProduct = { ticker: 'COURTAGE', name: 'Frais de courtage', category: 'Frais', currency: 'EUR' };
+const mockProduct = makeProduct({ ticker: 'COURTAGE', name: 'Frais de courtage', category: 'Frais', currency: 'EUR' });
 
 // Frais transaction with quantity=-1 → forfait=true (line 97 returns true)
-const fraisForfaitTx = {
+const fraisForfaitTx = makeTransaction({
   id: 10,
-  portfolio_id: 1,
-  account_id: 1,
   date: '2024-01-15',
   type: 'Frais',
   ticker: 'COURTAGE',
@@ -127,15 +127,11 @@ const fraisForfaitTx = {
   unit_price_eur: 9.99,
   total_amount: -9.99,
   total_amount_eur: -9.99,
-  balance_currency: null,
-  balance_eur: null,
-};
+});
 
 // Frais transaction with quantity=-5 → forfait=false (line 97 returns false)
-const fraisParUniteTx = {
+const fraisParUniteTx = makeTransaction({
   id: 11,
-  portfolio_id: 1,
-  account_id: 1,
   date: '2024-01-20',
   type: 'Frais',
   ticker: 'COURTAGE',
@@ -146,9 +142,7 @@ const fraisParUniteTx = {
   unit_price_eur: 2.0,
   total_amount: -10.0,
   total_amount_eur: -10.0,
-  balance_currency: null,
-  balance_eur: null,
-};
+});
 
 import TransactionsPage from './TransactionsPage';
 
@@ -163,11 +157,7 @@ describe('TransactionsPage — line 97: Frais editingTx useState initializer', (
   });
 
   it('line 97 true branch: editing Frais tx with quantity=-1 → forfait=true', async () => {
-    mockUseTransactions.mockReturnValue({
-      data: [fraisForfaitTx],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseTransactions.mockReturnValue(queryResult([fraisForfaitTx]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -187,11 +177,7 @@ describe('TransactionsPage — line 97: Frais editingTx useState initializer', (
   }, 10000);
 
   it('line 97 false branch: editing Frais tx with quantity=-5 → forfait=false', async () => {
-    mockUseTransactions.mockReturnValue({
-      data: [fraisParUniteTx],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseTransactions.mockReturnValue(queryResult([fraisParUniteTx]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);

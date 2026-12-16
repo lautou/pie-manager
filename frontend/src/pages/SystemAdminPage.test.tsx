@@ -7,6 +7,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { makeProduct } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();
@@ -100,7 +101,7 @@ import SystemAdminPage from './SystemAdminPage';
 describe('SystemAdminPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' })], refetch: vi.fn() });
     mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5 } });
     mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
     mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });
@@ -262,7 +263,7 @@ describe('SystemAdminPage', () => {
 describe('SystemAdminPage — additional coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' })], refetch: vi.fn() });
     mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5 } });
     mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
     mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });
@@ -505,7 +506,7 @@ describe('SystemAdminPage — additional coverage', () => {
 describe('SystemAdminPage — direct state rendering coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' })], refetch: vi.fn() });
     mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5 } });
     mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
     mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });

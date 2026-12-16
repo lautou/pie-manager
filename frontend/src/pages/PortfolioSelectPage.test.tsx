@@ -7,6 +7,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makePortfolio } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();
@@ -50,8 +52,8 @@ vi.mock('../api/queries', () => ({
   useCreateDemoPortfolio: () => ({ mutateAsync: mockCreateDemoPortfolio, isPending: false }),
 }));
 
-const mockPortfolio = { id: 1, name: 'Portfolio 1', created_at: '2024-01-01T00:00:00Z' };
-const mockPortfolioNoDate = { id: 2, name: 'Portfolio 2', created_at: null };
+const mockPortfolio = makePortfolio({ name: 'Portfolio 1', created_at: '2024-01-01T00:00:00Z' });
+const mockPortfolioNoDate = makePortfolio({ id: 2, name: 'Portfolio 2', created_at: null });
 
 import PortfolioSelectPage from './PortfolioSelectPage';
 
@@ -76,25 +78,25 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('shows empty state when no portfolios', () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     render(<PortfolioSelectPage />);
     expect(screen.getByText(/Aucun portefeuille/i)).toBeInTheDocument();
   });
 
   it('renders portfolio list', () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     render(<PortfolioSelectPage />);
     expect(screen.getByText('Portfolio 1')).toBeInTheDocument();
   });
 
   it('renders portfolio without date', () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolioNoDate], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolioNoDate]));
     render(<PortfolioSelectPage />);
     expect(screen.getByText('Portfolio 2')).toBeInTheDocument();
   });
 
   it('navigates to dashboard on portfolio click', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -103,7 +105,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('navigates to dashboard on Ouvrir click', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -112,7 +114,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('navigates to import page on Importer click', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -121,7 +123,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can open create modal from empty state', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -130,7 +132,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can open create modal from portfolio list', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -139,7 +141,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can close create modal', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -149,7 +151,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can create portfolio', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -163,7 +165,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can generate a demo portfolio from the empty state and navigates to it', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     mockCreateDemoPortfolio.mockResolvedValue({ id: 42, name: 'Démo' });
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
@@ -177,7 +179,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can generate a demo portfolio from the portfolio-list footer', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     mockCreateDemoPortfolio.mockResolvedValue({ id: 7, name: 'Démo' });
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
@@ -189,7 +191,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can close the demo portfolio modal via its own close control', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -201,7 +203,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can cancel the demo portfolio modal without generating anything', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -213,7 +215,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('shows the API error detail message when demo generation fails', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     mockCreateDemoPortfolio.mockRejectedValueOnce({
       response: { data: { detail: 'Boom' } },
     });
@@ -228,7 +230,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can open rename modal', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -237,7 +239,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can rename portfolio', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -260,7 +262,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can open delete modal', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -269,7 +271,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('delete button is disabled until name confirmed', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -279,7 +281,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can confirm delete by typing name', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -294,7 +296,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('create modal does not call mutate when name is empty', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -305,13 +307,13 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('shows portfolio creation date', () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     render(<PortfolioSelectPage />);
     expect(screen.getByText(/Créé le/i)).toBeInTheDocument();
   });
 
   it('can cancel create modal by clicking the Annuler button', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -324,7 +326,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can cancel rename modal by clicking the Annuler button', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -337,7 +339,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('can cancel delete modal by clicking the Annuler button', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -350,7 +352,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('prevents pasting into the delete confirmation input', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -365,7 +367,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('pressing Enter in create input calls handleCreate', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -377,7 +379,7 @@ describe('PortfolioSelectPage', () => {
   });
 
   it('closing rename modal via Close button clears the rename target and error', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -389,7 +391,7 @@ describe('PortfolioSelectPage', () => {
   }, 10000);
 
   it('closing delete modal via Close button clears the delete target and confirmation name', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -401,7 +403,7 @@ describe('PortfolioSelectPage', () => {
   }, 10000);
 
   it('pressing Enter in rename input calls handleRename', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -429,7 +431,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
     mockCreatePortfolio.mockRejectedValueOnce({
       response: { data: { detail: 'Portfolio already exists' } },
     });
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -445,7 +447,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
 
   it('handleCreate: falls back to a generic "Erreur" message when the API error has no detail', async () => {
     mockCreatePortfolio.mockRejectedValueOnce(new Error('Network error'));
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -462,7 +464,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
     mockRenamePortfolio.mockRejectedValueOnce({
       response: { data: { detail: 'Rename failed' } },
     });
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -474,7 +476,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
   }, 10000);
 
   it('handleRename: called with empty name does nothing (early return)', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -492,7 +494,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
   }, 10000);
 
   it('handleDelete: delete button stays disabled and no deletion occurs when deleteConfirmName does not match', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -509,7 +511,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
 
   it('does not render a creation date for a portfolio with a null created_at', () => {
     // Portfolio with null created_at should not show date
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolioNoDate], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolioNoDate]));
     render(<PortfolioSelectPage />);
     // Should not crash; no "Créé le" text for null date
     const body = document.body.textContent ?? '';
@@ -518,7 +520,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
   });
 
   it('pressing Enter in create modal when name is empty does not call mutate', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -531,7 +533,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
   }, 10000);
 
   it('pressing Enter in rename input when name is set calls handleRename', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -548,7 +550,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
   it('handleRename: falls back to a generic "Erreur" message when the API error has no detail', async () => {
     // Throw an error without response.data.detail — triggers ?? 'Erreur' branch
     mockRenamePortfolio.mockRejectedValueOnce(new Error('Generic network error'));
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -563,7 +565,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
   it('handleDelete: guard clause blocks deletion when deleteConfirmName mismatches, even if the disabled check is bypassed', async () => {
     // Tests the early return in handleDelete: `if (!deleteTarget || deleteConfirmName !== deleteTarget.name) return;`
     // We bypass the disabled button by calling the button's onClick prop directly
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     const { container } = render(<PortfolioSelectPage />);
 
@@ -597,7 +599,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
     // mockPortfolioNoDate.created_at = null is tested and the absence of date in output is verified.
     // This test additionally exercises the empty-string case for created_at.
     const portfolioEmptyDate = { id: 3, name: 'TestPort', created_at: '' };
-    mockUsePortfolios.mockReturnValue({ data: [portfolioEmptyDate], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([portfolioEmptyDate]));
     render(<PortfolioSelectPage />);
     // created_at is '' (falsy) → JSX && short-circuits → fmtDate not called → no date shown
     const body = document.body.textContent ?? '';
@@ -610,7 +612,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
     // In practice, the modal's TextInput only renders when renameTarget !== null,
     // so the false branch is unreachable in normal use. We cover it by rendering
     // the rename modal and verifying the onChange path works normally (t is non-null).
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 
@@ -629,7 +631,7 @@ describe('PortfolioSelectPage — error handling and edge cases for create/renam
 
   // ── Test: Administration système button navigates to /system (line 155) ──────
   it('clicking Administration système button navigates to /system', async () => {
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
     const user = userEvent.setup({ delay: null });
     render(<PortfolioSelectPage />);
 

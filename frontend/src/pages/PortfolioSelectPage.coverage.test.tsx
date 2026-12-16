@@ -9,6 +9,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makePortfolio } from '../../tests/utils/factories';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
@@ -58,7 +60,7 @@ vi.mock('../api/queries', () => ({
   useCreateDemoPortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-const mockPortfolio = { id: 1, name: 'Portfolio 1', created_at: '2024-01-01T00:00:00Z' };
+const mockPortfolio = makePortfolio({ name: 'Portfolio 1', created_at: '2024-01-01T00:00:00Z' });
 
 import PortfolioSelectPage from './PortfolioSelectPage';
 
@@ -68,7 +70,7 @@ describe('PortfolioSelectPage — line 62: handleDelete early return', () => {
     mockCreatePortfolio.mockResolvedValue({});
     mockRenamePortfolio.mockResolvedValue({});
     mockDeletePortfolio.mockResolvedValue({});
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
   });
 
   it('line 62: handleDelete fires but returns early when deleteConfirmName !== deleteTarget.name', async () => {
@@ -127,7 +129,7 @@ describe('PortfolioSelectPage — line 170: setRenameTarget updater (t => t ? {.
     mockCreatePortfolio.mockResolvedValue({});
     mockRenamePortfolio.mockResolvedValue({});
     mockDeletePortfolio.mockResolvedValue({});
-    mockUsePortfolios.mockReturnValue({ data: [mockPortfolio], isLoading: false, isError: false });
+    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
   });
 
   it('line 170: typing in rename input calls setRenameTarget updater (t truthy → merges)', async () => {

@@ -12,6 +12,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeCapitalGains, makeDashboard, makeHolding, makePoolDashboard, makeTickerCapitalGains } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -92,68 +94,38 @@ vi.mock('../api/queries', () => ({
   useDashboard: (...args: any[]) => mockUseDashboard(...args),
   useHoldings: (...args: any[]) => mockUseHoldings(...args),
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
   usePoolAllocation: () => ({ data: undefined }),
 }));
 
-const mockDashboard = {
+const mockDashboard = makeDashboard({
   total_eur: 100000,
   invested_eur: 99000,
   offensive_eur: 50000,
   defensive_eur: 50000,
   liquidity_eur: 1000,
-  last_updated: null,
   pools: [
-    {
-      id: 1,
-      name: 'Asie',
-      strategy: 'Offensive',
-      target_pct: 0.25,
-      current_value_eur: 25000,
-      current_pct: 25,
-      gap_pct: 0,
-    },
+    makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25 }),
   ],
-};
+});
 
-const positionAAP = {
-  ticker: 'AAPL',
-  product_name: 'Apple',
-  category: 'Actif',
-  pool_id: 1,
-  pool_name: 'Asie',
-  quantity: 10,
-  last_price: 150,
-  last_price_date: '2024-01-01',
-  last_price_source: 'yahoo',
-  value_eur: 1500,
-  currency: 'USD',
-};
+const positionAAP = makeHolding({
+  ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie',
+  quantity: 10, last_price: 150, last_price_source: 'yahoo', value_eur: 1500, currency: 'USD',
+});
 
-const positionTSLA = {
-  ticker: 'TSLA',
-  product_name: 'Tesla',
-  category: 'Actif',
-  pool_id: 1,
-  pool_name: 'Asie',
-  quantity: 5,
-  last_price: 200,
-  last_price_date: '2024-01-01',
-  last_price_source: 'yahoo',
-  value_eur: 3000,
-  currency: 'USD',
-};
+const positionTSLA = makeHolding({
+  ticker: 'TSLA', product_name: 'Tesla', pool_id: 1, pool_name: 'Asie',
+  quantity: 5, last_price: 200, last_price_source: 'yahoo', value_eur: 3000, currency: 'USD',
+});
 
-const capitalGains = {
-  portfolio_id: 1,
+const capitalGains = makeCapitalGains({
   tickers: [
-    { ticker: 'AAPL', product_name: 'Apple', cump: 140, qty_held: 10, cost_basis_eur: 1400, current_value_eur: 1500, unrealized_pv: 100, realized_pv_total: 50, events: [] },
-    { ticker: 'TSLA', product_name: 'Tesla', cump: 250, qty_held: 5, cost_basis_eur: 1250, current_value_eur: 3000, unrealized_pv: 1750, realized_pv_total: 0, events: [] },
+    makeTickerCapitalGains({ ticker: 'AAPL', product_name: 'Apple', cump: 140, qty_held: 10, cost_basis_eur: 1400, current_value_eur: 1500, unrealized_pv: 100, realized_pv_total: 50 }),
+    makeTickerCapitalGains({ ticker: 'TSLA', product_name: 'Tesla', cump: 250, qty_held: 5, cost_basis_eur: 1250, current_value_eur: 3000, unrealized_pv: 1750, realized_pv_total: 0 }),
   ],
-  total_unrealized_pv: 1850,
-  total_realized_pv: 50,
-  total_pv: 1900,
-};
+  total_unrealized_pv: 1850, total_realized_pv: 50, total_pv: 1900,
+});
 
 import HoldingsPage from './HoldingsPage';
 
@@ -166,9 +138,9 @@ function renderedTickers(): string[] {
 describe('PoolPositionsTable sorting — additional coverage (lines 92, 110)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseHoldings.mockReturnValue({ data: [positionAAP, positionTSLA], isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({ data: capitalGains, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseHoldings.mockReturnValue(queryResult([positionAAP, positionTSLA]));
+    mockUseCapitalGains.mockReturnValue(queryResult(capitalGains));
   });
 
   // ── Line 92: POS_COL.totalEur (col 4) — numeric comparator ──────────────────

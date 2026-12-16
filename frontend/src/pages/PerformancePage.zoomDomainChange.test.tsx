@@ -12,6 +12,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeHolding } from '../../tests/utils/factories';
 
 // Polyfills for jsdom
 (globalThis as any).ResizeObserver = class {
@@ -128,7 +130,7 @@ vi.mock('../api/queries', () => ({
   useMonthlySnapshots: (...args: any[]) => mockUseMonthlySnapshots(...args),
   useDailyWithPools: (...args: any[]) => mockUseDailyWithPools(...args),
   useTWRR: (...args: any[]) => mockUseTWRR(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 import PerformancePage from './PerformancePage';
@@ -162,7 +164,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
     vi.clearAllMocks();
     capturedZoomCallbacks.length = 0;
     mockUseDailyWithPools.mockReturnValue({ data: [] });
-    mockUseHoldingsAtDate.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseHoldingsAtDate.mockReturnValue(queryResult(undefined));
 
     // Mock getBoundingClientRect to return useful dimensions for brush handlers
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -178,18 +180,18 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
   // --- Covers lines 797-802: pool sort with two named pools (both go to totA/totB branch) ---
   it('modal positions: two named pools are sorted by total_eur descending', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const histPositions = [
       // Asie pool — small total
-      { ticker: 'A001', product_name: 'Prod A', pool_id: 1, pool_name: 'Asie', quantity: 1, last_price: 100, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 100, currency: 'EUR' },
+      makeHolding({ ticker: 'A001', product_name: 'Prod A', pool_id: 1, pool_name: 'Asie', quantity: 1, last_price: 100, value_eur: 100, currency: 'EUR' }),
       // Or pool — large total (should appear first)
-      { ticker: 'O001', product_name: 'Prod O', pool_id: 2, pool_name: 'Or', quantity: 1, last_price: 500, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 5000, currency: 'EUR' },
-      { ticker: 'O002', product_name: 'Prod O2', pool_id: 2, pool_name: 'Or', quantity: 1, last_price: 300, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 3000, currency: 'EUR' },
+      makeHolding({ ticker: 'O001', product_name: 'Prod O', pool_id: 2, pool_name: 'Or', quantity: 1, last_price: 500, value_eur: 5000, currency: 'EUR' }),
+      makeHolding({ ticker: 'O002', product_name: 'Prod O2', pool_id: 2, pool_name: 'Or', quantity: 1, last_price: 300, value_eur: 3000, currency: 'EUR' }),
     ];
-    mockUseHoldingsAtDate.mockReturnValue({ data: histPositions, isLoading: false });
+    mockUseHoldingsAtDate.mockReturnValue(queryResult(histPositions));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -228,9 +230,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
         TSLA: [{ date: d1, index: 100 }, { date: d2, index: 90 }],
       },
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWith3Pools, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWith3Pools));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -288,9 +290,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
   // --- Covers line 409: Total toggle button onChange ---
   it('clicking Total toggle from another view sets indexView back to total', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -304,9 +306,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
   // --- Covers line 518: onMouseLeave on index div when brush is active ---
   it('mouseLeave on index chart div clears the brush when it is active', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
 
@@ -323,9 +325,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
   // --- Covers lines 130-131: endBrush early exit when brush not active ---
   it('mouseUp on index div without a prior mouseDown is a no-op when the brush is not active', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
 
@@ -339,9 +341,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
   // --- Covers lines 335-336: clampZoom when diff < minMs ---
   it('zoom domain with a very small range gets clamped to the minimum zoom window', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 800, height: 400, top: 0, left: 0,
@@ -368,13 +370,10 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
   // --- Covers lines 148-149: allData.length < 2 in endBrush when no zoom ---
   it('endBrush with no zoom domain and fewer than 2 data points returns early without setting a zoom', () => {
     // Use MAX scale so zoomIndex is undefined, and provide EMPTY TWRR so allData is empty
-    mockUseDailySnapshots.mockReturnValue({
-      data: [{ id: 1, portfolio_id: 1, date: '2024-01-01', total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000 }],
-      isLoading: false,
-    });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([{ id: 1, portfolio_id: 1, date: '2024-01-01', total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000 }]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
     // Empty TWRR so totalIndexData is empty → mouseUp allData is []
-    mockUseTWRR.mockReturnValue({ data: { total: [], offensive: [], defensive: [], pools: {}, positions: {} }, isLoading: false });
+    mockUseTWRR.mockReturnValue(queryResult({ total: [], offensive: [], defensive: [], pools: {}, positions: {} }));
 
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 800, height: 400, top: 0, left: 0,
@@ -402,14 +401,14 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
   // --- Covers lines 149-150: allData.length >= 2 with no zoom (MAX scale with data) ---
   it('endBrush with MAX scale and 2+ data points zooms to the full allData range', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
     // TWRR total with 2+ points so allData has length >= 2
     const twrrWith2Points = {
       total: [{ date: '2020-01-01', index: 100 }, { date: '2024-01-01', index: 110 }],
       offensive: [], defensive: [], pools: {}, positions: {},
     };
-    mockUseTWRR.mockReturnValue({ data: twrrWith2Points, isLoading: false });
+    mockUseTWRR.mockReturnValue(queryResult(twrrWith2Points));
 
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 800, height: 400, top: 0, left: 0,
@@ -443,9 +442,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
       total: [{ date: d1, index: 100 }, { date: d2, index: 110 }],
       offensive: [], defensive: [], pools: {}, positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithTotal, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithTotal));
 
     render(<PerformancePage />);
     // VictoryZoomContainer for total chart should have been registered
@@ -472,9 +471,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
       defensive: [{ date: d1, index: 100 }, { date: d2, index: 98 }],
       pools: {}, positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithStrat, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithStrat));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -510,9 +509,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
       },
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithPools, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithPools));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -545,9 +544,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
         AAPL: [{ date: d1, index: 100 }, { date: d2, index: 120 }],
       },
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithPositions, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithPositions));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -577,9 +576,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
       { id: 1, portfolio_id: 1, date: d1, total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000 },
       { id: 2, portfolio_id: 1, date: d2, total_eur: 11000, offensive_eur: 5500, defensive_eur: 5500 },
     ];
-    mockUseDailySnapshots.mockReturnValue({ data: manySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: { total: [], offensive: [], defensive: [], pools: {}, positions: {} }, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(manySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult({ total: [], offensive: [], defensive: [], pools: {}, positions: {} }));
 
     render(<PerformancePage />);
 
@@ -610,9 +609,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
       total: [{ date: d1, index: 100 }, { date: d2, index: 110 }],
       offensive: [], defensive: [], pools: {}, positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithTotal, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithTotal));
 
     render(<PerformancePage />);
 
@@ -644,9 +643,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
       defensive: [{ date: d1, index: 100 }, { date: d2, index: 98 }],
       pools: {}, positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithStrat, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithStrat));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -675,9 +674,9 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
       pools: { Asie: [{ date: d1, index: 100 }, { date: d2, index: 110 }] },
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithPools, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithPools));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);

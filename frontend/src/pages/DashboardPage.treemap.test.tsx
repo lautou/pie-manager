@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeDashboard, makeHolding, makePoolDashboard } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -91,12 +93,12 @@ vi.mock('../api/queries', () => ({
   useProducts: () => mockUseProducts(),
   usePrices: (...args: any[]) => mockUsePrices(...args),
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 import DashboardPage from './DashboardPage';
 
-const mockDashboard = {
+const mockDashboard = makeDashboard({
   total_eur: 100000,
   invested_eur: 99000,
   offensive_eur: 50000,
@@ -104,10 +106,10 @@ const mockDashboard = {
   liquidity_eur: 1000,
   last_updated: '2024-01-01',
   pools: [
-    { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
-    { id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
+    makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
+    makePoolDashboard({ id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
   ],
-};
+});
 
 describe('DashboardPage — TreemapContent with real recharts', () => {
   beforeEach(() => {
@@ -115,7 +117,7 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
     // No Manuel products by default → StalePriceWarning renders nothing
     mockUseProducts.mockReturnValue({ data: [] });
     mockUsePrices.mockReturnValue({ data: [] });
-    mockUseCapitalGains.mockReturnValue({ data: { total_unrealized_pv: 0, total_realized_pv: 0, total_pv: 0, tickers: [] }, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult({ total_unrealized_pv: 0, total_realized_pv: 0, total_pv: 0, tickers: [] }));
     // Mock getBoundingClientRect for recharts ResponsiveContainer
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 800, height: 300, top: 0, left: 0,
@@ -137,10 +139,10 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
       toJSON: () => ({}),
     } as DOMRect);
 
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({
       data: [
-        { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 15000, currency: 'USD' },
+        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 15000, currency: 'USD' }),
       ],
     });
 
@@ -149,11 +151,11 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
   });
 
   it('renders with real Treemap and covers TreemapContent (depth=1 pool node)', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({
       data: [
-        { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 15000, currency: 'USD' },
-        { ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 10000, currency: 'USD' },
+        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 15000, currency: 'USD' }),
+        makeHolding({ ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, value_eur: 10000, currency: 'USD' }),
       ],
     });
 
@@ -166,13 +168,13 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
     const dashWithEnergie = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Energie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 30000, current_pct: 30, gap_pct: 5 },
+        makePoolDashboard({ id: 1, name: 'Energie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 30000, current_pct: 30, gap_pct: 5 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashWithEnergie, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashWithEnergie));
     mockUseHoldings.mockReturnValue({
       data: [
-        { ticker: 'TTE.PA', product_name: 'TotalEnergies', pool_id: 1, pool_name: 'Energie', quantity: 100, last_price: 60, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 6000, currency: 'EUR' },
+        makeHolding({ ticker: 'TTE.PA', product_name: 'TotalEnergies', pool_id: 1, pool_name: 'Energie', quantity: 100, last_price: 60, value_eur: 6000, currency: 'EUR' }),
       ],
     });
 
@@ -184,10 +186,10 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
     const dashNoPos = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Yen', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: -5 },
+        makePoolDashboard({ id: 1, name: 'Yen', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: -5 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashNoPos, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashNoPos));
     mockUseHoldings.mockReturnValue({ data: [] }); // No positions — fallback child used
 
     render(<DashboardPage />);
@@ -198,13 +200,13 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
     const dashUnknown = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'CustomPool', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 15000, current_pct: 15, gap_pct: -10 },
+        makePoolDashboard({ id: 1, name: 'CustomPool', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 15000, current_pct: 15, gap_pct: -10 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashUnknown, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashUnknown));
     mockUseHoldings.mockReturnValue({
       data: [
-        { ticker: 'CUSTOM', product_name: 'Custom Asset', pool_id: 1, pool_name: 'CustomPool', quantity: 1, last_price: 100, last_price_date: '2024-01-01', last_price_source: 'manual', value_eur: 100, currency: 'EUR' },
+        makeHolding({ ticker: 'CUSTOM', product_name: 'Custom Asset', pool_id: 1, pool_name: 'CustomPool', quantity: 1, last_price: 100, last_price_source: 'manual', value_eur: 100, currency: 'EUR' }),
       ],
     });
 

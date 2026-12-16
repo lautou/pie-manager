@@ -10,6 +10,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -41,7 +43,7 @@ vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-m
   usePoolProducts: (...args: any[]) => mockUsePoolProducts(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),
   useBrokers: (...args: any[]) => mockUseAccounts(...args),
-  useAllBrokers: () => ({ data: [], isLoading: false }),
+  useAllBrokers: () => queryResult([]),
   createPool: vi.fn().mockResolvedValue({}),
   updatePool: vi.fn().mockResolvedValue({}),
   deletePool: vi.fn().mockResolvedValue(undefined),
@@ -65,7 +67,7 @@ describe('AdminPage — handleAddTicker success path (lines 340 col 58, col 77)'
     mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseProducts.mockReturnValue({
-      data: [{ ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', currency: 'USD' }],
+      data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', currency: 'USD' })],
       refetch: vi.fn(),
     });
     mockUseAccounts.mockReturnValue({ data: [] });
@@ -177,7 +179,7 @@ describe('AdminPage — PoolManager coverage complement', () => {
     mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseProducts.mockReturnValue({
-      data: [{ ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', currency: 'USD' }],
+      data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', currency: 'USD' })],
       refetch: vi.fn(),
     });
     mockUseAccounts.mockReturnValue({ data: [] });

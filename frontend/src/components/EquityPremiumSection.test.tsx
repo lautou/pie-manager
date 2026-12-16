@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 import { pfCoreStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
 
 (globalThis as any).ResizeObserver = class {
   observe() {}
@@ -69,7 +70,7 @@ describe('EquityPremiumSection', () => {
   beforeEach(() => {
     capturedBarData = null;
     capturedColorBySign = undefined;
-    mockUseEquityPremium.mockReturnValue({ data: ENTRIES, isLoading: false });
+    mockUseEquityPremium.mockReturnValue(queryResult(ENTRIES));
     mockUseEquityPremiumSyncStatus.mockReturnValue({ data: { status: 'never', started_at: null, finished_at: null, total_tickers: 0, succeeded: 0, failed_tickers: [] } });
     mockUseSyncStatusInvalidation.mockClear();
   });

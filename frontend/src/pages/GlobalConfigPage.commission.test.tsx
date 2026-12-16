@@ -14,6 +14,9 @@ import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { AxiosError } from 'axios';
 import apiClient from '../api/client';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct } from '../../tests/utils/factories';
+import { MOCK_PRODUCTS } from '../../tests/utils/global-config-fixtures';
 
 // A rejected API call carrying a FastAPI error detail, as apiClient rejects it
 function apiError(detail: string): AxiosError {
@@ -84,10 +87,6 @@ vi.mock('../hooks/useSortable', () => ({
 
 import GlobalConfigPage from './GlobalConfigPage';
 
-const MOCK_PRODUCTS = [
-  { ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', instrument_type: 'Action', currency: 'USD', is_ttf_eligible: false },
-  { ticker: 'OR', name: 'Or Physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR', is_ttf_eligible: false },
-];
 
 // ─── CommissionManager coverage ─────────────────────────────────────────────
 
@@ -111,7 +110,7 @@ const MOCK_PORTFOLIO = { id: 1, name: 'Portfolio 1' };
 function setupBrokerMocks() {
   mockUseSystemSetting.mockReturnValue({ data: { value: '0.004' } });
   mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
-  mockUseAllAccounts.mockReturnValue({ data: [MOCK_BROKER], isLoading: false });
+  mockUseAllAccounts.mockReturnValue(queryResult([MOCK_BROKER]));
   mockUsePortfolios.mockReturnValue({ data: [MOCK_PORTFOLIO] });
   mockUseProducts.mockReturnValue({ data: MOCK_PRODUCTS, refetch: vi.fn() });
   // GlobalConfigPage renders every manager at once (RegionManager, MarketCountryManager,
@@ -146,28 +145,19 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
   });
 
   it('shows commission schedule summary for single flat tier', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, commission_schedule: [{ up_to: null, type: 'flat', value: 2.5 }] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_schedule: [{ up_to: null, type: 'flat', value: 2.5 }] }]));
     render(<GlobalConfigPage />);
     expect(screen.getByText(/Fixe 2.50 €/i)).toBeInTheDocument();
   });
 
   it('shows — for null commission_schedule', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, commission_schedule: null, commission_sale_rate: 0, allowed_tickers: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_schedule: null, commission_sale_rate: 0, allowed_tickers: null }]));
     render(<GlobalConfigPage />);
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
 
   it('include_fees_in_cump=false renders "Courtage exclu" title', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, include_fees_in_cump: false }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, include_fees_in_cump: false }]));
     render(<GlobalConfigPage />);
     const checkbox = document.querySelector('input[type="checkbox"][title*="exclu"]') as HTMLInputElement | null;
     expect(checkbox?.title).toContain('exclu');
@@ -181,19 +171,13 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
   });
 
   it('shows "= achat" when commission_schedule set and sale_rate = 0', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, commission_sale_rate: 0 }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_sale_rate: 0 }]));
     render(<GlobalConfigPage />);
     expect(screen.getByText('= achat')).toBeInTheDocument();
   });
 
   it('shows — for sale_rate when no schedule and rate = 0', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, commission_schedule: null, commission_sale_rate: 0 }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_schedule: null, commission_sale_rate: 0 }]));
     render(<GlobalConfigPage />);
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
@@ -204,19 +188,13 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
   });
 
   it('shows Tous when allowed_tickers is null', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: null }]));
     render(<GlobalConfigPage />);
     expect(screen.getByText('Tous')).toBeInTheDocument();
   });
 
   it('shows allowed_tickers plural (>1 product)', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'OR'] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'OR'] }]));
     render(<GlobalConfigPage />);
     expect(screen.getByText(/2 produits/)).toBeInTheDocument();
   });
@@ -229,10 +207,7 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
   });
 
   it('shows — for FX when monthly_free_eur is null', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, monthly_free_eur: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, monthly_free_eur: null }]));
     render(<GlobalConfigPage />);
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
@@ -281,10 +256,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('shows "Grille vide" message when no tiers', async () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, commission_schedule: [] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_schedule: [] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -349,10 +321,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('clicking row-level Produits button on a broker with no allowed_tickers falls back to []', async () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: null }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Produits'));
@@ -367,10 +336,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('clicking row-level Change FX button on a broker with null FX fields falls back to empty strings', async () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Change FX'));
@@ -398,10 +364,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('in Produits tab: clicking available product adds it to allowed list', async () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: [] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: [] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -424,10 +387,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('in Produits tab: Tout autoriser → moves all products to allowed', async () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: [] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: [] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -448,10 +408,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   it('clicking an unknown ticker in Produits tab calls removeTicker', async () => {
     // UNKNOWN_XYZ is in allowed_tickers but NOT in products → shows as "inconnu"
     // Clicking it calls () => removeTicker(t) → fn70 at line 365
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -466,10 +423,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
 
   it('in Produits tab: shows unknown ticker label', async () => {
     // MOCK_BROKER.allowed_tickers = ['AAPL'] but MOCK_PRODUCTS has both AAPL and OR
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -479,10 +433,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
 
   it('in Produits tab: filtering the right panel also matches unknown allowed tickers', async () => {
     // Need tickerFilterRight to be non-empty to cover `t.includes(tickerFilterRight.toUpperCase())`
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -660,10 +611,7 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
 
   it('switching to Change FX tab falls back to empty strings for null/zero FX fields', async () => {
     // Cover ternary false branches: monthly_free_eur=null → '', above_monthly_rate=0 → '', weekend_rate=null → ''
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -962,19 +910,19 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
   };
 
   it('shows a check mark in the CTO column only for a CTO-flagged broker', () => {
-    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, is_cto: false }], isLoading: false });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, is_cto: false }]));
     const { unmount } = render(<GlobalConfigPage />);
     const before = screen.queryAllByText('✓').length;
     unmount();
 
-    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, is_cto: true }], isLoading: false });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, is_cto: true }]));
     render(<GlobalConfigPage />);
     expect(screen.queryAllByText('✓').length).toBe(before + 1);
   });
 
   it('edit modal pre-fills the CTO checkbox and sends the toggled value', async () => {
     const { updateBrokerAPI } = await import('../api/queries');
-    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, is_cto: true }], isLoading: false });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, is_cto: true }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
@@ -1029,8 +977,8 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
 describe('GlobalConfigPage — broker default fees (#173)', () => {
   const FEE_PRODUCTS = [
     ...MOCK_PRODUCTS,
-    { ticker: 'FRAIS.COURTAGE.USD', name: 'Commission USD', category: 'Frais', fee_type: 'Courtage', currency: 'USD', is_ttf_eligible: false },
-    { ticker: 'FRAIS.BOURSE.USD', name: 'SEC fee', category: 'Frais', fee_type: 'Bourse', currency: 'USD', is_ttf_eligible: false },
+    makeProduct({ ticker: 'FRAIS.COURTAGE.USD', name: 'Commission USD', category: 'Frais', fee_type: 'Courtage', currency: 'USD', is_ttf_eligible: false }),
+    makeProduct({ ticker: 'FRAIS.BOURSE.USD', name: 'SEC fee', category: 'Frais', fee_type: 'Bourse', currency: 'USD', is_ttf_eligible: false }),
   ];
 
   beforeEach(() => {
@@ -1046,7 +994,7 @@ describe('GlobalConfigPage — broker default fees (#173)', () => {
 
   it('lists only fee products, pre-checks the saved ones and saves the toggled list', async () => {
     const { updateBrokerDefaultFeesAPI } = await import('../api/queries');
-    mockUseAllAccounts.mockReturnValue({ data: [{ ...MOCK_BROKER, default_fee_tickers: ['FRAIS.COURTAGE.USD'] }], isLoading: false });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, default_fee_tickers: ['FRAIS.COURTAGE.USD'] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
@@ -1197,10 +1145,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('broker with null color renders fallback #6A6E73', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, color: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, color: null }]));
     render(<GlobalConfigPage />);
     // Broker with null color → acc.color ?? '#6A6E73' uses fallback
     expect(screen.getAllByText('Degiro').length).toBeGreaterThan(0);
@@ -1210,10 +1155,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
 
   it('broker with null currency in openEditBroker uses EUR fallback', async () => {
     // openEditBroker: acc.currency ?? 'EUR' and acc.color ?? '#1890FF'
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, currency: null, color: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, currency: null, color: null }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     const editBtns = screen.getAllByRole('button').filter((b: HTMLElement) => b.textContent?.includes('✏️'));
@@ -1226,10 +1168,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
 
   it('toggleBrokerPortfolio: clicking an unchecked portfolio adds it to portfolio_ids', async () => {
     // Start with portfolio_ids=[] then toggle to add portfolio 1
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, portfolio_ids: [] }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, portfolio_ids: [] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     const newBrokerBtn = screen.getAllByRole('button').find((b: HTMLElement) => b.textContent?.includes('Nouveau broker'));
@@ -1283,10 +1222,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
 
   it('tiersFromSchedule with null commission_schedule uses [] fallback', async () => {
     // Open commission editor for a broker with null commission_schedule
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, commission_schedule: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_schedule: null }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -1295,10 +1231,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
   }, 10000);
 
   it('weekend_rate null does not render weekend-rate row', () => {
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, monthly_free_eur: 500, weekend_rate: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, monthly_free_eur: 500, weekend_rate: null }]));
     render(<GlobalConfigPage />);
     // weekend_rate is null → {acc.weekend_rate !== null && <span>} does not render
     expect(screen.queryByText(/week-end:/)).toBeNull();
@@ -1308,10 +1241,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
 
   it('Produits tab with null allowed_tickers uses [] fallback for selectedTickers', async () => {
     // When allowed_tickers is null, clicking Produits sets selectedTickers to []
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: null }],
-      isLoading: false,
-    });
+    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: null }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));

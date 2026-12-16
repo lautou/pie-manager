@@ -8,6 +8,8 @@ import { render, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../tests/utils/patternfly-mocks';
+import { queryResult } from '../tests/utils/queries-mock';
+import { makePortfolio } from '../tests/utils/factories';
 
 // Capture navigate mock so tests can assert it was called
 const mockNavigate = vi.fn();
@@ -79,65 +81,65 @@ vi.mock('@patternfly/react-icons', () => pfIconStubs);
 // Mock API queries
 vi.mock('./api/queries', async () => (await import('../tests/utils/queries-mock')).withMutationHooks({
   useAppVersion: () => mockUseQuery(),
-  usePortfolios: () => ({ data: [{ id: 1, name: 'Portfolio 1', created_at: null }], isLoading: false }),
+  usePortfolios: () => queryResult([makePortfolio({ name: 'Portfolio 1' })]),
   useCreatePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useRenamePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeletePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useDashboard: () => ({ data: undefined, isLoading: false, isError: false }),
-  useHoldings: () => ({ data: undefined, isLoading: false }),
-  useTransactions: () => ({ data: [], isLoading: false, isError: false }),
-  useBrokers: () => ({ data: [], isLoading: false }),
-  useProducts: () => ({ data: [], isLoading: false }),
+  useDashboard: () => queryResult(undefined),
+  useHoldings: () => queryResult(undefined),
+  useTransactions: () => queryResult([]),
+  useBrokers: () => queryResult([]),
+  useProducts: () => queryResult([]),
   useCreateTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeleteTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useValidateImport: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useCommitImport: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useAccountsSummary: () => ({ data: undefined, isLoading: false, isError: false }),
-  useDailySnapshots: () => ({ data: [], isLoading: false }),
-  useMonthlySnapshots: () => ({ data: [], isLoading: false }),
-  useDailyWithPools: () => ({ data: [], isLoading: false }),
-  useTRI: () => ({ data: undefined, isLoading: false }),
-  useTWRR: () => ({ data: undefined, isLoading: false }),
-  useHoldingsAtDate: () => ({ data: undefined, isLoading: false }),
+  useAccountsSummary: () => queryResult(undefined),
+  useDailySnapshots: () => queryResult([]),
+  useMonthlySnapshots: () => queryResult([]),
+  useDailyWithPools: () => queryResult([]),
+  useTRI: () => queryResult(undefined),
+  useTWRR: () => queryResult(undefined),
+  useHoldingsAtDate: () => queryResult(undefined),
   usePools: () => ({ data: [], refetch: vi.fn() }),
   usePoolProducts: () => ({ data: [], refetch: vi.fn() }),
   useCreatePrice: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false }),
-  usePrices: () => ({ data: [], isLoading: false }),
-  useCapitalGains: () => ({ data: undefined, isLoading: false, isError: false }),
-  useFiscalCarryForwards: () => ({ data: [], isLoading: false, isError: false }),
+  usePrices: () => queryResult([]),
+  useCapitalGains: () => queryResult(undefined),
+  useFiscalCarryForwards: () => queryResult([]),
   useCreateCarryForward: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateCarryForward: () => ({ mutate: vi.fn(), isPending: false }),
   useDeleteCarryForward: () => ({ mutate: vi.fn(), isPending: false }),
   useGitHubUpdateStatus: (...args: any[]) => mockUseGitHubUpdateStatus(...args),
   useSystemSetting: () => ({ data: undefined }),
   useSetSystemSetting: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useAllBrokers: () => ({ data: [], isLoading: false }),
+  useAllBrokers: () => queryResult([]),
   createBrokerAPI: vi.fn(),
   updateBrokerAPI: vi.fn(),
   deleteBrokerAPI: vi.fn(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
   usePoolAllocation: () => ({ data: undefined }),
   useMacroRegions: () => ({ data: [] }),
   createMacroRegion: vi.fn(),
   updateMacroRegion: vi.fn(),
   deleteMacroRegion: vi.fn(),
-  useCountryPerformance: () => ({ data: [], isLoading: false }),
+  useCountryPerformance: () => queryResult([]),
   useCountryPerfConfigs: () => ({ data: [] }),
   createCountryPerfConfig: vi.fn(),
   updateCountryPerfConfig: vi.fn(),
   deleteCountryPerfConfig: vi.fn(),
-  useSectorPerformance: () => ({ data: [], isLoading: false }),
+  useSectorPerformance: () => queryResult([]),
   useSectorPerfConfigs: () => ({ data: [] }),
   createSectorPerfConfig: vi.fn(),
   updateSectorPerfConfig: vi.fn(),
   deleteSectorPerfConfig: vi.fn(),
-  useEquityPremium: () => ({ data: [], isLoading: false }),
+  useEquityPremium: () => queryResult([]),
   useEquityPremiumConfigs: () => ({ data: [] }),
   createEquityPremiumConfig: vi.fn(),
   updateEquityPremiumConfig: vi.fn(),
   deleteEquityPremiumConfig: vi.fn(),
-  useBondPerformance: () => ({ data: [], isLoading: false }),
+  useBondPerformance: () => queryResult([]),
   useBondPerfConfigs: () => ({ data: [] }),
   createBondPerfConfig: vi.fn(),
   updateBondPerfConfig: vi.fn(),
@@ -145,7 +147,7 @@ vi.mock('./api/queries', async () => (await import('../tests/utils/queries-mock'
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const mockUseQuery = vi.fn((_a?: any, _b?: any) => ({ data: undefined as any, isLoading: false, isError: false }));
+const mockUseQuery = vi.fn((_a?: any, _b?: any) => queryResult(undefined as any));
 
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
@@ -249,7 +251,7 @@ describe('App', () => {
     capturedFormSelectOnChange = null;
     capturedGererPortefeuilles = null;
     mockNavigate.mockReset();
-    mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, isError: false });
+    mockUseQuery.mockReturnValue(queryResult(undefined));
     mockUseGitHubUpdateStatus.mockReturnValue({ data: { status: 'up_to_date', current_version: '0.1.0', latest_version: '0.1.0', release_url: null, checked_at: null, error: null } });
     mockUseSearchParams.mockReturnValue([new URLSearchParams(), () => {}]);
   });
@@ -260,7 +262,7 @@ describe('App', () => {
   });
 
   it('AppVersion renders version span when useAppVersion returns version data', () => {
-    mockUseQuery.mockReturnValue({ data: { version: '0.4.0' }, isLoading: false, isError: false });
+    mockUseQuery.mockReturnValue(queryResult({ version: '0.4.0' }));
     render(<App />);
     // The AppVersion component should render "v0.4.0" in the header
     expect(document.body.textContent).toContain('v0.4.0');
@@ -415,31 +417,31 @@ describe('App', () => {
   it('shows update badge when status is update_available', () => {
     // Re-mock useGitHubUpdateStatus to return update_available
     vi.doMock('./api/queries', () => ({
-      usePortfolios: () => ({ data: [{ id: 1, name: 'Portfolio 1', created_at: null }], isLoading: false }),
+      usePortfolios: () => queryResult([makePortfolio({ name: 'Portfolio 1' })]),
       useCreatePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
       useRenamePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
       useDeletePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useDashboard: () => ({ data: undefined, isLoading: false, isError: false }),
-      useHoldings: () => ({ data: undefined, isLoading: false }),
-      useTransactions: () => ({ data: [], isLoading: false, isError: false }),
-      useBrokers: () => ({ data: [], isLoading: false }),
-      useProducts: () => ({ data: [], isLoading: false }),
+      useDashboard: () => queryResult(undefined),
+      useHoldings: () => queryResult(undefined),
+      useTransactions: () => queryResult([]),
+      useBrokers: () => queryResult([]),
+      useProducts: () => queryResult([]),
       useCreateTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
       useUpdateTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
       useDeleteTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useAccountsSummary: () => ({ data: undefined, isLoading: false, isError: false }),
-      useDailySnapshots: () => ({ data: [], isLoading: false }),
-      useMonthlySnapshots: () => ({ data: [], isLoading: false }),
-      useDailyWithPools: () => ({ data: [], isLoading: false }),
-      useTRI: () => ({ data: undefined, isLoading: false }),
-      useTWRR: () => ({ data: undefined, isLoading: false }),
-      useHoldingsAtDate: () => ({ data: undefined, isLoading: false }),
+      useAccountsSummary: () => queryResult(undefined),
+      useDailySnapshots: () => queryResult([]),
+      useMonthlySnapshots: () => queryResult([]),
+      useDailyWithPools: () => queryResult([]),
+      useTRI: () => queryResult(undefined),
+      useTWRR: () => queryResult(undefined),
+      useHoldingsAtDate: () => queryResult(undefined),
       usePools: () => ({ data: [], refetch: vi.fn() }),
       usePoolProducts: () => ({ data: [], refetch: vi.fn() }),
       useCreatePrice: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false }),
-      usePrices: () => ({ data: [], isLoading: false }),
-      useCapitalGains: () => ({ data: undefined, isLoading: false, isError: false }),
-      useFiscalCarryForwards: () => ({ data: [], isLoading: false, isError: false }),
+      usePrices: () => queryResult([]),
+      useCapitalGains: () => queryResult(undefined),
+      useFiscalCarryForwards: () => queryResult([]),
       useCreateCarryForward: () => ({ mutateAsync: vi.fn(), isPending: false }),
       useUpdateCarryForward: () => ({ mutate: vi.fn(), isPending: false }),
       useDeleteCarryForward: () => ({ mutate: vi.fn(), isPending: false }),
@@ -464,7 +466,7 @@ describe('App — PortfolioLayout branch coverage', () => {
     capturedFormSelectOnChange = null;
     capturedGererPortefeuilles = null;
     mockNavigate.mockReset();
-    mockUseQuery.mockReturnValue({ data: undefined, isLoading: false, isError: false });
+    mockUseQuery.mockReturnValue(queryResult(undefined));
     mockUseGitHubUpdateStatus.mockReturnValue({ data: { status: 'up_to_date', current_version: '0.1.0', latest_version: '0.1.0', release_url: null, checked_at: null, error: null } });
     mockUseSearchParams.mockReturnValue([new URLSearchParams(), () => {}]);
   });

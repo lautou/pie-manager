@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
 
 (globalThis as any).ResizeObserver = class {
   observe() {}
@@ -67,15 +68,12 @@ const REGIONS = [
 
 describe('GrowthInflationSection', () => {
   beforeEach(() => {
-    mockUseGrowthIndicator.mockReturnValue({ data: growthData, isLoading: false });
-    mockUseInflationIndicator.mockReturnValue({ data: emptyIndicator, isLoading: false });
+    mockUseGrowthIndicator.mockReturnValue(queryResult(growthData));
+    mockUseInflationIndicator.mockReturnValue(queryResult(emptyIndicator));
     mockUseMacroRegions.mockReturnValue({ data: REGIONS });
     mockUseMacroSyncStatus.mockReturnValue({ data: { status: 'never', started_at: null, finished_at: null, total_tickers: 0, succeeded: 0, failed_tickers: [] } });
     mockUseSyncStatusInvalidation.mockClear();
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant: null, growth_confidence: null, inflation_confidence: null, overall_confidence: null, growth_status: null, inflation_status: null, latest_date: null },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant: null, growth_confidence: null, inflation_confidence: null, overall_confidence: null, growth_status: null, inflation_status: null, latest_date: null }));
     mockUseHoldings.mockReturnValue({ data: undefined });
   });
 

@@ -18,10 +18,15 @@ import {
 import type { RatioIndicator } from '../types';
 import { clampZoomRange, timeAxisStyle } from '../utils/chartZoom';
 import ChartCrosshair, { type ChartCrosshairState } from './ChartCrosshair';
+import { ResetZoomButton, ZoomBrushOverlay } from './ChartZoomParts';
+import {
+  nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange, type ZoomBrush,
+} from '../hooks/useChartZoom';
 
 const RATIO_COLOR = '#0066CC';
 const MA_COLOR = '#F0AB00';
 const CHART_PADDING_LEFT = 60;
+const CHART_PADDING_RIGHT = 20;
 const MIN_ZOOM_MS = 30 * 86_400_000; // 30 days — a macro ratio chart doesn't need finer zoom
 
 interface RatioIndicatorChartProps {
@@ -37,7 +42,6 @@ interface RatioIndicatorChartProps {
 }
 
 type ZoomDomain = [Date, Date] | undefined;
-type Brush = { startX: number; endX: number; active: boolean } | null;
 
 // Preset ranges — same set as PerformancePage's time-scale selector, for a consistent UX
 // across every chart in the app that supports zooming.
@@ -68,7 +72,7 @@ export default function RatioIndicatorChart({
   const [chartWidth, setChartWidth] = useState(900);
   const [zoomDomain, setZoomDomain] = useState<ZoomDomain>(undefined);
   const [activePeriod, setActivePeriod] = useState<Period | null>('MAX');
-  const [brush, setBrush] = useState<Brush>(null);
+  const [brush, setBrush] = useState<ZoomBrush | null>(null);
   const [crosshair, setCrosshair] = useState<ChartCrosshairState>(null);
 
   const hasData = !!data && data.dates.length > 0;
@@ -106,52 +110,47 @@ export default function RatioIndicatorChart({
   const statusColor = data?.status === 'above' ? 'green' : 'red';
   const interpretation = data?.status === 'above' ? interpretationAbove : data?.status === 'below' ? interpretationBelow : null;
 
-  // ── Brush-drag-to-zoom (mirrors IndexChart.tsx's characteristics) ──────────
-  const startBrush = (e: React.MouseEvent) => {
+  // ── Brush-drag-to-zoom (shared with IndexChart.tsx/PatrimoineChart.tsx via useChartZoom) ──
+  const timeOfDate = (d: string) => new Date(d).getTime();
+  const visibleRange = hasData ? visibleTimeRange(zoomDomain, seriesTimeRange(data.dates, timeOfDate, 1)) : null;
+
+  const { pointer, startBrush, dragBrush, endBrush } = useChartZoom({
+    chartRef,
+    brush, setBrush,
+    createBrush: (x) => ({ startX: x, endX: x, active: true }),
+    paddingLeft: CHART_PADDING_LEFT,
+    paddingRight: CHART_PADDING_RIGHT,
+    visibleRange,
+    onBrushZoom: (start, end) => {
+      setZoomDomain(clampZoomRange([start, end], MIN_ZOOM_MS));
+      setActivePeriod(null); // a manual drag rarely lands exactly on a preset range
+    },
     // Without this, native browser text-selection highlights every text node the drag passes
     // over (axis labels, legend) instead of just showing the brush rectangle below.
     // victory-zoom-container's onMouseDown does this unconditionally (even with allowPan/
     // allowZoom false) — IndexChart.tsx never needed it explicitly for exactly that reason.
-    e.preventDefault();
-    const rect = chartRef.current?.getBoundingClientRect();
-    /* v8 ignore next -- @preserve */
-    if (!rect) return;
-    setBrush({ startX: e.clientX - rect.left, endX: e.clientX - rect.left, active: true });
-  };
+    preventDefault: true,
+  });
 
   const moveBrush = (e: React.MouseEvent) => {
-    const rect = chartRef.current?.getBoundingClientRect();
+    const p = pointer(e);
     /* v8 ignore next -- @preserve */
-    if (!rect) return;
-    const xPx = e.clientX - rect.left;
+    if (!p) return;
+    const { xPx, width } = p;
 
-    if (brush?.active) {
-      setBrush({ ...brush, endX: xPx });
-      return;
-    }
+    if (dragBrush(xPx)) return;
 
     // Hover crosshair (only tracked while not dragging a brush) — mirrors IndexChart.tsx's
     // tooltip: nearest data point by date, one colored-bullet row per series.
     /* v8 ignore next -- @preserve */
     if (!hasData) { setCrosshair(null); return; }
-    const plotW = rect.width - CHART_PADDING_LEFT - 20;
-    const relX = xPx - CHART_PADDING_LEFT;
-    if (relX < 0 || relX > plotW || plotW <= 0) {
+    const tMs = pointerTime(xPx, width, CHART_PADDING_LEFT, CHART_PADDING_RIGHT, visibleRange!);
+    if (tMs === null) {
       setCrosshair(null);
       return;
     }
 
-    const [minT, maxT] = zoomDomain
-      ? [zoomDomain[0].getTime(), zoomDomain[1].getTime()]
-      : [new Date(data.dates[0]).getTime(), new Date(data.dates[data.dates.length - 1]).getTime()];
-    const tMs = minT + (relX / plotW) * (maxT - minT);
-
-    let nearestIdx = 0;
-    let minDist = Infinity;
-    data.dates.forEach((d, i) => {
-      const dist = Math.abs(new Date(d).getTime() - tMs);
-      if (dist < minDist) { minDist = dist; nearestIdx = i; }
-    });
+    const nearestIdx = nearestIndex(data.dates, timeOfDate, tMs);
 
     setCrosshair({
       xPx,
@@ -160,32 +159,8 @@ export default function RatioIndicatorChart({
         { name: ratioShortName, value: data.ratio[nearestIdx], color: RATIO_COLOR },
         { name: movingAvgShortName, value: data.moving_avg[nearestIdx], color: MA_COLOR },
       ],
-      containerWidth: rect.width,
+      containerWidth: width,
     });
-  };
-
-  const endBrush = () => {
-    if (!brush?.active || Math.abs(brush.endX - brush.startX) < 5 || !hasData) {
-      setBrush(null);
-      return;
-    }
-    const rect = chartRef.current?.getBoundingClientRect();
-    /* v8 ignore next -- @preserve */
-    if (!rect) { setBrush(null); return; }
-    const plotW = rect.width - CHART_PADDING_LEFT - 20;
-    const leftX = Math.min(brush.startX, brush.endX) - CHART_PADDING_LEFT;
-    const rightX = Math.max(brush.startX, brush.endX) - CHART_PADDING_LEFT;
-    if (plotW <= 0) { setBrush(null); return; }
-
-    const [minT, maxT] = zoomDomain
-      ? [zoomDomain[0].getTime(), zoomDomain[1].getTime()]
-      : [new Date(data!.dates[0]).getTime(), new Date(data!.dates[data!.dates.length - 1]).getTime()];
-    const range = maxT - minT;
-    const startMs = minT + (leftX / plotW) * range;
-    const endMs = minT + (rightX / plotW) * range;
-    setZoomDomain(clampZoomRange([new Date(startMs), new Date(endMs)], MIN_ZOOM_MS));
-    setActivePeriod(null); // a manual drag rarely lands exactly on a preset range
-    setBrush(null);
   };
 
   const applyPeriod = (period: Period) => {
@@ -204,14 +179,7 @@ export default function RatioIndicatorChart({
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <span>{title}</span>
           {statusLabel && <Label color={statusColor}>{statusLabel}</Label>}
-          {activePeriod === null && (
-            <button
-              onClick={() => applyPeriod('MAX')}
-              style={{ fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer', border: '1px solid #ccc', borderRadius: 3, background: '#f5f5f5' }}
-            >
-              ↺ {t('common.resetZoom')}
-            </button>
-          )}
+          {activePeriod === null && <ResetZoomButton onClick={() => applyPeriod('MAX')} />}
         </div>
       </CardTitle>
       <CardBody>
@@ -252,26 +220,13 @@ export default function RatioIndicatorChart({
                 onMouseUp={endBrush}
                 onMouseLeave={() => { setBrush(null); setCrosshair(null); }}
               >
-                {brush?.active && (
-                  <div data-testid="zoom-brush-overlay" style={{
-                    position: 'absolute',
-                    left: Math.min(brush.startX, brush.endX),
-                    top: 0,
-                    width: Math.abs(brush.endX - brush.startX),
-                    height: '100%',
-                    background: 'rgba(0, 102, 204, 0.15)',
-                    border: '2px solid rgba(0, 102, 204, 0.6)',
-                    borderRadius: 2,
-                    pointerEvents: 'none',
-                    zIndex: 10,
-                  }} />
-                )}
+                {brush?.active && <ZoomBrushOverlay brush={brush} testId="zoom-brush-overlay" />}
                 <ChartCrosshair crosshair={brush?.active ? null : crosshair} />
                 <Chart
                   ariaDesc={title}
                   height={320}
                   width={chartWidth}
-                  padding={{ bottom: 70, left: CHART_PADDING_LEFT, right: 20, top: 10 }}
+                  padding={{ bottom: 70, left: CHART_PADDING_LEFT, right: CHART_PADDING_RIGHT, top: 10 }}
                   scale={{ x: 'time', y: 'linear' }}
                   domain={zoomDomain ? { x: zoomDomain } : undefined}
                   themeColor={ChartThemeColor.multi}

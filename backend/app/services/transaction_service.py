@@ -381,19 +381,27 @@ async def _create_fee_transaction(
     return fee_tx
 
 
-async def _remove_fee_transaction(db: AsyncSession, fee_tx: Transaction) -> None:
-    """Exact reverse of _create_fee_transaction: restores the cash balance and shifts every
-    later running balance back, then deletes the row."""
-    await apply_transaction_cash(db, fee_tx, -1)
-    await _propagate_balance_eur_delta(
-        db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.date, fee_tx.id, -fee_tx.total_amount_eur,
-        synchronize_session=False,
-    )
-    if fee_tx.currency != "EUR" and _tracks_currency_balance(fee_tx, await _linked_parent(db, fee_tx)):
-        await _propagate_balance_currency_delta(
-            db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.currency, fee_tx.date, fee_tx.id, -fee_tx.total_amount,
+def _in_currency_chain(tx: Transaction, parent: Optional[Transaction]) -> bool:
+    """Whether a row feeds a balance_currency chain of its own: a non-EUR row that moves a
+    ledger (not an Attribution) and whose money moved in its currency. An EUR row's
+    balance_currency just mirrors balance_eur."""
+    return tx.currency != "EUR" and _contributes_to_ledger(tx.operation) and _tracks_currency_balance(tx, parent)
+
+
+async def _remove_row(db: AsyncSession, row: Transaction) -> None:
+    """Exact reverse of creating `row`: gives its wallet back what it moved, shifts every
+    later running balance back by its amount (issue #213), then deletes it."""
+    await apply_transaction_cash(db, row, -1)
+    if _contributes_to_ledger(row.operation):
+        await _propagate_balance_eur_delta(
+            db, row.account_id, row.portfolio_id, row.date, row.id, -row.total_amount_eur,
+            synchronize_session=False,
         )
-    await db.delete(fee_tx)
+    if _in_currency_chain(row, await _linked_parent(db, row)):
+        await _propagate_balance_currency_delta(
+            db, row.account_id, row.portfolio_id, row.currency, row.date, row.id, -row.total_amount,
+        )
+    await db.delete(row)
 
 
 async def _sync_linked_fees(
@@ -419,7 +427,7 @@ async def _sync_linked_fees(
         else:
             to_create.append((ticker, amount, currency))
     for fee_tx in existing:
-        await _remove_fee_transaction(db, fee_tx)
+        await _remove_row(db, fee_tx)
     if existing:
         await db.flush()
     for ticker, amount, currency in to_create:
@@ -566,13 +574,52 @@ async def _move_wallet_after_update(
         await move_wallet(db, tx.portfolio_id, tx.account_id, new_wallet, new_amount)
 
 
+async def _sync_currency_chain(
+    db: AsyncSession, tx: Transaction, parent: Optional[Transaction], old_currency: str, old_total: float,
+    old_date: Date, old_in_chain: bool, date_changed: bool,
+) -> None:
+    """Brings the balance_currency chains in line with an edited non-EUR row (issue #213), the
+    counterpart of what update_transaction_core does for balance_eur. Once the row's own
+    wallet is settled: its old amount leaves the chain after its old position, its new
+    amount joins the chain after its new one, and its own balance is rebuilt from the row
+    before it, or shifted by the amount change when it stayed in place. An edit that changes
+    nothing affecting the chain (the form resends every field) leaves every stored balance
+    alone, only filling a still-null own balance."""
+    new_in_chain = _in_currency_chain(tx, parent)
+    moved = (date_changed or old_currency != tx.currency or old_in_chain != new_in_chain
+             or old_total != tx.total_amount)
+    if moved and old_in_chain and old_total != 0:
+        await _propagate_balance_currency_delta(
+            db, tx.account_id, tx.portfolio_id, old_currency, old_date, tx.id, -old_total,
+        )
+    if moved and new_in_chain and tx.total_amount != 0:
+        await _propagate_balance_currency_delta(
+            db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id, tx.total_amount,
+        )
+    if tx.currency == "EUR":
+        return  # follows balance_eur
+    if not new_in_chain:
+        if moved:
+            tx.balance_currency = None
+        return
+    if tx.balance_currency is None or date_changed or old_currency != tx.currency or not old_in_chain:
+        prev = await _prev_balance_currency(db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id)
+        tx.balance_currency = None if prev is None else _no_neg_zero(r2(prev + tx.total_amount))
+    elif old_total != tx.total_amount:
+        tx.balance_currency = _no_neg_zero(r2(tx.balance_currency + tx.total_amount - old_total))
+
+
 async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: AsyncSession) -> Transaction:
     """Everything update_transaction does up to (but not including) commit/refresh/snapshot
     trigger — same extraction rationale as create_transaction_core, applied consistently so
     the router stays a thin wrapper for every mutating endpoint, not just create."""
     old_total_eur = tx.total_amount_eur
+    old_total = tx.total_amount
+    old_currency = tx.currency
     old_date = tx.date
     old_rate = tx.exchange_rate
+    parent = await _linked_parent(db, tx)
+    old_in_chain = _in_currency_chain(tx, parent)
     old_wallet = await recorded_wallet(db, tx)
     old_wallet_amount = wallet_amount(old_wallet, tx.total_amount, tx.total_amount_eur)
 
@@ -642,17 +689,6 @@ async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: 
                 if tx.currency == "EUR" and tx.balance_currency is None:
                     tx.balance_currency = tx.balance_eur
 
-        # Auto-compute balance_currency for non-EUR transactions when still null.
-        # Handles existing transactions created before this feature was added.
-        # Runs whether or not balance_eur was just auto-calculated above.
-        if (tx.currency != "EUR" and tx.balance_currency is None and tx.balance_eur is not None
-                and _tracks_currency_balance(tx, await _linked_parent(db, tx))):
-            prev_curr_balance = await _prev_balance_currency(
-                db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id,
-            )
-            if prev_curr_balance is not None:
-                tx.balance_currency = _no_neg_zero(r2(prev_curr_balance + tx.total_amount))
-
         delta = tx.total_amount_eur - old_total_eur
 
         # A free share Attribution never touches any running balance or the account
@@ -672,6 +708,7 @@ async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: 
             )
 
     await _move_wallet_after_update(db, tx, settlement_changed, old_wallet, old_wallet_amount)
+    await _sync_currency_chain(db, tx, parent, old_currency, old_total, old_date, old_in_chain, date_changed)
 
     # Sync linked fees when a list is provided. Skipped for a fractional sibling (it never
     # owns fees) or a fractional parent with siblings (fees managed at order creation).
@@ -697,19 +734,16 @@ async def delete_transaction_core(tx: Transaction, db: AsyncSession) -> tuple[in
         select(Transaction).where(Transaction.fractional_parent_id == tx.id)
     )
     for sibling in siblings_result.scalars().all():
-        await apply_transaction_cash(db, sibling, -1)
-        await db.delete(sibling)
+        await _remove_row(db, sibling)
 
-    # Explicitly delete linked fee transactions (brokerage/TTF) so their cash balance is also reversed
+    # Explicitly delete linked fee transactions (brokerage/TTF) so their cash and running
+    # balances are reversed too
     children_result = await db.execute(
         select(Transaction).where(Transaction.linked_transaction_id == tx.id)
     )
     for child in children_result.scalars().all():
-        await apply_transaction_cash(db, child, -1)
-        await db.delete(child)
+        await _remove_row(db, child)
 
-    # Any deleted transaction gives its wallet back what it moved
-    await apply_transaction_cash(db, tx, -1)
-    await db.delete(tx)
+    await _remove_row(db, tx)
 
     return portfolio_id, tx_date

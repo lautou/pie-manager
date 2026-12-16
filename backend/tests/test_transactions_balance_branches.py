@@ -906,7 +906,8 @@ async def test_update_transaction_date_changed_non_eur_balance_currency_not_set(
     balance_eur is set but balance_currency is NOT auto-set.
 
     Move a USD (non-EUR) tx to a position where a prior EUR balance exists.
-    balance_eur is computed; balance_currency should remain None (not copied from balance_eur).
+    balance_eur is computed; balance_currency is never copied from balance_eur: it is rebuilt
+    in USD at the new position (issue #213), here starting the USD chain (issue #209).
     """
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
@@ -954,15 +955,15 @@ async def test_update_transaction_date_changed_non_eur_balance_currency_not_set(
 
     # Move tx from Mar to Feb (between anchor at Jan and old position at Mar)
     # date_changed=True; after move, prior balance = anchor's balance_eur (500.0)
-    # currency = "USD" (non-EUR) → branch 273->282 false → balance_currency NOT set
+    # currency = "USD" (non-EUR) → branch 273->282 false → balance_currency not copied
     r = await client.put(f"/api/transactions/{tx.id}", json={"date": "2025-02-01"})
     assert r.status_code == 200
     data = r.json()
 
     # balance_eur should be computed: anchor_balance (500) + total_amount_eur (-920) = -420
     assert data["balance_eur"] == pytest.approx(500.0 + (-920.0), abs=0.01)
-    # currency != EUR → balance_currency NOT auto-set → stays None
-    assert data["balance_currency"] is None
+    # currency != EUR → balance_currency is the USD chain's: no earlier USD row, so -1000 USD
+    assert data["balance_currency"] == pytest.approx(-1000.0)
 
 
 # ---------------------------------------------------------------------------

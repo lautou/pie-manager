@@ -844,8 +844,9 @@ describe('TransactionsPage — coverage2: fractional-child banner and Cash unit_
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
 
-    // Put a Cash product (non-LIQUIDITE) that can appear in the ticker list
-    const fxCash = { ticker: 'LIQUIDITE.USD', name: 'Liquidités USD', category: 'Cash', currency: 'USD' };
+    // A Cash product that can appear in the ticker list (a forex position: LIQUIDITE.* cash
+    // products are only reachable through Dépôt/Retrait)
+    const fxCash = { ticker: 'USDEUR=X', name: 'USD position', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' };
     mockUseProducts.mockReturnValue({ data: [fxCash] });
 
     const user = userEvent.setup({ delay: null });
@@ -854,7 +855,7 @@ describe('TransactionsPage — coverage2: fractional-child banner and Cash unit_
 
     const modal = screen.getByTestId('modal');
     const tickerSelect = modal.querySelector('select[aria-label="Ticker"]') as HTMLSelectElement;
-    if (tickerSelect) await user.selectOptions(tickerSelect, 'LIQUIDITE.USD');
+    if (tickerSelect) await user.selectOptions(tickerSelect, 'USDEUR=X');
 
     // Now isCash=true → unit_price input is disabled
     const unitPriceInput = document.getElementById('tx-unit-price') as HTMLInputElement;

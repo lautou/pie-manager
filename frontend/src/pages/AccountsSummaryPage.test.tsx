@@ -61,6 +61,8 @@ vi.mock('../components/SyncBadge', () => ({
 
 // Mock format utils
 vi.mock('../utils/format', () => ({
+  formatCashBreakdown: (b?: { currency: string; balance: number }[]) =>
+    b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
   formatPct2: (val: number, withSign?: boolean) =>
@@ -222,6 +224,15 @@ describe('AccountsSummaryPage', () => {
     mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
     render(<AccountsSummaryPage />);
     expect(screen.getByTestId('sync-badge')).toBeInTheDocument();
+  });
+
+  it('details the cash per currency once an account holds a non-EUR wallet (#186)', () => {
+    const multi = { ...mockAccountSummary, cash_balances: [
+      { currency: 'EUR', balance: 784, balance_eur: 784 }, { currency: 'USD', balance: 500, balance_eur: 450 },
+    ] };
+    mockUseAccountsSummary.mockReturnValue({ data: [multi], isLoading: false, isError: false });
+    render(<AccountsSummaryPage />);
+    expect(screen.getAllByText(/784 EUR · 500 USD/).length).toBe(2);
   });
 
   it('renders summary table', () => {

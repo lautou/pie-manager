@@ -102,7 +102,7 @@ export function useAllBrokers() {
   });
 }
 
-export async function createBrokerAPI(body: { name: string; currency: string; color?: string | null; is_cto?: boolean; portfolio_ids?: number[] }): Promise<Broker> {
+export async function createBrokerAPI(body: { name: string; currency: string; cash_currencies?: string[]; color?: string | null; is_cto?: boolean; portfolio_ids?: number[] }): Promise<Broker> {
   return (await apiClient.post<Broker>('/api/brokers/', body)).data;
 }
 
@@ -110,7 +110,7 @@ export async function updateBrokerPortfoliosAPI(brokerId: number, portfolioIds: 
   return (await apiClient.put<Broker>(`/api/brokers/${brokerId}/portfolios`, { portfolio_ids: portfolioIds })).data;
 }
 
-export async function updateBrokerAPI(brokerId: number, body: { name?: string; currency?: string; color?: string | null; is_cto?: boolean }): Promise<Broker> {
+export async function updateBrokerAPI(brokerId: number, body: { name?: string; currency?: string; cash_currencies?: string[]; color?: string | null; is_cto?: boolean }): Promise<Broker> {
   return (await apiClient.put<Broker>(`/api/brokers/${brokerId}`, body)).data;
 }
 

@@ -199,7 +199,8 @@
       "totalCurrency": "Total (currency)",
       "balanceCurrency": "Account balance (currency)",
       "balanceEur": "Balance EUR equivalent",
-      "currencyLocked": "Currency fixed by selected product"
+      "currencyLocked": "Currency fixed by selected product",
+      "wallet": "Cash"
     },
     "addExecution": "Add execution",
     "removeExecution": "Remove",
@@ -235,7 +236,8 @@
       "selectProduct": "-- Fee product --",
       "eurEquivalent": "≈ {{amount}}",
       "empty": "No fees"
-    }
+    },
+    "walletLabel": "{{currency}} cash"
   },
   "import": {
     "title": "Transaction import",
@@ -288,7 +290,9 @@
       "isCtoHelp": "When checked, realized gains on this broker are counted on the Taxation page.",
       "color": "Color",
       "defaultFees": "Default fees",
-      "defaultFeesHelp": "Fee lines offered when entering a transaction on this broker (amounts left to fill in)."
+      "defaultFeesHelp": "Fee lines offered when entering a transaction on this broker (amounts left to fill in).",
+      "cashCurrencies": "Other currencies held in cash",
+      "cashCurrenciesHelp": "ISO codes separated by commas (e.g. USD, GBP). Each currency has its own cash balance on every account of this broker."
     },
     "cashBalance": "Cash balance (EUR)",
     "updateCashBalance": "Update balance"
@@ -514,7 +518,8 @@
     "cashLabel": "Cash",
     "securitiesLabel": "Securities",
     "totalLabel": "Total",
-    "pvLabel": "P&L"
+    "pvLabel": "P&L",
+    "walletsDetail": "By currency"
   },
   "admin": {
     "title": "Settings",

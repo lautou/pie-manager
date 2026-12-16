@@ -445,8 +445,12 @@ dropped the 2-fee group's TTF leg there.
   `quantity < 0`. Covers both a direct account balance (LIQUIDITE.EURO) and a forex
   position (JPYEUR=X) — the sign convention is the same for both, only the UI differs
   (see below).
-  - UI toggle "Deposit/Withdrawal" when `product.currency === account.currency` (direct Cash
-    product on an account of the same currency, e.g. LIQUIDITE.EURO on a EUR account)
+  - Deposits/withdrawals go through the "Dépôt/Retrait" type: the user picks one of the
+    account's wallets (`brokerWallets`), which sets the `LIQUIDITE.<CUR>` ticker
+    (`cashTicker`) and currency, and types the broker's rate for a non-EUR wallet. LIQUIDITE.*
+    products are never offered in the Actif ticker list.
+  - The withdrawal-fee auto-fill counts this month's withdrawals from every wallet of the
+    account and only proposes its EUR fee when the account holds EUR cash (issue #186).
   - For a forex position where currencies differ (e.g. JPYEUR=X on a EUR account), the same
     Deposit/Withdrawal toggle still applies via `isCashDirectDeposit` in practice, since
     `Product.currency` for these tickers is stored as `EUR` (the reference currency), not the

@@ -9,7 +9,7 @@ import {
   Content, ContentVariants, Title,
 } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td, type SortByDirection } from '@patternfly/react-table';
-import { formatEUR, formatPct2, formatUnitPrice, formatNativeCurrency } from '../utils/format';
+import { formatEUR, formatPct2, formatUnitPrice, formatNativeCurrency, formatCashBreakdown } from '../utils/format';
 import { pvColor } from '../utils/pv';
 import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { useAccountsSummary, useCapitalGains } from '../api/queries';
@@ -88,6 +88,7 @@ function AccountDetailCard({
           <span style={{ fontWeight: 'bold' }}>{account.name}</span>
           <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: '0.95rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
             {t('accountsSummary.cashLabel')} : {formatEUR(account.cash_balance_eur)}
+            {formatCashBreakdown(account.cash_balances) && ` (${formatCashBreakdown(account.cash_balances)})`}
             &nbsp;·&nbsp;
             {t('accountsSummary.securitiesLabel')} : {formatEUR(account.positions_value_eur)}
             &nbsp;·&nbsp;
@@ -304,7 +305,14 @@ export default function AccountsSummaryPage() {
                     }} />
                     <strong>{account.name}</strong>
                   </Td>
-                  <Td>{formatEUR(account.cash_balance_eur)}</Td>
+                  <Td>
+                    {formatEUR(account.cash_balance_eur)}
+                    {formatCashBreakdown(account.cash_balances) && (
+                      <div title={t('accountsSummary.walletsDetail')} style={{ fontSize: '0.8rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+                        {formatCashBreakdown(account.cash_balances)}
+                      </div>
+                    )}
+                  </Td>
                   <Td>{formatEUR(account.positions_value_eur)}</Td>
                   <Td style={{ fontWeight: 'bold' }}>{formatEUR(account.total_eur)}</Td>
                   <Td style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>

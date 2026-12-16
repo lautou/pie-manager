@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.models import AccountCashBalance, AssetPrice, Broker, Portfolio, PortfolioAccount, Product, Transaction
+from app.models import AccountCashBalance, AssetPrice, Broker, Pool, Portfolio, PortfolioAccount, Product, Transaction
 from app.services import price_service
 from app.services.cash_service import (
     account_wallets, apply_transaction_cash, broker_wallets, cash_ticker, check_forex_position_allowed,
@@ -459,3 +459,35 @@ async def test_update_broker_with_null_cash_currencies_clears_them(client, db_se
     r = await client.put(f"/api/brokers/{broker.id}", json={"cash_currencies": None})
     assert r.status_code == 200, r.text
     assert r.json()["cash_currencies"] is None
+
+
+@pytest.mark.asyncio
+async def test_dashboard_details_cash_per_currency(client, db_session):
+    pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"], eur=100.0)
+    b2 = Broker(name=f"Second-{id(db_session)}", currency="USD")
+    db_session.add(b2)
+    await db_session.flush()
+    db_session.add(PortfolioAccount(portfolio_id=pid, broker_id=b2.id))
+    await db_session.flush()
+    await move_wallet(db_session, pid, broker.id, "USD", 50.0)
+    await move_wallet(db_session, pid, b2.id, "USD", 10.0)
+    await _products(db_session, ("USDEUR=X", "EUR", "Cash"))
+    db_session.add(AssetPrice(ticker="USDEUR=X", date=date(2026, 3, 1), price=USD_RATE, currency="EUR"))
+    db_session.add(Pool(portfolio_id=pid, name="P", strategy="Offensive", target_pct=1.0))
+    await db_session.flush()
+    r = await client.get("/api/dashboard/", params={"portfolio_id": pid})
+    assert r.status_code == 200
+    assert r.json()["cash_by_currency"] == [
+        {"currency": "EUR", "balance": 100.0, "balance_eur": 100.0},
+        {"currency": "USD", "balance": 60.0, "balance_eur": 54.0},
+    ]
+    assert r.json()["liquidity_eur"] == 154.0
+
+
+@pytest.mark.asyncio
+async def test_cash_by_currency_is_empty_without_wallets(db_session):
+    from app.services.dashboard_service import get_cash_by_currency
+    portfolio = Portfolio(name=f"NoCash-{id(db_session)}")
+    db_session.add(portfolio)
+    await db_session.flush()
+    assert await get_cash_by_currency(db_session, portfolio.id) == []

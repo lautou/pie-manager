@@ -15,6 +15,7 @@ from app.services.dashboard_service import (
     _get_spot_rates,
     _get_latest_holdings,
     _get_liquidity_eur,
+    get_cash_by_currency,
 )
 from app.services.valuation_service import compute_pool_values
 
@@ -32,6 +33,12 @@ class PoolDashboard(BaseModel):
     color: Optional[str] = None
 
 
+class CashByCurrency(BaseModel):
+    currency: str
+    balance: float
+    balance_eur: float
+
+
 class DashboardOut(BaseModel):
     total_eur: float
     invested_eur: float
@@ -39,6 +46,8 @@ class DashboardOut(BaseModel):
     defensive_eur: float
     pools: list[PoolDashboard]
     liquidity_eur: float
+    # liquidity_eur's detail, one entry per currency held in cash (issue #186)
+    cash_by_currency: list[CashByCurrency] = []
     last_updated: Optional[date]
 
 
@@ -131,5 +140,6 @@ async def get_dashboard(
         defensive_eur=r2(defensive_eur),
         pools=pool_dashboards,
         liquidity_eur=r2(liquidity_eur),
+        cash_by_currency=await get_cash_by_currency(db, portfolio_id),
         last_updated=last_updated,
     )

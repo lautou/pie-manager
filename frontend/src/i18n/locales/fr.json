@@ -209,7 +209,8 @@
       "totalCurrency": "Total devise",
       "balanceCurrency": "Solde compte devise",
       "balanceEur": "Contrevaleur solde EUR",
-      "currencyLocked": "Devise fixée par le produit sélectionné"
+      "currencyLocked": "Devise fixée par le produit sélectionné",
+      "wallet": "Espèces"
     },
     "addExecution": "Ajouter une exécution",
     "removeExecution": "Retirer",
@@ -245,7 +246,8 @@
       "selectProduct": "-- Produit de frais --",
       "eurEquivalent": "≈ {{amount}}",
       "empty": "Aucun frais"
-    }
+    },
+    "walletLabel": "Liquidités {{currency}}"
   },
   "import": {
     "title": "Import de transactions",
@@ -298,7 +300,9 @@
       "isCtoHelp": "Si coché, les plus-values réalisées sur ce broker sont comptées dans la page Fiscalité.",
       "color": "Couleur",
       "defaultFees": "Frais par défaut",
-      "defaultFeesHelp": "Lignes de frais proposées à la saisie d'une transaction sur ce broker (montants à compléter)."
+      "defaultFeesHelp": "Lignes de frais proposées à la saisie d'une transaction sur ce broker (montants à compléter).",
+      "cashCurrencies": "Autres devises détenues en espèces",
+      "cashCurrenciesHelp": "Codes ISO séparés par des virgules (ex. USD, GBP). Chaque devise a son propre solde d'espèces sur chaque compte de ce broker."
     },
     "cashBalance": "Solde espèces (EUR)",
     "updateCashBalance": "Mettre à jour le solde"
@@ -525,7 +529,8 @@
     "cashLabel": "Espèces",
     "securitiesLabel": "Titres",
     "totalLabel": "Total",
-    "pvLabel": "PV"
+    "pvLabel": "PV",
+    "walletsDetail": "Détail par devise"
   },
   "admin": {
     "title": "Paramètres",

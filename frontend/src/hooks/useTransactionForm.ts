@@ -11,7 +11,7 @@ import {
 import type { Transaction } from '../types';
 import { computeCommission, TTF_RATE, isWeekendNewYork, computeMonthlyLimitFXCommission } from '../utils/commission';
 import { localDateStr } from '../utils/format';
-import { LIQUIDITE_TICKER } from '../utils/transactionConstants';
+import { cashTicker, isCashTicker, brokerWallets } from '../utils/transactionConstants';
 import {
   type FeeLine, COURTAGE_FEE_TICKER, TTF_FEE_TICKER,
   setFeeAmount, feeLinesFromLinked, defaultFeeLines, feeLinesPayload, eligibleFeeProducts,
@@ -100,12 +100,12 @@ export function useTransactionForm(
     /* v8 ignore next -- @preserve */
     if (editingTx?.operation === 'Attribution') return 'grant';
     /* v8 ignore next -- @preserve */
-    return editingTx?.type === 'Actif' && editingTx.ticker !== LIQUIDITE_TICKER && (editingTx.quantity ?? 0) > 0 ? 'sell' : 'buy';
+    return editingTx?.type === 'Actif' && !isCashTicker(editingTx.ticker) && (editingTx.quantity ?? 0) > 0 ? 'sell' : 'buy';
   });
 
-  // Helper: is the editing tx a deposit/withdrawal (LIQUIDITE.EURO Actif)?
+  // Helper: is the editing tx a deposit/withdrawal (a LIQUIDITE.* Actif row, any currency)?
   const isDepotRetrait = (tx: Transaction | null) =>
-    tx?.type === 'Actif' && tx?.ticker === LIQUIDITE_TICKER;
+    tx?.type === 'Actif' && !!tx?.ticker && isCashTicker(tx.ticker);
 
   const [form, setForm] = useState<FormState>(() => {
     if (editingTx) {
@@ -146,11 +146,12 @@ export function useTransactionForm(
     if (editingTx) {
       const product = products.find((p) => p.ticker === editingTx.ticker);
       const account = accounts.find((a) => a.id === editingTx.account_id);
-      const isCashDirect = product?.instrument_type === 'Cash' && product?.currency === account?.currency;
+      const isCashDirect = isDepotRetrait(editingTx)
+        || (product?.instrument_type === 'Cash' && product?.currency === account?.currency);
       setDirection(isCashDirect && editingTx.quantity < 0 ? 'withdrawal' : 'deposit');
       setOperationType(
         editingTx.operation === 'Attribution' ? 'grant'
-          : editingTx.type === 'Actif' && editingTx.ticker !== LIQUIDITE_TICKER && editingTx.quantity > 0 ? 'sell' : 'buy'
+          : editingTx.type === 'Actif' && !isCashTicker(editingTx.ticker) && editingTx.quantity > 0 ? 'sell' : 'buy'
       );
       setForm({
         date: editingTx.date,
@@ -238,14 +239,21 @@ export function useTransactionForm(
     [accounts, form.account_id]
   );
 
-  // Auto-detect withdrawal fee: query this month's LIQUIDITE.EURO retraits for the account
+  // Wallets of the selected account: a deposit/withdrawal moves one of them (issue #186).
+  const wallets = useMemo(() => (selectedAccount ? brokerWallets(selectedAccount) : ['EUR']), [selectedAccount]);
+
+  // Auto-detect withdrawal fee: this month's withdrawals on the account, from every wallet
+  // (the broker counts withdrawals, whatever their currency; decision 21 of issue #186).
   const currentMonthStart = localDateStr().slice(0, 7) + '-01';
   const isRetrait = form.type === 'Dépôt/Retrait' && direction === 'withdrawal';
-  const { data: monthWithdrawals = [] } = useTransactions(
+  const { data: monthAccountTxs = [] } = useTransactions(
     portfolioId,
-    { account_id: form.account_id ? Number(form.account_id) : undefined,
-      ticker: LIQUIDITE_TICKER, date_from: currentMonthStart },
+    { account_id: form.account_id ? Number(form.account_id) : undefined, date_from: currentMonthStart },
     { enabled: isRetrait && !!form.account_id }
+  );
+  const monthWithdrawals = useMemo(
+    () => monthAccountTxs.filter((tx) => tx.type === 'Actif' && isCashTicker(tx.ticker)),
+    [monthAccountTxs],
   );
 
   // Auto-fill retrait fee when conditions change
@@ -263,7 +271,8 @@ export function useTransactionForm(
       tx => tx.account_id === Number(form.account_id) && tx.quantity < 0
     ).length;
     const fee = firstFree && withdrawalsThisMonth === 0 ? 0 : feeStd;
-    applyFeeAmount(COURTAGE_FEE_TICKER, fee);
+    // The fee is a EUR amount: proposed only when the account holds EUR cash to pay it from.
+    if (wallets.includes('EUR')) applyFeeAmount(COURTAGE_FEE_TICKER, fee);
   }, [isRetrait, form.account_id, monthWithdrawals, selectedAccount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Switching a new withdrawal back to a deposit drops the auto-filled withdrawal fee.
@@ -318,7 +327,7 @@ export function useTransactionForm(
     const allowed = selectedAccount?.allowed_tickers ?? null;
     const byType = form.type === 'Frais'
       ? products.filter((p) => p.category === 'Frais')
-      : products.filter((p) => p.category !== 'Frais' && p.ticker !== LIQUIDITE_TICKER);
+      : products.filter((p) => p.category !== 'Frais' && !isCashTicker(p.ticker));
     if (!allowed) return byType;
     const allowedSet = new Set(allowed);
     return byType.filter((p) => allowedSet.has(p.ticker));
@@ -337,12 +346,17 @@ export function useTransactionForm(
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
+  // A deposit/withdrawal targets one wallet: its cash product, in its currency, at the
+  // broker's contractual rate for a non-EUR wallet (typed in, never pre-filled).
+  const walletFields = (currency: string, prevRate: number) => ({
+    ticker: cashTicker(currency), currency, exchange_rate: currency === 'EUR' ? 1.0 : prevRate,
+  });
+
   const handleTypeChange = (_event: React.FormEvent, value: string) => {
     if (value === 'Dépôt/Retrait') {
       setDirection('deposit');
       setForm((prev) => ({
-        ...prev, type: value,
-        ticker: LIQUIDITE_TICKER, currency: 'EUR', exchange_rate: 1.0,
+        ...prev, type: value, ...walletFields(wallets[0], prev.exchange_rate),
         unit_price: 1.0, fees: [],
       }));
     } else {
@@ -368,6 +382,21 @@ export function useTransactionForm(
       exchange_rate: firstCurrency === 'EUR' ? 1.0 : prev.exchange_rate,
       unit_price: product?.instrument_type === 'Cash' ? 1.0 : prev.unit_price,
     }));
+  };
+
+  // Changing account resets the product; a deposit/withdrawal moves to the new account's
+  // main wallet.
+  const handleAccountChange = (_event: React.FormEvent, value: string) => {
+    // The select only offers listed accounts, so the lookup always succeeds.
+    /* v8 ignore next -- @preserve */
+    const mainWallet = accounts.find((a) => a.id === Number(value))?.currency ?? 'EUR';
+    setForm((prev) => prev.type === 'Dépôt/Retrait'
+      ? { ...prev, account_id: value, ...walletFields(mainWallet, prev.exchange_rate) }
+      : { ...prev, account_id: value, ticker: '', currency: '' });
+  };
+
+  const handleWalletChange = (_event: React.FormEvent, value: string) => {
+    setForm((prev) => ({ ...prev, ...walletFields(value, prev.exchange_rate), fees: [] }));
   };
 
   const handleCurrencyChange = (_event: React.FormEvent<HTMLInputElement>, value: string) => {
@@ -410,7 +439,7 @@ export function useTransactionForm(
 
       const dbType = isDepotRetraitType ? 'Actif' : form.type;
       const feesApply = isDepotRetraitType || (form.type === 'Actif' && operationType !== 'grant');
-      const dbTicker = isDepotRetraitType ? LIQUIDITE_TICKER : form.ticker;
+      const dbTicker = isDepotRetraitType ? cashTicker(form.currency) : form.ticker;
       // Achat/Vente/Attribution only applies to real financial instruments (not
       // cash direct movements or Dépôt/Retrait, which use the direction toggle)
       const operation = form.type === 'Actif' && !isCashDirectDeposit
@@ -423,7 +452,7 @@ export function useTransactionForm(
         date: form.date,
         type: dbType,
         ticker: dbTicker,
-        currency: isDepotRetraitType ? (selectedAccount?.currency || 'EUR') : form.currency,
+        currency: form.currency,
         exchange_rate: form.exchange_rate,
         quantity: normalizedQty,
         unit_price: isDepotRetraitType ? 1.0 : form.unit_price,
@@ -459,18 +488,18 @@ export function useTransactionForm(
   const isLoading = mutation.isPending;
 
   // Fee lines can use EUR products or products in the transaction's own currency.
-  const txCurrency = form.type === 'Dépôt/Retrait' ? (selectedAccount?.currency || 'EUR') : form.currency;
-  const feeProducts = useMemo(() => eligibleFeeProducts(products, txCurrency), [products, txCurrency]);
+  const feeProducts = useMemo(() => eligibleFeeProducts(products, form.currency), [products, form.currency]);
   const setFees = (fees: FeeLine[]) => setForm((prev) => ({ ...prev, fees }));
 
   return {
     form, setForm, setField, error, isEditing, isLoading,
-    accounts, selectedAccount, filteredProducts, products, feeProducts, setFees,
+    accounts, selectedAccount, wallets, filteredProducts, products, feeProducts, setFees,
     flatFee, setFlatFee,
     direction, setDirection,
     operationType, setOperationType,
     isCash, isCashDirectDeposit, isEurCurrency, isCurrencyLocked, isRevolutFX,
     monthWithdrawals, monthFXTxs,
-    handleTypeChange, handleTickerChange, handleCurrencyChange, handleSubmit,
+    handleTypeChange, handleTickerChange, handleCurrencyChange, handleAccountChange, handleWalletChange,
+    handleSubmit,
   };
 }

@@ -487,6 +487,21 @@ describe('PerformancePage', () => {
     expect(screen.getByText('Performance')).toBeInTheDocument();
   });
 
+  it.each(['1M', '3M', 'YTD', '5Y', '10Y', 'MAX'])('clicking the %s time scale button selects it', async (scale) => {
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+
+    const user = userEvent.setup({ delay: null });
+    render(<PerformancePage />);
+
+    const button = screen.getByRole('button', { name: scale });
+    expect(button.style.fontWeight).toBe('normal');
+    await user.click(button);
+    expect(button.style.fontWeight).toBe('bold');
+    expect(screen.getByRole('button', { name: '1Y' }).style.fontWeight).toBe('normal');
+  });
+
   it('renders two KPI cards: Valeur patrimoine and TWRR', () => {
     mockUseDailySnapshots.mockReturnValue(queryResult([]));
     mockUseMonthlySnapshots.mockReturnValue(queryResult([]));

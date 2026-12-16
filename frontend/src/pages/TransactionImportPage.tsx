@@ -82,6 +82,7 @@ export default function TransactionImportPage() {
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0];
+    // The input firing this change is fileInputRef's own element; the check is for TypeScript.
     /* v8 ignore next -- @preserve */
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!selected) return;
@@ -107,12 +108,12 @@ export default function TransactionImportPage() {
   };
 
   const handleCommit = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!file || !portfolioId) return;
+    // The confirm button only renders with a validated preview (rows), which always has its file,
+    // and the page sits under the /portfolio/:portfolioId route.
     setSuccessMsg(null);
     setErrorMsg(null);
     try {
-      const result = await commitImport.mutateAsync({ file, includeRows: Array.from(included), portfolioId });
+      const result = await commitImport.mutateAsync({ file: file!, includeRows: Array.from(included), portfolioId: portfolioId! });
       setSuccessMsg(t('import.successMessage', { count: result.imported_count }));
       setRows(null);
       setFile(null);

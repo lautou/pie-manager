@@ -100,7 +100,6 @@ export default function SystemAdminPage() {
       a.click();
       document.body.removeChild(a);
     } catch (e) {
-      /* v8 ignore next -- @preserve */
       setRestoreMsg({ type: 'danger', text: t('admin.backup') + ' : ' + String(e) });
     } finally {
       setIsBackingUp(false);
@@ -115,14 +114,14 @@ export default function SystemAdminPage() {
 
   const handleCancelRestore = () => {
     setPendingRestoreFile(null);
+    // The file input is always mounted while the restore modal is open; the check is for TypeScript.
     /* v8 ignore next -- @preserve */
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleConfirmRestore = async () => {
-    const file = pendingRestoreFile;
-    /* v8 ignore next -- @preserve */
-    if (!file) return;
+    // The confirm modal is only open (and its button only clickable) while pendingRestoreFile is set.
+    const file = pendingRestoreFile!;
     setPendingRestoreFile(null);
     setIsRestoring(true);
     setRestoreMsg(null);
@@ -133,7 +132,7 @@ export default function SystemAdminPage() {
       setRestoreMsg({ type: 'danger', text: extractApiErrorMessage(err, String(err)) });
     } finally {
       setIsRestoring(false);
-      /* v8 ignore next -- @preserve */
+      // The page may have unmounted while the restore ran.
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
@@ -327,7 +326,6 @@ export default function SystemAdminPage() {
                     {taskStatus.state === 'PENDING'
                       ? t('systemAdmin.taskPending')
                       : (() => {
-                          /* v8 ignore next -- @preserve */
                           const d = taskStatus.date ?? '';
                           return t('systemAdmin.taskProgress', { date: d, current: taskStatus.current, total: taskStatus.total });
                         })()}

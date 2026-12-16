@@ -43,30 +43,26 @@ const SUMMARY_COLS: { key: SummarySortCol; index: number }[] = [
   { key: 'net_pv',            index: 8 },
 ];
 
-// Sort key for column index
+// Sort key for column index (the table only passes the indexes of SUMMARY_COLS)
 function summaryColKey(index: number): SummarySortCol {
-  /* v8 ignore next -- @preserve */
-  return (SUMMARY_COLS[index]?.key ?? 'net_pv') as SummarySortCol; // ?? fallback unreachable
+  return SUMMARY_COLS[index].key;
+}
+
+/** Unrealized gain as a ratio of the cost basis, 0 when there is no cost basis. */
+function unrealizedRatio(t: TickerCapitalGains): number {
+  return t.cost_basis_eur !== 0 ? t.unrealized_pv / t.cost_basis_eur : 0;
 }
 
 function compareTickers(a: TickerCapitalGains, b: TickerCapitalGains, col: SummarySortCol): number {
-  const netA = a.unrealized_pv + a.realized_pv_total;
-  const netB = b.unrealized_pv + b.realized_pv_total;
-  /* v8 ignore next -- @preserve */
-  const pctA = a.cost_basis_eur !== 0 ? a.unrealized_pv / a.cost_basis_eur : 0;
-  /* v8 ignore next -- @preserve */
-  const pctB = b.cost_basis_eur !== 0 ? b.unrealized_pv / b.cost_basis_eur : 0;
   switch (col) {
     case 'ticker':            return compareText(a.ticker, b.ticker);
     case 'cump':              return a.cump - b.cump;
     case 'current_value_eur': return a.current_value_eur - b.current_value_eur;
     case 'cost_basis_eur':    return a.cost_basis_eur - b.cost_basis_eur;
     case 'unrealized_pv':     return a.unrealized_pv - b.unrealized_pv;
-    case 'unrealized_pv_pct': return pctA - pctB;
+    case 'unrealized_pv_pct': return unrealizedRatio(a) - unrealizedRatio(b);
     case 'realized_pv_total': return a.realized_pv_total - b.realized_pv_total;
-    case 'net_pv':            return netA - netB;
-    /* v8 ignore next -- @preserve */
-    default:                  return 0; // TypeScript exhaustive switch — unreachable
+    case 'net_pv':            return (a.unrealized_pv + a.realized_pv_total) - (b.unrealized_pv + b.realized_pv_total);
   }
 }
 
@@ -197,16 +193,14 @@ function compareEvents(a: CapitalGainsEvent, b: CapitalGainsEvent, col: EventSor
     case 'cump_at_sell':   return a.cump_at_sell - b.cump_at_sell;
     case 'sell_price_eur': return a.sell_price_eur - b.sell_price_eur;
     case 'realized_pv':    return a.realized_pv - b.realized_pv;
-    /* v8 ignore next -- @preserve */
-    default:               return 0; // TypeScript exhaustive switch — unreachable
   }
 }
 
 function HistoryTable({ events }: { events: CapitalGainsEvent[] }) {
   const { t } = useTranslation();
 
-  /* v8 ignore next -- @preserve */
-  const colKey = (index: number): EventSortCol => (EVENT_COLS[index]?.key ?? 'date') as EventSortCol; // ?? fallback unreachable
+  // The table only passes the indexes of EVENT_COLS.
+  const colKey = (index: number): EventSortCol => EVENT_COLS[index].key;
 
   const { sorted, sortBy, onSort } = useColumnSort(
     events,

@@ -99,12 +99,19 @@ vi.mock('@patternfly/react-charts/victory', () => ({
 }));
 
 // Mock recharts — Treemap fires onClick with depth=2 data when clicked to cover line 429
+// (a separate "treemap-pool" cell fires a depth=1 pool click).
 vi.mock('recharts', () => ({
   Treemap: ({ onClick }: any) => (
-    <div
-      data-testid="treemap"
-      onClick={() => onClick?.({ depth: 2, name: 'AAPL' })}
-    />
+    <>
+      <div
+        data-testid="treemap"
+        onClick={() => onClick?.({ depth: 2, name: 'AAPL' })}
+      />
+      <div
+        data-testid="treemap-pool"
+        onClick={() => onClick?.({ depth: 1, name: 'Asie' })}
+      />
+    </>
   ),
   ResponsiveContainer: ({ children }: any) => <div>{children}</div>,
 }));
@@ -270,6 +277,34 @@ describe('DashboardPage', () => {
     const asieRow = rows.find(r => r.textContent?.includes('Asie'));
     await user.click(asieRow!);
     expect(screen.getByText(/Aucune position dans ce pool/i)).toBeInTheDocument();
+  });
+
+  it('a pool popup opened before the holdings load shows no position', async () => {
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseHoldings.mockReturnValue({ data: undefined });
+    const user = userEvent.setup({ delay: null });
+    render(<DashboardPage />);
+
+    const asieRow = screen.getAllByRole('row').find(r => r.textContent?.includes('Asie'));
+    await user.click(asieRow!);
+    expect(within(screen.getByTestId('modal')).getByText(/Aucune position dans ce pool/i)).toBeInTheDocument();
+  });
+
+  it('an open pool popup drops its pool details once a refetch no longer returns that pool', async () => {
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseHoldings.mockReturnValue({ data: mockPositions });
+    const user = userEvent.setup({ delay: null });
+    const { rerender } = render(<DashboardPage />);
+
+    const asieRow = screen.getAllByRole('row').find(r => r.textContent?.includes('Asie'));
+    await user.click(asieRow!);
+    expect(within(screen.getByTestId('modal')).getByText(/^Pool Asie — Offensive — /)).toBeInTheDocument();
+
+    mockUseDashboard.mockReturnValue(queryResult({ ...mockDashboard, pools: [mockDashboard.pools[1]] }));
+    rerender(<DashboardPage />);
+    const modal = screen.getByTestId('modal');
+    expect(within(modal).getByText('Pool Asie')).toBeInTheDocument();
+    expect(within(modal).queryByText(/Cible/)).not.toBeInTheDocument();
   });
 
   it('filters out Legacy pool when current_value_eur is 0', () => {
@@ -901,6 +936,17 @@ describe('DashboardPage — PV KPI cards', () => {
     expect(screen.getByTestId('modal')).toBeInTheDocument();
   }, 10000);
 
+  it('clicking a treemap pool node opens no ticker popup', async () => {
+    const user = userEvent.setup({ delay: null });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseHoldings.mockReturnValue({ data: mockPositions });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
+
+    render(<DashboardPage />);
+    await user.click(screen.getByTestId('treemap-pool'));
+    expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
+  }, 10000);
+
   it('ticker popup shows position data when the ticker is found in current holdings', async () => {
     const user = userEvent.setup({ delay: null });
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
@@ -944,6 +990,17 @@ describe('DashboardPage — PV KPI cards', () => {
     // Modal opens but pos is undefined → shows "not found" message
     const modal = screen.getByTestId('modal');
     expect(modal).toBeInTheDocument();
+  }, 10000);
+
+  it('a ticker popup opened before the holdings load shows the not-found message', async () => {
+    const user = userEvent.setup({ delay: null });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseHoldings.mockReturnValue({ data: undefined });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
+
+    render(<DashboardPage />);
+    await user.click(screen.getByTestId('treemap'));
+    expect(within(screen.getByTestId('modal')).getByText('Position introuvable.')).toBeInTheDocument();
   }, 10000);
 
   it('ticker popup with gains data shows pvPct (non-zero cost basis branch)', async () => {
@@ -1084,8 +1141,8 @@ describe('TreemapContent and getPoolColor — direct unit tests', () => {
     expect(container.querySelector('rect')).toBeInTheDocument();
   });
 
-  it('TreemapContent with width < 10 returns null (unreachable guard)', () => {
-    // width<10 → returns null immediately (already has v8 ignore)
+  it('TreemapContent with width < 10 returns null', () => {
+    // width<10 → returns null immediately
     const { container } = render(
       <svg>
         <TreemapContent

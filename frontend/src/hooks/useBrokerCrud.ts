@@ -76,14 +76,13 @@ export function useBrokerCrud(portfolios: User[]) {
           await updateBrokerDefaultFeesAPI(created.id, brokerForm.default_fee_tickers);
         }
       } else {
-        /* v8 ignore next -- @preserve */
-        if (brokerEditingId !== null) {
-          // Changing the currencies is refused (400) while a removed wallet still holds cash
-          // or transactions use it; the error shows in the modal.
-          await updateBrokerAPI(brokerEditingId, { name: brokerForm.name.trim(), currency, cash_currencies, color: brokerForm.color, is_cto: brokerForm.is_cto });
-          await updateBrokerPortfoliosAPI(brokerEditingId, brokerForm.portfolio_ids);
-          await updateBrokerDefaultFeesAPI(brokerEditingId, brokerForm.default_fee_tickers);
-        }
+        // Edit mode: openEditBroker always sets brokerEditingId together with brokerModal.
+        const id = brokerEditingId!;
+        // Changing the currencies is refused (400) while a removed wallet still holds cash
+        // or transactions use it; the error shows in the modal.
+        await updateBrokerAPI(id, { name: brokerForm.name.trim(), currency, cash_currencies, color: brokerForm.color, is_cto: brokerForm.is_cto });
+        await updateBrokerPortfoliosAPI(id, brokerForm.portfolio_ids);
+        await updateBrokerDefaultFeesAPI(id, brokerForm.default_fee_tickers);
       }
       closeBrokerModal();
     } catch (e) { setBrokerError(extractApiErrorMessage(e, t('error.saveFailed'))); }
@@ -93,11 +92,11 @@ export function useBrokerCrud(portfolios: User[]) {
     setBrokerDeleteTarget(acc);
   };
   const handleConfirmDeleteBroker = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!brokerDeleteTarget) return;
+    // The confirm modal is only open (and its button only clickable) while brokerDeleteTarget is set.
+    const target = brokerDeleteTarget!;
     setIsDeletingBroker(true);
     try {
-      await deleteBrokerAPI(brokerDeleteTarget.id);
+      await deleteBrokerAPI(target.id);
       setBrokerDeleteTarget(null);
       setDeleteBrokerError(null);
     } catch (e) { setDeleteBrokerError(extractApiErrorMessage(e, t('brokers.deleteError'))); }

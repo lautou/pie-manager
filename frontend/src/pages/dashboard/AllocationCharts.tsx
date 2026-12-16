@@ -83,7 +83,6 @@ export function AssetTreemapCard({
               aspectRatio={4 / 3}
               content={TreemapContent as any}
               onClick={(data: { depth?: number; name?: string }) => {
-                /* v8 ignore next -- @preserve */
                 if (data.depth === 2 && data.name) onSelectTicker(data.name);
               }}
             />

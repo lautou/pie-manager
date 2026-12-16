@@ -9,12 +9,9 @@ export default function TreemapContent(props: {
   index: number; root?: { children?: TreemapNode[] };
 }) {
   const { x, y, width, height, name, value, depth, pool, poolColor: propPoolColor, pct, index } = props;
-  /* v8 ignore next -- @preserve */
   if (width < 10 || height < 10) return null;
 
-  /* v8 ignore next -- @preserve */
   const poolColor = propPoolColor ?? (pool ? (POOL_COLORS[pool] ?? DEFAULT_POOL_COLOR) : DEFAULT_POOL_COLOR);
-  /* v8 ignore next -- @preserve */
   const lightColors = pool ? (POOL_LIGHT[pool] ?? ['#AAA']) : ['#AAA'];
   const fill = depth === 1 ? poolColor : lightColors[index % lightColors.length];
   const textColor = depth === 1 ? '#fff' : '#222';
@@ -37,7 +34,6 @@ export default function TreemapContent(props: {
             fill={textColor} fontSize={fontSize} fontWeight={depth === 1 ? 'bold' : 'normal'}
             style={{ pointerEvents: 'none' }}
           >
-            {/* v8 ignore next -- @preserve */}
             {width > 60 ? name : name.slice(0, Math.floor(width / 7))}
           </text>
           {depth === 2 && height > 36 && (
@@ -47,7 +43,6 @@ export default function TreemapContent(props: {
               fill={textColor} fontSize={Math.max(8, fontSize - 1)}
               style={{ pointerEvents: 'none' }}
             >
-              {/* v8 ignore next -- @preserve */}
               {pct !== undefined ? `${formatPct1(pct).replace(" %","")}` : formatEUR(value)}
             </text>
           )}

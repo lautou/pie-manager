@@ -22,6 +22,9 @@ import { extractApiErrorMessage } from '../utils/errors';
 
 // ── Pool Management sub-component ─────────────────────────────────────────
 
+/** Sortable columns of the pools table. */
+type PoolSortCol = 'name' | 'strategy' | 'target_pct' | 'is_active';
+
 function PoolManager({ portfolioId }: { portfolioId: string }) {
   const { t } = useTranslation();
   // Each change refreshes every screen showing pool figures (dashboard, holdings, allocation).
@@ -37,12 +40,9 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
 
   // Sortable pools table
   const { sorted: sortedPools, toggle: togglePool, indicator: poolInd, thStyle: poolTh } =
-    useColumnSort<Pool, keyof Pool & string>(
+    useColumnSort<Pool, PoolSortCol>(
       pools,
-      byValue(
-        /* v8 ignore next -- @preserve */
-        (p, col) => col === 'target_pct' ? p.target_pct : col === 'is_active' ? (p.is_active ? 1 : 0) : String(p[col] ?? ''),
-      ),
+      byValue((p, col) => col === 'target_pct' ? p.target_pct : col === 'is_active' ? (p.is_active ? 1 : 0) : p[col]),
       'name',
     );
 
@@ -91,12 +91,12 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
   };
 
   const handleConfirmDeletePool = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!poolDeleteTarget) return;
+    // The confirm modal is only open (and its button only clickable) while poolDeleteTarget is set.
+    const target = poolDeleteTarget!;
     setIsDeletingPool(true);
     try {
-      await deletePool(poolDeleteTarget.id);
-      if (selectedPool?.id === poolDeleteTarget.id) setSelectedPool(null);
+      await deletePool(target.id);
+      if (selectedPool?.id === target.id) setSelectedPool(null);
       refetchPools();
       setPoolDeleteTarget(null);
       setActionError(null);
@@ -104,11 +104,10 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
     finally { setIsDeletingPool(false); }
   };
 
+  // The add/remove ticker controls only render inside the panel shown while selectedPool is set.
   const handleAddTicker = async (ticker: string) => {
-    /* v8 ignore next -- @preserve */
-    if (!selectedPool) return;
     try {
-      await addTickerToPool(selectedPool.id, ticker);
+      await addTickerToPool(selectedPool!.id, ticker);
       refetchProducts();
       setTickerSearch(''); setActionError(null);
     }
@@ -116,10 +115,8 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
   };
 
   const handleRemoveTicker = async (ticker: string) => {
-    /* v8 ignore next -- @preserve */
-    if (!selectedPool) return;
     try {
-      await removeTickerFromPool(selectedPool.id, ticker);
+      await removeTickerFromPool(selectedPool!.id, ticker);
       refetchProducts();
       setActionError(null);
     }

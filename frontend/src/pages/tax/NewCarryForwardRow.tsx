@@ -19,8 +19,8 @@ export default function NewCarryForwardRow({
 }) {
   const { t } = useTranslation();
   const createMutation = useCreateCarryForward();
-  /* v8 ignore next -- @preserve */
-  const [taxYear, setTaxYear] = useState<number>(availableYears[0] ?? 2025);
+  // CarryForwardTable only renders this row when availableYears is non-empty.
+  const [taxYear, setTaxYear] = useState<number>(availableYears[0]);
   const [amountAbs, setAmountAbs] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 

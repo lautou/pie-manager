@@ -233,6 +233,20 @@ describe('RatioIndicatorChart', () => {
     expect(screen.queryByText(/Réinitialiser zoom/)).not.toBeInTheDocument();
   });
 
+  it('the reset-zoom button still works once the data has emptied after a manual drag', () => {
+    const { rerender } = render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
+    const container = getChartContainer();
+    fireEvent.mouseDown(container, { clientX: 100 });
+    fireEvent.mouseMove(container, { clientX: 400 });
+    fireEvent.mouseUp(container);
+    const empty: RatioIndicator = { ...baseData, dates: [], ratio: [], moving_avg: [], status: null, latest_date: null };
+    rerender(<RatioIndicatorChart title="Growth" data={empty} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
+    expect(screen.getByText(/Aucune donnée/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText(/Réinitialiser zoom/));
+    expect(screen.queryByText(/Réinitialiser zoom/)).not.toBeInTheDocument();
+  });
+
   it('a drag under the 5px threshold does not zoom', () => {
     render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
     const container = getChartContainer();

@@ -33,7 +33,6 @@ export default function TickerDetailModal({
   onOpenComposition: (ticker: string) => void;
 }) {
   const { t } = useTranslation();
-  /* v8 ignore next -- @preserve */
   const pos = (holdings ?? []).find(p => p.ticker === ticker);
   const gains = capitalGains?.tickers.find(g => g.ticker === ticker);
   const poolInfo = pos?.pool_name ? dashboard.pools.find(p => p.name === pos.pool_name) : undefined;

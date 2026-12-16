@@ -58,10 +58,8 @@ export default function ProductManager() {
       if (modalMode === 'add') {
         await createProduct({ ...form, instrument_type, fee_type, ticker: form.ticker.trim().toUpperCase(), name: form.name.trim(), currency: form.currency.trim().toUpperCase() });
       } else {
-        /* v8 ignore next -- @preserve */
-        if (editingProduct) {
-          await updateProduct(editingProduct.ticker, { name: form.name.trim(), category: form.category, instrument_type, fee_type, currency: form.currency.trim().toUpperCase() });
-        }
+        // Edit mode: openEdit always sets editingProduct together with modalMode.
+        await updateProduct(editingProduct!.ticker, { name: form.name.trim(), category: form.category, instrument_type, fee_type, currency: form.currency.trim().toUpperCase() });
       }
       closeModal(); refetch();
     } catch (e) {
@@ -84,15 +82,15 @@ export default function ProductManager() {
   };
 
   const handleConfirmDeleteProduct = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!productDeleteTarget) return;
+    // The confirm modal is only open (and its button only clickable) while productDeleteTarget is set.
+    const target = productDeleteTarget!;
     setIsDeletingProduct(true);
     try {
-      await deleteProduct(productDeleteTarget.ticker);
+      await deleteProduct(target.ticker);
       refetch();
       setProductDeleteTarget(null);
     } catch (e) {
-      setDeleteError({ ticker: productDeleteTarget.ticker, message: extractApiErrorMessage(e, t('error.deleteError')) });
+      setDeleteError({ ticker: target.ticker, message: extractApiErrorMessage(e, t('error.deleteError')) });
     } finally { setIsDeletingProduct(false); }
   };
 

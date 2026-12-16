@@ -156,7 +156,7 @@ export default function RebalancingPage() {
                   background: injection === v ? '#E8F0FE' : '#f5f5f5',
                   color: injection === v ? '#0066CC' : '#444', fontWeight: injection === v ? 'bold' : 'normal',
                 }}>
-                  {v === 0 ? t('rebalancing.cashOnly') : `+${v >= 1000 ? v/1000 + 'k' : /* v8 ignore next -- @preserve */ v}€`}
+                  {v === 0 ? t('rebalancing.cashOnly') : `+${v / 1000}k€`}
                 </button>
               ))}
             </div>

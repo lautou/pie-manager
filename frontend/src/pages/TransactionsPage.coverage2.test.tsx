@@ -5,8 +5,8 @@
  * 428, 430, 442, 614, 618, 619, 642, 653, 786, 788, 799, 809, 841, 845, 860,
  * 874, 881, 915, 938, 939, 957, 970, 986, 987.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -80,6 +80,10 @@ vi.mock('../utils/format', () => ({
 }));
 
 const mockUseTransactions = vi.fn();
+// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
+const mockSystemSettings: Record<string, string> = {};
+// Makes the edited transaction's fees fail to load
+const mockLinkedFeesFailed = { value: false };
 const mockUseAccounts = vi.fn();
 const mockUseProducts = vi.fn();
 const mockUseCreateTransaction = vi.fn();
@@ -88,6 +92,12 @@ const mockUseDeleteTransaction = vi.fn();
 
 vi.mock('../api/queries', () => ({
   useTransactions: (...args: any[]) => mockUseTransactions(...args),
+  // The edited transaction's fees come from the same mocked list, as the API would return them
+  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
+  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
+    ? { data: undefined, isPending: true }
+    : mockLinkedFeesFailed.value ? { data: undefined, isPending: false, isError: true }
+    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
   useBrokers: (...args: any[]) => mockUseAccounts(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),
   useCreateTransaction: () => mockUseCreateTransaction(),
@@ -1064,5 +1074,82 @@ describe('TransactionsPage — coverage2: Revolut FX weekend-surcharge notice', 
     // Weekend branch (line 986): shows "Week-end NY — change payant"
     expect(screen.getByText('Transactions')).toBeInTheDocument();
     spy.mockRestore();
+  }, 10000);
+});
+
+describe('TransactionsPage — TTF estimate uses the configured rate', () => {
+  const ttfProduct = { ticker: 'MSFT', name: 'Microsoft', category: 'Actif', instrument_type: 'Action', currency: 'EUR', is_ttf_eligible: true };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    for (const key of Object.keys(mockSystemSettings)) delete mockSystemSettings[key];
+    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
+    mockUseProducts.mockReturnValue({ data: [ttfProduct] });
+    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+  });
+
+  async function submitBuyOf1000Eur(mockCreate = vi.fn().mockResolvedValue({ id: 300 })) {
+    mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    await openAddModal(user);
+    const modal = screen.getByTestId('modal');
+    await user.selectOptions(modal.querySelector('select[aria-label="Compte"]') as HTMLSelectElement, '1');
+    await user.selectOptions(modal.querySelector('select[aria-label="Ticker"]') as HTMLSelectElement, 'MSFT');
+    const numberInputs = Array.from(modal.querySelectorAll('input[type="number"]'));
+    fireEvent.change(numberInputs[1], { target: { value: '10' } });
+    fireEvent.change(numberInputs[2], { target: { value: '100' } });
+    await user.click(Array.from(modal.querySelectorAll('button')).find(b => b.textContent === 'Ajouter') as HTMLElement);
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    return mockCreate.mock.calls[0][0].fees as { ticker: string; amount: number }[];
+  }
+
+  it('applies the ttf_rate system setting', async () => {
+    mockSystemSettings.ttf_rate = '0.003';
+    const fees = await submitBuyOf1000Eur();
+    expect(fees).toContainEqual({ ticker: 'FRAIS.TTF.EUR', amount: 3 });
+  }, 10000);
+
+  it('falls back to 0.4% when the setting is unset', async () => {
+    const fees = await submitBuyOf1000Eur();
+    expect(fees).toContainEqual({ ticker: 'FRAIS.TTF.EUR', amount: 4 });
+  }, 10000);
+
+  it("shows the backend's error detail, not Axios's generic message, when saving fails", async () => {
+    await submitBuyOf1000Eur(vi.fn().mockRejectedValue({
+      message: 'Request failed with status code 400',
+      response: { data: { detail: 'This account holds no EUR cash' } },
+    }));
+    expect(await screen.findByText('This account holds no EUR cash')).toBeInTheDocument();
+  }, 10000);
+});
+
+describe('TransactionsPage — editing when the linked fees fail to load', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLinkedFeesFailed.value = true;
+  });
+  afterEach(() => { mockLinkedFeesFailed.value = false; });
+
+  it('still opens the form and leaves the fees untouched on save', async () => {
+    const mockUpdate = vi.fn().mockResolvedValue({});
+    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: mockUpdate, isPending: false });
+    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockUseTransactions.mockReturnValue({ data: [baseTx], isLoading: false, isError: false });
+    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
+    mockUseProducts.mockReturnValue({ data: [mockProduct] });
+
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    await openEditModal(user);
+    const modal = screen.getByTestId('modal');
+    await user.click(Array.from(modal.querySelectorAll('button')).find(b => b.textContent === 'Enregistrer') as HTMLElement);
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    // Omitted rather than []: an empty list would delete the fees the form never saw
+    expect(mockUpdate.mock.calls[0][0].fees).toBeUndefined();
   }, 10000);
 });

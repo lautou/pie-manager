@@ -208,7 +208,7 @@ function CommissionManager() {
                         qc.invalidateQueries({ queryKey: ['brokers'] });
                         setRowActionError(null);
                       } catch (err) {
-                        setRowActionError(err instanceof Error ? err.message : 'Erreur lors de la mise à jour du taux de vente');
+                        setRowActionError(extractApiErrorMessage(err, 'Erreur lors de la mise à jour du taux de vente'));
                       }
                     }}
                     style={{ width: '70px', padding: '2px 6px', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.85rem' }}
@@ -229,7 +229,7 @@ function CommissionManager() {
                       qc.invalidateQueries({ queryKey: ['brokers'] });
                       setRowActionError(null);
                     } catch (err) {
-                      setRowActionError(err instanceof Error ? err.message : 'Erreur lors de la mise à jour du CUMP');
+                      setRowActionError(extractApiErrorMessage(err, 'Erreur lors de la mise à jour du CUMP'));
                     }
                   }}
                   style={{ width: 16, height: 16, cursor: 'pointer' }} />

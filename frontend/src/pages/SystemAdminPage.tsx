@@ -161,7 +161,7 @@ export default function SystemAdminPage() {
       };
       schedule(poll, 1000);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(extractApiErrorMessage(e, t('error.generic')));
       setIsRunning(false);
     }
   };

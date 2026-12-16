@@ -12,6 +12,15 @@ import { render, screen, within, waitFor as rtlWaitFor, fireEvent, act } from '@
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { AxiosError } from 'axios';
+import apiClient from '../api/client';
+
+// A rejected API call carrying a FastAPI error detail, as apiClient rejects it
+function apiError(detail: string): AxiosError {
+  const err = new AxiosError('Request failed with status code 400');
+  err.response = { data: { detail } } as AxiosError['response'];
+  return err;
+}
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({}),
@@ -326,25 +335,25 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('can save commission schedule (calls fetch PUT)', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(fetchSpy).toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    expect(putSpy).toHaveBeenCalled();
+    putSpy.mockRestore();
   }, 10000);
 
   it('save commission error shows error message', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: false, text: () => Promise.resolve('Bad data') } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Bad data'));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
     expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('can cancel commission editor', async () => {
@@ -519,19 +528,19 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('in Produits tab: can save tickers selection', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
     await user.click(screen.getByText('Produits'));
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(fetchSpy).toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    expect(putSpy).toHaveBeenCalled();
+    putSpy.mockRestore();
   }, 10000);
 
   it('in Produits tab: save with empty selectedTickers sends null', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -539,8 +548,8 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
     await user.click(screen.getByText(/← Tout retirer/i));
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(fetchSpy).toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    expect(putSpy).toHaveBeenCalled();
+    putSpy.mockRestore();
   }, 10000);
 
   it('switches to Change FX tab in commission editor', async () => {
@@ -552,23 +561,20 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
   }, 10000);
 
   it('in Change FX tab: can save FX commission', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
     await user.click(screen.getByText('Change FX'));
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(fetchSpy).toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    expect(putSpy).toHaveBeenCalled();
+    putSpy.mockRestore();
   }, 10000);
 
   it('in Change FX tab: putFXCommission fetch error is caught by handleSave', async () => {
     // putFXCommission: when res.ok=false → throw new Error(await res.text()) — line 35
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      text: () => Promise.resolve('FX error'),
-    } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('FX error'));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -577,15 +583,12 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
     // Error is caught by handleSave try/catch → sets error state
     expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('in Produits tab: putAllowedTickers fetch error is caught by handleSave', async () => {
     // putAllowedTickers: when res.ok=false → throw new Error(await res.text()) — line 50
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      text: () => Promise.resolve('Tickers error'),
-    } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Tickers error'));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -593,11 +596,11 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
     expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('in Change FX tab: save with empty monthly free sends null', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
@@ -609,8 +612,8 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
     }
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(fetchSpy).toHaveBeenCalled();
-    fetchSpy.mockRestore();
+    expect(putSpy).toHaveBeenCalled();
+    putSpy.mockRestore();
   }, 10000);
 
   it('in Change FX tab: typing in each FX input calls its onChange handler', async () => {
@@ -1131,7 +1134,7 @@ describe('GlobalConfigPage — CommissionManager inline features', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
   it('include_fees_in_cump checkbox onChange calls fetch PUT', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     // The include_fees_in_cump checkbox is in the broker row
@@ -1142,16 +1145,13 @@ describe('GlobalConfigPage — CommissionManager inline features', () => {
     );
     if (cumpCheckbox) {
       await user.click(cumpCheckbox);
-      expect(fetchSpy).toHaveBeenCalled();
+      expect(putSpy).toHaveBeenCalled();
     }
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('include_fees_in_cump checkbox: a failed PUT is caught and shown via an Alert, not silently ignored', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      text: () => Promise.resolve('CUMP update error'),
-    } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('CUMP update error'));
     render(<GlobalConfigPage />);
     const cumpCheckbox = screen.getAllByRole('checkbox').find((c: HTMLElement) =>
       c.getAttribute('title')?.includes('CUMP') || c.getAttribute('title')?.includes('Courtage')
@@ -1165,11 +1165,11 @@ describe('GlobalConfigPage — CommissionManager inline features', () => {
     });
 
     await rtlWaitFor(() => expect(screen.getByText('CUMP update error')).toBeInTheDocument());
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('include_fees_in_cump checkbox: non-Error rejection falls back to a generic Alert message', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockRejectedValueOnce('network down');
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce('network down');
     render(<GlobalConfigPage />);
     const cumpCheckbox = screen.getAllByRole('checkbox').find((c: HTMLElement) =>
       c.getAttribute('title')?.includes('CUMP') || c.getAttribute('title')?.includes('Courtage')
@@ -1183,11 +1183,11 @@ describe('GlobalConfigPage — CommissionManager inline features', () => {
     });
 
     await rtlWaitFor(() => expect(screen.getByText('Erreur lors de la mise à jour du CUMP')).toBeInTheDocument());
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('commission_sale_rate input onChange calls fetch PUT', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({ ok: true } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     const inputs = screen.getAllByRole('spinbutton');
@@ -1200,9 +1200,9 @@ describe('GlobalConfigPage — CommissionManager inline features', () => {
       await user.type(saleRateInput, '0.006');
       // trigger onChange by firing a change event (since onChange is async)
       fireEvent.change(saleRateInput, { target: { value: '0.006' } });
-      expect(fetchSpy).toHaveBeenCalled();
+      expect(putSpy).toHaveBeenCalled();
     }
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('commission_sale_rate (%) tooltip text is rendered', () => {
@@ -1354,10 +1354,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
 
   it('putCommissionSaleRate fetch error is caught by caller and shown via an Alert', async () => {
     // The onChange handler of sale_rate input calls putCommissionSaleRate which calls fetch
-    const fetchSpy = vi.spyOn(window, 'fetch').mockResolvedValueOnce({
-      ok: false,
-      text: () => Promise.resolve('Sale rate error'),
-    } as any);
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Sale rate error'));
     const { container } = render(<GlobalConfigPage />);
     const inputs = screen.getAllByRole('spinbutton');
     const saleRateInput = inputs.find((inp: HTMLElement) =>
@@ -1373,11 +1370,11 @@ describe('GlobalConfigPage — additional branch coverage', () => {
 
     await rtlWaitFor(() => expect(screen.getByText('Sale rate error')).toBeInTheDocument());
     expect(container).toBeInTheDocument();
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('putCommissionSaleRate: non-Error rejection falls back to a generic Alert message', async () => {
-    const fetchSpy = vi.spyOn(window, 'fetch').mockRejectedValueOnce('network down');
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce('network down');
     render(<GlobalConfigPage />);
     const inputs = screen.getAllByRole('spinbutton');
     const saleRateInput = inputs.find((inp: HTMLElement) =>
@@ -1392,7 +1389,7 @@ describe('GlobalConfigPage — additional branch coverage', () => {
     });
 
     await rtlWaitFor(() => expect(screen.getByText('Erreur lors de la mise à jour du taux de vente')).toBeInTheDocument());
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 
   it('ttfSetting without a value skips the ttfRate-overwrite useEffect', () => {
@@ -1405,13 +1402,13 @@ describe('GlobalConfigPage — additional branch coverage', () => {
 
   it('handleSave catch with a non-Error rejection uses "Valeur invalide" fallback', async () => {
     // Throw a non-Error object to cover e instanceof Error ? e.message : 'Valeur invalide'
-    const fetchSpy = vi.spyOn(window, 'fetch').mockRejectedValueOnce({ code: 42 });
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce({ code: 42 });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Commission'));
     const saveBtns = screen.getAllByText('Enregistrer');
     await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
     await rtlWaitFor(() => expect(screen.getByText('Valeur invalide')).toBeInTheDocument());
-    fetchSpy.mockRestore();
+    putSpy.mockRestore();
   }, 10000);
 });

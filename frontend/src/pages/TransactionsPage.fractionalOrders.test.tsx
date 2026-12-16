@@ -90,6 +90,8 @@ vi.mock('../utils/format', () => ({
 
 // Mock API queries
 const mockUseTransactions = vi.fn();
+// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
+const mockSystemSettings: Record<string, string> = {};
 const mockUseAccounts = vi.fn();
 const mockUseProducts = vi.fn();
 const mockUseCreateTransaction = vi.fn();
@@ -98,6 +100,11 @@ const mockUseDeleteTransaction = vi.fn();
 
 vi.mock('../api/queries', () => ({
   useTransactions: (...args: any[]) => mockUseTransactions(...args),
+  // The edited transaction's fees come from the same mocked list, as the API would return them
+  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
+  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
+    ? { data: undefined, isPending: true }
+    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
   useBrokers: (...args: any[]) => mockUseAccounts(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),
   useCreateTransaction: () => mockUseCreateTransaction(),

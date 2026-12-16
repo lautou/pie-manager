@@ -14,7 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   usePools, usePoolProducts, useProducts, useAllBrokers,
   createPool, updatePool, deletePool, addTickerToPool, removeTickerFromPool,
-  updateBrokerPortfoliosAPI,
+  updateBrokerPortfoliosAPI, invalidatePoolDependents,
 } from '../api/queries';
 import type { Pool, Broker } from '../types';
 import { useSortable } from '../hooks/useSortable';
@@ -75,7 +75,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
         await updatePool(editingPool!.id, { name: newName.trim(), strategy: newStrategy, target_pct: pct, color: newColor });
       }
       setEditingPool(null); setPoolError('');
-      refetchPools(); qc.invalidateQueries({ queryKey: ['pools'] });
+      refetchPools(); invalidatePoolDependents(qc);
     } catch (e) { setPoolError(extractApiErrorMessage(e, t('error.saveFailed'))); }
   };
 
@@ -90,7 +90,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
     try {
       await deletePool(poolDeleteTarget.id);
       if (selectedPool?.id === poolDeleteTarget.id) setSelectedPool(null);
-      refetchPools();
+      refetchPools(); invalidatePoolDependents(qc);
       setPoolDeleteTarget(null);
       setActionError(null);
     } catch (e) { setActionError(extractApiErrorMessage(e, t('error.deleteFailed'))); }
@@ -102,9 +102,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
     if (!selectedPool) return;
     try {
       await addTickerToPool(selectedPool.id, ticker);
-      refetchProducts();
-      qc.invalidateQueries({ queryKey: ['holdings'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      refetchProducts(); invalidatePoolDependents(qc);
       setTickerSearch(''); setActionError(null);
     }
     catch (e) { setActionError(extractApiErrorMessage(e, t('error.saveFailed'))); }
@@ -113,10 +111,12 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
   const handleRemoveTicker = async (ticker: string) => {
     /* v8 ignore next -- @preserve */
     if (!selectedPool) return;
-    await removeTickerFromPool(selectedPool.id, ticker);
-    refetchProducts();
-    qc.invalidateQueries({ queryKey: ['holdings'] });
-    qc.invalidateQueries({ queryKey: ['dashboard'] });
+    try {
+      await removeTickerFromPool(selectedPool.id, ticker);
+      refetchProducts(); invalidatePoolDependents(qc);
+      setActionError(null);
+    }
+    catch (e) { setActionError(extractApiErrorMessage(e, t('error.saveFailed'))); }
   };
 
   const assignedTickers = new Set(poolProducts.map(pp => pp.ticker));
@@ -287,7 +287,8 @@ function AccountAssignmentManager({ portfolioId }: { portfolioId: string }) {
       : [...acc.portfolio_ids, pid];
     try {
       await updateBrokerPortfoliosAPI(acc.id, newIds);
-      qc.invalidateQueries({ queryKey: ['accounts'] });
+      // The broker list is cached under ['brokers', pid] and ['brokers', 'all']
+      qc.invalidateQueries({ queryKey: ['brokers'] });
     } finally {
       setSaving(null);
     }

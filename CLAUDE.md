@@ -656,8 +656,9 @@ execution time. It differs from the market rate displayed in asset_prices.
 → This is intentional and does not constitute a UX improvement to implement.
 
 **Nuance (issue #186): an on-click "Taux BCE du jour" button may *propose* a rate, never
-pre-fill one.** Under a non-EUR transaction's rate field, `EcbRateButton` calls
-`GET /api/prices/ecb-rate?currency=&date=` (`ecb_service.py`, ECB Data Portal `EXR` series),
+pre-fill one.** Under any non-EUR rate field (a trade, or a Dépôt/Retrait on a foreign-currency
+wallet), `EcbRateButton` calls `GET /api/prices/ecb-rate?currency=&date=` (`ecb_service.py`, ECB
+Data Portal `EXR` series),
 which returns the ECB reference rate of the transaction date or the last business day before it,
 inverted to the app's "EUR per unit" convention and kept to 6 significant digits. It fills the
 field only when clicked and shows which ECB date it used. It exists for the rows a broker

@@ -4,7 +4,7 @@
  * wallet choice, rate, account switch, and the withdrawal-fee rule across wallets.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -85,6 +85,7 @@ vi.mock('../utils/format', () => ({
   formatEUR3: (val: number) => `${val.toFixed(3)} €`,
   formatQty: (val: number) => val.toString(),
   formatNativeCurrency: (val: number) => val.toString(),
+  formatDate: (iso: string) => iso,
 }));
 
 // Mock API queries
@@ -103,6 +104,7 @@ vi.mock('../api/queries', () => ({
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
   useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  fetchEcbRate: () => Promise.resolve({ currency: 'USD', rate: 0.8, ecb_value: 1.25, ecb_date: '2026-02-27' }),
 }));
 
 import TransactionsPage from './TransactionsPage';
@@ -161,6 +163,15 @@ describe('TransactionsPage — deposits and withdrawals per wallet', () => {
       ticker: 'LIQUIDITE.USD', currency: 'USD', exchange_rate: 0.9, quantity: 500, type: 'Actif',
     }));
   }, 10000);
+
+  it('the ECB button fills the rate of a USD deposit on request', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    await openDepositForm(user, '1');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Espèces' }), 'USD');
+    await user.click(screen.getByRole('button', { name: 'Taux BCE du jour' }));
+    await waitFor(() => expect((document.getElementById('tx-depot-exchange') as HTMLInputElement).value).toBe('0.8'));
+  });
 
   it("switching account moves the deposit to that account's main wallet", async () => {
     const user = userEvent.setup({ delay: null });

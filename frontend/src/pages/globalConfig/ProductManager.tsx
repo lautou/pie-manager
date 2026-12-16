@@ -32,6 +32,7 @@ export default function ProductManager() {
   const [form, setForm] = useState<ProductForm>(EMPTY_FORM);
   const [formError, setFormError] = useState('');
   const [deleteError, setDeleteError] = useState<{ ticker: string; message: string } | null>(null);
+  const [ttfError, setTtfError] = useState('');
   const [productDeleteTarget, setProductDeleteTarget] = useState<Product | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState(false);
   const [sortCol, setSortCol] = useState<ProductSortCol>('ticker');
@@ -74,6 +75,15 @@ export default function ProductManager() {
     }
   };
 
+  const toggleTtfEligible = async (p: Product) => {
+    setTtfError('');
+    try {
+      await updateProduct(p.ticker, { is_ttf_eligible: !p.is_ttf_eligible });
+    } catch (e) {
+      setTtfError(extractApiErrorMessage(e, t('error.saveError')));
+    }
+  };
+
   const handleDelete = (p: Product) => {
     setDeleteError(null);
     setProductDeleteTarget(p);
@@ -100,6 +110,7 @@ export default function ProductManager() {
         <span style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{t('configGenerale.productCount', { count: products.length })}</span>
         <Button variant="primary" icon={<PlusCircleIcon />} size="sm" onClick={openAdd}>{t('configGenerale.newProduct')}</Button>
       </div>
+      {ttfError && <Alert variant="danger" isInline title={t('error.saveFailed')} style={{ marginBottom: '0.75rem' }}>{ttfError}</Alert>}
       {deleteError && <Alert variant="danger" isInline title={t('error.deleteFailed')} style={{ marginBottom: '0.75rem' }}>{deleteError.message}</Alert>}
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
@@ -128,7 +139,7 @@ export default function ProductManager() {
                 <td style={tdSt}>{p.currency}</td>
                 <td style={{ ...tdSt, textAlign: 'center' }}>
                   <input type="checkbox" aria-label={t('configGenerale.ttfEligible', { ticker: p.ticker })} checked={p.is_ttf_eligible}
-                    onChange={async () => { await updateProduct(p.ticker, { is_ttf_eligible: !p.is_ttf_eligible }); }}
+                    onChange={() => toggleTtfEligible(p)}
                     style={{ width: 16, height: 16, cursor: 'pointer' }} />
                 </td>
                 <td style={{ ...tdSt, whiteSpace: 'nowrap' }}>

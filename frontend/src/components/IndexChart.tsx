@@ -12,8 +12,11 @@ import {
 	ChartLine,
 	ChartThemeColor
 } from '@patternfly/react-charts/victory';
-import { VictoryZoomContainer } from 'victory-zoom-container';
 import ChartCrosshair, { type ChartCrosshairSeries, type ChartCrosshairState } from './ChartCrosshair';
+import { ResetZoomButton, ZoomBrushOverlay, xZoomContainer } from './ChartZoomParts';
+import {
+  nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange,
+} from '../hooks/useChartZoom';
 
 export type IndexView = 'total' | 'strategie' | 'pools' | 'positions';
 
@@ -34,6 +37,8 @@ export const HOLDING_COLORS: string[] = [
 
 const OFF_COLOR = '#0066CC';
 const DEF_COLOR = '#3E8635';
+const CHART_PADDING_RIGHT = 10;
+const timeOfPoint = (d: { x: Date }) => d.x.getTime();
 
 export type BrushState = {
   startX: number;
@@ -140,124 +145,77 @@ export default function IndexChart({
 
   const depAxisStyle = { tickLabels: { fontSize: 10 }, grid: { stroke: '#d4d4d4', strokeWidth: 0.5 } };
 
-  const startBrush = (e: React.MouseEvent) => {
-    const rect = indexChartRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const x = e.clientX - rect.left;
-    setBrush({ startX: x, endX: x, active: true, chartId: 'index' });
+  const applyZoom = (domain: { x?: [Date, Date]; y?: [number, number] }) => {
+    setZoomIndex(clampZoom(domain, MIN_ZOOM_INDEX_MS));
+    setIsManuallyZoomed(true);
   };
 
-  const moveBrush = (e: React.MouseEvent) => {
-    const rect = indexChartRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const xPx = e.clientX - rect.left;
+  const { pointer, startBrush, dragBrush, endBrush, cancelBrush, onZoomDomainChange } = useChartZoom({
+    chartRef: indexChartRef,
+    brush, setBrush,
+    createBrush: (x) => ({ startX: x, endX: x, active: true, chartId: 'index' as const }),
+    paddingLeft: CHART_PADDING_LEFT,
+    paddingRight: CHART_PADDING_RIGHT,
+    visibleRange: visibleTimeRange(zoomIndex?.x, seriesTimeRange(totalIndexData, timeOfPoint)),
+    onBrushZoom: (start, end) => applyZoom({ x: [start, end] }),
+    onContainerZoom: applyZoom,
+  });
 
-    // Update brush drag if active
-    if (brush?.active) {
-      setBrush(b => b ? { ...b, endX: xPx } : null);
+  const moveBrush = (e: React.MouseEvent) => {
+    const p = pointer(e);
+    if (!p) return;
+    const { xPx, width } = p;
+
+    // Update brush drag if active; the crosshair only shows while not dragging a brush
+    if (dragBrush(xPx)) { setCrosshair(null); return; }
+
+    const baseData = totalIndexData.length ? totalIndexData : offIndexData.length ? offIndexData : defIndexData;
+    const range = visibleTimeRange(zoomIndex?.x, seriesTimeRange(baseData, timeOfPoint));
+    const tMs = range && pointerTime(xPx, width, CHART_PADDING_LEFT, CHART_PADDING_RIGHT, range);
+    if (tMs === null) { setCrosshair(null); return; }
+
+    const findNearest = (data: { x: Date; y: number }[]): { x: Date; y: number } | null =>
+      data[nearestIndex(data, timeOfPoint, tMs)] ?? null;
+
+    const series: ChartCrosshairSeries[] = [];
+
+    const addToSeries = (name: string, data: { x: Date; y: number }[], color: string) => {
+      const pt = findNearest(data);
+      if (pt) series.push({ name, value: pt.y, color });
+    };
+
+    if (indexView === 'total') {
+      addToSeries(t('common.total'), totalIndexData, '#3E8635');
+    } else if (indexView === 'strategie') {
+      if (isStratVisible('Offensif')) addToSeries(stratLabel('Offensif'), offIndexData, OFF_COLOR);
+      if (isStratVisible('Défensif')) addToSeries(stratLabel('Défensif'), defIndexData, DEF_COLOR);
+    } else if (indexView === 'pools') {
+      for (const name of activePools.filter((n) => isPoolVisible(n))) {
+        addToSeries(name, poolSeriesData[name] ?? [], POOL_COLORS[name] ?? '#6A6E73');
+      }
+    } else {
+      for (const ticker of activeHoldingTickers.filter((t) => isHoldingVisible(t))) {
+        addToSeries(ticker, holdingSeriesData[ticker] ?? [], holdingColorMap[ticker] ?? '#6A6E73');
+      }
     }
 
-    // Update crosshair (only when not dragging a brush)
-    if (!brush?.active) {
-      const plotW = rect.width - CHART_PADDING_LEFT - 10;
-      const relX = xPx - CHART_PADDING_LEFT;
-      if (relX >= 0 && relX <= plotW && plotW > 0) {
-        let minT: number, maxT: number;
-        if (zoomIndex?.x) {
-          minT = zoomIndex.x[0].getTime();
-          maxT = zoomIndex.x[1].getTime();
-        } else {
-          const baseData = totalIndexData.length ? totalIndexData : offIndexData.length ? offIndexData : defIndexData;
-          if (baseData.length < 2) { setCrosshair(null); return; }
-          minT = baseData[0].x.getTime();
-          maxT = baseData[baseData.length - 1].x.getTime();
-        }
-        const tMs = minT + (relX / plotW) * (maxT - minT);
+    // Determine hoverDate from the primary data for the current view
+    const primaryData =
+      indexView === 'total' ? totalIndexData
+      : indexView === 'strategie' ? [...offIndexData, ...defIndexData]
+      : indexView === 'pools' ? activePools.flatMap((n) => poolSeriesData[n] ?? [])
+      : activeHoldingTickers.flatMap((t) => holdingSeriesData[t] ?? []);
+    const hoverDate = findNearest(primaryData)?.x ?? null;
 
-        const findNearest = (data: { x: Date; y: number }[]): { x: Date; y: number } | null => {
-          if (!data.length) return null;
-          let nearest = data[0];
-          let minDist = Math.abs(nearest.x.getTime() - tMs);
-          for (const pt of data) {
-            const dist = Math.abs(pt.x.getTime() - tMs);
-            if (dist < minDist) { minDist = dist; nearest = pt; }
-          }
-          return nearest;
-        };
-
-        const series: ChartCrosshairSeries[] = [];
-
-        const addToSeries = (name: string, data: { x: Date; y: number }[], color: string) => {
-          const pt = findNearest(data);
-          if (pt) series.push({ name, value: pt.y, color });
-        };
-
-        if (indexView === 'total') {
-          addToSeries(t('common.total'), totalIndexData, '#3E8635');
-        } else if (indexView === 'strategie') {
-          if (isStratVisible('Offensif')) addToSeries(stratLabel('Offensif'), offIndexData, OFF_COLOR);
-          if (isStratVisible('Défensif')) addToSeries(stratLabel('Défensif'), defIndexData, DEF_COLOR);
-        } else if (indexView === 'pools') {
-          for (const name of activePools.filter((n) => isPoolVisible(n))) {
-            addToSeries(name, poolSeriesData[name] ?? [], POOL_COLORS[name] ?? '#6A6E73');
-          }
-        } else {
-          for (const ticker of activeHoldingTickers.filter((t) => isHoldingVisible(t))) {
-            addToSeries(ticker, holdingSeriesData[ticker] ?? [], holdingColorMap[ticker] ?? '#6A6E73');
-          }
-        }
-
-        // Determine hoverDate from the primary data for the current view
-        const primaryData =
-          indexView === 'total' ? totalIndexData
-          : indexView === 'strategie' ? [...offIndexData, ...defIndexData]
-          : indexView === 'pools' ? activePools.flatMap((n) => poolSeriesData[n] ?? [])
-          : activeHoldingTickers.flatMap((t) => holdingSeriesData[t] ?? []);
-        const hoverDate = findNearest(primaryData)?.x ?? null;
-
-        if (hoverDate && series.length) {
-          setCrosshair({ xPx, date: hoverDate, series, containerWidth: rect.width });
-        } else {
-          setCrosshair(null);
-        }
-      } else {
-        setCrosshair(null);
-      }
+    if (hoverDate && series.length) {
+      setCrosshair({ xPx, date: hoverDate, series, containerWidth: width });
     } else {
       setCrosshair(null);
     }
   };
 
-  const endBrush = () => {
-    if (!brush?.active || Math.abs(brush.endX - brush.startX) < 5) {
-      setBrush(null);
-      return;
-    }
-    const rect = indexChartRef.current?.getBoundingClientRect();
-    if (!rect) { setBrush(null); return; }
-    const plotW = rect.width - CHART_PADDING_LEFT - 10;
-    const leftX = Math.min(brush.startX, brush.endX) - CHART_PADDING_LEFT;
-    const rightX = Math.max(brush.startX, brush.endX) - CHART_PADDING_LEFT;
-    if (plotW <= 0) { setBrush(null); return; }
-    const currentZoom = zoomIndex;
-    let minT: number, maxT: number;
-    if (currentZoom?.x) {
-      minT = currentZoom.x[0].getTime();
-      maxT = currentZoom.x[1].getTime();
-    } else {
-      const allData = totalIndexData.map(d => d.x);
-      if (allData.length < 2) { setBrush(null); return; }
-      minT = allData[0].getTime();
-      maxT = allData[allData.length - 1].getTime();
-    }
-    const range = maxT - minT;
-    const startMs = minT + (leftX / plotW) * range;
-    const endMs = minT + (rightX / plotW) * range;
-    const clamped = clampZoom({ x: [new Date(startMs), new Date(endMs)] }, MIN_ZOOM_INDEX_MS);
-    setZoomIndex(clamped);
-    setIsManuallyZoomed(true);
-    setBrush(null);
-  };
+  const resetZoom = () => { setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); };
+  const zoomContainer = xZoomContainer(zoomIndex, onZoomDomainChange);
 
   return (
     <Card style={{ marginBottom: '1.5rem' }}>
@@ -268,32 +226,25 @@ export default function IndexChart({
             <ToggleGroupItem
               text={t('common.total')}
               isSelected={indexView === 'total'}
-              onChange={() => { setIndexView('total'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
+              onChange={() => { setIndexView('total'); resetZoom(); }}
             />
             <ToggleGroupItem
               text={t('performance.indexChart.strategies')}
               isSelected={indexView === 'strategie'}
-              onChange={() => { setIndexView('strategie'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
+              onChange={() => { setIndexView('strategie'); resetZoom(); }}
             />
             <ToggleGroupItem
               text={t('performance.indexChart.pools')}
               isSelected={indexView === 'pools'}
-              onChange={() => { setIndexView('pools'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
+              onChange={() => { setIndexView('pools'); resetZoom(); }}
             />
             <ToggleGroupItem
               text={t('performance.indexChart.positions')}
               isSelected={indexView === 'positions'}
-              onChange={() => { setIndexView('positions'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
+              onChange={() => { setIndexView('positions'); resetZoom(); }}
             />
           </ToggleGroup>
-          {isManuallyZoomed && (
-            <button
-              onClick={() => { setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
-              style={{ fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer', border: '1px solid #ccc', borderRadius: 3, background: '#f5f5f5' }}
-            >
-              ↺ {t('common.resetZoom')}
-            </button>
-          )}
+          {isManuallyZoomed && <ResetZoomButton onClick={resetZoom} />}
         </div>
       </CardTitle>
       <CardBody style={{ padding: '1rem 1rem 0.5rem' }}>
@@ -377,23 +328,10 @@ export default function IndexChart({
           onMouseDown={startBrush}
           onMouseMove={moveBrush}
           onMouseUp={endBrush}
-          onMouseLeave={() => { if (brush?.active) setBrush(null); setCrosshair(null); }}
+          onMouseLeave={() => { cancelBrush(); setCrosshair(null); }}
         >
           {/* Visible brush rectangle overlay */}
-          {brush?.active && brush.chartId === 'index' && (
-            <div style={{
-              position: 'absolute',
-              left: Math.min(brush.startX, brush.endX),
-              top: 0,
-              width: Math.abs(brush.endX - brush.startX),
-              height: '100%',
-              background: 'rgba(0, 102, 204, 0.15)',
-              border: '2px solid rgba(0, 102, 204, 0.6)',
-              borderRadius: 2,
-              pointerEvents: 'none',
-              zIndex: 10,
-            }} />
-          )}
+          {brush?.active && brush.chartId === 'index' && <ZoomBrushOverlay brush={brush} />}
           {/* Crosshair overlay */}
           <ChartCrosshair crosshair={brush?.active ? null : crosshair} />
           <div ref={chartContainerRef} style={{ width: '100%', height: '100%' }}>
@@ -404,13 +342,7 @@ export default function IndexChart({
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minIdx * 0.97, 95), maxIdx * 1.02] }}
                 themeColor={ChartThemeColor.green}
-                containerComponent={
-                  <VictoryZoomContainer
-                    zoomDomain={zoomIndex}
-                    onZoomDomainChange={(domain: any) => { if (!brush?.active) { setZoomIndex(clampZoom(domain, MIN_ZOOM_INDEX_MS)); setIsManuallyZoomed(true); } }}
-                    zoomDimension="x" allowPan={false} allowZoom={false}
-                  />
-                }
+                containerComponent={zoomContainer}
               >
                 <ChartAxis {...makeAxisStyle(zoomIndex)} />
                 <ChartAxis dependentAxis tickFormat={(y: number) => y.toFixed(0)} style={depAxisStyle} />
@@ -427,13 +359,7 @@ export default function IndexChart({
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minIdx * 0.97, 95), maxIdx * 1.02] }}
                 themeColor={ChartThemeColor.multi}
-                containerComponent={
-                  <VictoryZoomContainer
-                    zoomDomain={zoomIndex}
-                    onZoomDomainChange={(domain: any) => { if (!brush?.active) { setZoomIndex(clampZoom(domain, MIN_ZOOM_INDEX_MS)); setIsManuallyZoomed(true); } }}
-                    zoomDimension="x" allowPan={false} allowZoom={false}
-                  />
-                }
+                containerComponent={zoomContainer}
               >
                 <ChartAxis {...makeAxisStyle(zoomIndex)} />
                 <ChartAxis dependentAxis tickFormat={(y: number) => y.toFixed(0)} style={depAxisStyle} />
@@ -451,13 +377,7 @@ export default function IndexChart({
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minIdx * 0.97, 95), maxIdx * 1.02] }}
                 themeColor={ChartThemeColor.multi}
-                containerComponent={
-                  <VictoryZoomContainer
-                    zoomDomain={zoomIndex}
-                    onZoomDomainChange={(domain: any) => { if (!brush?.active) { setZoomIndex(clampZoom(domain, MIN_ZOOM_INDEX_MS)); setIsManuallyZoomed(true); } }}
-                    zoomDimension="x" allowPan={false} allowZoom={false}
-                  />
-                }
+                containerComponent={zoomContainer}
               >
                 <ChartAxis {...makeAxisStyle(zoomIndex)} />
                 <ChartAxis dependentAxis tickFormat={(y: number) => y.toFixed(0)} style={depAxisStyle} />
@@ -481,13 +401,7 @@ export default function IndexChart({
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minHoldingVal * 0.97, 95), maxHoldingVal * 1.02] }}
                 themeColor={ChartThemeColor.multi}
-                containerComponent={
-                  <VictoryZoomContainer
-                    zoomDomain={zoomIndex}
-                    onZoomDomainChange={(domain: any) => { if (!brush?.active) { setZoomIndex(clampZoom(domain, MIN_ZOOM_INDEX_MS)); setIsManuallyZoomed(true); } }}
-                    zoomDimension="x" allowPan={false} allowZoom={false}
-                  />
-                }
+                containerComponent={zoomContainer}
               >
                 <ChartAxis {...makeAxisStyle(zoomIndex)} />
                 <ChartAxis dependentAxis tickFormat={(y: number) => y.toFixed(0)} style={depAxisStyle} />

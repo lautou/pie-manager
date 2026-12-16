@@ -1,6 +1,7 @@
 ---
 paths:
   - "frontend/src/pages/GlobalConfigPage.tsx"
+  - "frontend/src/pages/globalConfig/**"
   - "frontend/src/components/SettingField.tsx"
   - "backend/app/tasks/macro_indicators.py"
   - "backend/app/api/routers/products.py"
@@ -52,7 +53,7 @@ impossible to ignore:
 - **Frontend**: `frontend/src/components/CrudManager.tsx`'s generic `<CrudManager<T>>`
   component renders the table + add/edit modal + delete-confirm shell shared by
   `RegionManager`/`MarketCountryManager`/`SectorManager`/`EquityPremiumManager` in
-  `GlobalConfigPage.tsx` — each is now a ~30-line config object (field list, validation order,
+  `pages/globalConfig/UniverseManagers.tsx` — each is now a ~30-line config object (field list, validation order,
   aria-label noun, CRUD functions) instead of a ~150-190-line hand-copied component.
   `modalOrder`/`validationOrder` exist as optional overrides because the original 4 components
   didn't all display and validate fields in the same order as their table columns (a
@@ -62,7 +63,7 @@ impossible to ignore:
 **When adding a 5th code-keyed universe** (another `{code, label, ...}` CRUD table + admin
 manager), use both of these instead of copying an existing service/manager file — that's
 exactly the pattern that produced 4 generations of near-identical code before this section
-existed. `ProductManager`/`CommissionManager` in `GlobalConfigPage.tsx` are deliberately NOT
+existed. `ProductManager`/`CommissionManager` (`pages/globalConfig/`) are deliberately NOT
 on `CrudManager` — they have genuinely different shapes (column sorting, nested tier grids,
 conditional fields) that would cost more to force into this abstraction than they'd save.
 
@@ -87,7 +88,7 @@ price-based ones would flip the "ratio below MA" reading's direction between reg
 
 **Regions are a user-managed CRUD list, not a hardcoded set.** `MacroRegion` model
 (`code` PK, `label`, `equity_ticker`, `bond_ticker`, `equity_label`, `bond_label`) is managed
-entirely from **Configuration générale** (`GlobalConfigPage.tsx`'s `RegionManager`, mirroring
+entirely from **Configuration générale** (`pages/globalConfig/UniverseManagers.tsx`'s `RegionManager`, mirroring
 `ProductManager`'s table + modal + `ConfirmModal`-delete shape) — the user adds/edits/removes
 regions themselves, no code change needed. `code` is immutable once created (it doubles as the
 `macro_series_prices` series-key prefix: `f"{code}_equity"`/`f"{code}_bond"` — renaming it
@@ -300,7 +301,7 @@ trailing-1-year EUR-adjusted math, same CRUD/manager shape — with one structur
 there's no Top-N/ranking concept at all. `sector_performance_service.compute_sector_performance()`
 returns *every* configured `SectorPerfConfig` row that has valid data, sorted ascending by
 `perf_pct` for the chart's left-to-right display — no truncation, whatever the universe size.
-This is why `SectorManager` (the admin CRUD component, `GlobalConfigPage.tsx`) has no Top-N
+This is why `SectorManager` (the admin CRUD component, `pages/globalConfig/UniverseManagers.tsx`) has no Top-N
 `SettingField` next to it, unlike `MarketCountryManager`'s `country_perf.top_n`. Internal
 identifiers (component/service/table/route names, i18n key namespace `sectorPerformance.*`)
 all still say "sector" — a deliberate display-only rename, not worth the churn of renaming an

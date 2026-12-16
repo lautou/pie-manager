@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Extracted from GlobalConfigPage.tsx's CommissionManager — see useBrokerCrud.ts's own header
+// Extracted from CommissionManager (pages/globalConfig/CommissionManager.tsx) — see useBrokerCrud.ts's own header
 // comment for the full extraction rationale. This hook owns the per-row commission-tier /
 // allowed-tickers / FX-commission editing state (the `editingId`/`editMode` mini state
 // machine), independent of the sibling broker CRUD modal state.

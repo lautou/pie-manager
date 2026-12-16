@@ -157,7 +157,7 @@ rm -f ~/Library/LaunchAgents/com.pie-manager.podman-start.plist
 
 ## Architecture
 
-En production, un seul port est exposé (14943 par défaut, détection automatique si occupé). HAProxy sert de point d'entrée unique et route les requêtes vers le frontend et le backend. Les containers backend et frontend n'ont pas de port exposé directement.
+En production, un seul port est exposé, sur `127.0.0.1` uniquement (14943 par défaut, détection automatique si occupé ; voir `APP_BIND` dans `docs/INSTALLATION.md`). HAProxy sert de point d'entrée unique et route les requêtes vers le frontend et le backend. Les containers backend et frontend n'ont pas de port exposé directement.
 
 ```
 Navigateur / Fenêtre native

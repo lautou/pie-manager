@@ -749,7 +749,7 @@ jobs:
       - name: Verify the app is actually serving traffic
         run: |
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:14943/api/admin/health; then
+            if curl -4sf http://127.0.0.1:14943/api/admin/health; then
               echo "Health check passed"
               exit 0
             fi

@@ -705,6 +705,19 @@ describe('api/queries React Query hooks', () => {
     });
   });
 
+  describe.each([
+    ['useGrowthIndicator', useGrowthIndicator],
+    ['useInflationIndicator', useInflationIndicator],
+    ['useQuadrant', useQuadrant],
+  ])('%s without a region yet', (_name, hook) => {
+    it('sends no request until a region is selected', () => {
+      const wrapper = makeWrapper();
+      const { result } = renderHook(() => hook(''), { wrapper });
+      expect(result.current.fetchStatus).toBe('idle');
+      expect(mockGet).not.toHaveBeenCalled();
+    });
+  });
+
   describe('useQuadrant', () => {
     it('fetches the quadrant classification for the given region', async () => {
       const quadrantFixture = {

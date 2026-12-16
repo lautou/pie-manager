@@ -7,6 +7,7 @@ import {
   Masthead,
   MastheadLogo,
   MastheadMain,
+  MastheadContent,
   MastheadToggle, MastheadBrand,
   Nav,
   NavItem,
@@ -21,6 +22,9 @@ import {
 } from '@patternfly/react-core';
 import { Component, useCallback, useEffect, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
+
+import i18n from './i18n';
+import LanguageSwitcher from './components/LanguageSwitcher';
 
 function AppVersion() {
   const { data } = useAppVersion();
@@ -46,12 +50,12 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
       return (
         <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
           <Content>
-            <Content component={ContentVariants.h2}>Une erreur est survenue</Content>
+            <Content component={ContentVariants.h2}>{i18n.t('error.generic')}</Content>
             <Content component={ContentVariants.p} style={{ color: 'var(--pf-t--global--text--color--status--danger--default)' }}>
               {this.state.error.message}
             </Content>
             <Button variant="primary" onClick={() => this.setState({ error: null })}>
-              Réessayer
+              {i18n.t('error.retry')}
             </Button>
           </Content>
         </PageSection>
@@ -231,7 +235,7 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
         <MastheadToggle>
           <PageToggleButton
             isHamburgerButton
-            aria-label="Toggle sidebar"
+            aria-label={t('app.toggleSidebar')}
             className="sidebar-toggle-button"
             isSidebarOpen={isSidebarOpen}
             onSidebarToggle={toggleSidebar}
@@ -242,6 +246,9 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
         </MastheadLogo></MastheadBrand>
         <AppVersion />
       </MastheadMain>
+      <MastheadContent>
+        <div style={{ marginLeft: 'auto' }}><LanguageSwitcher /></div>
+      </MastheadContent>
     </Masthead>
   );
 
@@ -269,7 +276,7 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
               <FormSelect
                 value={portfolioId}
                 onChange={(_e, val) => val !== portfolioId && navigate(`/portfolio/${val}/dashboard`)}
-                aria-label="Changer de portefeuille"
+                aria-label={t('nav.switchPortfolio')}
                 className="portfolio-switcher-select"
               >
                 {allPortfolios.map(p => (
@@ -303,6 +310,9 @@ function RootLayout() {
         </MastheadLogo></MastheadBrand>
         <AppVersion />
       </MastheadMain>
+      <MastheadContent>
+        <div style={{ marginLeft: 'auto' }}><LanguageSwitcher /></div>
+      </MastheadContent>
     </Masthead>
   );
   return (
@@ -348,6 +358,9 @@ function GlobalLayout({ title, children }: { title: string; children: React.Reac
           <AppVersion />
         </div>
       </MastheadMain>
+      <MastheadContent>
+        <div style={{ marginLeft: 'auto' }}><LanguageSwitcher /></div>
+      </MastheadContent>
     </Masthead>
   );
   return <Page masthead={masthead}>{children}</Page>;
@@ -392,8 +405,11 @@ function IndicatorsLayout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  const { i18n: { language } } = useTranslation();
+  // Remount the whole tree on a language change, so memoised labels and formatted figures
+  // (charts, tables) are rebuilt in the new language. Cached queries are kept.
   return (
-    <ErrorBoundary>
+    <ErrorBoundary key={language}>
       <Routes>
         <Route path="/" element={<Navigate to="/portfolios" replace />} />
         <Route path="/portfolios" element={<RootLayout />} />

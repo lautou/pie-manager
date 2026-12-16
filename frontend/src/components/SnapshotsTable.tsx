@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import React, { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Card, CardBody, CardTitle,
   Pagination,
@@ -40,6 +41,7 @@ function SnapshotsTable({
   setSnapPage,
   onRowClick,
 }: SnapshotsTableProps) {
+  const { t } = useTranslation();
   const [perPage, setPerPage] = useState(15);
 
   const reversed = useMemo(() => [...sortedDaily].reverse(), [sortedDaily]);
@@ -72,21 +74,21 @@ function SnapshotsTable({
 
   return (
     <Card>
-      <CardTitle>Snapshots journaliers ({sortedDaily.length})</CardTitle>
+      <CardTitle>{t('performance.snapshots.title', { count: sortedDaily.length })}</CardTitle>
       <CardBody>
         {sortedDaily.length === 0 ? (
           <Content>
-            <Content component={ContentVariants.p}>Aucun snapshot disponible.</Content>
+            <Content component={ContentVariants.p}>{t('performance.snapshots.empty')}</Content>
           </Content>
         ) : (
           <>
-            <Table aria-label="Snapshots journaliers" variant="compact">
+            <Table aria-label={t('performance.snapshots.aria')} variant="compact">
               <Thead>
                 <Tr>
-                  <Th>Date</Th>
-                  <Th>Total EUR</Th>
-                  <Th>Offensif EUR</Th>
-                  <Th>Défensif EUR</Th>
+                  <Th>{t('common.date')}</Th>
+                  <Th>{t('performance.snapshots.totalEur')}</Th>
+                  <Th>{t('performance.snapshots.offensiveEur')}</Th>
+                  <Th>{t('performance.snapshots.defensiveEur')}</Th>
                 </Tr>
               </Thead>
               <Tbody>

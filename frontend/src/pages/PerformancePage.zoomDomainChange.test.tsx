@@ -106,7 +106,8 @@ vi.mock('victory-zoom-container', () => ({
 }));
 
 // Mock format utils
-vi.mock('../utils/format', () => ({
+vi.mock('../utils/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/format')>()),
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,
   dateToLocalStr: (d?: Date) => d ? `${d.getFullYear()}-01-01` : '2026-01-01',
   localDateStr: (_offset?: number) => '2026-01-01',

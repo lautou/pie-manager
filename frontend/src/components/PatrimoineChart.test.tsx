@@ -50,7 +50,8 @@ vi.mock('victory-zoom-container', () => ({
   },
 }));
 
-vi.mock('../utils/format', () => ({
+vi.mock('../utils/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/format')>()),
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
 }));
 

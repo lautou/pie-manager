@@ -17,14 +17,21 @@
     "managePortfolios": "Gérer les portefeuilles",
     "global": "GLOBAL",
     "portfolio": "Portefeuille",
-    "indicators": "Indicateurs macro"
+    "indicators": "Indicateurs macro",
+    "switchPortfolio": "Changer de portefeuille"
   },
   "app": {
     "name": "PIE Manager",
     "skipToContent": "Aller au contenu",
     "back": "← Retour",
     "backToPortfolio": "Retour au portefeuille",
-    "backToHome": "Retour à l'accueil"
+    "backToHome": "Retour à l'accueil",
+    "toggleSidebar": "Afficher ou masquer le menu",
+    "language": "Langue",
+    "languages": {
+      "fr": "Français",
+      "en": "Anglais"
+    }
   },
   "error": {
     "generic": "Une erreur est survenue",
@@ -39,7 +46,9 @@
     "notFound": "Position introuvable.",
     "noData": "Aucune donnée disponible",
     "deleteFailed": "Erreur suppression",
-    "saveFailed": "Erreur"
+    "saveFailed": "Erreur",
+    "saveError": "Erreur lors de l'enregistrement",
+    "deleteError": "Erreur lors de la suppression"
   },
   "common": {
     "save": "Enregistrer",
@@ -86,7 +95,8 @@
     "snapshot": "Snapshot",
     "sector": "Secteur",
     "company": "Entreprise",
-    "resetZoom": "Réinitialiser zoom"
+    "resetZoom": "Réinitialiser zoom",
+    "example": "Ex: {{value}}"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -110,7 +120,8 @@
     "onboardingTitle": "Ce portefeuille n'est pas encore configuré",
     "onboardingBody": "Pour que le tableau de bord affiche vos données, créez d'abord au moins un pool d'investissement (Offensif / Défensif) et associez vos comptes dans la configuration du portefeuille. Vous pourrez ensuite saisir ou importer vos transactions.",
     "onboardingConfigureButton": "Configurer le portefeuille",
-    "onboardingImportButton": "Importer des transactions"
+    "onboardingImportButton": "Importer des transactions",
+    "cumpLabel": "PRU (CUMP)"
   },
   "positions": {
     "title": "Positions",
@@ -309,7 +320,66 @@
       "cashCurrenciesHelp": "Codes ISO séparés par des virgules (ex. USD, GBP). Chaque devise a son propre solde d'espèces sur chaque compte de ce broker."
     },
     "cashBalance": "Solde espèces (EUR)",
-    "updateCashBalance": "Mettre à jour le solde"
+    "updateCashBalance": "Mettre à jour le solde",
+    "commission": {
+      "flatSummary": "Fixe {{amount}} €",
+      "buy": "Commission achat",
+      "salePct": "Comm. vente %",
+      "feesInCumpHelp": "Si coché : le courtage payé est inclus dans le coût de revient (CUMP/PRU). Si décoché : le CUMP est calculé sur le prix d'exécution seul, sans frais.",
+      "feesInCump": "Frais dans CUMP",
+      "allowedProducts": "Produits autorisés",
+      "saleRateError": "Erreur lors de la mise à jour du taux de vente",
+      "saleRateTitle": "{{rate}}% sur les ventes",
+      "sameAsBuyHelp": "Même tarif qu'à l'achat",
+      "sameAsBuy": "= achat",
+      "feesIncluded": "Courtage inclus dans le CUMP",
+      "feesExcluded": "Courtage exclu du CUMP",
+      "cumpError": "Erreur lors de la mise à jour du CUMP",
+      "productCount_one": "{{count}} produit",
+      "productCount_other": "{{count}} produits",
+      "tab": "Commission",
+      "productsTab": "Produits",
+      "upTo": "Jusqu'à (€)",
+      "type": "Type",
+      "amountOrRate": "Montant / Taux",
+      "unlimited": "Illimité",
+      "flat": "Fixe (€)",
+      "percent": "% du montant",
+      "addTier": "Ajouter une tranche",
+      "emptyGrid": "Grille vide → commission = 0€ pour tous les montants.",
+      "invalidValue": "Valeur invalide",
+      "tiersSummary_one": "{{count}} tranche — ex. 700€ → {{example}} €",
+      "tiersSummary_other": "{{count}} tranches — ex. 700€ → {{example}} €"
+    },
+    "fx": {
+      "help": "Frais de change avec plafond mensuel gratuit",
+      "title": "Change FX",
+      "freeMonthly": "{{amount}}€/mois gratuits",
+      "above": "au-delà: {{rate}}%",
+      "weekend": "week-end: {{rate}}%",
+      "emptyToDisable": "Laisser vide pour désactiver. Les taux sont en %.",
+      "monthlyFree": "Plafond mensuel gratuit (€)",
+      "aboveRate": "Taux au-delà du plafond (%)",
+      "weekendRate": "Taux week-end NY (% — vide = idem taux au-delà)"
+    },
+    "tickers": {
+      "available": "Disponibles",
+      "filter": "Filtrer…",
+      "clickToAllow": "Clic pour autoriser",
+      "noResult": "Aucun résultat",
+      "allAllowed": "Tous autorisés",
+      "allowAll": "Tout autoriser",
+      "allowed": "Autorisés ({{count}})",
+      "clickToRemove": "Clic pour retirer",
+      "unknownClickToRemove": "Ticker inconnu — clic pour retirer",
+      "unknown": "inconnu",
+      "noneMeansAll": "Aucun — tous autorisés",
+      "removeAll": "Tout retirer"
+    },
+    "editHelp": "Modifier nom/couleur/portfolios",
+    "deleteHelp": "Supprimer le broker",
+    "sectionDescription": "Gérer les brokers et leur configuration : nom, couleur, portfolios associés, grilles de commissions, produits autorisés et frais de change (FX).",
+    "deleteError": "Impossible de supprimer"
   },
   "pools": {
     "title": "Pools",
@@ -378,7 +448,40 @@
       "1y": "1 an",
       "ytd": "Depuis le 1er janvier",
       "all": "Tout"
-    }
+    },
+    "strategy": {
+      "Offensif": "Offensif",
+      "Défensif": "Défensif"
+    },
+    "indexChart": {
+      "title": "Indice de performance TWRR (base 100)",
+      "view": "Vue indice",
+      "strategies": "Offensif / Défensif",
+      "pools": "Pools",
+      "positions": "Positions",
+      "show": "Afficher",
+      "hide": "Masquer",
+      "showAll": "Tout afficher",
+      "ariaTotal": "Indice de performance base 100",
+      "ariaStrategies": "Indice offensif/défensif base 100",
+      "ariaPools": "Indice pools base 100",
+      "ariaPositions": "Indice de performance positions base 100"
+    },
+    "wealthChart": {
+      "title": "Évolution du patrimoine (€)",
+      "noData": "Aucune donnée disponible.",
+      "aria": "Évolution du patrimoine"
+    },
+    "snapshots": {
+      "title": "Snapshots journaliers ({{count}})",
+      "empty": "Aucun snapshot disponible.",
+      "aria": "Snapshots journaliers",
+      "totalEur": "Total EUR",
+      "offensiveEur": "Offensif EUR",
+      "defensiveEur": "Défensif EUR"
+    },
+    "twrrTitle": "TWRR (Time-Weighted Rate of Return)",
+    "twrrNote": "Mesure fiable — neutralise les flux externes"
   },
   "manualPrices": {
     "title": "Saisie des prix manuels",
@@ -456,7 +559,9 @@
     "planShortfall": "Même en vendant toutes les positions disponibles, il manque {{amount}} pour couvrir entièrement la cible.",
     "planDisclaimerExecution": "Aide à la décision uniquement — aucune transaction n'est créée automatiquement, à toi de passer la vente puis le rachat.",
     "planDisclaimerFees": "La moins-value estimée inclut déjà le frais de courtage réel du compte concerné (barème enregistré pour ce broker) — estimation basée sur le barème actuel, à confirmer au moment de l'ordre si celui-ci a changé entre-temps.",
-    "planDisclaimerRebalancing": "Vendre puis racheter immédiatement la même quantité du même titre laisse la composition du portefeuille totalement inchangée — aucun impact sur le rééquilibrage."
+    "planDisclaimerRebalancing": "Vendre puis racheter immédiatement la même quantité du même titre laisse la composition du portefeuille totalement inchangée — aucun impact sur le rééquilibrage.",
+    "disposalsDetail": "Détail des cessions",
+    "carryForwardTable": "Moins-values reportables"
   },
   "rebalancing": {
     "title": "Rééquilibrage",
@@ -511,7 +616,9 @@
     "toleranceSectionTitle": "⚖️ Rééquilibrage — seuils de tolérance",
     "toleranceSectionDescription": "Écart (en valeur absolue) entre l'allocation actuelle et la cible d'un pool. En dessous du seuil \"OK\", le pool est considéré en cible (vert). Entre les deux seuils : attention (orange). Au-delà du seuil \"Alerte\" : écart important (rouge).",
     "toleranceOkLabel": "Seuil OK (%)",
-    "toleranceWarningLabel": "Seuil alerte (%)"
+    "toleranceWarningLabel": "Seuil alerte (%)",
+    "modeAria": "Mode de rééquilibrage",
+    "plusLiquidity": "+ {{amount}} liquidités"
   },
   "accountsSummary": {
     "title": "Synthèse des comptes",
@@ -562,7 +669,21 @@
     "updateAvailable": "Mise à jour disponible",
     "currentVersion": "Version actuelle",
     "latestVersion": "Dernière version",
-    "update": "Mettre à jour"
+    "update": "Mettre à jour",
+    "restoreSuccess": "Restauration réussie. Rechargez la page pour voir les données mises à jour.",
+    "priceSyncTitle": "Synchronisation des prix",
+    "priceSyncDescription": "Les prix sont automatiquement récupérés toutes les 15 minutes via PgQueuer. Utilisez ce bouton uniquement pour forcer une synchronisation immédiate.",
+    "syncFailedTickers": "Échec : {{tickers}}",
+    "backupDescription": "La sauvegarde génère un dump SQL complet de la base de données. La restauration <strong>vide entièrement</strong> la base actuelle avant de tout reconstruire depuis le fichier de sauvegarde — conservez ce fichier à portée de main tant que le succès n'est pas confirmé.",
+    "restoreConfirm": "Restaurer la base depuis \"{{file}}\" ?",
+    "restoreWarning": "ATTENTION : toutes les données actuelles seront supprimées avant même que la restauration ne commence. Si la restauration échoue en cours de route, la base peut rester partiellement vide.",
+    "recomputeDescription": "Recalcule les snapshots de performance pour tous les utilisateurs sur la plage de dates sélectionnée, en utilisant les prix disponibles dans la base (yfinance + prix manuels). Les prix de l'or saisis manuellement sont préservés.",
+    "goldNoteTitle": "Or physique (auCoffre)",
+    "goldNote": "Les prix de l'or non disponibles via Yahoo Finance sont ignorés pour les dates sans prix manuel. Le dernier prix connu est utilisé.",
+    "taskPending": "En attente de démarrage…",
+    "taskProgress": "Traitement : {{date}} ({{current}}/{{total}})",
+    "progressAria": "Progression du recalcul",
+    "taskError": "Erreur : {{error}}"
   },
   "configGenerale": {
     "title": "Configuration générale",
@@ -585,9 +706,43 @@
       "instrumentType": "Type d'instrument",
       "feeType": "Type de frais",
       "isin": "ISIN"
+    },
+    "productCount": "{{count}} produit(s)",
+    "ttfHelp": "Taxe sur les Transactions Financières — 0,4% à l'achat pour les grandes caps françaises.",
+    "ttf": "TTF",
+    "ttfEligible": "TTF éligible {{ticker}}",
+    "noProducts": "Aucun produit",
+    "examples": {
+      "germany": "Allemagne",
+      "bund": "Bund 10 ans",
+      "industrialMetals": "Métaux industriels",
+      "germanEquities": "Actions allemandes (EWG)",
+      "germanBonds": "Obligations d'État allemandes 10.5+ ans"
+    },
+    "countryCount": "{{count}} pays",
+    "ariaNoun": {
+      "country": "pays",
+      "sector": "secteur",
+      "premium": "prime",
+      "bond": "obligation"
+    },
+    "defaults": {
+      "oilLabel": "Pétrole (WTI)",
+      "goldLabel": "Or"
+    },
+    "ttfCard": {
+      "title": "Taux TTF (Taxe sur les Transactions Financières)",
+      "description": "Taux appliqué automatiquement à l'achat des valeurs françaises éligibles (grande cap > 1 Md€). Modifiable si la législation change.",
+      "current": "Taux actuel en vigueur depuis mars 2025 : 0.4% (anciennement 0.3%)"
+    },
+    "productsCard": {
+      "title": "Produits et frais financiers",
+      "description": "Catalogue des instruments financiers (ETF, actions, cash, or…) et des types de frais. Le ticker est la clé primaire et ne peut pas être modifié. La suppression est bloquée si des transactions y font référence."
     }
   },
   "portfolioSelect": {
+    "systemAdminLink": "Administration système (restaurer une sauvegarde)",
+    "createdOn": "Créé le {{date}}",
     "title": "Sélection du portefeuille",
     "select": "Sélectionner",
     "open": "Ouvrir",
@@ -601,14 +756,23 @@
     "generateDemo": "Générer un portefeuille de démonstration",
     "generateDemoTitle": "Portefeuille de démonstration",
     "generateDemoBody": "Ceci va créer un nouveau portefeuille avec des données fictives : les mêmes courtiers que ceux déjà configurés, une répartition Offensif/Défensif, et un exemple d'actif par catégorie déjà présente dans votre catalogue. Aucune donnée réelle n'est modifiée.",
-    "generateDemoConfirm": "Générer"
+    "generateDemoConfirm": "Générer",
+    "loadError": "Erreur lors du chargement.",
+    "emptyHint": "Commencez par créer votre premier portefeuille,<br/>ou restaurez une sauvegarde depuis Administration système.",
+    "namePlaceholder": "Nom du portefeuille",
+    "deleteTitle": "Supprimer le portefeuille",
+    "deleteWarning": "Cette action est <strong>irréversible</strong>. Toutes les transactions, snapshots et données associées au portefeuille <strong>{{name}}</strong> seront définitivement supprimés.",
+    "deleteTypeName": "Saisissez <strong>{{name}}</strong> pour confirmer :",
+    "confirmNameAria": "Confirmer le nom du portefeuille",
+    "pasteDisabled": "Le copier-coller est désactivé dans ce champ."
   },
   "syncBadge": {
     "syncing": "Synchronisation en cours…",
     "synced": "Prix à jour",
     "failed": "Échec de la synchronisation",
     "lastSync": "Dernière synchro : {{time}}",
-    "backgroundNote": "la synchronisation ne s'exécute que lorsque l'application est ouverte"
+    "backgroundNote": "la synchronisation ne s'exécute que lorsque l'application est ouverte",
+    "never": "Jamais synchronisé"
   },
   "refreshBanner": {
     "newDataAvailable": "Actualisation des données en cours",
@@ -686,7 +850,8 @@
     "quadrantFavorability": {
       "favorable": "Favorable",
       "defavorable": "Défavorable"
-    }
+    },
+    "regionCount": "{{count}} région(s)"
   },
   "marketPerformance": {
     "chartTitle": "Top 15 — Performance boursière sur 1 an (EUR)",
@@ -729,7 +894,8 @@
       "indexLabelRequired": "Le nom de l'indice est requis",
       "indexTickerRequired": "Le ticker indice est requis",
       "currencyRequired": "La devise est requise"
-    }
+    },
+    "sectorCount": "{{count}} secteurs"
   },
   "equityPremium": {
     "chartTitle": "Prime de risque des actions (Equity Risk Premium)",
@@ -775,6 +941,40 @@
       "indexLabelRequired": "Le nom de l'obligation est requis",
       "indexTickerRequired": "Le ticker obligation est requis",
       "currencyRequired": "La devise est requise"
+    }
+  },
+  "values": {
+    "category": {
+      "Actif": "Actif",
+      "Frais": "Frais"
+    },
+    "instrumentType": {
+      "ETF": "ETF",
+      "SICAV/FCP": "SICAV/FCP",
+      "Action": "Action",
+      "Obligation": "Obligation",
+      "Or physique": "Or physique",
+      "Cash": "Cash"
+    },
+    "feeType": {
+      "Courtage": "Courtage",
+      "Tenue de compte": "Tenue de compte",
+      "Intérêts négatifs": "Intérêts négatifs",
+      "Bourse": "Bourse",
+      "TTF": "TTF",
+      "Impôts": "Impôts",
+      "Conversion": "Conversion"
+    },
+    "operation": {
+      "Achat": "Achat",
+      "Vente": "Vente",
+      "Attribution": "Attribution"
+    },
+    "transactionType": {
+      "Actif": "Actif",
+      "Frais": "Frais",
+      "Revenu": "Revenu",
+      "Dépôt/Retrait": "Dépôt/Retrait"
     }
   }
 }

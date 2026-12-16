@@ -1,19 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Centralized formatting utilities — always use fr-FR locale
- * regardless of browser/OS regional settings.
+ * Centralized formatting utilities, in the locale of the selected UI language (fr-FR for
+ * French, en-GB for English, see i18n/language.ts) regardless of browser/OS settings.
  */
+import { appLocale } from '../i18n';
 
-const LOCALE = 'fr-FR';
+// Intl formatters are costly to build: keep one per locale and option set.
+const formatters = new Map<string, Intl.NumberFormat>();
+const numberFormat = (options: Intl.NumberFormatOptions): Intl.NumberFormat => {
+  const locale = appLocale();
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let fmt = formatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(locale, options);
+    formatters.set(key, fmt);
+  }
+  return fmt;
+};
 
-const fmtEUR  = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'EUR' });
-const fmtEUR3 = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: 'EUR', minimumFractionDigits: 3, maximumFractionDigits: 3 });
-const fmtPct1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const fmtPct2 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtInt  = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
+const EUR = { style: 'currency', currency: 'EUR' } as const;
+
+/** French puts a space before %, English doesn't: "27,6 %" / "27.6%". */
+const percentSuffix = (): string => (appLocale().startsWith('fr') ? ' %' : '%');
+
+/** A plain number in the UI locale ("1 234,5" / "1,234.5"), e.g. a quantity. */
+export const formatNumber = (val: number, options: Intl.NumberFormatOptions = {}): string =>
+  numberFormat(options).format(val);
+
+/** A date in the UI locale, e.g. formatLocaleDate(d, { day: '2-digit', month: 'long', year: 'numeric' }). */
+export const formatLocaleDate = (d: Date, options?: Intl.DateTimeFormatOptions): string =>
+  d.toLocaleDateString(appLocale(), options);
+
+/** A time of day in the UI locale. */
+export const formatLocaleTime = (d: Date, options?: Intl.DateTimeFormatOptions): string =>
+  d.toLocaleTimeString(appLocale(), options);
 
 /** Format as EUR currency: 37 353,27 € */
-export const formatEUR = (val: number): string => fmtEUR.format(val);
+export const formatEUR = (val: number): string => numberFormat(EUR).format(val);
 
 /**
  * Format unit prices: 3 decimal places normally, up to 6 for very small values (e.g. JPY rates).
@@ -21,32 +44,29 @@ export const formatEUR = (val: number): string => fmtEUR.format(val);
  */
 export const formatEUR3 = (val: number): string => {
   if (val !== 0 && Math.abs(val) < 0.01) {
-    return new Intl.NumberFormat(LOCALE, {
-      style: 'currency', currency: 'EUR',
-      minimumFractionDigits: 6, maximumFractionDigits: 6,
-    }).format(val);
+    return numberFormat({ ...EUR, minimumFractionDigits: 6, maximumFractionDigits: 6 }).format(val);
   }
-  return fmtEUR3.format(val);
+  return numberFormat({ ...EUR, minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(val);
 };
 
 /** Format as percentage with 1 decimal: +27,6 % */
 export const formatPct1 = (val: number, withSign = false): string => {
-  const s = fmtPct1.format(val) + ' %';
+  const s = numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(val) + percentSuffix();
   return withSign && val > 0 ? `+${s}` : s;
 };
 
 /** Format as percentage with 2 decimals: +8,44 % */
 export const formatPct2 = (val: number, withSign = false): string => {
-  const s = fmtPct2.format(val) + ' %';
+  const s = numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val) + percentSuffix();
   return withSign && val > 0 ? `+${s}` : s;
 };
 
 /** Format integer: 4 830 216 */
-export const formatInt = (val: number): string => fmtInt.format(val);
+export const formatInt = (val: number): string => numberFormat({ maximumFractionDigits: 0 }).format(val);
 
 /** Format quantity with sign: +2 418 or −4 512 806,375 */
 export const formatQty = (val: number, maxDecimals = 6): string => {
-  const fmt = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: maxDecimals });
+  const fmt = numberFormat({ maximumFractionDigits: maxDecimals });
   const abs = fmt.format(Math.abs(val));
   return val >= 0 ? `+${abs}` : `−${abs}`;  // use proper minus sign −
 };
@@ -54,7 +74,7 @@ export const formatQty = (val: number, maxDecimals = 6): string => {
 /** Format a number in native currency (e.g. 254 310,75 JPY).
  *  maxDecimals = upper bound; minDecimals defaults to maxDecimals (pass 0 for significant-only). */
 export const formatNativeCurrency = (val: number, currency: string, maxDecimals = 3, minDecimals?: number): string => {
-  const fmt = new Intl.NumberFormat(LOCALE, {
+  const fmt = numberFormat({
     minimumFractionDigits: minDecimals ?? maxDecimals,
     maximumFractionDigits: maxDecimals,
   });
@@ -71,7 +91,7 @@ export const formatCashBreakdown = (balances: { currency: string; balance: numbe
 /** Format a price (unit price, varies in decimals) */
 export const formatPrice = (val: number, currency = 'EUR', maxDecimals = 4): string => {
   if (currency === 'EUR') return formatEUR(val);
-  const fmt = new Intl.NumberFormat(LOCALE, {
+  const fmt = numberFormat({
     minimumFractionDigits: 2,
     maximumFractionDigits: maxDecimals,
   });
@@ -84,7 +104,7 @@ export const formatPrice = (val: number, currency = 'EUR', maxDecimals = 4): str
  * For non-EUR: appends the currency code instead of symbol.
  */
 export const formatUnitPrice = (val: number, currency = 'EUR'): string => {
-  const fmt = new Intl.NumberFormat(LOCALE, {
+  const fmt = numberFormat({
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,
   });

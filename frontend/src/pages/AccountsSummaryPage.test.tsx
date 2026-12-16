@@ -60,7 +60,8 @@ vi.mock('../components/SyncBadge', () => ({
 }));
 
 // Mock format utils
-vi.mock('../utils/format', () => ({
+vi.mock('../utils/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/format')>()),
   formatCashBreakdown: (b?: { currency: string; balance: number }[]) =>
     b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,

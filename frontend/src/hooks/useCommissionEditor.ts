@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useUpdateAllowedTickers, useUpdateCommissionSchedule, useUpdateFXCommission } from '../api/queries';
 import type { CommissionTier, Product } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
+import i18n from '../i18n';
 
 export type CommissionEditMode = 'commission' | 'tickers' | 'fx';
 
@@ -78,7 +79,7 @@ export function useCommissionEditor(allProducts: Product[]) {
       }
       setEditingId(null);
     } catch (e) {
-      setError(extractApiErrorMessage(e, 'Valeur invalide'));
+      setError(extractApiErrorMessage(e, i18n.t('brokers.commission.invalidValue')));
     } finally { setSaving(false); }
   };
 

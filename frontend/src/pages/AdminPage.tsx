@@ -188,8 +188,8 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
               <input value={newName} onChange={e => setNewName(e.target.value)} style={{ ...inputStyle, width: 160 }} /></div>
             <div><label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 2 }}>{t('pools.fields.strategy')}</label>
               <select value={newStrategy} onChange={e => setNewStrategy(e.target.value as 'Offensive' | 'Defensive')} style={inputStyle}>
-                <option value="Offensive">Offensive</option>
-                <option value="Defensive">Defensive</option>
+                <option value="Offensive">{t('pools.strategies.offensive')}</option>
+                <option value="Defensive">{t('pools.strategies.defensive')}</option>
               </select></div>
             <div><label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 2 }}>{t('pools.fields.target')}</label>
               <input type="number" value={newTarget} onChange={e => setNewTarget(e.target.value)} style={{ ...inputStyle, width: 70 }} min={1} max={100} /></div>

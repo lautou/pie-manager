@@ -17,6 +17,7 @@ import {
   formatDate,
   formatPrice,
   formatUnitPrice,
+  formatCashBreakdown,
 } from './format'
 
 // ---------------------------------------------------------------------------
@@ -320,3 +321,14 @@ describe('soloToggle legend filter', () => {
     expect(state).toEqual(new Set(['Asie', 'Energie', 'Or']));
   });
 });
+
+describe('formatCashBreakdown', () => {
+  it('is empty when there is no cash or only EUR cash', () => {
+    expect(formatCashBreakdown(undefined)).toBe('')
+    expect(formatCashBreakdown([{ currency: 'EUR', balance: 10 }])).toBe('')
+  })
+  it('lists every wallet in its own currency once one is not EUR', () => {
+    const text = formatCashBreakdown([{ currency: 'EUR', balance: 784 }, { currency: 'USD', balance: 500.5 }])
+    expect(text).toBe(`${formatNativeCurrency(784, 'EUR', 2)} · ${formatNativeCurrency(500.5, 'USD', 2)}`)
+  })
+})

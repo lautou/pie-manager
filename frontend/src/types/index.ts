@@ -48,6 +48,8 @@ export interface Broker {
   color?: string | null;
   is_cto: boolean;
   default_fee_tickers?: string[] | null;
+  // Currencies held in cash besides the main one (issue #186)
+  cash_currencies?: string[] | null;
 }
 
 export interface AccountPosition {
@@ -63,11 +65,20 @@ export interface AccountPosition {
   currency: string;
 }
 
+// One cash wallet: balance in its own currency, and its value at today's rate (issue #186)
+export interface CashBalance {
+  currency: string;
+  balance: number;
+  balance_eur: number;
+}
+
 export interface AccountSummary {
   id: number;
   name: string;
   currency: string;
+  // Sum of cash_balances at today's rate
   cash_balance_eur: number;
+  cash_balances: CashBalance[];
   positions: AccountPosition[];
   positions_value_eur: number;
   total_eur: number;
@@ -89,6 +100,8 @@ export interface Transaction {
   total_amount_eur: number;
   balance_currency: number | null;
   balance_eur: number | null;
+  // Cash wallet this row moved (null: forex position or share grant), issue #186
+  cash_currency?: string | null;
   linked_transaction_id: number | null;
   fractional_parent_id: number | null;
   operation?: string | null;
@@ -158,6 +171,7 @@ export interface Dashboard {
   defensive_eur: number;
   pools: PoolDashboard[];
   liquidity_eur: number;
+  cash_by_currency?: CashBalance[];
   last_updated: string | null;
 }
 

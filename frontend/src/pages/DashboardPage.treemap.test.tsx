@@ -68,6 +68,8 @@ vi.mock('../components/SyncBadge', () => ({
 
 // Mock format utils
 vi.mock('../utils/format', () => ({
+  formatCashBreakdown: (b?: { currency: string; balance: number }[]) =>
+    b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,
   dateToLocalStr: (d?: Date) => d ? `${d.getFullYear()}-01-01` : '2026-01-01',
   localDateStr: (_offset?: number) => '2026-01-01',

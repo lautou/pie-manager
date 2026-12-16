@@ -61,6 +61,13 @@ export const formatNativeCurrency = (val: number, currency: string, maxDecimals 
   return `${fmt.format(val)} ${currency}`;
 };
 
+/** Cash wallets in their own currencies ("500,00 USD · 784,00 EUR"), or '' when all cash is
+ *  in EUR: the EUR total shown next to it already says everything (issue #186). */
+export const formatCashBreakdown = (balances: { currency: string; balance: number }[] | undefined): string =>
+  balances && balances.some((b) => b.currency !== 'EUR')
+    ? balances.map((b) => formatNativeCurrency(b.balance, b.currency, 2)).join(' · ')
+    : '';
+
 /** Format a price (unit price, varies in decimals) */
 export const formatPrice = (val: number, currency = 'EUR', maxDecimals = 4): string => {
   if (currency === 'EUR') return formatEUR(val);

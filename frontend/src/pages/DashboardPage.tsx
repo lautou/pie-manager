@@ -30,7 +30,7 @@ import {
 	ChartThemeColor
 } from '@patternfly/react-charts/victory';
 import { Treemap, ResponsiveContainer } from 'recharts';
-import { formatEUR, formatPct1, formatUnitPrice, localDateStr } from '../utils/format';
+import { formatEUR, formatPct1, formatUnitPrice, localDateStr, formatCashBreakdown } from '../utils/format';
 import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 import { useCapitalGains, useDashboard, useHoldings, useProducts, usePrices } from '../api/queries';
@@ -330,7 +330,7 @@ export default function DashboardPage() {
           { label: t('dashboard.totalPortfolio'), val: formatEUR(dashboard.total_eur), sub: '', big: true },
           { label: t('dashboard.offensive'), val: formatEUR(dashboard.offensive_eur), sub: offPct, big: false },
           { label: t('dashboard.defensive'), val: formatEUR(dashboard.defensive_eur), sub: defPct, big: false },
-          { label: t('dashboard.availableCash'), val: formatEUR(dashboard.liquidity_eur), sub: '', big: false },
+          { label: t('dashboard.availableCash'), val: formatEUR(dashboard.liquidity_eur), sub: formatCashBreakdown(dashboard.cash_by_currency), big: false },
         ].map(({ label, val, sub, big }) => (
           <GridItem span={3} key={label}>
             <Card>

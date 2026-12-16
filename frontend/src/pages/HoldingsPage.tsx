@@ -30,6 +30,7 @@ import {
   UNASSIGNED_POOL_KEY,
 } from './holdings.utils';
 import type { Holding } from '../types';
+import { isCashTicker } from '../utils/transactionConstants';
 
 // Column indices for holdings table sort
 const POS_COL = { ticker: 0, name: 1, qty: 2, price: 3, totalEur: 4, totalNative: 5, pctPool: 6, source: 7, pvLatente: 8, pvLatentePct: 9 } as const;
@@ -240,7 +241,7 @@ export default function HoldingsPage() {
   if (isError || !dashboard || !holdings) return renderErrorState(t('error.loadingPositions'));
 
   // Separate liquidity from investable holdings
-  const investableHoldings = holdings.filter((h) => h.ticker !== 'LIQUIDITE.EURO');
+  const investableHoldings = holdings.filter((h) => !isCashTicker(h.ticker));
   const groups = groupAndSort(investableHoldings, dashboard.pools);
   const grandTotal = investableHoldings.reduce((sum, h) => sum + h.value_eur, 0);
 

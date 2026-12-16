@@ -54,6 +54,8 @@ vi.mock('../components/SyncBadge', () => ({
 }));
 
 vi.mock('../utils/format', () => ({
+  formatCashBreakdown: (b?: { currency: string; balance: number }[]) =>
+    b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
   formatPct2: (val: number, withSign?: boolean) => `${withSign && val > 0 ? '+' : ''}${val.toFixed(2)} %`,

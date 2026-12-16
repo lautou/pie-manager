@@ -40,7 +40,8 @@ import EtfCompositionModal from '../components/EtfCompositionModal';
 import { formatEUR, formatEUR3, formatQty as fmtQty, formatNativeCurrency } from '../utils/format';
 import { isWeekendNewYork } from '../utils/commission';
 import { parseNumericInput } from '../utils/numericInput';
-import { TRANSACTION_TYPES, LIQUIDITE_TICKER } from '../utils/transactionConstants';
+import { TRANSACTION_TYPES, cashTicker, isCashTicker } from '../utils/transactionConstants';
+import { currencyColors, legendCurrencies } from '../utils/currencyColors';
 import { useTransactionForm, defaultExecRow } from '../hooks/useTransactionForm';
 import FeeLinesEditor from '../components/FeeLinesEditor';
 import { totalFeesEur } from '../utils/feeLines';
@@ -64,13 +65,14 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
   const { t } = useTranslation();
   const {
     form, setForm, setField, error, isEditing, isLoading,
-    accounts, selectedAccount, filteredProducts, products, feeProducts, setFees,
+    accounts, selectedAccount, wallets, filteredProducts, products, feeProducts, setFees,
     flatFee, setFlatFee,
     direction, setDirection,
     operationType, setOperationType,
     isCash, isCashDirectDeposit, isEurCurrency, isCurrencyLocked, isRevolutFX,
     monthWithdrawals, monthFXTxs,
-    handleTypeChange, handleTickerChange, handleCurrencyChange, handleSubmit,
+    handleTypeChange, handleTickerChange, handleCurrencyChange, handleAccountChange, handleWalletChange,
+    handleSubmit,
   } = useTransactionForm(isOpen, portfolioId, editingTx, linkedFees, onClose);
 
   return (
@@ -106,9 +108,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
         <FormSelect
           id="tx-account"
           value={form.account_id}
-          onChange={(_event, value) => {
-            setForm(prev => ({ ...prev, account_id: value, ticker: '', currency: '' }));
-          }}
+          onChange={handleAccountChange}
           aria-label={t('transactions.fields.account')}
           style={{ width: '100%' }}
         >
@@ -119,25 +119,38 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
         </FormSelect>
       </FormGroup>
 
-      {/* Dépôt/Retrait: no ticker dropdown, show locked label + currency + date */}
+      {/* Dépôt/Retrait: no ticker dropdown; the wallet (one per currency the account holds,
+          issue #186) decides the cash product and the currency */}
       {form.type === 'Dépôt/Retrait' ? (
         <>
-          <FormGroup fieldId="tx-depot-info" style={{ marginBottom: '1rem' }}>
-            <div style={{ padding: '6px 8px', background: '#f5f5f5', borderRadius: 4, fontSize: '0.9rem', color: '#6A6E73' }}>
-              {selectedAccount ? `LIQUIDITE.${selectedAccount.currency} — Liquidités ${selectedAccount.currency} (${selectedAccount.currency})` : 'LIQUIDITE.EURO — Liquidités EUR (EUR)'}
-            </div>
-          </FormGroup>
-          <FormGroup label={t('transactions.fields.currency')} isRequired fieldId="tx-depot-currency" style={{ marginBottom: '1rem' }}>
-            <TextInput
+          <FormGroup label={t('transactions.fields.wallet')} isRequired fieldId="tx-depot-currency" style={{ marginBottom: '1rem' }}>
+            <FormSelect
               id="tx-depot-currency"
-              type="text"
-              value={selectedAccount?.currency || 'EUR'}
-              isDisabled
-            />
-            <div style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.25rem' }}>
-              {t('transactions.fields.currencyLocked')}
-            </div>
+              value={form.currency}
+              onChange={handleWalletChange}
+              aria-label={t('transactions.fields.wallet')}
+              isDisabled={wallets.length < 2}
+              style={{ width: '100%' }}
+            >
+              {wallets.map((c) => (
+                <FormSelectOption key={c} value={c} label={`${cashTicker(c)} — ${t('transactions.walletLabel', { currency: c })}`} />
+              ))}
+            </FormSelect>
           </FormGroup>
+          {form.currency !== 'EUR' && (
+            <FormGroup label={t('transactions.fields.exchangeRate')} isRequired fieldId="tx-depot-exchange" style={{ marginBottom: '1rem' }}>
+              <input
+                id="tx-depot-exchange"
+                type="number"
+                min={0}
+                step={0.0001}
+                value={form.exchange_rate}
+                onFocus={(e) => e.target.select()}
+                onChange={(e) => setField('exchange_rate', parseNumericInput(e.target.value))}
+                style={{ width: '140px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
+              />
+            </FormGroup>
+          )}
           <FormGroup label={t('transactions.fields.date')} isRequired fieldId="tx-depot-date" style={{ marginBottom: '1rem' }}>
             <FrDatePicker
               id="tx-depot-date"
@@ -266,7 +279,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
 
       {/* Dépôt/Retrait: simplified Montant field + toggle */}
       {form.type === 'Dépôt/Retrait' && (
-        <FormGroup label={t('transactions.fields.amount')} isRequired fieldId="tx-depot-montant" style={{ marginBottom: '1rem' }}>
+        <FormGroup label={t('transactions.fields.amount', { currency: form.currency })} isRequired fieldId="tx-depot-montant" style={{ marginBottom: '1rem' }}>
           <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
             <Button variant={direction === 'deposit' ? 'primary' : 'control'} size="sm"
               onClick={() => setDirection('deposit')}>{t('transactions.direction.deposit')}</Button>
@@ -827,17 +840,15 @@ export default function TransactionsPage() {
       {!isLoading && !isError && (
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', margin: '0.5rem 0', fontSize: '0.8rem', color: '#6A6E73' }}>
           <span>{t('transactions.currencyLegend')}</span>
-          {[
-            { currency: 'EUR', bg: '#fff', border: '#d4d4d4', label: 'EUR' },
-            { currency: 'JPY', bg: '#FFFDE7', border: '#FDD835', label: 'JPY' },
-            { currency: 'GBP', bg: '#FCE4EC', border: '#E91E63', label: 'GBP' },
-            { currency: 'USD', bg: '#E3F2FD', border: '#1976D2', label: 'USD' },
-          ].map(({ currency, bg, border, label }) => (
-            <span key={currency} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-              <span style={{ display: 'inline-block', width: 14, height: 14, backgroundColor: bg, border: `1.5px solid ${border}`, borderRadius: 2 }} />
-              {label}
-            </span>
-          ))}
+          {legendCurrencies(availableCurrencies).map((currency) => {
+            const { bg, border } = currencyColors(currency);
+            return (
+              <span key={currency} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                <span style={{ display: 'inline-block', width: 14, height: 14, backgroundColor: bg, border: `1.5px solid ${border}`, borderRadius: 2 }} />
+                {currency}
+              </span>
+            );
+          })}
         </div>
       )}
 
@@ -871,15 +882,12 @@ export default function TransactionsPage() {
                 </Tr>
               ) : (
                 paginated.map((tx) => {
-                  const CURRENCY_BG: Record<string, string> = {
-                    EUR: '#fff', JPY: '#FFFDE7', GBP: '#FCE4EC', USD: '#E3F2FD',
-                  };
-                  const rowBg = CURRENCY_BG[tx.currency] ?? '#f9f9f9';
-                  // Dépôt/Retrait (the LIQUIDITE.EURO pseudo-type) shows its own
+                  const rowBg = currencyColors(tx.currency).bg;
+                  // Dépôt/Retrait (the LIQUIDITE.* pseudo-type) shows its own
                   // direction; other Actif transactions show operation
                   // (Achat/Vente/Attribution); Frais/Revenu have no "sens".
                   const sens = tx.type !== 'Actif' ? '—'
-                    : tx.ticker === LIQUIDITE_TICKER
+                    : isCashTicker(tx.ticker)
                     ? (tx.quantity > 0 ? t('transactions.direction.deposit') : t('transactions.direction.withdrawal'))
                     : tx.operation === 'Achat' ? t('transactions.direction.buy')
                     : tx.operation === 'Vente' ? t('transactions.direction.sell')

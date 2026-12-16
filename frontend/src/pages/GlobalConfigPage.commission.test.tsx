@@ -74,17 +74,6 @@ const mockUseSectorPerfConfigs = queriesMock.useSectorPerfConfigs;
 const mockUseEquityPremiumConfigs = queriesMock.useEquityPremiumConfigs;
 const mockUseBondPerfConfigs = queriesMock.useBondPerfConfigs;
 
-vi.mock('../hooks/useSortable', () => ({
-  useSortable: ({ data }: any) => ({
-    sorted: data ?? [],
-    sortCol: 'name',
-    sortDir: 'asc',
-    toggle: vi.fn(),
-    indicator: () => ' ▲',
-    thStyle: () => ({ cursor: 'pointer' }),
-  }),
-}));
-
 import GlobalConfigPage from './GlobalConfigPage';
 
 

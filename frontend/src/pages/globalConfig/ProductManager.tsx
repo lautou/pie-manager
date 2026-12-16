@@ -11,6 +11,7 @@ import EtfCompositionModal from '../../components/EtfCompositionModal';
 import type { Product } from '../../types';
 import { extractApiErrorMessage } from '../../utils/errors';
 import { valueLabel } from '../../utils/valueLabels';
+import { useColumnSort } from '../../hooks/useColumnSort';
 import ProductFormModal, { EMPTY_FORM, type ProductForm } from './ProductFormModal';
 
 type ProductSortCol = 'ticker' | 'name' | 'category' | 'currency';
@@ -35,19 +36,11 @@ export default function ProductManager() {
   const [ttfError, setTtfError] = useState('');
   const [productDeleteTarget, setProductDeleteTarget] = useState<Product | null>(null);
   const [isDeletingProduct, setIsDeletingProduct] = useState(false);
-  const [sortCol, setSortCol] = useState<ProductSortCol>('ticker');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [compositionTicker, setCompositionTicker] = useState<string | null>(null);
 
-  const toggleSort = (col: ProductSortCol) => {
-    if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
-    else { setSortCol(col); setSortDir('asc'); }
-  };
-
-  const sortedProducts = [...products].sort((a, b) => {
-    const dir = sortDir === 'asc' ? 1 : -1;
-    return (a[sortCol] as string).localeCompare(b[sortCol] as string) * dir;
-  });
+  const { sorted: sortedProducts, toggle: toggleSort, indicator: ind } = useColumnSort<Product, ProductSortCol>(
+    products, (a, b, col) => (a[col] as string).localeCompare(b[col] as string), 'ticker',
+  );
 
   const openAdd = () => { setForm(EMPTY_FORM); setFormError(''); setEditingProduct(null); setModalMode('add'); };
   const openEdit = (p: Product) => { setForm({ ticker: p.ticker, name: p.name, category: p.category, instrument_type: p.instrument_type ?? '', fee_type: p.fee_type ?? '', currency: p.currency }); setFormError(''); setEditingProduct(p); setModalMode('edit'); };
@@ -101,8 +94,6 @@ export default function ProductManager() {
       setDeleteError({ ticker: productDeleteTarget.ticker, message: extractApiErrorMessage(e, t('error.deleteError')) });
     } finally { setIsDeletingProduct(false); }
   };
-
-  const ind = (col: ProductSortCol) => sortCol === col ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ' ⇅';
 
   return (
     <div>

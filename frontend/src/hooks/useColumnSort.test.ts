@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { SortByDirection } from '@patternfly/react-table';
-import { useColumnSort, useSortState, applyColumnSort } from './useColumnSort';
+import { useColumnSort, useSortState, applyColumnSort, byValue } from './useColumnSort';
 
 interface Row { name: string; value: number }
 
@@ -50,16 +50,97 @@ describe('useSortState + applyColumnSort', () => {
     const other: Row[] = [{ name: 'Banana', value: 5 }, { name: 'Cherry', value: 1 }];
     const { result } = renderHook(() => useSortState(1));
 
-    expect(applyColumnSort(DATA, compare, result.current.sortIndex, result.current.sortDir)
+    expect(applyColumnSort(DATA, compare, result.current.sortCol, result.current.sortDir)
       .map((r) => r.value)).toEqual([10, 20, 30]);
-    expect(applyColumnSort(other, compare, result.current.sortIndex, result.current.sortDir)
+    expect(applyColumnSort(other, compare, result.current.sortCol, result.current.sortDir)
       .map((r) => r.value)).toEqual([1, 5]);
 
     act(() => {
       result.current.onSort({} as React.MouseEvent, 1, 'desc' as SortByDirection);
     });
 
-    expect(applyColumnSort(other, compare, result.current.sortIndex, result.current.sortDir)
+    expect(applyColumnSort(other, compare, result.current.sortCol, result.current.sortDir)
       .map((r) => r.value)).toEqual([5, 1]);
+  });
+});
+
+describe('useColumnSort by key (custom <th> headers)', () => {
+  type Col = keyof Row & string;
+  const byKey = byValue<Row, Col>();
+
+  it('sorts by defaultCol ascending initially', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name'));
+    expect(result.current.sorted[0].name).toBe('Apple');
+    expect(result.current.sorted[2].name).toBe('Zebra');
+  });
+
+  it('toggle: clicking the same column again switches direction from asc to desc', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name'));
+
+    expect(result.current.sortDir).toBe('asc');
+    expect(result.current.sorted[0].name).toBe('Apple');
+
+    act(() => { result.current.toggle('name'); });
+
+    expect(result.current.sortDir).toBe('desc');
+    expect(result.current.sorted[0].name).toBe('Zebra');
+  });
+
+  it('toggle: clicking a different column switches to it, sorted ascending', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name'));
+
+    expect(result.current.sortCol).toBe('name');
+
+    act(() => { result.current.toggle('value'); });
+
+    expect(result.current.sortCol).toBe('value');
+    expect(result.current.sortDir).toBe('asc');
+    // Sorted by value ascending: 10, 20, 30
+    expect(result.current.sorted[0].name).toBe('Zebra');
+    expect(result.current.sorted[2].name).toBe('Apple');
+  });
+
+  it('toggle same column twice returns to asc', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name'));
+
+    act(() => { result.current.toggle('name'); }); // → desc
+    act(() => { result.current.toggle('name'); }); // → asc again
+
+    expect(result.current.sortDir).toBe('asc');
+    expect(result.current.sorted[0].name).toBe('Apple');
+  });
+
+  it('indicator returns ▲ for current col asc, ▼ for desc, ⇅ for other', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name'));
+
+    expect(result.current.indicator('name')).toBe(' ▲');
+
+    act(() => { result.current.toggle('name'); }); // → desc
+    expect(result.current.indicator('name')).toBe(' ▼');
+    expect(result.current.indicator('value')).toBe(' ⇅');
+  });
+
+  it('thStyle returns blue for current col, grey for other', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name'));
+
+    expect(result.current.thStyle('name').color).toBe('#0066CC');
+    expect(result.current.thStyle('value').color).toBe('#6A6E73');
+  });
+
+  it('uses the getValue function given to byValue', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(
+      DATA, byValue<Row, Col>((item, col) => item[col] as number), 'value',
+    ));
+
+    // Should sort numerically by value ascending: 10, 20, 30
+    expect(result.current.sorted[0].value).toBe(10);
+    expect(result.current.sorted[2].value).toBe(30);
+  });
+
+  it('defaultDir desc sorts descending initially', () => {
+    const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name', 'desc'));
+
+    expect(result.current.sorted[0].name).toBe('Zebra');
+    expect(result.current.sorted[2].name).toBe('Apple');
   });
 });

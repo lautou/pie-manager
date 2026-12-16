@@ -6,7 +6,7 @@ import { Alert, Button } from '@patternfly/react-core';
 import { useAllBrokers, usePortfolios, useProducts,
   useUpdateCommissionSaleRate, useUpdateIncludeFeesInCump,
 } from '../../api/queries';
-import { useSortable } from '../../hooks/useSortable';
+import { useColumnSort, byValue } from '../../hooks/useColumnSort';
 import ConfirmModal from '../../components/ConfirmModal';
 import type { Broker } from '../../types';
 import { useBrokerCrud } from '../../hooks/useBrokerCrud';
@@ -30,11 +30,14 @@ export default function CommissionManager() {
   const { data: portfolios = [] } = usePortfolios();
 
   const { sorted: sortedAccounts, toggle: toggleAcc, indicator: accInd, thStyle: accTh } =
-    useSortable<Broker, keyof Broker>({
-      data: accounts, defaultCol: 'name',
-      /* v8 ignore next -- @preserve */
-      getValue: (a, col) => String(a[col] ?? ''),
-    });
+    useColumnSort<Broker, keyof Broker & string>(
+      accounts,
+      byValue(
+        /* v8 ignore next -- @preserve */
+        (a, col) => String(a[col] ?? ''),
+      ),
+      'name',
+    );
 
   const brokerCrud = useBrokerCrud(portfolios);
   const {

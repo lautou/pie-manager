@@ -16,18 +16,24 @@ interface BrokerForm {
   portfolio_ids: number[];
   name: string;
   currency: string;
+  // Other currencies held in cash, typed as a list of codes ("USD, GBP"), issue #186
+  cash_currencies: string;
   color: string;
   is_cto: boolean;
   // Fee products offered as empty fee lines on a new trade for this broker (issue #173).
   default_fee_tickers: string[];
 }
 
+// "usd, gbp;CHF" → ['USD', 'GBP', 'CHF']: the backend validates each code and dedupes.
+export const parseCurrencyList = (text: string): string[] =>
+  text.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
+
 export function useBrokerCrud(portfolios: User[]) {
   const { t } = useTranslation();
   const qc = useQueryClient();
 
   const [brokerModal, setBrokerModal] = useState<'new' | 'edit' | null>(null);
-  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
+  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', cash_currencies: '', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
   const [brokerSaving, setBrokerSaving] = useState(false);
   const [brokerError, setBrokerError] = useState('');
   const [brokerEditingId, setBrokerEditingId] = useState<number | null>(null);
@@ -36,11 +42,11 @@ export function useBrokerCrud(portfolios: User[]) {
   const [deleteBrokerError, setDeleteBrokerError] = useState<string | null>(null);
 
   const openNewBroker = () => {
-    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
+    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', cash_currencies: '', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
     setBrokerError(''); setBrokerModal('new');
   };
   const openEditBroker = (acc: Broker) => {
-    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', color: acc.color ?? '#1890FF', is_cto: acc.is_cto, default_fee_tickers: acc.default_fee_tickers ?? [] });
+    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', cash_currencies: (acc.cash_currencies ?? []).join(', '), color: acc.color ?? '#1890FF', is_cto: acc.is_cto, default_fee_tickers: acc.default_fee_tickers ?? [] });
     setBrokerError(''); setBrokerEditingId(acc.id); setBrokerModal('edit');
   };
   const closeBrokerModal = () => { setBrokerModal(null); setBrokerEditingId(null); setBrokerError(''); };
@@ -54,21 +60,28 @@ export function useBrokerCrud(portfolios: User[]) {
   const handleSaveBroker = async () => {
     if (!brokerForm.name.trim()) { setBrokerError(t('pools.nameRequired')); return; }
     setBrokerSaving(true); setBrokerError('');
+    const currency = brokerForm.currency.toUpperCase();
+    const cash_currencies = parseCurrencyList(brokerForm.cash_currencies);
     try {
       if (brokerModal === 'new') {
-        const created = await createBrokerAPI({ name: brokerForm.name.trim(), currency: brokerForm.currency.toUpperCase(), color: brokerForm.color, is_cto: brokerForm.is_cto, portfolio_ids: brokerForm.portfolio_ids });
+        const created = await createBrokerAPI({ name: brokerForm.name.trim(), currency, cash_currencies, color: brokerForm.color, is_cto: brokerForm.is_cto, portfolio_ids: brokerForm.portfolio_ids });
         if (brokerForm.default_fee_tickers.length > 0) {
           await updateBrokerDefaultFeesAPI(created.id, brokerForm.default_fee_tickers);
         }
       } else {
         /* v8 ignore next -- @preserve */
         if (brokerEditingId !== null) {
-          await updateBrokerAPI(brokerEditingId, { name: brokerForm.name.trim(), color: brokerForm.color, is_cto: brokerForm.is_cto });
+          // Changing the currencies is refused (400) while a removed wallet still holds cash
+          // or transactions use it; the error shows in the modal.
+          await updateBrokerAPI(brokerEditingId, { name: brokerForm.name.trim(), currency, cash_currencies, color: brokerForm.color, is_cto: brokerForm.is_cto });
           await updateBrokerPortfoliosAPI(brokerEditingId, brokerForm.portfolio_ids);
           await updateBrokerDefaultFeesAPI(brokerEditingId, brokerForm.default_fee_tickers);
         }
       }
       qc.invalidateQueries({ queryKey: ['brokers'] });
+      // Wallets shown on the accounts summary and the dashboard follow the currencies.
+      qc.invalidateQueries({ queryKey: ['accounts-summary'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
       // is_cto decides which brokers count toward realized gains on the Tax page.
       qc.invalidateQueries({ queryKey: ['fiscal-current-year-pv'] });
       closeBrokerModal();

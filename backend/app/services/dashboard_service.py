@@ -7,7 +7,7 @@ from typing import Optional
 
 from app.models import AssetPrice, Transaction, Product
 from app.services.cash_service import account_wallets, cash_ticker_clause, wallets_value_eur
-from app.services.price_service import r2, held_quantity, get_forex_position_adjustments
+from app.services.price_service import _to_eur, r2, held_quantity, get_forex_position_adjustments
 
 
 async def get_holdings(
@@ -169,3 +169,18 @@ async def _get_liquidity_eur(db: AsyncSession, portfolio_id: int) -> float:
     if not wallets:
         return 0.0
     return r2(wallets_value_eur(wallets, await _get_spot_rates(db)))
+
+
+async def get_cash_by_currency(db: AsyncSession, portfolio_id: int) -> list[dict]:
+    """The portfolio's cash summed per currency across its accounts, each with its value at
+    today's rate: [{currency, balance, balance_eur}], EUR first, then alphabetical."""
+    totals: dict[str, float] = {}
+    for w in await account_wallets(db, portfolio_id):
+        totals[w.currency] = totals.get(w.currency, 0.0) + w.balance
+    if not totals:
+        return []
+    spot_rates = await _get_spot_rates(db)
+    return [
+        {"currency": c, "balance": r2(b), "balance_eur": r2(_to_eur(b, c, spot_rates))}
+        for c, b in sorted(totals.items(), key=lambda item: (item[0] != "EUR", item[0]))
+    ]

@@ -106,12 +106,15 @@ function CommissionManager() {
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('brokers.fields.name')} <span style={{ color: '#C9190B' }}>*</span></label>
             <input value={brokerForm.name} onChange={e => setBrokerForm(f => ({ ...f, name: e.target.value }))} style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem', width: '100%' }} />
           </div>
-          {brokerModal === 'new' && (
-            <div>
-              <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('brokers.fields.currency')}</label>
-              <input value={brokerForm.currency} onChange={e => setBrokerForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))} maxLength={3} style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem', width: 80 }} />
-            </div>
-          )}
+          <div>
+            <label htmlFor="broker-currency" style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('brokers.fields.currency')}</label>
+            <input id="broker-currency" value={brokerForm.currency} onChange={e => setBrokerForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))} maxLength={3} style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem', width: 80 }} />
+          </div>
+          <div>
+            <label htmlFor="broker-cash-currencies" style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 2 }}>{t('brokers.fields.cashCurrencies')}</label>
+            <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginBottom: 4 }}>{t('brokers.fields.cashCurrenciesHelp')}</div>
+            <input id="broker-cash-currencies" value={brokerForm.cash_currencies} placeholder="USD, GBP" onChange={e => setBrokerForm(f => ({ ...f, cash_currencies: e.target.value.toUpperCase() }))} style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem', width: 200 }} />
+          </div>
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('brokers.fields.color')}</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

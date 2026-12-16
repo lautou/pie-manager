@@ -36,6 +36,7 @@ describe('types/index', () => {
 
     const accountSummary: AccountSummary = {
       id: 1, name: 'PEA', currency: 'EUR', cash_balance_eur: 100,
+      cash_balances: [{ currency: 'EUR', balance: 100, balance_eur: 100 }],
       positions: [], positions_value_eur: 0, total_eur: 100,
     };
     expect(accountSummary.total_eur).toBe(100);

@@ -10,6 +10,7 @@ PIE Manager permet de suivre plusieurs portefeuilles d'investissement depuis une
 
 - **Multi-portefeuille** — suivi de plusieurs portefeuilles (foyers fiscaux séparés)
 - **Positions et titres** — actions, ETF, devises, or, SICAV
+- **Espèces multi-devises** — chaque compte détient ses espèces dans plusieurs devises (EUR, USD…), valorisées au cours du jour
 - **Composition des ETF** — top 10 des avoirs et répartition sectorielle (clic sur un ticker)
 - **Allocation réelle par pool** — recoupement des actions détenues en direct avec leur poids dans chaque ETF du pool, par secteur et par entreprise
 - **Indicateurs macro** — croissance (actions/pétrole) et inflation (obligations/or) par zone géographique, zones entièrement configurables par l'utilisateur, écran indépendant du portefeuille

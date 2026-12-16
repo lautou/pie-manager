@@ -1013,7 +1013,7 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
     await user.click(checkbox);
     await saveModal(user);
 
-    await rtlWaitFor(() => expect(updateBrokerAPI).toHaveBeenCalledWith(1, { name: 'Degiro', color: '#ff0000', is_cto: false }));
+    await rtlWaitFor(() => expect(updateBrokerAPI).toHaveBeenCalledWith(1, { name: 'Degiro', currency: 'EUR', cash_currencies: [], color: '#ff0000', is_cto: false }));
     // The Tax page's realized gains depend on is_cto, so its cached figures must be refetched.
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['brokers'] });
     expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['fiscal-current-year-pv'] });
@@ -1034,6 +1034,23 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
 
     await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'New CTO', is_cto: true }),
+    ));
+  }, 10000);
+
+  it('new broker modal sends its currency and the other currencies held in cash (#186)', async () => {
+    const { createBrokerAPI } = await import('../api/queries');
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
+    const modal = screen.getByTestId('modal');
+    await user.type(within(modal).getAllByRole('textbox')[0], 'MS');
+    const currency = modal.querySelector('#broker-currency') as HTMLInputElement;
+    await user.clear(currency);
+    await user.type(currency, 'usd');
+    await user.type(modal.querySelector('#broker-cash-currencies') as HTMLInputElement, 'eur; gbp');
+    await saveModal(user);
+    await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'MS', currency: 'USD', cash_currencies: ['EUR', 'GBP'] }),
     ));
   }, 10000);
 });

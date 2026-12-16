@@ -51,11 +51,11 @@ function computePV(pos: AccountPosition, cump: number | undefined): { pvEur: num
 // ── Per-account card with its own CUMP (per account_id) ───────────────────────
 
 function AccountDetailCard({
-  account, portfolioId, accSortIndex, accSortDir, accSortBy, onAccSort,
+  account, portfolioId, accSortCol, accSortDir, accSortBy, onAccSort,
 }: {
   account: AccountSummary;
   portfolioId: string;
-  accSortIndex: number;
+  accSortCol: number;
   accSortDir: SortDir;
   accSortBy: { index: number; direction: SortByDirection };
   onAccSort: (event: React.MouseEvent, index: number, direction: SortByDirection) => void;
@@ -143,7 +143,7 @@ function AccountDetailCard({
                   /* v8 ignore next -- @preserve */
                   default: return 0;
                 }
-              }, accSortIndex, accSortDir).map((pos, idx) => {
+              }, accSortCol, accSortDir).map((pos, idx) => {
                 const pv = computePV(pos, cumpMap[pos.ticker]);
                 return (
                   <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? '#fff' : '#f5f5f5' }}>
@@ -212,11 +212,11 @@ export default function AccountsSummaryPage() {
   const { data: summaries, isLoading, isError } = useAccountsSummary(portfolioId!);
 
   // Summary table sort state
-  const { sortIndex: summSortIndex, sortDir: summSortDir, sortBy: summSortBy, onSort: onSummSort } =
+  const { sortCol: summSortCol, sortDir: summSortDir, sortBy: summSortBy, onSort: onSummSort } =
     useSortState(SUMM_COL.name);
 
   // Per-account detail table sort state (shared — same columns for all accounts)
-  const { sortIndex: accSortIndex, sortDir: accSortDir, sortBy: accSortBy, onSort: onAccSort } =
+  const { sortCol: accSortCol, sortDir: accSortDir, sortBy: accSortBy, onSort: onAccSort } =
     useSortState(ACC_COL.ticker);
 
   if (isLoading) return renderLoadingState(t('common.loading'));
@@ -242,7 +242,7 @@ export default function AccountsSummaryPage() {
       default: return 0; // TypeScript exhaustive switch — unreachable
     }
   };
-  const sortedSummaries = applyColumnSort(summaries, compareSummaries, summSortIndex, summSortDir);
+  const sortedSummaries = applyColumnSort(summaries, compareSummaries, summSortCol, summSortDir);
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
@@ -336,7 +336,7 @@ export default function AccountsSummaryPage() {
           key={account.id}
           account={account}
           portfolioId={portfolioId!}
-          accSortIndex={accSortIndex}
+          accSortCol={accSortCol}
           accSortDir={accSortDir}
           accSortBy={accSortBy}
           onAccSort={onAccSort}

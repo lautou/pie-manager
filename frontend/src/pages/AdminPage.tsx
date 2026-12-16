@@ -16,7 +16,7 @@ import {
   useUpdateBrokerPortfolios,
 } from '../api/queries';
 import type { Pool, Broker } from '../types';
-import { useSortable } from '../hooks/useSortable';
+import { useColumnSort, byValue } from '../hooks/useColumnSort';
 import ConfirmModal from '../components/ConfirmModal';
 import { extractApiErrorMessage } from '../utils/errors';
 
@@ -37,11 +37,14 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
 
   // Sortable pools table
   const { sorted: sortedPools, toggle: togglePool, indicator: poolInd, thStyle: poolTh } =
-    useSortable<Pool, keyof Pool>({
-      data: pools, defaultCol: 'name',
-      /* v8 ignore next -- @preserve */
-      getValue: (p, col) => col === 'target_pct' ? p.target_pct : col === 'is_active' ? (p.is_active ? 1 : 0) : String(p[col] ?? ''),
-    });
+    useColumnSort<Pool, keyof Pool & string>(
+      pools,
+      byValue(
+        /* v8 ignore next -- @preserve */
+        (p, col) => col === 'target_pct' ? p.target_pct : col === 'is_active' ? (p.is_active ? 1 : 0) : String(p[col] ?? ''),
+      ),
+      'name',
+    );
 
   // Pool form state
   const [editingPool, setEditingPool] = useState<Pool | null>(null);

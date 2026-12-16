@@ -93,12 +93,18 @@ async def get_price_on_date(
     return (row.price, row.currency) if row else None
 
 
+# Below this, a summed quantity is float noise from fractional rows, not a position: SUM() over
+# a fully sold position can return -1.6e-15 or +1.6e-15 depending on the query plan's row order.
+HELD_QTY_EPSILON = 1e-9
+
+
 def held_quantity(raw_qty: float, instrument_type: str | None) -> float:
     """Convert a raw (signed) summed transaction quantity into a non-negative "units held"
     figure, per this app's sign convention: Cash instruments accumulate positive on deposit
     (raw_qty already means "held"), everything else accumulates negative on buy (so
-    held = -raw_qty)."""
-    return max(0.0, raw_qty) if instrument_type == "Cash" else max(0.0, -raw_qty)
+    held = -raw_qty). A residue below HELD_QTY_EPSILON counts as nothing held."""
+    held = raw_qty if instrument_type == "Cash" else -raw_qty
+    return held if held > HELD_QTY_EPSILON else 0.0
 
 
 def position_value_eur(held: float, price_eur: float, instrument_type: str | None) -> float:

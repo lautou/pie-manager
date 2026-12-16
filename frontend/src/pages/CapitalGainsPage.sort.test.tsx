@@ -11,6 +11,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeCapitalGains, makeTickerCapitalGains } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -113,7 +115,7 @@ import CapitalGainsPage from './CapitalGainsPage';
 describe('CapitalGainsPage — sorting the summary and history tables by every column', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseCapitalGains.mockReturnValue({ data: mockData, isLoading: false, isError: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockData));
   });
 
   // ── Summary table sort cases (lines 60-68) ──────────────────────────────────
@@ -270,26 +272,23 @@ describe('CapitalGainsPage — sorting the summary and history tables by every c
 
   it('sorts the summary table by PV latente % when a ticker has zero cost basis', async () => {
     // One ticker has cost_basis_eur=0 → pctB = 0 (false branch of !== 0 ? ... : 0)
-    const dataWithZeroCost = {
-      portfolio_id: 1,
+    const dataWithZeroCost = makeCapitalGains({
       tickers: [
-        {
+        makeTickerCapitalGains({
           ticker: 'AAA', product_name: 'Asset A', cump: 100, qty_held: 10,
           cost_basis_eur: 1000, current_value_eur: 1200, unrealized_pv: 200, realized_pv_total: 0,
-          events: [],
-        },
-        {
+        }),
+        makeTickerCapitalGains({
           ticker: 'BBB', product_name: 'Asset B', cump: 50, qty_held: 0,
           cost_basis_eur: 0, // triggers pctB = 0 fallback
           current_value_eur: 0, unrealized_pv: 0, realized_pv_total: 100,
-          events: [],
-        },
+        }),
       ],
       total_unrealized_pv: 200,
       total_realized_pv: 100,
       total_pv: 300,
-    };
-    mockUseCapitalGains.mockReturnValue({ data: dataWithZeroCost, isLoading: false, isError: false });
+    });
+    mockUseCapitalGains.mockReturnValue(queryResult(dataWithZeroCost));
 
     const user = userEvent.setup({ delay: null });
     render(<CapitalGainsPage />);

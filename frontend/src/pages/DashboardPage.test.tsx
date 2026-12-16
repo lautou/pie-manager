@@ -7,6 +7,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeCapitalGains, makeDashboard, makeHolding, makePoolDashboard, makeProduct, makeTickerCapitalGains } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();
@@ -137,12 +139,12 @@ vi.mock('../api/queries', () => ({
   useProducts: () => mockUseProducts(),
   usePrices: (...args: any[]) => mockUsePrices(...args),
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 import DashboardPage from './DashboardPage';
 
-const mockDashboard = {
+const mockDashboard = makeDashboard({
   total_eur: 100000,
   invested_eur: 99000,
   offensive_eur: 50000,
@@ -150,22 +152,20 @@ const mockDashboard = {
   liquidity_eur: 1000,
   last_updated: '2024-01-01',
   pools: [
-    { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
-    { id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
+    makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
+    makePoolDashboard({ id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
   ],
-};
+});
 
 const mockPositions = [
-  { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
+  makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
 ];
 
-const mockCapitalGains = {
-  portfolio_id: 1,
-  tickers: [],
+const mockCapitalGains = makeCapitalGains({
   total_unrealized_pv: 1234.56,
   total_realized_pv: 500.00,
   total_pv: 1734.56,
-};
+});
 
 describe('DashboardPage', () => {
   beforeEach(() => {
@@ -175,7 +175,7 @@ describe('DashboardPage', () => {
     mockUseProducts.mockReturnValue({ data: [] });
     mockUsePrices.mockReturnValue({ data: [] });
     // Capital gains — loaded by default
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
   });
 
   it('shows spinner when loading', () => {
@@ -191,18 +191,14 @@ describe('DashboardPage', () => {
   });
 
   it('shows onboarding empty state when no data', () => {
-    mockUseDashboard.mockReturnValue({ data: undefined, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(undefined));
     render(<DashboardPage />);
     expect(screen.getByText(/n'est pas encore configuré/i)).toBeInTheDocument();
   });
 
   it('shows onboarding empty state when pools is empty, and navigates from its CTAs', async () => {
     const user = userEvent.setup();
-    mockUseDashboard.mockReturnValue({
-      data: { ...mockDashboard, pools: [] },
-      isLoading: false,
-      isError: false,
-    });
+    mockUseDashboard.mockReturnValue(queryResult({ ...mockDashboard, pools: [] }));
     render(<DashboardPage />);
     expect(screen.getByText(/n'est pas encore configuré/i)).toBeInTheDocument();
 
@@ -214,27 +210,27 @@ describe('DashboardPage', () => {
   });
 
   it('renders dashboard with data', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<DashboardPage />);
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.getByText('Total portefeuille')).toBeInTheDocument();
   });
 
   it('renders pool table rows', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<DashboardPage />);
     expect(screen.getByText('Asie')).toBeInTheDocument();
     expect(screen.getByText('Or')).toBeInTheDocument();
   });
 
   it('shows snapshot date when last_updated is set', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<DashboardPage />);
     expect(screen.getByText(/Snapshot/i)).toBeInTheDocument();
   });
 
   it('clicking a pool row opens modal', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
     const user = userEvent.setup({ delay: null });
     render(<DashboardPage />);
@@ -248,7 +244,7 @@ describe('DashboardPage', () => {
   });
 
   it('modal can be closed', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [] });
     const user = userEvent.setup({ delay: null });
     render(<DashboardPage />);
@@ -265,7 +261,7 @@ describe('DashboardPage', () => {
   });
 
   it('shows no position message in modal when pool has no positions', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [] });
     const user = userEvent.setup({ delay: null });
     render(<DashboardPage />);
@@ -281,10 +277,10 @@ describe('DashboardPage', () => {
       ...mockDashboard,
       pools: [
         ...mockDashboard.pools,
-        { id: 3, name: 'Legacy', strategy: 'Defensive', target_pct: 0, current_value_eur: 0, current_pct: 0, gap_pct: 0 },
+        makePoolDashboard({ id: 3, name: 'Legacy', strategy: 'Defensive', target_pct: 0, current_value_eur: 0, current_pct: 0, gap_pct: 0 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashboardWithLegacy, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashboardWithLegacy));
     render(<DashboardPage />);
     // Legacy should not appear in the table when current_value_eur is 0
     // They might not appear in the rows since it's filtered
@@ -292,31 +288,27 @@ describe('DashboardPage', () => {
   });
 
   it('shows last_updated when it is null (no snapshot date shown)', () => {
-    mockUseDashboard.mockReturnValue({
-      data: { ...mockDashboard, last_updated: null },
-      isLoading: false,
-      isError: false,
-    });
+    mockUseDashboard.mockReturnValue(queryResult({ ...mockDashboard, last_updated: null }));
     render(<DashboardPage />);
     // Snapshot section should not crash
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
   });
 
   it('shows chart-donut (pool donut chart)', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<DashboardPage />);
     expect(screen.getByTestId('chart-donut')).toBeInTheDocument();
   });
 
   it('shows treemap chart', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
     render(<DashboardPage />);
     expect(screen.getByTestId('treemap')).toBeInTheDocument();
   });
 
   it('shows sync badge', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<DashboardPage />);
     expect(screen.getByTestId('sync-badge')).toBeInTheDocument();
   });
@@ -325,16 +317,16 @@ describe('DashboardPage', () => {
     const dashWithGap = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: -5 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: -5 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashWithGap, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashWithGap));
     render(<DashboardPage />);
     expect(screen.getByText('Asie')).toBeInTheDocument();
   });
 
   it('modal shows positions when pool has data', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
     const user = userEvent.setup({ delay: null });
     render(<DashboardPage />);
@@ -348,7 +340,7 @@ describe('DashboardPage', () => {
   });
 
   it('renders total_eur value on dashboard', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<DashboardPage />);
     // 100000 formatted should appear somewhere
     const body = document.body.textContent ?? '';
@@ -363,7 +355,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     mockUseHoldings.mockReturnValue({ data: [] });
     mockUseProducts.mockReturnValue({ data: [] });
     mockUsePrices.mockReturnValue({ data: [] });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
   });
 
   it('renders the treemap and donut chart when a pool holds multiple positions', () => {
@@ -373,14 +365,14 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashWithPositions = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 3 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 3 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashWithPositions, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashWithPositions));
     mockUseHoldings.mockReturnValue({
       data: [
-        { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
-        { ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, last_price_date: null, last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
+        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
+        makeHolding({ ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, last_price_date: null, value_eur: 1500, currency: 'USD' }),
       ],
     });
     render(<DashboardPage />);
@@ -397,7 +389,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
       offensive_eur: 0,
       defensive_eur: 0,
     };
-    mockUseDashboard.mockReturnValue({ data: dashZeroTotal, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashZeroTotal));
     render(<DashboardPage />);
     // offPct / defPct fall to the zero branch
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
@@ -408,10 +400,10 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
       ...mockDashboard,
       pools: [
         ...mockDashboard.pools,
-        { id: 3, name: 'Legacy', strategy: 'Defensive', target_pct: 0, current_value_eur: 5000, current_pct: 5, gap_pct: -5 },
+        makePoolDashboard({ id: 3, name: 'Legacy', strategy: 'Defensive', target_pct: 0, current_value_eur: 5000, current_pct: 5, gap_pct: -5 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashWithLegacyActive, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashWithLegacyActive));
     render(<DashboardPage />);
     // Legacy appears because current_value_eur > 0
     expect(screen.getByText('Legacy')).toBeInTheDocument();
@@ -421,13 +413,13 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashForModal = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 6 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 6 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashForModal, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashForModal));
     mockUseHoldings.mockReturnValue({
       data: [
-        { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
+        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
       ],
     });
 
@@ -448,7 +440,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     // Edge case: selectedPool name doesn't match any pool in dashboard
     // This is handled by setSelectedPool called from donut chart click
     // We test it via row click with a pool that exists
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [] });
 
     const user = userEvent.setup({ delay: null });
@@ -468,10 +460,10 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashWithPositiveGap = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 30000, current_pct: 30, gap_pct: 5 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 30000, current_pct: 30, gap_pct: 5 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashWithPositiveGap, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashWithPositiveGap));
     render(<DashboardPage />);
     // gap_pct > 0 shows '+' prefix
     const body = document.body.textContent ?? '';
@@ -482,10 +474,10 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashWithLargeGap = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 10000, current_pct: 10, gap_pct: -15 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 10000, current_pct: 10, gap_pct: -15 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashWithLargeGap, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashWithLargeGap));
     render(<DashboardPage />);
     expect(screen.getByText('Asie')).toBeInTheDocument();
   });
@@ -494,17 +486,17 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashNoPositions = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashNoPositions, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashNoPositions));
     mockUseHoldings.mockReturnValue({ data: [] }); // No positions → fallback node used
     render(<DashboardPage />);
     expect(screen.getByTestId('treemap')).toBeInTheDocument();
   });
 
   it('clicking a donut segment opens the pool modal for that segment', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [] });
 
     const user = userEvent.setup({ delay: null });
@@ -520,7 +512,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   });
 
   it('hovering a donut segment triggers its onMouseOver and onMouseOut handlers', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [] });
 
     const user = userEvent.setup({ delay: null });
@@ -537,9 +529,9 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
 
   it('last_price_date null does not render date in modal positions', async () => {
     const positions = [
-      { ticker: 'BTC', product_name: 'Bitcoin', pool_id: 1, pool_name: 'Asie', quantity: 0.5, last_price: 40000, last_price_date: null, last_price_source: 'manual', value_eur: 20000, currency: 'EUR' },
+      makeHolding({ ticker: 'BTC', product_name: 'Bitcoin', pool_id: 1, pool_name: 'Asie', quantity: 0.5, last_price: 40000, last_price_date: null, last_price_source: 'manual', value_eur: 20000, currency: 'EUR' }),
     ];
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: positions });
 
     const user = userEvent.setup({ delay: null });
@@ -558,13 +550,13 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashNegGap = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 5000, current_pct: 10, gap_pct: -15 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 5000, current_pct: 10, gap_pct: -15 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashNegGap, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashNegGap));
     mockUseHoldings.mockReturnValue({
       data: [
-        { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 5000, currency: 'USD' },
+        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 5000, currency: 'USD' }),
       ],
     });
 
@@ -586,14 +578,14 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashForModal = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashForModal, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashForModal));
     mockUseHoldings.mockReturnValue({
       data: [
         // currency is empty string → triggers || 'EUR'
-        { ticker: 'GOLD', product_name: 'Or physique', pool_id: 1, pool_name: 'Asie', quantity: 1, last_price: 2000, last_price_date: null, last_price_source: 'manual', value_eur: 2000, currency: '' },
+        makeHolding({ ticker: 'GOLD', product_name: 'Or physique', pool_id: 1, pool_name: 'Asie', quantity: 1, last_price: 2000, last_price_date: null, last_price_source: 'manual', value_eur: 2000, currency: '' }),
       ],
     });
 
@@ -617,10 +609,10 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     const dashForModal = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 100, current_pct: 25, gap_pct: 0 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 100, current_pct: 25, gap_pct: 0 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashForModal, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashForModal));
     mockUseHoldings.mockReturnValue({
       data: [
         { ticker: 'BTC', product_name: 'Bitcoin', pool_id: 1, pool_name: 'Asie', quantity: 0.001, last_price: 40000, last_price_date: null, last_price_source: 'manual', value_eur: 100, currency: null },
@@ -642,7 +634,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   it('clicking a donut segment with an undefined datum does not open the pool modal', async () => {
     // When props.datum?.x is undefined, poolName is undefined → `if (poolName)` is false → no setSelectedPool
     // This covers the "else" branch of the onClick handler
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [] });
 
     const user = userEvent.setup({ delay: null });
@@ -660,7 +652,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     // The events array object { target: 'data', ... } is evaluated when ChartDonut renders.
     // Our mock ChartDonut receives the events prop and calls onClick.
     // Clicking a donut segment exercises the onClick handler which evaluates line 231's object.
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [] });
 
     const user = userEvent.setup({ delay: null });
@@ -680,11 +672,11 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   it('modal renders multiple positions sorted by value, largest first', async () => {
     // 2 positions so the sort comparator (a, b) => b.value_eur - a.value_eur runs
     const positions = [
-      { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
-      { ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
-      { ticker: 'GOOG', product_name: 'Google', pool_id: 1, pool_name: 'Asie', quantity: 2, last_price: 2000, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 4000, currency: 'USD' },
+      makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
+      makeHolding({ ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, value_eur: 1500, currency: 'USD' }),
+      makeHolding({ ticker: 'GOOG', product_name: 'Google', pool_id: 1, pool_name: 'Asie', quantity: 2, last_price: 2000, value_eur: 4000, currency: 'USD' }),
     ];
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: positions });
 
     const user = userEvent.setup({ delay: null });
@@ -704,8 +696,8 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   // ── StalePriceWarning tests ───────────────────────────────────────────────
 
   it('shows stale-price warning when a Manuel product has no prices', () => {
-    const manuelProduct = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [manuelProduct] });
     mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }] });
     // Empty prices array → no latestDate → isStale = true
@@ -716,8 +708,8 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   });
 
   it('shows stale-price warning when a Manuel product price is older than 30 days', () => {
-    const manuelProduct = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [manuelProduct] });
     mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }] });
     // Price dated 2024-01-01 is well over 30 days ago
@@ -727,8 +719,8 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   });
 
   it('does not show stale-price warning when Manuel product price is recent', () => {
-    const manuelProduct = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [manuelProduct] });
     mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }] });
     // Price dated today → 0 days ago → not stale
@@ -740,16 +732,16 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
 
   it('does not show stale-price warning when there are no Manuel products', () => {
     // mockUseProducts returns [] (non-Manuel products would be filtered out)
-    const nonManuelProduct = { ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const nonManuelProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [nonManuelProduct] });
     render(<DashboardPage />);
     expect(screen.queryByTestId('alert-warning')).toBeNull();
   });
 
   it('does not show stale-price warning while prices are still loading (data undefined)', () => {
-    const manuelProduct = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [manuelProduct] });
     mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }] });
     // prices data undefined = still loading → ManuelProductStalenessCheck returns null
@@ -762,8 +754,8 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     // GOLD exists in the global product catalog (Or physique) but this portfolio's holdings
     // don't include it — the global catalog has exactly one OR.PHYSIQUE row shared across
     // every portfolio, so this portfolio must never see a warning for gold it never held.
-    const manuelProduct = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [manuelProduct] });
     mockUseHoldings.mockReturnValue({ data: [] });
     mockUsePrices.mockReturnValue({ data: [] });
@@ -772,9 +764,9 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   });
 
   it('shows stale-price warning listing multiple stale products', () => {
-    const gold = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    const sicav = { ticker: 'SICAV1', name: 'SICAV Prudent', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const gold = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    const sicav = makeProduct({ ticker: 'SICAV1', name: 'SICAV Prudent', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [gold, sicav] });
     mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }, { ticker: 'SICAV1' }] });
     mockUsePrices.mockReturnValue({ data: [] }); // both stale
@@ -785,7 +777,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   });
 
   it('StalePriceWarning does not render when manuelProducts list is empty', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [] });
     render(<DashboardPage />);
     expect(screen.queryByTestId('alert-warning')).toBeNull();
@@ -796,8 +788,8 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
     //   1. onStale called first → name added to staleNames
     //   2. onFresh called with same name and idx !== -1 → filter runs
     // We achieve this by: first render with empty prices (stale), then re-render with today's prices (fresh)
-    const manuelProduct = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [manuelProduct] });
     mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }] });
 
@@ -819,7 +811,7 @@ describe('DashboardPage — pool modal, donut/treemap, and stale-price warning e
   });
 
   it('daysSince: products undefined from useProducts does not crash', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     // products undefined → manuelProducts = [] → StalePriceWarning not rendered
     mockUseProducts.mockReturnValue({ data: undefined });
     render(<DashboardPage />);
@@ -839,7 +831,7 @@ describe('DashboardPage — PV KPI cards', () => {
   });
 
   it('shows spinner for PV KPI cards while capital gains are loading', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: true });
     render(<DashboardPage />);
     // Two spinners: one from PV latente, one from PV réalisée
@@ -849,8 +841,8 @@ describe('DashboardPage — PV KPI cards', () => {
   });
 
   it('shows PV latente card with positive value (green)', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
     render(<DashboardPage />);
     expect(screen.getByText('PV latente')).toBeInTheDocument();
     // 1234.56 formatted → "+1234.56 €"
@@ -859,8 +851,8 @@ describe('DashboardPage — PV KPI cards', () => {
   });
 
   it('shows PV réalisée card with positive value (green)', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
     render(<DashboardPage />);
     expect(screen.getByText('PV réalisée')).toBeInTheDocument();
     const body = document.body.textContent ?? '';
@@ -868,11 +860,8 @@ describe('DashboardPage — PV KPI cards', () => {
   });
 
   it('shows PV latente card with negative value (no + prefix)', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({
-      data: { ...mockCapitalGains, total_unrealized_pv: -300.00, total_realized_pv: -50.00 },
-      isLoading: false,
-    });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseCapitalGains.mockReturnValue(queryResult({ ...mockCapitalGains, total_unrealized_pv: -300.00, total_realized_pv: -50.00 }));
     render(<DashboardPage />);
     const body = document.body.textContent ?? '';
     expect(body).toContain('-300.00 €');
@@ -880,19 +869,16 @@ describe('DashboardPage — PV KPI cards', () => {
   });
 
   it('does not show PV KPI cards when capitalGains data is undefined and not loading', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseCapitalGains.mockReturnValue(queryResult(undefined));
     render(<DashboardPage />);
     expect(screen.queryByText('PV latente')).toBeNull();
     expect(screen.queryByText('PV réalisée')).toBeNull();
   });
 
   it('shows PV latente card with zero value (no + prefix, neutral color)', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({
-      data: { ...mockCapitalGains, total_unrealized_pv: 0, total_realized_pv: 0 },
-      isLoading: false,
-    });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseCapitalGains.mockReturnValue(queryResult({ ...mockCapitalGains, total_unrealized_pv: 0, total_realized_pv: 0 }));
     render(<DashboardPage />);
     const body = document.body.textContent ?? '';
     // Zero: no + prefix
@@ -903,9 +889,9 @@ describe('DashboardPage — PV KPI cards', () => {
 
   it('clicking a treemap leaf node opens the ticker detail popup', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions }); // has AAPL
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
 
     render(<DashboardPage />);
     // Click the treemap — mock calls onClick({ depth: 2, name: 'AAPL' })
@@ -917,12 +903,9 @@ describe('DashboardPage — PV KPI cards', () => {
 
   it('ticker popup shows position data when the ticker is found in current holdings', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions }); // has AAPL
-    mockUseCapitalGains.mockReturnValue({
-      data: { ...mockCapitalGains, tickers: [{ ticker: 'AAPL', cump: 120, unrealized_pv: 300, cost_basis_eur: 1200, realized_pv_total: 0 }] },
-      isLoading: false,
-    });
+    mockUseCapitalGains.mockReturnValue(queryResult({ ...mockCapitalGains, tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 120, unrealized_pv: 300, cost_basis_eur: 1200, realized_pv_total: 0 })] }));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -933,9 +916,9 @@ describe('DashboardPage — PV KPI cards', () => {
 
   it('clicking the ticker in the position-detail modal opens the composition modal, and closing it clears the state', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: [{ ...mockPositions[0], instrument_type: 'ETF' }] });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -951,10 +934,10 @@ describe('DashboardPage — PV KPI cards', () => {
 
   it('ticker popup shows not-found when position not in positions list (pos=undefined branch)', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     // Positions does NOT include AAPL — Treemap still fires onClick with AAPL
     mockUseHoldings.mockReturnValue({ data: [] });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -965,15 +948,12 @@ describe('DashboardPage — PV KPI cards', () => {
 
   it('ticker popup with gains data shows pvPct (non-zero cost basis branch)', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
-    mockUseCapitalGains.mockReturnValue({
-      data: {
-        ...mockCapitalGains,
-        tickers: [{ ticker: 'AAPL', cump: 100, unrealized_pv: 500, cost_basis_eur: 1000, realized_pv_total: 200 }],
-      },
-      isLoading: false,
-    });
+    mockUseCapitalGains.mockReturnValue(queryResult({
+      ...mockCapitalGains,
+      tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 100, unrealized_pv: 500, cost_basis_eur: 1000, realized_pv_total: 200 })],
+    }));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -983,7 +963,7 @@ describe('DashboardPage — PV KPI cards', () => {
 
   it('ticker popup falls back to a dash for a null pool name and EUR for a null currency', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({
       data: [{
         ticker: 'AAPL', product_name: 'Apple', pool_id: null, pool_name: null, quantity: 10,
@@ -991,7 +971,7 @@ describe('DashboardPage — PV KPI cards', () => {
         currency: null, // null currency → || 'EUR' fallback (line 594)
       }],
     });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -1003,13 +983,13 @@ describe('DashboardPage — PV KPI cards', () => {
   it('ticker popup omits the strategy suffix when the position pool no longer exists', async () => {
     const user = userEvent.setup({ delay: null });
     // Dashboard has no matching pool for 'AAPL's pool
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({
-      data: [{ ticker: 'AAPL', product_name: 'Apple', pool_id: 99, pool_name: 'NonExistentPool',
-        quantity: 10, last_price: 150, last_price_date: null, last_price_source: 'yahoo',
-        value_eur: 1500, currency: 'USD' }],
+      data: [makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 99, pool_name: 'NonExistentPool',
+        quantity: 10, last_price: 150, last_price_date: null,
+        value_eur: 1500, currency: 'USD' })],
     });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -1020,9 +1000,9 @@ describe('DashboardPage — PV KPI cards', () => {
 
   it('ticker popup closes when modal onClose is called (setSelectedTicker(null))', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -1212,11 +1192,11 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
     mockUseHoldings.mockReturnValue({ data: [] });
     mockUseProducts.mockReturnValue({ data: [] });
     mockUsePrices.mockReturnValue({ data: [] });
-    mockUseCapitalGains.mockReturnValue({ data: mockCapitalGains, isLoading: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
   });
 
   it('positions=undefined (null branch) covers positions ?? [] in treemapData and pool popup', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     // usePositions returns undefined data (not []). This triggers positions ?? [] branches.
     mockUseHoldings.mockReturnValue({ data: undefined });
     render(<DashboardPage />);
@@ -1227,8 +1207,8 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
     // To exercise handleStale's `prev.includes(name) ? prev : ...` true branch,
     // we need the same product name to be reported stale while already in staleNames.
     // This happens when a stale product's ManuelProductStalenessCheck re-runs onStale.
-    const manuelProduct = { ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' };
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseProducts.mockReturnValue({ data: [manuelProduct] });
     mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }] });
     // Stale price → onStale fires once
@@ -1248,11 +1228,11 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
     const dashWithZeroPool = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 0, current_pct: 0, gap_pct: 0 },
-        { id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 0, current_pct: 0, gap_pct: 0 }),
+        makePoolDashboard({ id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashWithZeroPool, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashWithZeroPool));
     render(<DashboardPage />);
     // Asie has current_value_eur=0 → filtered from treemapData
     // treemapData.length > 0 so the <TextContent>loading</TextContent> branch at line 417 is NOT shown
@@ -1263,10 +1243,10 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
     const dashAllZero = {
       ...mockDashboard,
       pools: [
-        { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 0, current_pct: 0, gap_pct: 0 },
+        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 0, current_pct: 0, gap_pct: 0 }),
       ],
     };
-    mockUseDashboard.mockReturnValue({ data: dashAllZero, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashAllZero));
     render(<DashboardPage />);
     // All pools have 0 value → treemapData=[] → line 417 true branch: shows loading text
     const body = document.body.textContent ?? '';
@@ -1286,7 +1266,7 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
       ResponsiveContainer: ({ children }: any) => <div>{children}</div>,
     }));
     // The existing treemap mock already fires depth=2. Just verify clicking depth=1 does nothing.
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
     render(<DashboardPage />);
     // Click the existing treemap (depth=2) - already tested. The depth=1 onClick branch
@@ -1296,7 +1276,7 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
   }, 10000);
 
   it('pool popup title includes the pool strategy when the pool is found', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
     const user = userEvent.setup({ delay: null });
     render(<DashboardPage />);
@@ -1313,15 +1293,12 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
 
   it('ticker popup omits the plus prefix when unrealized PV is negative', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
-    mockUseCapitalGains.mockReturnValue({
-      data: {
-        ...mockCapitalGains,
-        tickers: [{ ticker: 'AAPL', cump: 200, unrealized_pv: -300, cost_basis_eur: 1500, realized_pv_total: 0 }],
-      },
-      isLoading: false,
-    });
+    mockUseCapitalGains.mockReturnValue(queryResult({
+      ...mockCapitalGains,
+      tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 200, unrealized_pv: -300, cost_basis_eur: 1500, realized_pv_total: 0 })],
+    }));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));
@@ -1333,15 +1310,12 @@ describe('DashboardPage — treemap data building and popup edge cases', () => {
 
   it('ticker popup uses a neutral color when unrealized PV is exactly zero', async () => {
     const user = userEvent.setup({ delay: null });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue({ data: mockPositions });
-    mockUseCapitalGains.mockReturnValue({
-      data: {
-        ...mockCapitalGains,
-        tickers: [{ ticker: 'AAPL', cump: 150, unrealized_pv: 0, cost_basis_eur: 0, realized_pv_total: 0 }],
-      },
-      isLoading: false,
-    });
+    mockUseCapitalGains.mockReturnValue(queryResult({
+      ...mockCapitalGains,
+      tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 150, unrealized_pv: 0, cost_basis_eur: 0, realized_pv_total: 0 })],
+    }));
 
     render(<DashboardPage />);
     await user.click(screen.getByTestId('treemap'));

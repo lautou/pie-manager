@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeHolding } from '../../tests/utils/factories';
 
 vi.mock('@patternfly/react-core', () => ({ ...pfCoreStubs }));
 vi.mock('@patternfly/react-table', () => ({ ...pfTableStubs }));
@@ -18,8 +20,8 @@ vi.mock('../api/queries', () => ({
 import QuadrantCard from './QuadrantCard';
 
 const holdings = [
-  { ticker: 'A', product_name: 'A', category: 'Actif', instrument_type: 'ETF', pool_id: null, pool_name: null, quantity: 1, last_price: 1, last_price_date: null, last_price_source: 'manual', value_eur: 70, currency: 'EUR' },
-  { ticker: 'B', product_name: 'B', category: 'Actif', instrument_type: 'Obligation', pool_id: null, pool_name: null, quantity: 1, last_price: 1, last_price_date: null, last_price_source: 'manual', value_eur: 30, currency: 'EUR' },
+  makeHolding({ ticker: 'A', product_name: 'A', category: 'Actif', instrument_type: 'ETF', pool_id: null, pool_name: null, quantity: 1, last_price: 1, last_price_date: null, last_price_source: 'manual', value_eur: 70, currency: 'EUR' }),
+  makeHolding({ ticker: 'B', product_name: 'B', category: 'Actif', instrument_type: 'Obligation', pool_id: null, pool_name: null, quantity: 1, last_price: 1, last_price_date: null, last_price_source: 'manual', value_eur: 30, currency: 'EUR' }),
 ];
 
 describe('QuadrantCard', () => {
@@ -34,10 +36,7 @@ describe('QuadrantCard', () => {
   });
 
   it('shows the no-data message when the quadrant is null', () => {
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant: null, growth_confidence: null, inflation_confidence: null, overall_confidence: null, growth_status: null, inflation_status: null, latest_date: null },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant: null, growth_confidence: null, inflation_confidence: null, overall_confidence: null, growth_status: null, inflation_status: null, latest_date: null }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" />);
     expect(screen.getByText(/Aucune donnée pour le moment/)).toBeInTheDocument();
   });
@@ -48,10 +47,7 @@ describe('QuadrantCard', () => {
     ['disinflationary_slowdown', 'defavorable', 'favorable', 'defavorable', 'favorable'],
     ['stagflation', 'defavorable', 'defavorable', 'favorable', 'favorable'],
   ] as const)('renders the favorability table for quadrant %s', (quadrant, actions, obligations, or_, cash) => {
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant, growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant, growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" />);
 
     const rows = screen.getAllByRole('row').slice(1); // skip header row
@@ -63,28 +59,19 @@ describe('QuadrantCard', () => {
   });
 
   it('shows the overall confidence value when present', () => {
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant: 'goldilocks', growth_confidence: 0.4, inflation_confidence: 0.6, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant: 'goldilocks', growth_confidence: 0.4, inflation_confidence: 0.6, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" />);
     expect(screen.getByText(/Confiance/)).toHaveTextContent('0.50');
   });
 
   it('does not show a confidence value when overall_confidence is null', () => {
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant: 'goldilocks', growth_confidence: null, inflation_confidence: null, overall_confidence: null, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant: 'goldilocks', growth_confidence: null, inflation_confidence: null, overall_confidence: null, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" />);
     expect(screen.queryByText(/Confiance/)).not.toBeInTheDocument();
   });
 
   it('shows no allocation column when no portfolioId is given (global page usage)', () => {
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant: 'goldilocks', growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant: 'goldilocks', growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" />);
     expect(screen.queryByText('Ton allocation')).not.toBeInTheDocument();
     expect(mockUseHoldings).toHaveBeenCalledWith(undefined);
@@ -92,10 +79,7 @@ describe('QuadrantCard', () => {
 
   it('shows the allocation column computed from holdings when portfolioId is given (Rebalancing page usage)', () => {
     mockUseHoldings.mockReturnValue({ data: holdings });
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant: 'goldilocks', growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant: 'goldilocks', growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" portfolioId="3" />);
     expect(mockUseHoldings).toHaveBeenCalledWith('3');
     expect(screen.getByText('Ton allocation')).toBeInTheDocument();
@@ -105,10 +89,7 @@ describe('QuadrantCard', () => {
 
   it('shows a placeholder in the allocation column while holdings have not loaded yet', () => {
     mockUseHoldings.mockReturnValue({ data: undefined });
-    mockUseQuadrant.mockReturnValue({
-      data: { quadrant: 'goldilocks', growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' },
-      isLoading: false,
-    });
+    mockUseQuadrant.mockReturnValue(queryResult({ quadrant: 'goldilocks', growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" portfolioId="3" />);
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });

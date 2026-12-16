@@ -11,6 +11,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
 
 // ── Routing mock ──────────────────────────────────────────────────────────────
 vi.mock('react-router-dom', () => ({
@@ -109,7 +110,7 @@ afterEach(() => {
 describe('TaxPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseFiscalCurrentYearPv.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult(undefined));
     mockUseBrokers.mockReturnValue({ data: [] });
     mockUseCreateCarryForward.mockReturnValue({
       mutateAsync: vi.fn(),
@@ -127,33 +128,21 @@ describe('TaxPage', () => {
 
   // ── Test 1: renders page title ──────────────────────────────────────────────
   it('renders page title "Fiscalité"', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     render(<TaxPage />);
     expect(screen.getByText('Fiscalité')).toBeInTheDocument();
   });
 
   // ── Test 2: shows active carry-forwards ────────────────────────────────────
   it('shows active carry-forwards from mock data', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     render(<TaxPage />);
     expect(screen.getByText('2022')).toBeInTheDocument();
   });
 
   // ── Test 3: expired row has gray style and expiry message ──────────────────
   it('shows expired row with gray style and "Délai d\'imputation dépassé" message', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [expiredEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([expiredEntry]));
     render(<TaxPage />);
     expect(screen.getByText('2013')).toBeInTheDocument();
     expect(
@@ -163,11 +152,7 @@ describe('TaxPage', () => {
 
   // ── Test 4: 2016 shows expiry warning badge ────────────────────────────────
   it('shows 2016 expiry warning badge "⚠ Expire en 2026 !"', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [expiringEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([expiringEntry]));
     render(<TaxPage />);
     expect(screen.getByTestId('expiry-warning')).toBeInTheDocument();
     expect(screen.getByText(/Expire en 2026/)).toBeInTheDocument();
@@ -177,11 +162,7 @@ describe('TaxPage', () => {
   it('totals exclude expired rows', () => {
     // activeEntry: -5000, expiringEntry: -3000 (active), expiredEntry: -8000 (expired)
     // Total should be -5000 + -3000 = -8000, NOT including -8000 from expiredEntry
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry, expiringEntry, expiredEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry, expiringEntry, expiredEntry]));
     render(<TaxPage />);
 
     const totalDeclared = screen.getByTestId('total-declared');
@@ -193,11 +174,7 @@ describe('TaxPage', () => {
 
   // ── Test 6: "Ajouter une année" button adds a new row ─────────────────────
   it('"Ajouter une année" button shows a new editable row', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     render(<TaxPage />);
 
     const addBtn = screen.getByText('Ajouter une année');
@@ -230,11 +207,7 @@ describe('TaxPage', () => {
 
   // ── Test 9: new row Annuler hides the row ─────────────────────────────────
   it('clicking Annuler hides the new row', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     render(<TaxPage />);
 
     fireEvent.click(screen.getByText('Ajouter une année'));
@@ -248,7 +221,7 @@ describe('TaxPage', () => {
   describe('deleting a carry-forward', () => {
     function renderWithDelete(mutateAsync: ReturnType<typeof vi.fn>) {
       mockUseDeleteCarryForward.mockReturnValue({ mutateAsync, isPending: false });
-      mockUseFiscalCarryForwards.mockReturnValue({ data: [activeEntry], isLoading: false, isError: false });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
       render(<TaxPage />);
       // The Button mock renders a <button> with the trash icon as child text
       fireEvent.click(screen.getByText('trash'));
@@ -285,11 +258,7 @@ describe('TaxPage', () => {
 
   // ── Test 11: empty state message ─────────────────────────────────────────
   it('shows empty state message when no entries', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     render(<TaxPage />);
     expect(screen.getByText(/Aucune moins-value reportable enregistrée/i)).toBeInTheDocument();
   });
@@ -301,11 +270,7 @@ describe('TaxPage', () => {
       mutateAsync: mockMutateAsync,
       isPending: false,
     });
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     render(<TaxPage />);
 
     fireEvent.click(screen.getByText('Ajouter une année'));
@@ -326,11 +291,7 @@ describe('TaxPage', () => {
 
   // ── Test 13: total-remaining equals total-declared ────────────────────────
   it('total restant equals total declared (same value for now)', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     render(<TaxPage />);
     const declared = screen.getByTestId('total-declared').textContent;
     const remaining = screen.getByTestId('total-remaining').textContent;
@@ -339,11 +300,7 @@ describe('TaxPage', () => {
 
   // ── Test 14: amount input auto-selects on focus ───────────────────────────
   it('amount input calls select() on focus', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     render(<TaxPage />);
     fireEvent.click(screen.getByText('Ajouter une année'));
 
@@ -356,11 +313,7 @@ describe('TaxPage', () => {
 
   // ── Test 14b: NewRow handleSave — amountAbs <= 0 shows error (lines 247-248) ──
   it('shows "Le montant doit être positif" and skips the create mutation when the amount is zero', async () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     const mockMutateAsync = vi.fn();
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
 
@@ -375,11 +328,7 @@ describe('TaxPage', () => {
 
   // ── Test 14c: Inline edit — onFocus/onChange (lines 175-176) ─────────────────
   it('inline amount edit input selects its text on focus and accepts a changed value', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
 
@@ -403,11 +352,7 @@ describe('TaxPage', () => {
 
   // ── Test 14d: saveEdit on blur and handleKeyDown (lines 112-122) ──────────────
   it('saves the edited amount on blur when the value has changed', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
 
@@ -447,11 +392,7 @@ describe('TaxPage', () => {
   });
 
   it('pressing Enter while editing the amount saves the change', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
 
@@ -467,11 +408,7 @@ describe('TaxPage', () => {
   });
 
   it('pressing Escape while editing the amount cancels the edit', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
 
@@ -488,11 +425,7 @@ describe('TaxPage', () => {
 
   // ── Test 15: NewRow handleSave error — non-Error throw (lines 259-260) ────────
   it('NewRow handleSave: non-Error throw shows fallback message', async () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     const mockMutateAsync = vi.fn().mockRejectedValue('plain string error');
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
 
@@ -508,11 +441,7 @@ describe('TaxPage', () => {
 
   // ── Test 16: NewRow year select onChange (line 270) ───────────────────────────
   it('changing the year select in the new row updates the selected tax year', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
 
     render(<TaxPage />);
@@ -534,11 +463,7 @@ describe('TaxPage', () => {
   // ── Test 17: expiring badge renders (line 148 branch) ─────────────────────────
   it('renders an expiry-warning badge for each entry expiring this year', () => {
     const expiringYear = { id: 10, portfolio_id: 1, tax_year: 2016, amount_eur: -2000 };
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [expiringYear],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([expiringYear]));
 
     render(<TaxPage />);
     // The expiry warning badge should be visible
@@ -560,15 +485,8 @@ describe('TaxPage', () => {
       // stockAjuste = totalRemaining + pvNetCurrentYear
       // totalRemaining = sum of non-expired entries (amount_eur)
       const activeEntry2022 = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -5000 };
-      mockUseFiscalCarryForwards.mockReturnValue({
-        data: [activeEntry2022],
-        isLoading: false,
-        isError: false,
-      });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: { year: 2026, net_realized_pv: 2000, details: [] },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry2022]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: 2000, details: [] }));
 
       render(<TaxPage />);
       // stockAjuste = -5000 + 2000 = -3000 (negative → available-loss-stock message, no warning)
@@ -580,16 +498,9 @@ describe('TaxPage', () => {
     it('shows the taxable-gains warning when the adjusted loss stock is non-negative', () => {
       // stockAjuste >= 0 → shows PV imposables warning
       const smallEntry = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -1000 };
-      mockUseFiscalCarryForwards.mockReturnValue({
-        data: [smallEntry],
-        isLoading: false,
-        isError: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([smallEntry]));
       // pvNetCurrentYear = 2000 → stockAjuste = -1000 + 2000 = 1000 >= 0
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: { year: 2026, net_realized_pv: 2000, details: [] },
-        isLoading: false,
-      });
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: 2000, details: [] }));
 
       render(<TaxPage />);
       // Should show the warning about PV imposables
@@ -598,15 +509,8 @@ describe('TaxPage', () => {
 
     it('renders the fiscal simulation with a negative net realized gain for the current year', () => {
       const activeEntry2022 = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -8000 };
-      mockUseFiscalCarryForwards.mockReturnValue({
-        data: [activeEntry2022],
-        isLoading: false,
-        isError: false,
-      });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: { year: 2026, net_realized_pv: -1500, details: [] },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry2022]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: -1500, details: [] }));
 
       render(<TaxPage />);
       // pvNetCurrentYear = -1500 < 0 → shows with '-' prefix (no '+')
@@ -615,15 +519,8 @@ describe('TaxPage', () => {
 
     it('hides the fiscal simulation section when current-year PV data is unavailable', () => {
       const activeEntry = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -5000 };
-      mockUseFiscalCarryForwards.mockReturnValue({
-        data: [activeEntry],
-        isLoading: false,
-        isError: false,
-      });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: undefined,
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult(undefined));
 
       render(<TaxPage />);
       expect(screen.queryByText(/Simulation fiscale 2026/i)).toBeNull();
@@ -631,23 +528,16 @@ describe('TaxPage', () => {
 
     it('shows the gains/losses breakdown and toggles the per-disposal detail table when disposals exist', () => {
       const activeEntry2022 = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -5000 };
-      mockUseFiscalCarryForwards.mockReturnValue({
-        data: [activeEntry2022],
-        isLoading: false,
-        isError: false,
-      });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: {
-          year: 2026,
-          net_realized_pv: 300,
-          details: [
-            { date: '2026-03-10', ticker: 'AAA', product_name: 'Product A', qty_sold: 10, realized_pv: 500, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
-            { date: '2026-02-05', ticker: 'BBB', product_name: 'Product B', qty_sold: 5, realized_pv: -200, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
-            { date: '2026-01-01', ticker: 'CCC', product_name: 'Product C', qty_sold: 2, realized_pv: 0, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
-          ],
-        },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry2022]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+        year: 2026,
+        net_realized_pv: 300,
+        details: [
+          { date: '2026-03-10', ticker: 'AAA', product_name: 'Product A', qty_sold: 10, realized_pv: 500, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
+          { date: '2026-02-05', ticker: 'BBB', product_name: 'Product B', qty_sold: 5, realized_pv: -200, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
+          { date: '2026-01-01', ticker: 'CCC', product_name: 'Product C', qty_sold: 2, realized_pv: 0, account_id: 1, sell_price: 50, sell_currency: 'EUR', sell_price_eur: 50 },
+        ],
+      }));
 
       render(<TaxPage />);
 
@@ -671,11 +561,8 @@ describe('TaxPage', () => {
     });
 
     it('hides the gains/losses breakdown and detail toggle when there are no disposals for the year', () => {
-      mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: { year: 2026, net_realized_pv: 0, details: [] },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: 0, details: [] }));
 
       render(<TaxPage />);
       expect(screen.queryByText('Voir le détail')).toBeNull();
@@ -683,17 +570,14 @@ describe('TaxPage', () => {
     });
 
     it('shows only the realized-losses section when every disposal this year is a loss', () => {
-      mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: {
-          year: 2026,
-          net_realized_pv: -300,
-          details: [
-            { date: '2026-02-05', ticker: 'ONLYLOSS', product_name: 'Only Loss', qty_sold: 5, realized_pv: -300, account_id: 1 },
-          ],
-        },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+        year: 2026,
+        net_realized_pv: -300,
+        details: [
+          { date: '2026-02-05', ticker: 'ONLYLOSS', product_name: 'Only Loss', qty_sold: 5, realized_pv: -300, account_id: 1 },
+        ],
+      }));
 
       render(<TaxPage />);
       fireEvent.click(screen.getByText('Voir le détail'));
@@ -703,17 +587,14 @@ describe('TaxPage', () => {
     });
 
     it('shows only the realized-gains section when every disposal this year is a gain', () => {
-      mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: {
-          year: 2026,
-          net_realized_pv: 300,
-          details: [
-            { date: '2026-02-05', ticker: 'ONLYGAIN', product_name: 'Only Gain', qty_sold: 5, realized_pv: 300, account_id: 1 },
-          ],
-        },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+        year: 2026,
+        net_realized_pv: 300,
+        details: [
+          { date: '2026-02-05', ticker: 'ONLYGAIN', product_name: 'Only Gain', qty_sold: 5, realized_pv: 300, account_id: 1 },
+        ],
+      }));
 
       render(<TaxPage />);
       fireEvent.click(screen.getByText('Voir le détail'));
@@ -723,32 +604,26 @@ describe('TaxPage', () => {
     });
 
     it('shows a message when there is no unrealized-loss candidate', () => {
-      mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: { year: 2026, net_realized_pv: 0, details: [], loss_harvesting_candidates: [] },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: 0, details: [], loss_harvesting_candidates: [] }));
 
       render(<TaxPage />);
       expect(screen.getByText('Aucune position en moins-value latente actuellement.')).toBeInTheDocument();
     });
 
     it('renders the loss-harvesting candidates table when candidates exist', () => {
-      mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
-      mockUseFiscalCurrentYearPv.mockReturnValue({
-        data: {
-          year: 2026,
-          net_realized_pv: 0,
-          details: [],
-          loss_harvesting_candidates: [
-            {
-              account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF',
-              qty_held: 10, cump: 100, current_value_eur: 800, unrealized_pv: -200,
-            },
-          ],
-        },
-        isLoading: false,
-      });
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+        year: 2026,
+        net_realized_pv: 0,
+        details: [],
+        loss_harvesting_candidates: [
+          {
+            account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF',
+            qty_held: 10, cump: 100, current_value_eur: 800, unrealized_pv: -200,
+          },
+        ],
+      }));
 
       render(<TaxPage />);
       expect(screen.getByText('LOSS.DE')).toBeInTheDocument();
@@ -761,39 +636,33 @@ describe('TaxPage', () => {
 describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     mockUseBrokers.mockReturnValue({ data: [] });
   });
 
   it('does not render the plan when there is no taxable surplus (target <= 0)', () => {
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: -50,
-        details: [],
-        loss_harvesting_candidates: [
-          { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 1000, unrealized_pv: -1000 },
-        ],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: -50,
+      details: [],
+      loss_harvesting_candidates: [
+        { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 1000, unrealized_pv: -1000 },
+      ],
+    }));
 
     render(<TaxPage />);
     expect(screen.queryByText('Recommandation : vendre puis racheter')).toBeNull();
   });
 
   it('recommends selling the full candidate when its loss exactly covers the target', () => {
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: 1000,
-        details: [],
-        loss_harvesting_candidates: [
-          { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 1000, unrealized_pv: -1000 },
-        ],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: 1000,
+      details: [],
+      loss_harvesting_candidates: [
+        { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 1000, unrealized_pv: -1000 },
+      ],
+    }));
 
     render(<TaxPage />);
     expect(screen.getByText('Recommandation : vendre puis racheter')).toBeInTheDocument();
@@ -805,17 +674,14 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
     mockUseBrokers.mockReturnValue({
       data: [{ id: 5, name: 'Degiro', commission_schedule: [{ type: 'flat', up_to: null, value: 3 }] }],
     });
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: 103,
-        details: [],
-        loss_harvesting_candidates: [
-          { account_id: 5, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 900, unrealized_pv: -100 },
-        ],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: 103,
+      details: [],
+      loss_harvesting_candidates: [
+        { account_id: 5, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 900, unrealized_pv: -100 },
+      ],
+    }));
 
     render(<TaxPage />);
     // 100€ latent loss + the real 3€ Degiro flat fee = 103€, matching the target exactly.
@@ -830,18 +696,15 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
         { id: 2, name: 'IBKR', commission_schedule: [{ type: 'flat', up_to: null, value: 1.25 }] },
       ],
     });
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: 103,
-        details: [],
-        loss_harvesting_candidates: [
-          { account_id: 5, ticker: 'SHARED.DE', product_name: 'Shared ETF', qty_held: 100, cump: 20, current_value_eur: 900, unrealized_pv: -100 },
-          { account_id: 2, ticker: 'SHARED.DE', product_name: 'Shared ETF', qty_held: 50, cump: 20, current_value_eur: 450, unrealized_pv: -50 },
-        ],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: 103,
+      details: [],
+      loss_harvesting_candidates: [
+        { account_id: 5, ticker: 'SHARED.DE', product_name: 'Shared ETF', qty_held: 100, cump: 20, current_value_eur: 900, unrealized_pv: -100 },
+        { account_id: 2, ticker: 'SHARED.DE', product_name: 'Shared ETF', qty_held: 50, cump: 20, current_value_eur: 450, unrealized_pv: -50 },
+      ],
+    }));
 
     render(<TaxPage />);
     // The worse (Degiro) candidate alone, plus its own 3€ fee, exactly covers the 103€ target —
@@ -851,18 +714,15 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
   });
 
   it('rounds the cutoff quantity up by default (fractionnement unchecked)', () => {
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: 100,
-        details: [],
-        loss_harvesting_candidates: [
-          // per-unit loss = 300/100 = 3 -> exact qty for 100 target = 33.333...
-          { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 700, unrealized_pv: -300 },
-        ],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: 100,
+      details: [],
+      loss_harvesting_candidates: [
+        // per-unit loss = 300/100 = 3 -> exact qty for 100 target = 33.333...
+        { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 700, unrealized_pv: -300 },
+      ],
+    }));
 
     render(<TaxPage />);
     const checkbox = screen.getByLabelText('Fractionnement possible des actifs') as HTMLInputElement;
@@ -871,17 +731,14 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
   });
 
   it('uses the exact fractional quantity once fractionnement is checked', () => {
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: 100,
-        details: [],
-        loss_harvesting_candidates: [
-          { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 700, unrealized_pv: -300 },
-        ],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: 100,
+      details: [],
+      loss_harvesting_candidates: [
+        { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 700, unrealized_pv: -300 },
+      ],
+    }));
 
     render(<TaxPage />);
     const checkbox = screen.getByLabelText('Fractionnement possible des actifs');
@@ -890,17 +747,14 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
   });
 
   it('shows a shortfall note when every candidate combined cannot cover the target', () => {
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: 1000,
-        details: [],
-        loss_harvesting_candidates: [
-          { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 1000, unrealized_pv: -400 },
-        ],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: 1000,
+      details: [],
+      loss_harvesting_candidates: [
+        { account_id: 1, ticker: 'LOSS.DE', product_name: 'Losing ETF', qty_held: 100, cump: 20, current_value_eur: 1000, unrealized_pv: -400 },
+      ],
+    }));
 
     render(<TaxPage />);
     expect(screen.getByText(/manque 600,00 €/)).toBeInTheDocument();
@@ -912,7 +766,7 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
 describe('TaxPage — row badges, inline editing edge cases, and save error handling', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseFiscalCurrentYearPv.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult(undefined));
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
     mockUseDeleteCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
@@ -921,11 +775,7 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
   it('renders the "Année en cours" badge for an entry matching the current tax year', () => {
     // tax_year === CURRENT_YEAR (2026) → isCurrent(2026) = true → {current && ...} renders
     const currentEntry = { id: 10, portfolio_id: 1, tax_year: 2026, amount_eur: -2000 };
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [currentEntry],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([currentEntry]));
     render(<TaxPage />);
     expect(screen.getByTestId('current-year-badge')).toBeInTheDocument();
   });
@@ -933,7 +783,7 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
   it('shows "0" (not blank) in the amount input when editing a zero-amount entry', () => {
     // entry.amount_eur=0 → editValue=Math.abs(0)=0, displayed as-is (value={editValue})
     const zeroEntry = { id: 11, portfolio_id: 1, tax_year: 2022, amount_eur: 0 };
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [zeroEntry], isLoading: false, isError: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([zeroEntry]));
     mockUseUpdateCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
 
     render(<TaxPage />);
@@ -949,7 +799,7 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
 
   it('falls back to zero when the inline edit input is cleared to a non-numeric value', () => {
     const activeEntry2 = { id: 12, portfolio_id: 1, tax_year: 2022, amount_eur: -3000 };
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [activeEntry2], isLoading: false, isError: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry2]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
 
@@ -966,7 +816,7 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
 
   it('shows the new-row form when adding an entry with no existing carry-forwards', () => {
     // When data is empty, availableYears=[] → availableYears[0] is undefined → ?? 2025
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
 
     render(<TaxPage />);
@@ -984,7 +834,7 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
       response: { data: { detail: 'Duplicate entry' } },
     });
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
 
     const { waitFor: rtlWaitFor2 } = await import('@testing-library/react');
     render(<TaxPage />);
@@ -1001,11 +851,8 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
 describe('TaxPage — CTO broker disclaimer (#172)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: { year: 2026, net_realized_pv: 0, details: [], loss_harvesting_candidates: [] },
-      isLoading: false,
-    });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: 0, details: [], loss_harvesting_candidates: [] }));
   });
 
   it('lists the CTO-flagged brokers of the portfolio, not a hardcoded list', () => {
@@ -1036,16 +883,13 @@ describe('TaxPage — quote behind the loss estimate (#174)', () => {
     ...overrides,
   });
   const renderWith = (candidate: Record<string, unknown>, netRealizedPv = 100) => {
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: { year: 2026, net_realized_pv: netRealizedPv, details: [], loss_harvesting_candidates: [candidate] },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: netRealizedPv, details: [], loss_harvesting_candidates: [candidate] }));
     render(<TaxPage />);
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     mockUseBrokers.mockReturnValue({ data: [{ id: 5, name: 'Degiro', is_cto: true, commission_schedule: null }] });
   });
 
@@ -1086,25 +930,22 @@ describe('TaxPage — quote behind the loss estimate (#174)', () => {
 describe('TaxPage — sale price in the realized disposals detail (#174)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     mockUseBrokers.mockReturnValue({ data: [] });
   });
 
   it('shows each sale price in its own currency, with the EUR price for a foreign sale', () => {
-    mockUseFiscalCurrentYearPv.mockReturnValue({
-      data: {
-        year: 2026,
-        net_realized_pv: 300,
-        details: [
-          { date: '2026-06-15', ticker: 'STKU', product_name: 'STKU', qty_sold: 12.5, realized_pv: 410.25, account_id: 1,
-            sell_price: 187.345, sell_currency: 'USD', sell_price_eur: 171.1452 },
-          { date: '2026-04-22', ticker: 'EXB4.PA', product_name: 'Energy ETF', qty_sold: 6, realized_pv: -110.25, account_id: 1,
-            sell_price: 284.15, sell_currency: 'EUR', sell_price_eur: 284.15 },
-        ],
-        loss_harvesting_candidates: [],
-      },
-      isLoading: false,
-    });
+    mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({
+      year: 2026,
+      net_realized_pv: 300,
+      details: [
+        { date: '2026-06-15', ticker: 'STKU', product_name: 'STKU', qty_sold: 12.5, realized_pv: 410.25, account_id: 1,
+          sell_price: 187.345, sell_currency: 'USD', sell_price_eur: 171.1452 },
+        { date: '2026-04-22', ticker: 'EXB4.PA', product_name: 'Energy ETF', qty_sold: 6, realized_pv: -96.40, account_id: 1,
+          sell_price: 284.15, sell_currency: 'EUR', sell_price_eur: 284.15 },
+      ],
+      loss_harvesting_candidates: [],
+    }));
     render(<TaxPage />);
     fireEvent.click(screen.getByText('Voir le détail'));
 

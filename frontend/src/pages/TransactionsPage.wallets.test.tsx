@@ -8,6 +8,8 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeTransaction } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -111,7 +113,7 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
   fetchEcbRate: () => Promise.resolve({ currency: 'USD', rate: 0.8, ecb_value: 1.25, ecb_date: '2026-02-27' }),
 }));
 
@@ -145,7 +147,7 @@ describe('TransactionsPage — deposits and withdrawals per wallet', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     create = vi.fn().mockResolvedValue({});
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     mockUseAccounts.mockReturnValue({ data: [multiAccount, usdAccount] });
     mockUseProducts.mockReturnValue({ data: [] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: create, isPending: false });
@@ -194,13 +196,10 @@ describe('TransactionsPage — deposits and withdrawals per wallet', () => {
   }, 10000);
 
   it('counts a withdrawal from another wallet this month and proposes the EUR fee', async () => {
-    mockUseTransactions.mockImplementation((_pid: string, filters?: { date_from?: string }) => ({
-      data: filters?.date_from ? [
-        { id: 7, account_id: 1, type: 'Actif', ticker: 'LIQUIDITE.USD', quantity: -20 },
-        { id: 8, account_id: 1, type: 'Actif', ticker: 'STKU', quantity: 1 },
-      ] : [],
-      isLoading: false, isError: false,
-    }));
+    mockUseTransactions.mockImplementation((_pid: string, filters?: { date_from?: string }) => queryResult(filters?.date_from ? [
+      { id: 7, account_id: 1, type: 'Actif', ticker: 'LIQUIDITE.USD', quantity: -20 },
+      { id: 8, account_id: 1, type: 'Actif', ticker: 'STKU', quantity: 1 },
+    ] : []));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     await openDepositForm(user, '1');
@@ -225,12 +224,12 @@ describe('TransactionsPage — deposits and withdrawals per wallet', () => {
   it('editing a USD withdrawal keeps its wallet and direction', async () => {
     const update = vi.fn().mockResolvedValue({});
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: update, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [{
-      id: 5, portfolio_id: 1, account_id: 1, date: '2026-01-02', type: 'Actif', ticker: 'LIQUIDITE.USD',
+    mockUseTransactions.mockReturnValue({ data: [makeTransaction({
+      id: 5, date: '2026-01-02', type: 'Actif', ticker: 'LIQUIDITE.USD',
       currency: 'USD', exchange_rate: 0.9, quantity: -40, unit_price: 1, unit_price_eur: 0.9,
-      total_amount: -40, total_amount_eur: -36, balance_currency: null, balance_eur: null,
-      linked_transaction_id: null, fractional_parent_id: null, cash_currency: 'USD',
-    }], isLoading: false, isError: false });
+      total_amount: -40, total_amount_eur: -36,
+      cash_currency: 'USD',
+    })], isLoading: false, isError: false });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     const editBtn = screen.getAllByRole('button').find((b) => b.textContent?.includes('edit'))!;

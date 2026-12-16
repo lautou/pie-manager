@@ -11,6 +11,8 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct, makeTransaction } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -113,48 +115,45 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
-const mockProduct = { ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' };
-const courtageEur = { ticker: 'FRAIS.COURTAGE.EUR', name: 'Courtage', category: 'Frais', currency: 'EUR' };
-const taxeEur = { ticker: 'FRAIS.TAXE.EUR', name: 'Taxe', category: 'Frais', currency: 'EUR' };
-const courtageUsd = { ticker: 'FRAIS.COURTAGE.USD', name: 'Commission USD', category: 'Frais', currency: 'USD' };
-const bourseUsd = { ticker: 'FRAIS.BOURSE.USD', name: 'SEC fee', category: 'Frais', currency: 'USD' };
-const courtageJpy = { ticker: 'FRAIS.COURTAGE.JPY', name: 'Commission JPY', category: 'Frais', currency: 'JPY' };
+const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
+const courtageEur = makeProduct({ ticker: 'FRAIS.COURTAGE.EUR', name: 'Courtage', category: 'Frais', currency: 'EUR' });
+const taxeEur = makeProduct({ ticker: 'FRAIS.TAXE.EUR', name: 'Taxe', category: 'Frais', currency: 'EUR' });
+const courtageUsd = makeProduct({ ticker: 'FRAIS.COURTAGE.USD', name: 'Commission USD', category: 'Frais', currency: 'USD' });
+const bourseUsd = makeProduct({ ticker: 'FRAIS.BOURSE.USD', name: 'SEC fee', category: 'Frais', currency: 'USD' });
+const courtageJpy = makeProduct({ ticker: 'FRAIS.COURTAGE.JPY', name: 'Commission JPY', category: 'Frais', currency: 'JPY' });
 
 import TransactionsPage from './TransactionsPage';
 
 describe('TransactionsPage — editing a transaction with linked fees', () => {
-  const mainTx = {
-    id: 1, portfolio_id: 1, account_id: 1, date: '2024-01-01',
+  const mainTx = makeTransaction({
+    id: 1, date: '2024-01-01',
     type: 'Actif', ticker: 'AAPL', currency: 'USD',
     exchange_rate: 1.1, quantity: -10, unit_price: 150,
     unit_price_eur: 136, total_amount: -1500, total_amount_eur: -1363,
-    balance_currency: null, balance_eur: null,
-  };
-  const fraisTx1 = {
-    id: 101, portfolio_id: 1, account_id: 1, date: '2024-01-01',
+  });
+  const fraisTx1 = makeTransaction({
+    id: 101, date: '2024-01-01',
     type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR', currency: 'EUR',
     exchange_rate: 1.0, quantity: -1, unit_price: 5.0,
     unit_price_eur: 5.0, total_amount: -5.0, total_amount_eur: -5.0,
-    balance_currency: null, balance_eur: null,
     linked_transaction_id: 1, // linked to mainTx
-  };
-  const fraisTx2 = {
-    id: 102, portfolio_id: 1, account_id: 1, date: '2024-01-01',
+  });
+  const fraisTx2 = makeTransaction({
+    id: 102, date: '2024-01-01',
     type: 'Frais', ticker: 'FRAIS.TAXE.EUR', currency: 'EUR',
     exchange_rate: 1.0, quantity: -1, unit_price: 2.0,
     unit_price_eur: 2.0, total_amount: -2.0, total_amount_eur: -2.0,
-    balance_currency: null, balance_eur: null,
     linked_transaction_id: 1, // also linked to mainTx
-  };
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
     // Both main tx and its linked frais
-    mockUseTransactions.mockReturnValue({ data: [mainTx, fraisTx1, fraisTx2], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mainTx, fraisTx1, fraisTx2]));
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
@@ -189,18 +188,17 @@ describe('TransactionsPage — isRevolutFX section (Revolut FX commission info p
   // isRevolutFX = true when selectedAccount.monthly_free_eur !== null AND form.ticker === 'JPYEUR=X'
   const fxAccount = { id: 1, portfolio_id: 1, name: 'Revolut', currency: 'EUR',
     monthly_free_eur: 1000, above_monthly_rate: 0.01, weekend_rate: null, portfolio_ids: [1] };
-  const jpyTx = {
-    id: 200, portfolio_id: 1, account_id: 1, date: '2024-01-01',
+  const jpyTx = makeTransaction({
+    id: 200, date: '2024-01-01',
     type: 'Actif', ticker: 'JPYEUR=X', currency: 'EUR',
     exchange_rate: 1.0, quantity: 50000, unit_price: 0.0064,
     unit_price_eur: 0.0064, total_amount: 320, total_amount_eur: 320,
-    balance_currency: null, balance_eur: null,
-  };
-  const jpyProduct = { ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'JPY' };
+  });
+  const jpyProduct = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'JPY' });
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue({ data: [jpyTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([jpyTx]));
     mockUseAccounts.mockReturnValue({ data: [fxAccount] });
     mockUseProducts.mockReturnValue({ data: [jpyProduct] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
@@ -261,7 +259,7 @@ describe('TransactionsPage — isRevolutFX section (Revolut FX commission info p
 describe('TransactionsPage — linked fee lines', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
@@ -339,18 +337,18 @@ describe('TransactionsPage — linked fee lines', () => {
     const updateMutate = vi.fn().mockResolvedValue({});
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: updateMutate, isPending: false });
     mockUseProducts.mockReturnValue({ data: [mockProduct, courtageEur] });
-    const sibling = {
-      id: 7, portfolio_id: 1, account_id: 1, date: '2024-01-01', type: 'Actif', ticker: 'AAPL',
+    const sibling = makeTransaction({
+      id: 7, date: '2024-01-01', type: 'Actif', ticker: 'AAPL',
       currency: 'EUR', exchange_rate: 1, quantity: -1, unit_price: 10, unit_price_eur: 10,
-      total_amount: -10, total_amount_eur: -10, balance_currency: null, balance_eur: null,
+      total_amount: -10, total_amount_eur: -10,
       operation: 'Achat', fractional_parent_id: 6,
-    };
-    const fee = {
-      id: 8, portfolio_id: 1, account_id: 1, date: '2024-01-01', type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR',
+    });
+    const fee = makeTransaction({
+      id: 8, date: '2024-01-01', type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR',
       currency: 'EUR', exchange_rate: 1, quantity: -1, unit_price: 1, unit_price_eur: 1,
-      total_amount: -1, total_amount_eur: -1, balance_currency: null, balance_eur: null, linked_transaction_id: 7,
-    };
-    mockUseTransactions.mockReturnValue({ data: [sibling, fee], isLoading: false, isError: false });
+      total_amount: -1, total_amount_eur: -1, linked_transaction_id: 7,
+    });
+    mockUseTransactions.mockReturnValue(queryResult([sibling, fee]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     await user.click(screen.getAllByRole('button').find(b => b.textContent === 'edit')!);
@@ -365,17 +363,17 @@ describe('TransactionsPage — linked fee lines', () => {
   it('a legacy fee whose product is no longer eligible stays selectable on its line', async () => {
     // A JPY fee linked to a EUR trade (recorded before the currency rule existed).
     mockUseProducts.mockReturnValue({ data: [mockProduct, courtageEur, courtageJpy] });
-    const eurTx = {
-      id: 3, portfolio_id: 1, account_id: 1, date: '2024-01-01', type: 'Actif', ticker: 'AAPL',
+    const eurTx = makeTransaction({
+      id: 3, date: '2024-01-01', type: 'Actif', ticker: 'AAPL',
       currency: 'EUR', exchange_rate: 1, quantity: -1, unit_price: 10, unit_price_eur: 10,
-      total_amount: -10, total_amount_eur: -10, balance_currency: null, balance_eur: null, operation: 'Achat',
-    };
-    const jpyFee = {
-      id: 4, portfolio_id: 1, account_id: 1, date: '2024-01-01', type: 'Frais', ticker: 'FRAIS.COURTAGE.JPY',
+      total_amount: -10, total_amount_eur: -10, operation: 'Achat',
+    });
+    const jpyFee = makeTransaction({
+      id: 4, date: '2024-01-01', type: 'Frais', ticker: 'FRAIS.COURTAGE.JPY',
       currency: 'JPY', exchange_rate: 0.006, quantity: -1, unit_price: 100, unit_price_eur: 0.6,
-      total_amount: -100, total_amount_eur: -0.6, balance_currency: null, balance_eur: null, linked_transaction_id: 3,
-    };
-    mockUseTransactions.mockReturnValue({ data: [eurTx, jpyFee], isLoading: false, isError: false });
+      total_amount: -100, total_amount_eur: -0.6, linked_transaction_id: 3,
+    });
+    mockUseTransactions.mockReturnValue(queryResult([eurTx, jpyFee]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     await user.click(screen.getAllByRole('button').find(b => b.textContent === 'edit')!);
@@ -396,12 +394,12 @@ describe('TransactionsPage — linked fee lines', () => {
 
   it('shows isRevolutFX info when account has monthly_free_eur and ticker is JPYEUR=X', async () => {
     const fxAccount = { ...mockAccount, monthly_free_eur: 1000, above_monthly_rate: 0.01, weekend_rate: null };
-    const jpyProduct = { ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', currency: 'EUR' };
+    const jpyProduct = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', currency: 'EUR' });
 
     mockUseAccounts.mockReturnValue({ data: [fxAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct, jpyProduct] });
     // The second useTransactions call (for monthFXTxs) also hits mockUseTransactions
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -430,12 +428,12 @@ describe('TransactionsPage — fee lines on a deposit or withdrawal', () => {
   const account = {
     ...mockAccount, portfolio_ids: [1], withdrawal_fee_eur: 1.5, withdrawal_first_free: false,
   };
-  const cashProduct = { ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' };
-  const courtageEur = { ticker: 'FRAIS.COURTAGE.EUR', name: 'Courtage', category: 'Frais', currency: 'EUR' };
+  const cashProduct = makeProduct({ ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
+  const courtageEur = makeProduct({ ticker: 'FRAIS.COURTAGE.EUR', name: 'Courtage', category: 'Frais', currency: 'EUR' });
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     mockUseAccounts.mockReturnValue({ data: [account] });
     mockUseProducts.mockReturnValue({ data: [cashProduct, courtageEur] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
@@ -469,17 +467,17 @@ describe('TransactionsPage — fee lines on a deposit or withdrawal', () => {
   it('editing a withdrawal keeps its recorded fee instead of re-applying the broker default', async () => {
     const updateMutate = vi.fn().mockResolvedValue({});
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: updateMutate, isPending: false });
-    const withdrawal = {
-      id: 20, portfolio_id: 1, account_id: 1, date: '2024-03-01', type: 'Actif', ticker: 'LIQUIDITE.EURO',
+    const withdrawal = makeTransaction({
+      id: 20, date: '2024-03-01', type: 'Actif', ticker: 'LIQUIDITE.EURO',
       currency: 'EUR', exchange_rate: 1, quantity: -100, unit_price: 1, unit_price_eur: 1,
-      total_amount: -100, total_amount_eur: -100, balance_currency: null, balance_eur: null,
-    };
-    const fee = {
-      id: 21, portfolio_id: 1, account_id: 1, date: '2024-03-01', type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR',
+      total_amount: -100, total_amount_eur: -100,
+    });
+    const fee = makeTransaction({
+      id: 21, date: '2024-03-01', type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR',
       currency: 'EUR', exchange_rate: 1, quantity: -1, unit_price: 2, unit_price_eur: 2,
-      total_amount: -2, total_amount_eur: -2, balance_currency: null, balance_eur: null, linked_transaction_id: 20,
-    };
-    mockUseTransactions.mockReturnValue({ data: [withdrawal, fee], isLoading: false, isError: false });
+      total_amount: -2, total_amount_eur: -2, linked_transaction_id: 20,
+    });
+    mockUseTransactions.mockReturnValue(queryResult([withdrawal, fee]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     await user.click(screen.getAllByRole('button').find(b => b.textContent === 'edit')!);

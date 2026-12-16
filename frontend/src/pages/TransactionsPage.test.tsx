@@ -7,6 +7,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct, makeTransaction } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -109,13 +111,10 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
-const mockTransaction = {
-  id: 1,
-  portfolio_id: 1,
-  account_id: 1,
+const mockTransaction = makeTransaction({
   date: '2024-01-15',
   type: 'Actif',
   ticker: 'AAPL',
@@ -126,12 +125,10 @@ const mockTransaction = {
   unit_price_eur: 136,
   total_amount: -1500,
   total_amount_eur: -1363,
-  balance_currency: null,
-  balance_eur: null,
-};
+});
 
 const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
-const mockProduct = { ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' };
+const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 
 import TransactionsPage from './TransactionsPage';
 
@@ -158,25 +155,25 @@ describe('TransactionsPage', () => {
   });
 
   it('renders page title', () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     render(<TransactionsPage />);
     expect(screen.getByText('Transactions')).toBeInTheDocument();
   });
 
   it('shows empty state when no transactions', () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     render(<TransactionsPage />);
     expect(screen.getByText(/Aucune transaction trouvée/i)).toBeInTheDocument();
   });
 
   it('renders transaction rows', () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     render(<TransactionsPage />);
     expect(screen.getByText('AAPL')).toBeInTheDocument();
   });
 
   it('clicking a composable ticker in the transactions table opens the composition modal, and closing it clears the state', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -189,7 +186,7 @@ describe('TransactionsPage', () => {
   });
 
   it('can open add modal', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -198,7 +195,7 @@ describe('TransactionsPage', () => {
   });
 
   it('can close modal', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -209,7 +206,7 @@ describe('TransactionsPage', () => {
   });
 
   it('can toggle devise columns', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -220,16 +217,14 @@ describe('TransactionsPage', () => {
   });
 
   it('shows a currency legend built from the currencies of the transactions', () => {
-    mockUseTransactions.mockReturnValue({
-      data: [mockTransaction, { ...mockTransaction, id: 99, currency: 'CHF' }, { ...mockTransaction, id: 98, currency: 'EUR' }], isLoading: false, isError: false,
-    });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction, { ...mockTransaction, id: 99, currency: 'CHF' }, { ...mockTransaction, id: 98, currency: 'EUR' }]));
     render(<TransactionsPage />);
     const legend = screen.getByText(/Légende devise/i).parentElement!;
     expect(Array.from(legend.children).slice(1).map((el) => el.textContent)).toEqual(['EUR', 'CHF', 'USD']);
   });
 
   it('can edit a transaction', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -242,7 +237,7 @@ describe('TransactionsPage', () => {
   });
 
   it('can filter by ticker', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -252,13 +247,13 @@ describe('TransactionsPage', () => {
   });
 
   it('shows pagination when there are transactions', () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     render(<TransactionsPage />);
     expect(screen.getByTestId('pagination')).toBeInTheDocument();
   });
 
   it('can click page 2 pagination button', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -267,7 +262,7 @@ describe('TransactionsPage', () => {
   });
 
   it('can delete a transaction', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const mockDelete = vi.fn().mockResolvedValue(undefined);
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: mockDelete, isPending: false });
 
@@ -283,7 +278,7 @@ describe('TransactionsPage', () => {
   });
 
   it('form fields are rendered when add modal is open', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -298,7 +293,7 @@ describe('TransactionsPage', () => {
   });
 
   it('can change transaction type in form', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -310,7 +305,7 @@ describe('TransactionsPage', () => {
   });
 
   it('shows "Aucune transaction" with active filters', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -321,21 +316,21 @@ describe('TransactionsPage', () => {
 
   it('shows quantity with decimal for fractional shares', () => {
     const fractionalTx = { ...mockTransaction, quantity: 0.5, ticker: 'BTC' };
-    mockUseTransactions.mockReturnValue({ data: [fractionalTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([fractionalTx]));
     render(<TransactionsPage />);
     expect(screen.getByText('BTC')).toBeInTheDocument();
   });
 
   it('Sens column shows Achat for an Actif transaction with operation=Achat', () => {
     const achatTx = { ...mockTransaction, operation: 'Achat' };
-    mockUseTransactions.mockReturnValue({ data: [achatTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([achatTx]));
     render(<TransactionsPage />);
     expect(screen.getByText('Achat')).toBeInTheDocument();
   });
 
   it('Sens column shows Vente for an Actif transaction with operation=Vente', () => {
     const venteTx = { ...mockTransaction, operation: 'Vente' };
-    mockUseTransactions.mockReturnValue({ data: [venteTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([venteTx]));
     render(<TransactionsPage />);
     expect(screen.getByText('Vente')).toBeInTheDocument();
   });
@@ -344,7 +339,7 @@ describe('TransactionsPage', () => {
     const depositTx = { ...mockTransaction, id: 10, ticker: 'LIQUIDITE.EURO', quantity: 500, operation: null };
     const withdrawalTx = { ...mockTransaction, id: 11, ticker: 'LIQUIDITE.EURO', quantity: -200, operation: null };
     const feeTx = { ...mockTransaction, id: 12, type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR', operation: null };
-    mockUseTransactions.mockReturnValue({ data: [depositTx, withdrawalTx, feeTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([depositTx, withdrawalTx, feeTx]));
     render(<TransactionsPage />);
     expect(screen.getByText('Dépôt')).toBeInTheDocument();
     expect(screen.getByText('Retrait')).toBeInTheDocument();
@@ -354,7 +349,7 @@ describe('TransactionsPage', () => {
   it('submit form with create mutation', async () => {
     const mockCreate = vi.fn().mockResolvedValue({ id: 99, portfolio_id: 1 });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -370,7 +365,7 @@ describe('TransactionsPage', () => {
   });
 
   it('shows form with pre-filled values when editing', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -386,7 +381,7 @@ describe('TransactionsPage', () => {
 
   it('can filter by account — passes account_id to useTransactions', async () => {
     // account_id is now a server-side filter; switching account calls useTransactions with account_id
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -402,7 +397,7 @@ describe('TransactionsPage', () => {
   it('can filter by currency — passes currency to useTransactions', async () => {
     // currency is now a server-side filter; changing the select calls useTransactions with currency
     const txUSD = { ...mockTransaction, currency: 'USD' };
-    mockUseTransactions.mockReturnValue({ data: [txUSD], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([txUSD]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -422,11 +417,7 @@ describe('TransactionsPage', () => {
       data: [mockAccount, { id: 2, portfolio_id: 1, name: 'BourseDir', currency: 'EUR' }],
     });
     // When no account selected, server returns both
-    mockUseTransactions.mockReturnValue({
-      data: [txAccount1USD, { ...mockTransaction, id: 2, account_id: 2, currency: 'JPY' }],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseTransactions.mockReturnValue(queryResult([txAccount1USD, { ...mockTransaction, id: 2, account_id: 2, currency: 'JPY' }]));
     render(<TransactionsPage />);
 
     // Before selecting account: both USD and JPY should be in the currency dropdown
@@ -441,11 +432,7 @@ describe('TransactionsPage', () => {
     mockUseAccounts.mockReturnValue({
       data: [mockAccount, { id: 2, portfolio_id: 1, name: 'BourseDir', currency: 'EUR' }],
     });
-    mockUseTransactions.mockReturnValue({
-      data: [txUSD],
-      isLoading: false,
-      isError: false,
-    });
+    mockUseTransactions.mockReturnValue(queryResult([txUSD]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -460,13 +447,13 @@ describe('TransactionsPage', () => {
   });
 
   it('negative quantity shows as negative in table', () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     render(<TransactionsPage />);
     expect(screen.getByText('AAPL')).toBeInTheDocument();
   });
 
   it('allows typing a date into the "date from" filter input', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -479,7 +466,7 @@ describe('TransactionsPage', () => {
   });
 
   it('allows typing a date into the "date to" filter input', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -494,7 +481,7 @@ describe('TransactionsPage', () => {
   });
 
   it('allows incrementing and decrementing the unit price via the modal NumberInput', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 

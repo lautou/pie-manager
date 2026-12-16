@@ -7,6 +7,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeAccountPosition, makeAccountSummary, makeCapitalGains, makeTickerCapitalGains } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -78,18 +80,17 @@ const mockUseCapitalGains = vi.fn();
 vi.mock('../api/queries', () => ({
   useAccountsSummary: (...args: any[]) => mockUseAccountsSummary(...args),
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
-const mockAccountSummary = {
+const mockAccountSummary = makeAccountSummary({
   id: 1,
   name: 'Degiro',
-  currency: 'EUR',
   cash_balance_eur: 1000,
   positions_value_eur: 9000,
   total_eur: 10000,
   positions: [
-    {
+    makeAccountPosition({
       ticker: 'AAPL',
       product_name: 'Apple',
       category: 'Actif',
@@ -99,16 +100,16 @@ const mockAccountSummary = {
       last_price_source: 'yahoo',
       value_eur: 1500,
       currency: 'USD',
-    },
+    }),
   ],
-};
+});
 
 const mockAccountSummaryManualSource = {
   ...mockAccountSummary,
   id: 2,
   name: 'auCoffre.com',
   positions: [
-    {
+    makeAccountPosition({
       ticker: 'GOLD',
       product_name: 'Or physique',
       category: 'Actif', instrument_type: 'Or physique',
@@ -118,7 +119,7 @@ const mockAccountSummaryManualSource = {
       last_price_source: 'manual',
       value_eur: 25480.50,
       currency: 'EUR',
-    },
+    }),
   ],
 };
 
@@ -140,7 +141,7 @@ describe('AccountsSummaryPage', () => {
     vi.clearAllMocks();
     // Reset Th click counters so sort direction starts at 'asc' for each test
     Object.keys(thClickCount).forEach(k => delete thClickCount[k]);
-    mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: false, isError: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(undefined));
   });
 
   it('shows spinner when loading', () => {
@@ -156,19 +157,19 @@ describe('AccountsSummaryPage', () => {
   });
 
   it('shows error when data is undefined', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: undefined, isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult(undefined));
     render(<AccountsSummaryPage />);
     expect(screen.getByText(/Erreur lors du chargement de la synthèse des comptes/i)).toBeInTheDocument();
   });
 
   it('renders page title', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText('Comptes')).toBeInTheDocument();
   });
 
   it('renders account name', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     expect(screen.getAllByText('Degiro').length).toBeGreaterThan(0);
   });
@@ -179,7 +180,7 @@ describe('AccountsSummaryPage', () => {
       ...mockAccountSummary,
       positions: [{ ...mockAccountSummary.positions[0], instrument_type: 'ETF' }],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [etfAccount], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([etfAccount]));
     render(<AccountsSummaryPage />);
 
     await user.click(screen.getByText('AAPL'));
@@ -190,7 +191,7 @@ describe('AccountsSummaryPage', () => {
   });
 
   it('renders KPI cards', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText('Total portefeuille')).toBeInTheDocument();
     expect(screen.getByText('Espèces totales')).toBeInTheDocument();
@@ -198,31 +199,31 @@ describe('AccountsSummaryPage', () => {
   });
 
   it('renders position ticker', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText('AAPL')).toBeInTheDocument();
   });
 
   it('renders manual price badge for manual source', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummaryManualSource], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummaryManualSource]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText('manual')).toBeInTheDocument();
   });
 
   it('renders blue label for non-manual source', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText('yahoo')).toBeInTheDocument();
   });
 
   it('shows "Aucune position" for account with no positions', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummaryNoPositions], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummaryNoPositions]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText(/Aucune position — espèces uniquement/i)).toBeInTheDocument();
   });
 
   it('shows sync badge', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     expect(screen.getByTestId('sync-badge')).toBeInTheDocument();
   });
@@ -231,19 +232,19 @@ describe('AccountsSummaryPage', () => {
     const multi = { ...mockAccountSummary, cash_balances: [
       { currency: 'EUR', balance: 784, balance_eur: 784 }, { currency: 'USD', balance: 500, balance_eur: 450 },
     ] };
-    mockUseAccountsSummary.mockReturnValue({ data: [multi], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([multi]));
     render(<AccountsSummaryPage />);
     expect(screen.getAllByText(/784 EUR · 500 USD/).length).toBe(2);
   });
 
   it('renders summary table', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     expect(screen.getByLabelText('Récapitulatif par compte')).toBeInTheDocument();
   });
 
   it('renders position with non-EUR currency', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummary], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummary]));
     render(<AccountsSummaryPage />);
     // Position has USD currency — should show native value column
     expect(screen.getByText('Apple')).toBeInTheDocument();
@@ -255,14 +256,13 @@ describe('AccountsSummaryPage', () => {
       id: 99,
       name: 'UnknownBroker',
       positions: [
-        {
+        makeAccountPosition({
           ticker: 'BTC', product_name: 'Bitcoin',
-          quantity: 0.5, last_price: 30000, last_price_date: '2024-01-01',
-          last_price_source: 'yahoo', value_eur: 15000, currency: 'USD',
-        },
+          quantity: 0.5, last_price: 30000, value_eur: 15000, currency: 'USD',
+        }),
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [unknownAccount], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([unknownAccount]));
     render(<AccountsSummaryPage />);
     expect(screen.getAllByText('UnknownBroker').length).toBeGreaterThan(0);
     expect(screen.getByText('BTC')).toBeInTheDocument();
@@ -272,11 +272,11 @@ describe('AccountsSummaryPage', () => {
     const accountWithMultiplePositions = {
       ...mockAccountSummary,
       positions: [
-        { ticker: 'AAPL', product_name: 'Apple', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
-        { ticker: 'MSFT', product_name: 'Microsoft', quantity: 5, last_price: 300, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
+        makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
+        makeAccountPosition({ ticker: 'MSFT', product_name: 'Microsoft', quantity: 5, last_price: 300, value_eur: 1500, currency: 'USD' }),
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountWithMultiplePositions], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountWithMultiplePositions]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText('AAPL')).toBeInTheDocument();
     expect(screen.getByText('MSFT')).toBeInTheDocument();
@@ -290,7 +290,7 @@ describe('AccountsSummaryPage', () => {
       total_eur: 0,
       positions: [],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [zeroAccount], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([zeroAccount]));
     render(<AccountsSummaryPage />);
     // When total is 0, percentage shows '—'
     const body = document.body.textContent ?? '';
@@ -301,10 +301,10 @@ describe('AccountsSummaryPage', () => {
     const accountNullDate = {
       ...mockAccountSummary,
       positions: [
-        { ticker: 'AAPL', product_name: 'Apple', quantity: 10, last_price: 150, last_price_date: null, last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
+        makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', quantity: 10, last_price: 150, last_price_date: null, value_eur: 1500, currency: 'USD' }),
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountNullDate], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountNullDate]));
     render(<AccountsSummaryPage />);
     // No date shown for null last_price_date
     expect(screen.getByText('AAPL')).toBeInTheDocument();
@@ -316,10 +316,10 @@ describe('AccountsSummaryPage', () => {
     const eurAccount = {
       ...mockAccountSummary,
       positions: [
-        { ticker: 'LIQUIDITE.EURO', product_name: 'Liquidités', quantity: 1000, last_price: 1, last_price_date: '2024-01-01', last_price_source: 'manual', value_eur: 1000, currency: 'EUR' },
+        makeAccountPosition({ ticker: 'LIQUIDITE.EURO', product_name: 'Liquidités', quantity: 1000, last_price: 1, last_price_source: 'manual', value_eur: 1000, currency: 'EUR' }),
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [eurAccount], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([eurAccount]));
     render(<AccountsSummaryPage />);
     // EUR currency → devise column shows '—'
     const cells = screen.getAllByText('—');
@@ -331,17 +331,17 @@ describe('AccountsSummaryPage', () => {
     const accountEmptyCurrency = {
       ...mockAccountSummary,
       positions: [
-        { ticker: 'BOND', product_name: 'Obligation', category: 'Actif', quantity: 100, last_price: 10, last_price_date: '2024-01-01', last_price_source: 'manual', value_eur: 1000, currency: '' },
+        makeAccountPosition({ ticker: 'BOND', product_name: 'Obligation', category: 'Actif', quantity: 100, last_price: 10, last_price_source: 'manual', value_eur: 1000, currency: '' }),
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountEmptyCurrency], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountEmptyCurrency]));
     // Should render without crash (price format uses EUR as fallback)
     render(<AccountsSummaryPage />);
     expect(screen.getByText('BOND')).toBeInTheDocument();
   });
 
   it('Manuel category: shows "—" for Quantité and Dernier prix, date under Total EUR', () => {
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummaryManualSource], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummaryManualSource]));
     render(<AccountsSummaryPage />);
     // OR.PHYSIQUE-like: quantité and dernier prix must show '—'
     const dashes = screen.getAllByText('—');
@@ -361,7 +361,7 @@ describe('AccountsSummaryPage', () => {
         { ...mockAccountSummary.positions[0], last_price_date: staleDate, last_price_source: 'yahoo' },
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountStale], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountStale]));
     render(<AccountsSummaryPage />);
     const body = document.body.textContent ?? '';
     expect(body).toMatch(/Prix : \d+j/);
@@ -375,7 +375,7 @@ describe('AccountsSummaryPage', () => {
         { ...mockAccountSummary.positions[0], last_price_date: freshDate, last_price_source: 'yahoo' },
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountFresh], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountFresh]));
     render(<AccountsSummaryPage />);
     const body = document.body.textContent ?? '';
     expect(body).not.toMatch(/Prix : \d+j/);
@@ -389,14 +389,14 @@ describe('AccountsSummaryPage', () => {
         { ...mockAccountSummary.positions[0], last_price_date: null, last_price_source: 'yahoo' },
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountNullDate], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountNullDate]));
     render(<AccountsSummaryPage />);
     expect(screen.getByText('Prix inconnu')).toBeInTheDocument();
   });
 
   it('StalePriceBadge: no stale badge for manual source even with old date', () => {
     const oldDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    mockUseAccountsSummary.mockReturnValue({ data: [mockAccountSummaryManualSource], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([mockAccountSummaryManualSource]));
     // mockAccountSummaryManualSource has last_price_source: 'manual' and recent date
     // Use a fresh account with old date + manual source
     const accountManualOld = {
@@ -405,7 +405,7 @@ describe('AccountsSummaryPage', () => {
         { ...mockAccountSummary.positions[0], last_price_date: oldDate, last_price_source: 'manual' },
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountManualOld], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountManualOld]));
     render(<AccountsSummaryPage />);
     const body = document.body.textContent ?? '';
     expect(body).not.toMatch(/Prix : \d+j/);
@@ -419,7 +419,7 @@ describe('AccountsSummaryPage — sort callbacks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Object.keys(thClickCount).forEach(k => delete thClickCount[k]);
-    mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: false, isError: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(undefined));
   });
 
   it('clicking a summary table column header triggers the summary sort callback', async () => {
@@ -429,7 +429,7 @@ describe('AccountsSummaryPage — sort callbacks', () => {
       { ...mockAccountSummary, id: 1, name: 'Anzeiger', total_eur: 8000 },
       { ...mockAccountSummary, id: 2, name: 'Boursorama', total_eur: 12000 },
     ];
-    mockUseAccountsSummary.mockReturnValue({ data: twoAccounts, isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult(twoAccounts));
     const user = userEvent.setup({ delay: null });
     const { container } = render(<AccountsSummaryPage />);
 
@@ -446,10 +446,10 @@ describe('AccountsSummaryPage — sort callbacks', () => {
   it('clicking a per-account detail table column header triggers the account sort callback', async () => {
     // onAccSort is passed to the per-account detail table Th via sort prop.
     const account = { ...mockAccountSummary, positions: [
-      { ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
-      { ticker: 'MSFT', product_name: 'Microsoft', category: 'Actif', quantity: 5, last_price: 300, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
+      makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
+      makeAccountPosition({ ticker: 'MSFT', product_name: 'Microsoft', category: 'Actif', quantity: 5, last_price: 300, value_eur: 1500, currency: 'USD' }),
     ]};
-    mockUseAccountsSummary.mockReturnValue({ data: [account], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([account]));
     const user = userEvent.setup({ delay: null });
     const { container } = render(<AccountsSummaryPage />);
 
@@ -471,11 +471,11 @@ describe('AccountsSummaryPage — sort callbacks', () => {
     // Need 2+ accounts so the comparator actually runs.
     // Also need to switch sort column to exercise different cases.
     const accounts = [
-      { id: 1, name: 'Degiro', currency: 'EUR', cash_balance_eur: 1000, positions_value_eur: 9000, total_eur: 10000, positions: [] },
-      { id: 2, name: 'Bourso', currency: 'EUR', cash_balance_eur: 2000, positions_value_eur: 5000, total_eur: 7000, positions: [] },
-      { id: 3, name: 'Revolut', currency: 'EUR', cash_balance_eur: 500, positions_value_eur: 1000, total_eur: 1500, positions: [] },
+      makeAccountSummary({ id: 1, name: 'Degiro', cash_balance_eur: 1000, positions_value_eur: 9000, total_eur: 10000 }),
+      makeAccountSummary({ id: 2, name: 'Bourso', cash_balance_eur: 2000, positions_value_eur: 5000, total_eur: 7000 }),
+      makeAccountSummary({ id: 3, name: 'Revolut', cash_balance_eur: 500, positions_value_eur: 1000, total_eur: 1500 }),
     ];
-    mockUseAccountsSummary.mockReturnValue({ data: accounts, isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult(accounts));
     const user = userEvent.setup({ delay: null });
     const { container } = render(<AccountsSummaryPage />);
 
@@ -494,7 +494,7 @@ describe('AccountsSummaryPage — sort callbacks', () => {
       { ...mockAccountSummary, id: 1, name: 'Alpha', total_eur: 8000, cash_balance_eur: 500, positions_value_eur: 7500 },
       { ...mockAccountSummary, id: 2, name: 'Beta', total_eur: 12000, cash_balance_eur: 1000, positions_value_eur: 11000 },
     ];
-    mockUseAccountsSummary.mockReturnValue({ data: twoAccounts, isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult(twoAccounts));
     const user = userEvent.setup({ delay: null });
     const { container } = render(<AccountsSummaryPage />);
 
@@ -510,10 +510,10 @@ describe('AccountsSummaryPage — sort callbacks', () => {
   it('sorting by the percentage column with a zero grand total does not crash', async () => {
     // grandTotal = sum of total_eur. Use total_eur=0 for all accounts.
     const zeroAccounts = [
-      { id: 1, name: 'Alpha', currency: 'EUR', cash_balance_eur: 0, positions_value_eur: 0, total_eur: 0, positions: [] },
-      { id: 2, name: 'Beta', currency: 'EUR', cash_balance_eur: 0, positions_value_eur: 0, total_eur: 0, positions: [] },
+      makeAccountSummary({ id: 1, name: 'Alpha', cash_balance_eur: 0, positions_value_eur: 0, total_eur: 0 }),
+      makeAccountSummary({ id: 2, name: 'Beta', cash_balance_eur: 0, positions_value_eur: 0, total_eur: 0 }),
     ];
-    mockUseAccountsSummary.mockReturnValue({ data: zeroAccounts, isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult(zeroAccounts));
     const user = userEvent.setup({ delay: null });
     const { container } = render(<AccountsSummaryPage />);
 
@@ -531,11 +531,11 @@ describe('AccountsSummaryPage — sort callbacks', () => {
     const accountWithPositions = {
       ...mockAccountSummary,
       positions: [
-        { ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
-        { ticker: 'MSFT', product_name: 'Microsoft', category: 'Actif', quantity: 5, last_price: 300, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1500, currency: 'USD' },
+        makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
+        makeAccountPosition({ ticker: 'MSFT', product_name: 'Microsoft', category: 'Actif', quantity: 5, last_price: 300, value_eur: 1500, currency: 'USD' }),
       ],
     };
-    mockUseAccountsSummary.mockReturnValue({ data: [accountWithPositions], isLoading: false, isError: false });
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountWithPositions]));
     const user = userEvent.setup({ delay: null });
     const { container } = render(<AccountsSummaryPage />);
 
@@ -586,27 +586,21 @@ describe('AccountsSummaryPage — computePV and pvColor coverage', () => {
 
   it('renders the unrealized P&L line for an account when capital gains data is available', () => {
     // Position with category='Actif' and CUMP data → computePV returns non-null
-    const accountWithPV = {
+    const accountWithPV = makeAccountSummary({
       id: 1,
       name: 'Degiro',
-      currency: 'EUR',
       cash_balance_eur: 1000,
       positions_value_eur: 9000,
       total_eur: 10000,
       positions: [
-        { ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10,
-          last_price: 200, last_price_date: '2024-01-01', last_price_source: 'yahoo',
-          value_eur: 2000, currency: 'USD' },
+        makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10,
+          last_price: 200, value_eur: 2000, currency: 'USD' }),
       ],
-    };
-
-    mockUseAccountsSummary.mockReturnValue({ data: [accountWithPV], isLoading: false, isError: false });
-    // Provide CUMP data for AAPL: cump = 150 → costBasis = 10 * 150 = 1500, pvEur = 2000 - 1500 = 500 > 0
-    mockUseCapitalGains.mockReturnValue({
-      data: { tickers: [{ ticker: 'AAPL', cump: 150, unrealized_pv: 500, cost_basis_eur: 1500, realized_pv_total: 0 }] },
-      isLoading: false,
-      isError: false,
     });
+
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountWithPV]));
+    // Provide CUMP data for AAPL: cump = 150 → costBasis = 10 * 150 = 1500, pvEur = 2000 - 1500 = 500 > 0
+    mockUseCapitalGains.mockReturnValue(queryResult(makeCapitalGains({ tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 150, unrealized_pv: 500, cost_basis_eur: 1500, realized_pv_total: 0 })] })));
 
     render(<AccountsSummaryPage />);
     // hasPV = true (computePV returns non-null for AAPL) → PV line renders with + prefix
@@ -619,26 +613,21 @@ describe('AccountsSummaryPage — computePV and pvColor coverage', () => {
 
   it('does not show an unrealized P&L for a Frais-category position', () => {
     // Position with category='Frais' → computePV returns null immediately (line 63)
-    const accountWithFrais = {
+    const accountWithFrais = makeAccountSummary({
       id: 1,
       name: 'Degiro',
-      currency: 'EUR',
       cash_balance_eur: 500,
       positions_value_eur: 1000,
       total_eur: 1500,
       positions: [
-        { ticker: 'FRAIS.COURTAGE.EUR', product_name: 'Frais courtage', category: 'Frais',
+        makeAccountPosition({ ticker: 'FRAIS.COURTAGE.EUR', product_name: 'Frais courtage', category: 'Frais',
           quantity: 1, last_price: 5, last_price_date: null, last_price_source: 'manual',
-          value_eur: 5, currency: 'EUR' },
+          value_eur: 5, currency: 'EUR' }),
       ],
-    };
-
-    mockUseAccountsSummary.mockReturnValue({ data: [accountWithFrais], isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({
-      data: { tickers: [{ ticker: 'FRAIS.COURTAGE.EUR', cump: 1, unrealized_pv: 0, cost_basis_eur: 1, realized_pv_total: 0 }] },
-      isLoading: false,
-      isError: false,
     });
+
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountWithFrais]));
+    mockUseCapitalGains.mockReturnValue(queryResult(makeCapitalGains({ tickers: [makeTickerCapitalGains({ ticker: 'FRAIS.COURTAGE.EUR', cump: 1, unrealized_pv: 0, cost_basis_eur: 1, realized_pv_total: 0 })] })));
 
     render(<AccountsSummaryPage />);
     // hasPV = false (all positions return null from computePV) → no PV line
@@ -647,26 +636,21 @@ describe('AccountsSummaryPage — computePV and pvColor coverage', () => {
 
   it('does not show an unrealized P&L when the position quantity is zero (zero cost basis)', () => {
     // Position with cump > 0 but quantity = 0 → costBasis = 0 (line 65)
-    const accountWithZeroQty = {
+    const accountWithZeroQty = makeAccountSummary({
       id: 1,
       name: 'Degiro',
-      currency: 'EUR',
       cash_balance_eur: 500,
       positions_value_eur: 0,
       total_eur: 500,
       positions: [
-        { ticker: 'AAPL', product_name: 'Apple', category: 'Actif',
-          quantity: 0, last_price: 150, last_price_date: null, last_price_source: 'yahoo',
-          value_eur: 0, currency: 'USD' },
+        makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', category: 'Actif',
+          quantity: 0, last_price: 150, last_price_date: null,
+          value_eur: 0, currency: 'USD' }),
       ],
-    };
-
-    mockUseAccountsSummary.mockReturnValue({ data: [accountWithZeroQty], isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({
-      data: { tickers: [{ ticker: 'AAPL', cump: 150, unrealized_pv: 0, cost_basis_eur: 0, realized_pv_total: 0 }] },
-      isLoading: false,
-      isError: false,
     });
+
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountWithZeroQty]));
+    mockUseCapitalGains.mockReturnValue(queryResult(makeCapitalGains({ tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 150, unrealized_pv: 0, cost_basis_eur: 0, realized_pv_total: 0 })] })));
 
     render(<AccountsSummaryPage />);
     expect(screen.getByText('Comptes')).toBeInTheDocument();
@@ -674,27 +658,22 @@ describe('AccountsSummaryPage — computePV and pvColor coverage', () => {
 
   it('pvColor: negative PV renders red (pvColor < 0 branch)', () => {
     // Position with negative PV
-    const accountNegPV = {
+    const accountNegPV = makeAccountSummary({
       id: 1,
       name: 'Degiro',
-      currency: 'EUR',
       cash_balance_eur: 0,
       positions_value_eur: 500,
       total_eur: 500,
       positions: [
-        { ticker: 'AAPL', product_name: 'Apple', category: 'Actif',
-          quantity: 10, last_price: 50, last_price_date: null, last_price_source: 'yahoo',
-          value_eur: 500, currency: 'USD' },
+        makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', category: 'Actif',
+          quantity: 10, last_price: 50, last_price_date: null,
+          value_eur: 500, currency: 'USD' }),
       ],
-    };
-
-    mockUseAccountsSummary.mockReturnValue({ data: [accountNegPV], isLoading: false, isError: false });
-    // CUMP 100 > current price 50: pvEur = 500 - 1000 = -500 < 0
-    mockUseCapitalGains.mockReturnValue({
-      data: { tickers: [{ ticker: 'AAPL', cump: 100, unrealized_pv: -500, cost_basis_eur: 1000, realized_pv_total: 0 }] },
-      isLoading: false,
-      isError: false,
     });
+
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountNegPV]));
+    // CUMP 100 > current price 50: pvEur = 500 - 1000 = -500 < 0
+    mockUseCapitalGains.mockReturnValue(queryResult(makeCapitalGains({ tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 100, unrealized_pv: -500, cost_basis_eur: 1000, realized_pv_total: 0 })] })));
 
     render(<AccountsSummaryPage />);
     // hasPV = true → renders PV column; pvColor = '#D93025' for negative
@@ -703,20 +682,17 @@ describe('AccountsSummaryPage — computePV and pvColor coverage', () => {
 
   it('pvColor: renders the unrealized P&L in a neutral color when it is exactly zero', () => {
     // Position with PV = 0 → pvColor(0) = 'var(--pf-t--global--text--color--subtle)' (line 57)
-    const accountZeroPV = {
-      id: 1, name: 'Degiro', currency: 'EUR', cash_balance_eur: 0, positions_value_eur: 1000, total_eur: 1000,
+    const accountZeroPV = makeAccountSummary({
+      id: 1, name: 'Degiro', cash_balance_eur: 0, positions_value_eur: 1000, total_eur: 1000,
       positions: [
-        { ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10,
-          last_price: 100, last_price_date: null, last_price_source: 'yahoo', value_eur: 1000, currency: 'USD' },
+        makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10,
+          last_price: 100, last_price_date: null, value_eur: 1000, currency: 'USD' }),
       ],
-    };
-
-    mockUseAccountsSummary.mockReturnValue({ data: [accountZeroPV], isLoading: false, isError: false });
-    // CUMP 100 = current price: pvEur = 1000 - 1000 = 0 → pvColor(0) = neutral
-    mockUseCapitalGains.mockReturnValue({
-      data: { tickers: [{ ticker: 'AAPL', cump: 100, unrealized_pv: 0, cost_basis_eur: 1000, realized_pv_total: 0 }] },
-      isLoading: false, isError: false,
     });
+
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountZeroPV]));
+    // CUMP 100 = current price: pvEur = 1000 - 1000 = 0 → pvColor(0) = neutral
+    mockUseCapitalGains.mockReturnValue(queryResult(makeCapitalGains({ tickers: [makeTickerCapitalGains({ ticker: 'AAPL', cump: 100, unrealized_pv: 0, cost_basis_eur: 1000, realized_pv_total: 0 })] })));
 
     render(<AccountsSummaryPage />);
     expect(screen.getByText('Comptes')).toBeInTheDocument();
@@ -724,26 +700,22 @@ describe('AccountsSummaryPage — computePV and pvColor coverage', () => {
 
   it('sorts the detail table by the unrealized P&L and P&L percentage columns', async () => {
     const accounts = [
-      {
-        id: 1, name: 'Degiro', currency: 'EUR', cash_balance_eur: 1000, positions_value_eur: 3000, total_eur: 4000,
+      makeAccountSummary({
+        id: 1, name: 'Degiro', cash_balance_eur: 1000, positions_value_eur: 3000, total_eur: 4000,
         positions: [
-          { ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10,
-            last_price: 200, last_price_date: null, last_price_source: 'yahoo', value_eur: 2000, currency: 'USD' },
-          { ticker: 'MSFT', product_name: 'Microsoft', category: 'Actif', quantity: 5,
-            last_price: 200, last_price_date: null, last_price_source: 'yahoo', value_eur: 1000, currency: 'USD' },
+          makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', category: 'Actif', quantity: 10,
+            last_price: 200, last_price_date: null, value_eur: 2000, currency: 'USD' }),
+          makeAccountPosition({ ticker: 'MSFT', product_name: 'Microsoft', category: 'Actif', quantity: 5,
+            last_price: 200, last_price_date: null, value_eur: 1000, currency: 'USD' }),
         ],
-      },
+      }),
     ];
 
-    mockUseAccountsSummary.mockReturnValue({ data: accounts, isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({
-      data: { tickers: [
-        { ticker: 'AAPL', cump: 150, unrealized_pv: 500, cost_basis_eur: 1500, realized_pv_total: 0 },
-        { ticker: 'MSFT', cump: 180, unrealized_pv: 100, cost_basis_eur: 900, realized_pv_total: 0 },
-      ] },
-      isLoading: false,
-      isError: false,
-    });
+    mockUseAccountsSummary.mockReturnValue(queryResult(accounts));
+    mockUseCapitalGains.mockReturnValue(queryResult({ tickers: [
+      { ticker: 'AAPL', cump: 150, unrealized_pv: 500, cost_basis_eur: 1500, realized_pv_total: 0 },
+      { ticker: 'MSFT', cump: 180, unrealized_pv: 100, cost_basis_eur: 900, realized_pv_total: 0 },
+    ] }));
 
     const user = userEvent.setup({ delay: null });
     const { container } = render(<AccountsSummaryPage />);

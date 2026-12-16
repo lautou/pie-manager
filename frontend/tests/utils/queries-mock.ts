@@ -44,6 +44,14 @@ export const MUTATION_HOOKS: Record<string, string> = {
   useDeleteBondPerfConfig: 'deleteBondPerfConfig',
 };
 
+/**
+ * The value a mocked `useQuery`-based hook returns once its data has loaded:
+ * `mockUseProducts.mockReturnValue(queryResult([makeProduct()]))`.
+ */
+export function queryResult<T>(data: T) {
+  return { data, isLoading: false, isError: false };
+}
+
 /** Adds every mutation hook to a mocked module, each delegating to the module's own function. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function withMutationHooks<T extends Record<string, any>>(mod: T): T {

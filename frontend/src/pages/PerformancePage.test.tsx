@@ -6,6 +6,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeHolding } from '../../tests/utils/factories';
 
 // Polyfills for jsdom
 (globalThis as any).ResizeObserver = class {
@@ -122,7 +124,7 @@ vi.mock('../api/queries', () => ({
   useMonthlySnapshots: (...args: any[]) => mockUseMonthlySnapshots(...args),
   useDailyWithPools: (...args: any[]) => mockUseDailyWithPools(...args),
   useTWRR: (...args: any[]) => mockUseTWRR(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 import PerformancePage from './PerformancePage';
@@ -167,30 +169,30 @@ describe('PerformancePage', () => {
     vi.clearAllMocks();
     capturedZoomCallbacks.length = 0;
     mockUseDailyWithPools.mockReturnValue({ data: [] });
-    mockUseHoldingsAtDate.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseHoldingsAtDate.mockReturnValue(queryResult(undefined));
   });
 
   it('shows spinner when loading (daily)', () => {
     mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: true });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(undefined));
 
     render(<PerformancePage />);
     expect(screen.getAllByTestId(/spinner/).length).toBeGreaterThan(0);
   });
 
   it('shows spinner when loading (monthly)', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
     mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: true });
-    mockUseTWRR.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseTWRR.mockReturnValue(queryResult(undefined));
 
     render(<PerformancePage />);
     expect(screen.getAllByTestId(/spinner/).length).toBeGreaterThan(0);
   });
 
   it('shows spinner when loading (TWRR)', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
     mockUseTWRR.mockReturnValue({ data: undefined, isLoading: true });
 
     render(<PerformancePage />);
@@ -198,18 +200,18 @@ describe('PerformancePage', () => {
   });
 
   it('renders page title when data is loaded', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('Performance')).toBeInTheDocument();
   });
 
   it('renders Valeur patrimoine card with current value and MAX euro change', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('Valeur patrimoine')).toBeInTheDocument();
@@ -220,9 +222,9 @@ describe('PerformancePage', () => {
   });
 
   it('renders TWRR card with period grid', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('TWRR (Time-Weighted Rate of Return)')).toBeInTheDocument();
@@ -233,18 +235,18 @@ describe('PerformancePage', () => {
   });
 
   it('shows snapshots table', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('2024-01-01')).toBeInTheDocument();
   });
 
   it('time scale buttons are rendered', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getAllByText('1M')[0]).toBeInTheDocument();
@@ -252,9 +254,9 @@ describe('PerformancePage', () => {
   });
 
   it('clicking time scale changes selected scale', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -266,9 +268,9 @@ describe('PerformancePage', () => {
   });
 
   it('toggle view buttons render and can be clicked', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -279,9 +281,9 @@ describe('PerformancePage', () => {
   });
 
   it('toggle to Pools view', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -291,9 +293,9 @@ describe('PerformancePage', () => {
   });
 
   it('toggle to Positions view', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -303,9 +305,9 @@ describe('PerformancePage', () => {
   });
 
   it('clicking MAX time scale', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -315,10 +317,10 @@ describe('PerformancePage', () => {
   });
 
   it('clicking a snapshot row opens modal', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
-    mockUseHoldingsAtDate.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+    mockUseHoldingsAtDate.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -333,10 +335,10 @@ describe('PerformancePage', () => {
   });
 
   it('modal closes when onClose is called', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
-    mockUseHoldingsAtDate.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+    mockUseHoldingsAtDate.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -353,9 +355,9 @@ describe('PerformancePage', () => {
   });
 
   it('shows modal with loading spinner when hist positions are loading', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
     mockUseHoldingsAtDate.mockReturnValue({ data: undefined, isLoading: true });
 
     const user = userEvent.setup({ delay: null });
@@ -370,27 +372,24 @@ describe('PerformancePage', () => {
   });
 
   it('shows modal with positions when histPositions has data', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
     const histPositions = [
-      {
+      makeHolding({
         ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie',
-        quantity: 10, last_price: 150, last_price_date: '2024-01-01',
-        last_price_source: 'yahoo', value_eur: 2000, currency: 'USD',
-      },
-      {
+        quantity: 10, last_price: 150, value_eur: 2000, currency: 'USD',
+      }),
+      makeHolding({
         ticker: 'TSLA', product_name: 'Tesla', pool_id: 2, pool_name: 'Non assigné',
-        quantity: 5, last_price: 200, last_price_date: '2024-01-01',
-        last_price_source: 'yahoo', value_eur: 1000, currency: 'USD',
-      },
-      {
+        quantity: 5, last_price: 200, value_eur: 1000, currency: 'USD',
+      }),
+      makeHolding({
         ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie',
-        quantity: 8, last_price: 300, last_price_date: '2024-01-01',
-        last_price_source: 'yahoo', value_eur: 2400, currency: 'USD',
-      },
+        quantity: 8, last_price: 300, value_eur: 2400, currency: 'USD',
+      }),
     ];
-    mockUseHoldingsAtDate.mockReturnValue({ data: histPositions, isLoading: false });
+    mockUseHoldingsAtDate.mockReturnValue(queryResult(histPositions));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -406,17 +405,13 @@ describe('PerformancePage', () => {
   });
 
   it('clicking a composable ticker inside the snapshot modal opens the composition modal, and closing it clears the state', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
-    mockUseHoldingsAtDate.mockReturnValue({
-      data: [{
-        ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', instrument_type: 'ETF',
-        quantity: 10, last_price: 150, last_price_date: '2024-01-01',
-        last_price_source: 'yahoo', value_eur: 2000, currency: 'USD',
-      }],
-      isLoading: false,
-    });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+    mockUseHoldingsAtDate.mockReturnValue(queryResult([makeHolding({
+      ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', instrument_type: 'ETF',
+      quantity: 10, last_price: 150, value_eur: 2000, currency: 'USD',
+    })]));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -436,18 +431,18 @@ describe('PerformancePage', () => {
   });
 
   it('renders "Aucune donnée disponible." when patrimoineData is empty', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('Aucune donnée disponible.')).toBeInTheDocument();
   });
 
   it('clicking 3M time scale sets selected scale', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -457,9 +452,9 @@ describe('PerformancePage', () => {
   });
 
   it('clicking YTD time scale works', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -469,9 +464,9 @@ describe('PerformancePage', () => {
   });
 
   it('clicking 5Y time scale works', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -481,9 +476,9 @@ describe('PerformancePage', () => {
   });
 
   it('clicking 10Y time scale works', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -493,9 +488,9 @@ describe('PerformancePage', () => {
   });
 
   it('renders two KPI cards: Valeur patrimoine and TWRR', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('Valeur patrimoine')).toBeInTheDocument();
@@ -504,9 +499,9 @@ describe('PerformancePage', () => {
   });
 
   it('shows Aucun snapshot when no daily data', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('Aucun snapshot disponible.')).toBeInTheDocument();
@@ -519,9 +514,9 @@ describe('PerformancePage', () => {
       date: `2024-01-${String(i + 1).padStart(2, '0')}`,
       total_eur: 10000 + i * 100, offensive_eur: 5000, defensive_eur: 5000,
     }));
-    mockUseDailySnapshots.mockReturnValue({ data: manySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(manySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -533,10 +528,10 @@ describe('PerformancePage', () => {
   });
 
   it('shows "Aucune position à cette date." when histPositions is empty', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
-    mockUseHoldingsAtDate.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+    mockUseHoldingsAtDate.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -550,9 +545,9 @@ describe('PerformancePage', () => {
   });
 
   it('shows patrimoine chart when daily snapshots are available', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     // The chart should render when patrimoineData.length > 0
@@ -563,9 +558,9 @@ describe('PerformancePage', () => {
   });
 
   it('shows ↺ Réinitialiser zoom button only after brush zoom interaction', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 800, height: 400, top: 0, left: 0,
@@ -601,9 +596,9 @@ describe('PerformancePage', () => {
       offensive: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 105 }],
       defensive: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 98 }],
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithData, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithData));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -626,9 +621,9 @@ describe('PerformancePage', () => {
         Or: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 95 }],
       },
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithPools, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithPools));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -651,9 +646,9 @@ describe('PerformancePage', () => {
         TSLA: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 80 }],
       },
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithPositions, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithPositions));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -668,9 +663,9 @@ describe('PerformancePage', () => {
   });
 
   it('brush events on index chart div — mousedown, mousemove, mouseup', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
 
@@ -689,9 +684,9 @@ describe('PerformancePage', () => {
   });
 
   it('brush events on patrimoine chart div — mousedown, mousemove, mouseleave', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
 
@@ -706,9 +701,9 @@ describe('PerformancePage', () => {
   });
 
   it('TWRR period grid shows 1Y value (index 120→130 = +8.33%)', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     expect(screen.getByText('TWRR (Time-Weighted Rate of Return)')).toBeInTheDocument();
@@ -718,9 +713,9 @@ describe('PerformancePage', () => {
   });
 
   it('shows "Non disponible" in Valeur patrimoine when no daily snapshots', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
     const nonDispos = screen.getAllByText('Non disponible');
@@ -728,10 +723,10 @@ describe('PerformancePage', () => {
   });
 
   it('TWRR period grid shows negative value (danger color branch)', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
     // index 120 → 108: 1Y and MAX = (108/120-1)*100 = -10.00%
-    mockUseTWRR.mockReturnValue({ data: mockTWRRNegative, isLoading: false });
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRRNegative));
 
     render(<PerformancePage />);
     // Multiple periods show -10.00% — use getAllByText

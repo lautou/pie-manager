@@ -417,9 +417,10 @@ longer exist. Two dedicated sub-classification fields carry that detail instead:
 - `Transaction.operation` (nullable, meaningful when `type='Actif'`): `Achat` / `Vente` /
   `Attribution`. `Attribution` is a share grant — `unit_price` defaults to 0 but stays
   editable (some grants carry a fair-value price worth recording), while courtage/TTF are
-  always forced to 0 and locked (a grant never incurs a brokerage commission). In
-  `hooks/useTransactionForm.ts`, `recomputeFees` must skip its auto-commission calculation
-  entirely for `operationType==='grant'`, not just disable the courtage/TTF inputs — it
+  always forced to 0 and locked (a grant never incurs a brokerage commission). The
+  auto-commission estimate (`estimateTradeFees` in `utils/transactionFormRules.ts`, called by
+  `hooks/useTransactionForm.ts`'s `recomputeFees`) must skip entirely for
+  `operationType==='grant'`, not just disable the courtage/TTF inputs — it
   used to compute courtage from the trade amount regardless of operation type, so typing a
   non-zero grant price produced a spurious commission estimate. The existing WACOP formula
   in `pv_service.py` already dilutes CUMP correctly whether the recorded cost is zero or
@@ -485,7 +486,8 @@ dropped the 2-fee group's TTF leg there.
   - For a forex position where currencies differ (e.g. JPYEUR=X on a EUR account), the same
     Deposit/Withdrawal toggle still applies via `isCashDirectDeposit` in practice, since
     `Product.currency` for these tickers is stored as `EUR` (the reference currency), not the
-    held foreign currency — see `hooks/useTransactionForm.ts`'s `handleTickerChange`.
+    held foreign currency — see `tickerChangeFields` in `utils/transactionFormRules.ts` (used by
+    `hooks/useTransactionForm.ts`'s `handleTickerChange`).
 - **Or physique instrument_type** (OR.PHYSIQUE, SICAV BNP): `price` = total value (not unit
   price), counted only while the position is held (`position_value_eur`, `compute_pool_values`):
   a sold-out position keeps its last price but is worth nothing

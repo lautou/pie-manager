@@ -238,7 +238,7 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
     await user.selectOptions(within(modal).getByRole('combobox', { name: 'Compte' }), '1');
     await user.selectOptions(within(modal).getByRole('combobox', { name: 'Ticker' }), 'IBM');
     await user.click(within(modal).getByRole('button', { name: 'Taux BCE du jour' }));
-    expect(await screen.findByText(/1 EUR = 1.25 USD/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 EUR = 1.25$/)).toBeInTheDocument();
     expect((document.getElementById('tx-exchange') as HTMLInputElement).value).toBe('0.8');
   }, 10000);
 

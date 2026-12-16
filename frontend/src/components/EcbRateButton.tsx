@@ -8,7 +8,10 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@patternfly/react-core';
 import { fetchEcbRate } from '../api/queries';
 import { extractApiErrorMessage } from '../utils/errors';
-import { formatDate } from '../utils/format';
+import { formatDate, formatNativeCurrency } from '../utils/format';
+
+// ECB reference rates carry at most 4 decimals (1.1805 USD, 173.92 JPY)
+const ECB_VALUE_DECIMALS = 4;
 
 interface Props {
   currency: string;
@@ -28,7 +31,10 @@ export default function EcbRateButton({ currency, date, onRate }: Props) {
       const found = await fetchEcbRate(currency, date);
       onRate(found.rate);
       setNote({
-        text: t('transactions.ecbRateNote', { date: formatDate(found.ecb_date), value: found.ecb_value, currency }),
+        text: t('transactions.ecbRateNote', {
+          date: formatDate(found.ecb_date),
+          amount: formatNativeCurrency(found.ecb_value, currency, ECB_VALUE_DECIMALS, 0),
+        }),
         isError: false,
       });
     } catch (err) {

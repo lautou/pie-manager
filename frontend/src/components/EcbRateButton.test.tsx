@@ -25,7 +25,7 @@ describe('EcbRateButton', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Taux BCE du jour' }));
     expect(mockFetchEcbRate).toHaveBeenCalledWith('USD', '2026-03-01');
     expect(onRate).toHaveBeenCalledWith(0.847099);
-    expect(screen.getByText('Taux de référence BCE du 27/02/2026 : 1 EUR = 1.1805 USD')).toBeInTheDocument();
+    expect(screen.getByText('Taux de référence BCE du 27/02/2026 : 1 EUR = 1,1805 USD')).toBeInTheDocument();
   });
 
   it("shows the backend's error and leaves the rate alone", async () => {

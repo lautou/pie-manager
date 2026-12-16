@@ -593,6 +593,13 @@ When earlier rows exist but none carries a balance (legacy history), the row sta
 rather than restarting from zero. Attributions are never part of a chain, and the
 `balance_currency` chain only counts rows whose money moved in that currency.
 
+**Edits and deletes keep both chains in line** (issue #213): `_sync_currency_chain` moves a
+non-EUR row's amount through its currency chain on edit, the counterpart of the `balance_eur`
+logic, and `_remove_row` takes a deleted row (and its fees and fractional executions) out of
+both chains. An edit that changes nothing affecting a chain never rewrites a stored balance.
+`_propagate_balance_eur_delta` sets an EUR row's `balance_currency` to its `balance_eur`, so a
+backdated row realigns legacy EUR rows whose two columns disagreed.
+
 ## Health check endpoint
 
 - `GET /api/admin/health` — returns `{"status": "healthy"}` (200) or 503 if DB unreachable

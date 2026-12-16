@@ -102,7 +102,7 @@ compose-prod.yaml
 ├── backend (FastAPI)                    restart: unless-stopped, no exposed ports
 ├── pgq-worker (PgQueuer)                restart: unless-stopped
 ├── frontend (Vite dev server)           restart: unless-stopped, no exposed ports
-└── haproxy (reverse proxy)              restart: unless-stopped, port APP_PORT:8080
+└── haproxy (reverse proxy)              restart: unless-stopped, port APP_BIND:APP_PORT:8080
 ```
 
 In production, **HAProxy** is the single public entry point. It routes:
@@ -138,6 +138,8 @@ give it an explicit `name:` too — don't rely on directory basenames staying di
 Default port: **14943** (constant `defaultPort` in `installer/common.go`).
 
 At install time, `findAvailablePort(14943)` scans from 14943 upward for the first free TCP port. The chosen port is written to `~/.local/share/pie-manager/.env` as `APP_PORT=<n>`. At subsequent starts, `runStart()` reads `APP_PORT` from `.env` and checks whether it is still free; if not, it picks a new port and rewrites `.env`.
+
+The port is published on `${APP_BIND:-127.0.0.1}` only: the API has no authentication, so a LAN-wide bind would expose backup download and upload to the network. `APP_BIND=0.0.0.0` in `.env` is the user's explicit opt-in. The port-free probes (`findAvailablePort`, `runStart`) still listen on all interfaces, the stricter check.
 
 The `.env` file also holds `APP_VERSION=<n>`. Both variables are consumed by `compose-prod.yaml` via `${APP_PORT:-14943}` and `${APP_VERSION:-dev}`.
 

@@ -303,6 +303,12 @@ Au premier démarrage, le backend applique les migrations de base de données av
 
 L'application est accessible à `http://localhost:14943` (ou le port détecté lors de l'installation).
 
+Elle n'écoute que sur la machine elle-même (`127.0.0.1`) : l'application n'a pas
+d'authentification, donc depuis le réseau local n'importe qui pourrait télécharger une
+sauvegarde de la base ou en charger une. Pour y accéder depuis un autre appareil en
+connaissance de cause, ajouter `APP_BIND=0.0.0.0` dans `~/.local/share/pie-manager/.env`,
+puis relancer `pie-manager start`.
+
 ---
 
 ## 7. Mise à jour

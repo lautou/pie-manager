@@ -64,8 +64,11 @@ services:
     # Pinned to the 3.4 branch tag, not the floating `alpine` tag, so Dependabot only offers
     # 3.4.x patch releases. Moving to a newer HAProxy branch is a deliberate change.
     image: docker.io/library/haproxy:3.4-alpine@sha256:6e95fb84d945cac83ce618e2223dee6ce2fca126f87c20e5186cd131c773d642
+    # Published on the loopback interface only: the API has no authentication, so anyone on
+    # the same network could otherwise download a backup of the database or load one. Set
+    # APP_BIND=0.0.0.0 in .env to reach the app from another device, knowingly.
     ports:
-      - "${APP_PORT:-14943}:8080"
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-14943}:8080"
     volumes:
       - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro,z
     depends_on:

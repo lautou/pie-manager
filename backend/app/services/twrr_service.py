@@ -206,7 +206,8 @@ def _position_value_series(
     all_dates: list[date],
     spot_rates: dict[str, float],
 ) -> list[tuple[date, float]]:
-    """One position's positive EUR value on each date, walking its transactions and prices."""
+    """One position's positive EUR value on each date, walking its transactions and prices.
+    `prices` is never empty: the caller skips a ticker with no price."""
     value_series: list[tuple[date, float]] = []
     cum_raw_qty = 0.0
     tx_idx = 0
@@ -218,7 +219,7 @@ def _position_value_series(
             tx_idx += 1
         while price_idx < len(prices) - 1 and prices[price_idx + 1][0] <= snap_dt:
             price_idx += 1
-        if not prices or prices[price_idx][0] > snap_dt:
+        if prices[price_idx][0] > snap_dt:
             continue
         raw_price = prices[price_idx][1]
         currency = prices[price_idx][2]

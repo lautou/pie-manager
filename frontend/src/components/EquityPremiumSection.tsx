@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { useEquityPremium } from '../api/queries';
+import { qk } from '../api/queryKeys';
 import { useEquityPremiumSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
@@ -17,7 +18,7 @@ export default function EquityPremiumSection() {
   const { data: premiums, isLoading } = useEquityPremium();
   const { data: syncStatus } = useEquityPremiumSyncStatus();
 
-  useSyncStatusInvalidation(syncStatus?.finished_at, [['equity-premium']]);
+  useSyncStatusInvalidation(syncStatus?.finished_at, [qk.equityPremium()]);
 
   const chartData = premiums?.map((p) => ({
     label: p.label,

@@ -77,7 +77,8 @@ vi.mock('@patternfly/react-core', () => ({
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
 
 // Mock API queries
-vi.mock('./api/queries', () => ({
+vi.mock('./api/queries', async () => (await import('../tests/utils/queries-mock')).withMutationHooks({
+  useAppVersion: () => mockUseQuery(),
   usePortfolios: () => ({ data: [{ id: 1, name: 'Portfolio 1', created_at: null }], isLoading: false }),
   useCreatePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useRenamePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -258,8 +259,7 @@ describe('App', () => {
     expect(container).toBeInTheDocument();
   });
 
-  it('AppVersion renders version span when useQuery returns version data', () => {
-    // Make useQuery return version data for the app-version query key
+  it('AppVersion renders version span when useAppVersion returns version data', () => {
     mockUseQuery.mockReturnValue({ data: { version: '0.4.0' }, isLoading: false, isError: false });
     render(<App />);
     // The AppVersion component should render "v0.4.0" in the header

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { useSectorPerformance } from '../api/queries';
+import { qk } from '../api/queryKeys';
 import { useSectorPerfSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
@@ -16,7 +17,7 @@ export default function SectorPerformanceSection() {
   const { data: sectorPerf, isLoading } = useSectorPerformance();
   const { data: syncStatus } = useSectorPerfSyncStatus();
 
-  useSyncStatusInvalidation(syncStatus?.finished_at, [['sector-performance']]);
+  useSyncStatusInvalidation(syncStatus?.finished_at, [qk.sectorPerformance()]);
 
   const chartData = sectorPerf?.map((s) => ({
     label: s.label, value: s.perf_pct, tooltipLabel: s.index_label,

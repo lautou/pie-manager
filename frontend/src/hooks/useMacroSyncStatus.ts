@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from '@tanstack/react-query';
-import apiClient from '../api/client';
+import type { QueryKey } from '@tanstack/react-query';
+import { fetchIndicatorSyncStatus } from '../api/indicators';
+import { qk } from '../api/queryKeys';
 import type { SyncStatus } from '../types';
 
 /** Poll faster while a refresh is running, so the "Actualiser maintenant" button and
@@ -12,31 +14,31 @@ export function macroRefetchInterval(query: { state: { data?: SyncStatus } }): n
 
 /** Same shape as useSyncStatus (SyncStatus), different endpoint/queryKey — a once-a-day
  * background task, polled less aggressively than live prices. */
-function makeSyncStatusHook(endpoint: string, queryKey: string) {
+function makeSyncStatusHook(endpoint: string, queryKey: QueryKey) {
   return function useSyncStatusHook() {
     return useQuery<SyncStatus>({
-      queryKey: [queryKey],
-      queryFn: async () => (await apiClient.get<SyncStatus>(endpoint)).data,
+      queryKey,
+      queryFn: () => fetchIndicatorSyncStatus(endpoint),
       refetchInterval: macroRefetchInterval,
       staleTime: 30_000,
     });
   };
 }
 
-export const useMacroSyncStatus = makeSyncStatusHook('/api/indicators/sync-status', 'macro-sync-status');
+export const useMacroSyncStatus = makeSyncStatusHook('/api/indicators/sync-status', qk.macroSyncStatus());
 
 export const useCountryPerfSyncStatus = makeSyncStatusHook(
-  '/api/indicators/country-performance/sync-status', 'country-perf-sync-status',
+  '/api/indicators/country-performance/sync-status', qk.countryPerfSyncStatus(),
 );
 
 export const useSectorPerfSyncStatus = makeSyncStatusHook(
-  '/api/indicators/sector-performance/sync-status', 'sector-perf-sync-status',
+  '/api/indicators/sector-performance/sync-status', qk.sectorPerfSyncStatus(),
 );
 
 export const useEquityPremiumSyncStatus = makeSyncStatusHook(
-  '/api/indicators/equity-premium/sync-status', 'equity-premium-sync-status',
+  '/api/indicators/equity-premium/sync-status', qk.equityPremiumSyncStatus(),
 );
 
 export const useBondPerfSyncStatus = makeSyncStatusHook(
-  '/api/indicators/bond-performance/sync-status', 'bond-perf-sync-status',
+  '/api/indicators/bond-performance/sync-status', qk.bondPerfSyncStatus(),
 );

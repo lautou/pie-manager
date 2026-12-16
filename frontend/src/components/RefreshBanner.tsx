@@ -2,10 +2,11 @@
 import { useIsFetching } from '@tanstack/react-query';
 import { Spinner } from '@patternfly/react-core';
 import { useTranslation } from 'react-i18next';
+import { qk } from '../api/queryKeys';
 
 // Background polling queries that run silently on their own interval —
 // they should not trigger the visible refresh banner.
-const BACKGROUND_QUERY_KEYS = new Set(['github-update-status', 'sync-status']);
+const BACKGROUND_QUERY_KEYS = new Set([qk.githubUpdateStatus()[0], qk.syncStatus()[0]]);
 
 export default function RefreshBanner() {
   const { t } = useTranslation();

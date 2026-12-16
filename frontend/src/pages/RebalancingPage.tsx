@@ -11,8 +11,7 @@ import {
 import { useState, useRef, useEffect } from 'react';
 import { formatEUR } from '../utils/format';
 import { parseNumericInput } from '../utils/numericInput';
-import { useDashboard, useSystemSetting } from '../api/queries';
-import apiClient from '../api/client';
+import { useDashboard, useSystemSetting, simulateRebalancing } from '../api/queries';
 import SyncBadge from '../components/SyncBadge';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 
@@ -56,13 +55,12 @@ export default function RebalancingPage() {
   const fetchRebalancing = async (inj: number, commPct: number, commMin: number) => {
     setRebalLoading(true);
     try {
-      const r = await apiClient.post('/api/dashboard/rebalancing', {
+      setRebalData(await simulateRebalancing({
         portfolio_id: Number(portfolioId),
         external_injection: inj,
         commission_pct: commPct,
         commission_min: commMin,
-      });
-      setRebalData(r.data);
+      }));
     } catch { /* ignore */ } finally { setRebalLoading(false); }
   };
 

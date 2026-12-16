@@ -10,11 +10,10 @@ import {
   Content, ContentVariants, Title,
 } from '@patternfly/react-core';
 import { CogIcon, PlusCircleIcon } from '@patternfly/react-icons';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   usePools, usePoolProducts, useProducts, useAllBrokers,
-  createPool, updatePool, deletePool, addTickerToPool, removeTickerFromPool,
-  updateBrokerPortfoliosAPI, invalidatePoolDependents,
+  useCreatePool, useUpdatePool, useDeletePool, useAddTickerToPool, useRemoveTickerFromPool,
+  useUpdateBrokerPortfolios,
 } from '../api/queries';
 import type { Pool, Broker } from '../types';
 import { useSortable } from '../hooks/useSortable';
@@ -25,7 +24,12 @@ import { extractApiErrorMessage } from '../utils/errors';
 
 function PoolManager({ portfolioId }: { portfolioId: string }) {
   const { t } = useTranslation();
-  const qc = useQueryClient();
+  // Each change refreshes every screen showing pool figures (dashboard, holdings, allocation).
+  const createPool = useCreatePool();
+  const updatePool = useUpdatePool();
+  const deletePool = useDeletePool();
+  const addTickerToPool = useAddTickerToPool();
+  const removeTickerFromPool = useRemoveTickerFromPool();
   const { data: pools = [], refetch: refetchPools } = usePools(portfolioId);
   const { data: products = [] } = useProducts();
   const [selectedPool, setSelectedPool] = useState<Pool | null>(null);
@@ -75,7 +79,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
         await updatePool(editingPool!.id, { name: newName.trim(), strategy: newStrategy, target_pct: pct, color: newColor });
       }
       setEditingPool(null); setPoolError('');
-      refetchPools(); invalidatePoolDependents(qc);
+      refetchPools();
     } catch (e) { setPoolError(extractApiErrorMessage(e, t('error.saveFailed'))); }
   };
 
@@ -90,7 +94,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
     try {
       await deletePool(poolDeleteTarget.id);
       if (selectedPool?.id === poolDeleteTarget.id) setSelectedPool(null);
-      refetchPools(); invalidatePoolDependents(qc);
+      refetchPools();
       setPoolDeleteTarget(null);
       setActionError(null);
     } catch (e) { setActionError(extractApiErrorMessage(e, t('error.deleteFailed'))); }
@@ -102,7 +106,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
     if (!selectedPool) return;
     try {
       await addTickerToPool(selectedPool.id, ticker);
-      refetchProducts(); invalidatePoolDependents(qc);
+      refetchProducts();
       setTickerSearch(''); setActionError(null);
     }
     catch (e) { setActionError(extractApiErrorMessage(e, t('error.saveFailed'))); }
@@ -113,7 +117,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
     if (!selectedPool) return;
     try {
       await removeTickerFromPool(selectedPool.id, ticker);
-      refetchProducts(); invalidatePoolDependents(qc);
+      refetchProducts();
       setActionError(null);
     }
     catch (e) { setActionError(extractApiErrorMessage(e, t('error.saveFailed'))); }
@@ -273,7 +277,8 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
 function AccountAssignmentManager({ portfolioId }: { portfolioId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const qc = useQueryClient();
+  // Refreshes the broker list, cached under ['brokers', pid] and ['brokers', 'all'].
+  const updateBrokerPortfoliosAPI = useUpdateBrokerPortfolios();
   const { data: allAccounts = [], isLoading } = useAllBrokers();
   const pid = Number(portfolioId);
   const [saving, setSaving] = useState<number | null>(null);
@@ -287,8 +292,6 @@ function AccountAssignmentManager({ portfolioId }: { portfolioId: string }) {
       : [...acc.portfolio_ids, pid];
     try {
       await updateBrokerPortfoliosAPI(acc.id, newIds);
-      // The broker list is cached under ['brokers', pid] and ['brokers', 'all']
-      qc.invalidateQueries({ queryKey: ['brokers'] });
     } finally {
       setSaving(null);
     }

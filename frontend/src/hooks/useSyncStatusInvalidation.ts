@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import type { QueryKey } from '@tanstack/react-query';
+import { invalidateKeys } from '../api/invalidation';
 
 /**
  * Invalidates the given query keys as soon as a background sync's `finished_at`
@@ -11,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
  * growth/inflation sync, now also used for the country-performance sync).
  */
 export function useSyncStatusInvalidation(
-  finishedAt: string | null | undefined, queryKeys: string[][],
+  finishedAt: string | null | undefined, queryKeys: QueryKey[],
 ): void {
   const qc = useQueryClient();
   const lastSyncRef = useRef<string | null>(null);
@@ -25,7 +27,7 @@ export function useSyncStatusInvalidation(
     }
     if (finished !== lastSyncRef.current) {
       lastSyncRef.current = finished;
-      queryKeys.forEach((key) => qc.invalidateQueries({ queryKey: key }));
+      invalidateKeys(qc, queryKeys);
     }
   }, [qc, finishedAt, JSON.stringify(queryKeys)]);
 }

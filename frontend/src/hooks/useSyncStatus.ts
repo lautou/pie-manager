@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from '@tanstack/react-query';
-import apiClient from '../api/client';
+import { fetchSyncStatus } from '../api/admin';
+import { qk } from '../api/queryKeys';
 import type { SyncStatus } from '../types';
 
 export type { SyncStatus };
 
-async function fetchSyncStatus(): Promise<SyncStatus> {
-  const { data } = await apiClient.get('/api/admin/sync-status');
-  return data;
-}
-
 export function useSyncStatus() {
   return useQuery<SyncStatus>({
-    queryKey: ['sync-status'],
+    queryKey: qk.syncStatus(),
     queryFn: fetchSyncStatus,
     refetchInterval: 60_000,   // poll every 60 s
     staleTime: 30_000,

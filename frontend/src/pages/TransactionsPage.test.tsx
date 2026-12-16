@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -127,7 +127,7 @@ const mockTransaction = makeTransaction({
   total_amount_eur: -1363,
 });
 
-const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 
 import TransactionsPage from './TransactionsPage';
@@ -414,7 +414,7 @@ describe('TransactionsPage', () => {
     // The component derives available currencies from whatever the server returns.
     const txAccount1USD = { ...mockTransaction, id: 1, account_id: 1, currency: 'USD' };
     mockUseAccounts.mockReturnValue({
-      data: [mockAccount, { id: 2, portfolio_id: 1, name: 'BourseDir', currency: 'EUR' }],
+      data: [mockAccount, makeBroker({ id: 2, name: 'BourseDir', currency: 'EUR' })],
     });
     // When no account selected, server returns both
     mockUseTransactions.mockReturnValue(queryResult([txAccount1USD, { ...mockTransaction, id: 2, account_id: 2, currency: 'JPY' }]));
@@ -430,7 +430,7 @@ describe('TransactionsPage', () => {
     // When switching accounts, currencyFilter is reset to '' unconditionally
     const txUSD = { ...mockTransaction, id: 1, account_id: 1, currency: 'USD' };
     mockUseAccounts.mockReturnValue({
-      data: [mockAccount, { id: 2, portfolio_id: 1, name: 'BourseDir', currency: 'EUR' }],
+      data: [mockAccount, makeBroker({ id: 2, name: 'BourseDir', currency: 'EUR' })],
     });
     mockUseTransactions.mockReturnValue(queryResult([txUSD]));
     const user = userEvent.setup({ delay: null });

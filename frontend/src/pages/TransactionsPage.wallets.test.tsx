@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeTransaction } from '../../tests/utils/factories';
+import { makeTransaction, makeBroker } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -119,14 +119,14 @@ vi.mock('../api/queries', () => ({
 
 import TransactionsPage from './TransactionsPage';
 
-const multiAccount = {
-  id: 1, portfolio_id: 1, name: 'Broker EUR+USD', currency: 'EUR', cash_currencies: ['USD'], portfolio_ids: [1],
+const multiAccount = makeBroker({
+  id: 1, name: 'Broker EUR+USD', currency: 'EUR', cash_currencies: ['USD'],
   withdrawal_fee_eur: 3, withdrawal_first_free: true,
-};
-const usdAccount = {
-  id: 2, portfolio_id: 1, name: 'Broker USD', currency: 'USD', cash_currencies: null, portfolio_ids: [1],
+});
+const usdAccount = makeBroker({
+  id: 2, name: 'Broker USD', currency: 'USD', cash_currencies: null,
   withdrawal_fee_eur: 3, withdrawal_first_free: false,
-};
+});
 
 async function openDepositForm(user: ReturnType<typeof userEvent.setup>, accountId: string) {
   await user.click(screen.getByText('Nouvelle transaction'));

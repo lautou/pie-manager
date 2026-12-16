@@ -124,52 +124,79 @@ def _contributes_to_ledger(operation: Optional[str]) -> bool:
     return operation != "Attribution"
 
 
+def _before(before_date: Date, before_id: int):
+    """Rows strictly before (before_date, before_id): date < before_date, or same date with
+    a lower id."""
+    return (Transaction.id != before_id) & (
+        (Transaction.date < before_date)
+        | ((Transaction.date == before_date) & (Transaction.id < before_id))
+    )
+
+
+async def _prev_balance(
+    db: AsyncSession, column, scope: list, before_date: Date, before_id: int,
+    ledger_only: tuple = (),
+) -> Optional[float]:
+    """Latest non-null `column` among the rows in `scope` before the pivot. When no row of
+    the ledger comes before the pivot at all, the chain starts here, from 0 (issue #209: a
+    brand-new account, or a backfill dated before an account's first row). When earlier rows
+    exist but none carries a balance (legacy rows recorded before balances were tracked),
+    there is nothing to build on: None, so the row shows "—" instead of a made-up figure.
+    `ledger_only` narrows that "earlier row" check to the rows that belong to the chain."""
+    pivot = _before(before_date, before_id)
+    value = (await db.execute(
+        select(column)
+        .where(*scope, column.isnot(None), pivot)
+        .order_by(Transaction.date.desc(), Transaction.id.desc())
+        .limit(1)
+    )).scalar_one_or_none()
+    if value is not None:
+        return float(value)
+    earlier = (await db.execute(
+        select(Transaction.id).where(*scope, *ledger_only, pivot).limit(1)
+    )).scalar_one_or_none()
+    return 0.0 if earlier is None else None
+
+
+def _ledger_scope(account_id: int, portfolio_id: int) -> list:
+    """The rows of one account's running balance: every row but a free share Attribution,
+    which never carries a balance (see _contributes_to_ledger)."""
+    return [
+        Transaction.account_id == account_id,
+        Transaction.portfolio_id == portfolio_id,
+        Transaction.operation.is_distinct_from("Attribution"),
+    ]
+
+
 async def _prev_balance_eur(
     db: AsyncSession, account_id: int, portfolio_id: int, before_date: Date, before_id: int,
 ) -> Optional[float]:
-    """Latest balance_eur strictly before (before_date, before_id) on this account — i.e.
-    date < before_date, or same date with a lower id. Shared by every "find the running
-    balance to build on top of" lookup in this file (create, fractional siblings, auto-
-    created fees, and update's date-move/backfill paths) — same query shape, only the pivot
-    (date, id) and what the caller does with the result differ."""
-    result = await db.execute(
-        select(Transaction.balance_eur)
-        .where(
-            Transaction.account_id == account_id,
-            Transaction.portfolio_id == portfolio_id,
-            Transaction.balance_eur.isnot(None),
-            Transaction.id != before_id,
-            (Transaction.date < before_date) |
-            ((Transaction.date == before_date) & (Transaction.id < before_id)),
-        )
-        .order_by(Transaction.date.desc(), Transaction.id.desc())
-        .limit(1)
+    """The balance_eur to build on for a row at (before_date, before_id) on this account.
+    Shared by every "find the running balance to build on top of" lookup in this file
+    (create, fractional siblings, auto-created fees, and update's date-move/backfill paths)."""
+    return await _prev_balance(
+        db, Transaction.balance_eur, _ledger_scope(account_id, portfolio_id), before_date, before_id,
     )
-    value = result.scalar_one_or_none()
-    return float(value) if value is not None else None
 
 
 async def _prev_balance_currency(
     db: AsyncSession, account_id: int, portfolio_id: int, currency: str, before_date: Date, before_id: int,
 ) -> Optional[float]:
     """Same as _prev_balance_eur, but for the per-currency balance_currency chain (only
-    relevant for non-EUR transactions, since EUR balance_currency always equals balance_eur)."""
-    result = await db.execute(
-        select(Transaction.balance_currency)
-        .where(
-            Transaction.account_id == account_id,
-            Transaction.portfolio_id == portfolio_id,
-            Transaction.currency == currency,
-            Transaction.balance_currency.isnot(None),
-            Transaction.id != before_id,
-            (Transaction.date < before_date) |
-            ((Transaction.date == before_date) & (Transaction.id < before_id)),
-        )
-        .order_by(Transaction.date.desc(), Transaction.id.desc())
-        .limit(1)
+    relevant for non-EUR transactions, since EUR balance_currency always equals balance_eur).
+    Its ledger holds the rows in that currency whose money moved in that currency (see
+    _tracks_currency_balance, fees included since some are tracked whatever wallet paid
+    them): a USD trade a EUR broker settled in EUR doesn't stop a later USD wallet's chain
+    from starting at 0."""
+    scope = _ledger_scope(account_id, portfolio_id) + [Transaction.currency == currency]
+    moved_currency = (
+        Transaction.cash_currency.is_(None)
+        | (Transaction.cash_currency == currency)
+        | (Transaction.type == "Frais")
     )
-    value = result.scalar_one_or_none()
-    return float(value) if value is not None else None
+    return await _prev_balance(
+        db, Transaction.balance_currency, scope, before_date, before_id, ledger_only=(moved_currency,),
+    )
 
 
 async def _propagate_balance_eur_delta(
@@ -604,11 +631,14 @@ async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: 
             )
 
     else:
-        # Auto-calculate balance_eur when still null (e.g. transaction created before this fix)
+        # Auto-calculate balance_eur when still null (e.g. transaction created before this fix).
+        # Built from the row's new amount, so the delta below must not be added to it again.
+        filled_balance = False
         if tx.balance_eur is None and _contributes_to_ledger(tx.operation):
             prev_balance = await _prev_balance_eur(db, tx.account_id, tx.portfolio_id, tx.date, tx.id)
             if prev_balance is not None:
                 tx.balance_eur = _no_neg_zero(r2(prev_balance + tx.total_amount_eur))
+                filled_balance = True
                 if tx.currency == "EUR" and tx.balance_currency is None:
                     tx.balance_currency = tx.balance_eur
 
@@ -629,8 +659,8 @@ async def update_transaction_core(tx: Transaction, body: TransactionUpdate, db: 
         # cash balance (see _contributes_to_ledger) — skip the whole block, using
         # CURRENT operation (same rigor already applied to tx_type/ticker changes).
         if delta != 0 and _contributes_to_ledger(tx.operation):
-            # Update balance_eur of this transaction itself
-            if tx.balance_eur is not None:
+            # Update balance_eur of this transaction itself, unless just built from its new amount
+            if tx.balance_eur is not None and not filled_balance:
                 tx.balance_eur = _no_neg_zero(r2(tx.balance_eur + delta))
                 if tx.currency == "EUR":
                     tx.balance_currency = tx.balance_eur

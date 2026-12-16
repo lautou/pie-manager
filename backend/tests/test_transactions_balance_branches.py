@@ -80,9 +80,9 @@ async def test_create_transaction_non_eur_balance_currency_not_auto_set(client, 
     data = r.json()
     # balance_eur was auto-calculated (prev + amount)
     assert data["balance_eur"] is not None
-    # balance_currency must NOT be auto-set from balance_eur (non-EUR currency)
-    # It should be None since we didn't provide it
-    assert data["balance_currency"] is None
+    # balance_currency is NOT copied from balance_eur (non-EUR currency): it starts the USD
+    # chain from zero (issue #209), in USD: -5 x 150
+    assert data["balance_currency"] == pytest.approx(-750.0)
 
 
 # ---------------------------------------------------------------------------
@@ -149,9 +149,10 @@ async def test_create_non_eur_transaction_auto_calculates_balance_currency(clien
 @pytest.mark.asyncio
 async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(client, db_session):
     """
-    When no previous transaction of the same currency has a known balance_currency,
-    balance_currency stays null — same behaviour as balance_eur with no prior anchor.
+    When earlier rows of the same currency exist but none has a known balance_currency
+    (legacy data), balance_currency stays null — there is nothing to build on (issue #209).
     """
+    from app.models.transaction import Transaction as TxModel
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
     from app.models.product import Product
@@ -170,6 +171,12 @@ async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(c
 
     db_session.add(Product(ticker="JPYEUR=X", name="JPY/EUR", category="Actif", instrument_type="Cash", currency="JPY"))
     await db_session.flush()
+    db_session.add(TxModel(
+        portfolio_id=uid, account_id=aid, date=date(2025, 1, 1), type="Actif", ticker="JPYEUR=X",
+        currency="JPY", exchange_rate=0.006, quantity=1000.0, unit_price=1.0, unit_price_eur=0.006,
+        total_amount=1000.0, total_amount_eur=6.0, balance_eur=6.0, balance_currency=None,
+    ))
+    await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
@@ -178,7 +185,7 @@ async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(c
         "quantity": 98400.0, "unit_price": 1.0,
     })
     assert r.status_code == 201
-    # No prior JPY balance → balance_currency stays null
+    # Only a legacy JPY row without balance before it → balance_currency stays null
     assert r.json()["balance_currency"] is None
 
 
@@ -1003,7 +1010,7 @@ async def test_update_transaction_no_date_change_non_eur_auto_calc_no_balance_cu
     await db_session.flush()
 
     # Current USD tx with balance_eur=None → on edit (no date change), auto-calc fills balance_eur
-    # but NOT balance_currency (currency != EUR)
+    # and starts the USD chain in USD (no earlier USD row, issue #209), never copying balance_eur
     curr_tx = TxModel(
         portfolio_id=uid, account_id=aid, date=date(2025, 2, 1), type="Actif",
         ticker="AAPL.NEUB2", currency="USD", exchange_rate=0.92,
@@ -1021,8 +1028,8 @@ async def test_update_transaction_no_date_change_non_eur_auto_calc_no_balance_cu
 
     # balance_eur = prev (300) + total_amount_eur (-920) = -620
     assert data["balance_eur"] == pytest.approx(300.0 + (-920.0), abs=0.01)
-    # currency != EUR → balance_currency NOT auto-set → stays None
-    assert data["balance_currency"] is None
+    # currency != EUR → balance_currency is not balance_eur but -1000 USD
+    assert data["balance_currency"] == pytest.approx(-1000.0)
 
 
 # ---------------------------------------------------------------------------
@@ -1074,5 +1081,6 @@ async def test_update_transaction_no_date_change_delta_non_eur_no_balance_curren
     # total_amount_eur was -920, now -150 * 10 * 0.92 = -1380 → delta = -460
     # balance_eur was -920, now -920 + (-460) = -1380
     assert data["balance_eur"] == pytest.approx(-920.0 + (-460.0), abs=0.01)
-    # currency != EUR → balance_currency NOT updated (stays None)
-    assert data["balance_currency"] is None
+    # currency != EUR → balance_currency is never copied from balance_eur; the null USD chain
+    # starts at this first USD row (issue #209), from the edited amount: -150 x 10 USD
+    assert data["balance_currency"] == pytest.approx(-1500.0)

@@ -427,9 +427,10 @@ async def test_active_tickers_include_the_rate_of_every_currency_in_use(db_sessi
 
 
 @pytest.mark.asyncio
-async def test_first_usd_rows_of_a_usd_wallet_start_without_a_running_balance(client, db_session):
-    """A tracked USD fee or fractional execution with no earlier USD row has no balance to
-    build on, even when the EUR chain has one."""
+async def test_first_usd_rows_of_a_usd_wallet_start_the_usd_running_balance(client, db_session):
+    """The first USD rows of an account start the USD chain from zero (issue #209), even when
+    the EUR chain already has a balance: the sale, then its fractional execution, then its
+    tracked USD fee, in id order on the same day."""
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
     await _products(db_session, ("LIQUIDITE.EURO", "EUR", "Cash"), ("STKU.T", "USD", "Action"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.USD", name="c", category="Frais", fee_type="Courtage", currency="USD"))
@@ -445,10 +446,10 @@ async def test_first_usd_rows_of_a_usd_wallet_start_without_a_running_balance(cl
     ))
     assert r.status_code == 201, r.text
     rows = (await db_session.execute(select(Transaction).where(
-        Transaction.account_id == broker.id, Transaction.currency == "USD"))).scalars().all()
+        Transaction.account_id == broker.id, Transaction.currency == "USD").order_by(Transaction.id))).scalars().all()
     for row in rows:
         await db_session.refresh(row)
-    assert {row.balance_currency for row in rows} == {None}
+    assert [row.balance_currency for row in rows] == [200, 301, 300]
     assert {row.cash_currency for row in rows} == {"USD"}
     assert await wallet_balance(db_session, pid, broker.id, "USD") == pytest.approx(200 + 101 - 1)
 

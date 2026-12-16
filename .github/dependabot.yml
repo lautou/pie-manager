@@ -15,6 +15,11 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    ignore:
+      # @patternfly/react-charts 8.x declares every victory-* package as a peer at ^37, so a
+      # victory 38 bump fails `npm ci` with ERESOLVE (#201). Remove once react-charts accepts 38.
+      - dependency-name: "victory-*"
+        versions: [">= 38"]
 
   - package-ecosystem: "docker"
     directory: "/backend"

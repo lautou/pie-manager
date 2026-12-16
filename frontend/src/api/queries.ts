@@ -203,6 +203,23 @@ export function useTransactions(
   });
 }
 
+// The fees linked to one transaction, fetched on their own: the page's list is filtered by
+// ticker/currency, so it can miss them, and an edit form built from a partial list would send
+// fewer fee lines than exist and delete the others. Never cached once the form closes, so a
+// reopened form always starts from the fees as they are now.
+export function useLinkedFees(portfolioId: number | string | undefined, transactionId: number | undefined) {
+  return useQuery<Transaction[]>({
+    queryKey: ['transactions', portfolioId, 'linked-fees', transactionId],
+    queryFn: async () =>
+      (await apiClient.get<Transaction[]>('/api/transactions/', {
+        params: { portfolio_id: portfolioId, linked_transaction_id: transactionId },
+      })).data,
+    enabled: !!portfolioId && transactionId !== undefined,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
 export interface ExecutionItem {
   date: string;
   quantity: number;
@@ -248,6 +265,9 @@ export function invalidatePortfolioQueries(qc: ReturnType<typeof useQueryClient>
   qc.invalidateQueries({ queryKey: ['dashboard', pid] });
   qc.invalidateQueries({ queryKey: ['dashboard', 'daily-holding-values', pid] });
   qc.invalidateQueries({ queryKey: ['tri', pid] });
+  qc.invalidateQueries({ queryKey: ['capital-gains', pid] });
+  qc.invalidateQueries({ queryKey: ['fiscal-current-year-pv', pid] });
+  qc.invalidateQueries({ queryKey: ['pool-allocation', pid] });
   qc.invalidateQueries({ queryKey: ['snapshots'] });
 }
 
@@ -366,6 +386,14 @@ export function useCommitImport() {
 }
 
 // ── Pools ──────────────────────────────────────────────────────────────────
+
+// A pool's composition or target drives the dashboard and holdings pool figures, not just the
+// Admin page's own lists: refresh all of them after any pool or pool-ticker change.
+export function invalidatePoolDependents(qc: ReturnType<typeof useQueryClient>) {
+  for (const key of ['pools', 'pool-products', 'pool-allocation', 'holdings', 'dashboard']) {
+    qc.invalidateQueries({ queryKey: [key] });
+  }
+}
 
 export function usePools(userId: number | string | undefined) {
   return useQuery<Pool[]>({

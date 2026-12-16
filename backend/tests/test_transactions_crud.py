@@ -152,6 +152,25 @@ async def test_list_transactions_date_filter(client):
     assert all(d >= "2025-01-01" for d in dates)
 
 
+@pytest.mark.asyncio
+async def test_list_transactions_linked_transaction_filter(client):
+    """linked_transaction_id returns exactly that transaction's fees, whatever their ticker, so
+    the edit form never builds its fee lines from a ticker-filtered list."""
+    uid = await _create_portfolio(client, "TX-LinkedFilter")
+    aid = await _create_account(client, uid)
+    await _create_product(client, "ETF.LINK1")
+    await _create_product(client, "ETF.LINK2")
+    fees = [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.90}, {"ticker": "FRAIS.TTF.EUR", "amount": 3.60}]
+    first = (await client.post("/api/transactions/", json={**_tx_payload(uid, aid, "ETF.LINK1"), "fees": fees})).json()
+    await client.post("/api/transactions/", json={**_tx_payload(uid, aid, "ETF.LINK2"), "fees": fees[:1]})
+
+    r = await client.get(f"/api/transactions/?portfolio_id={uid}&linked_transaction_id={first['id']}")
+    assert r.status_code == 200
+    assert sorted((t["ticker"], t["linked_transaction_id"]) for t in r.json()) == [
+        ("FRAIS.COURTAGE.EUR", first["id"]), ("FRAIS.TTF.EUR", first["id"]),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Update (PUT)
 # ---------------------------------------------------------------------------

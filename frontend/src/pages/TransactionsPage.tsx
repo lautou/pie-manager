@@ -28,6 +28,7 @@ import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { PencilAltIcon, TrashIcon } from '@patternfly/react-icons';
 import {
   useTransactions,
+  useLinkedFees,
   useBrokers,
   useProducts,
   useDeleteTransaction,
@@ -40,6 +41,7 @@ import EtfCompositionModal from '../components/EtfCompositionModal';
 import { formatEUR, formatEUR3, formatQty as fmtQty, formatNativeCurrency } from '../utils/format';
 import { isWeekendNewYork } from '../utils/commission';
 import { parseNumericInput } from '../utils/numericInput';
+import { executionEur, executionRate, fractionalOrderTotals } from '../utils/fractionalExecutions';
 import { TRANSACTION_TYPES, cashTicker, isCashTicker } from '../utils/transactionConstants';
 import { currencyColors, legendCurrencies } from '../utils/currencyColors';
 import { useTransactionForm, defaultExecRow } from '../hooks/useTransactionForm';
@@ -58,7 +60,8 @@ interface TransactionModalProps {
   isOpen: boolean;
   portfolioId: string;
   editingTx: Transaction | null;
-  linkedFees: Transaction[];
+  /** The edited transaction's fees; undefined if they could not be loaded (left untouched). */
+  linkedFees: Transaction[] | undefined;
   onClose: () => void;
 }
 
@@ -75,6 +78,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
     handleTypeChange, handleTickerChange, handleCurrencyChange, handleAccountChange, handleWalletChange,
     handleSubmit,
   } = useTransactionForm(isOpen, portfolioId, editingTx, linkedFees, onClose);
+  const fractionalTotals = fractionalOrderTotals(form, form.additional_executions);
   // Both rate fields (Actif/Frais/Revenu and Dépôt/Retrait) offer the ECB rate on click
   const ecbRateButton = (
     <EcbRateButton currency={form.currency} date={form.date} onRate={(rate) => setField('exchange_rate', rate)} />
@@ -459,7 +463,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
                   />
                 </div>
                 <div style={{ paddingTop: '1.1rem', minWidth: '70px', fontSize: '0.82rem', color: '#444' }}>
-                  {(Math.abs(form.quantity) * form.unit_price * form.exchange_rate).toFixed(2)}€
+                  {formatEUR(executionEur(form.quantity, form.unit_price, form.exchange_rate))}
                 </div>
                 <div style={{ paddingTop: '1.1rem' }}>
                   <span style={{ fontSize: '0.75rem', color: '#0066CC', fontStyle: 'italic' }}>{t('transactions.firstExec')}</span>
@@ -524,7 +528,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
                     />
                   </div>
                   <div style={{ paddingTop: '1.1rem', minWidth: '70px', fontSize: '0.82rem', color: '#444' }}>
-                    {(Math.abs(exec.quantity) * exec.unit_price * (exec.exchange_rate || 1)).toFixed(2)}€
+                    {formatEUR(executionEur(exec.quantity, exec.unit_price, executionRate(exec, form.exchange_rate)))}
                   </div>
                   <div style={{ paddingTop: '1.1rem' }}>
                     <button
@@ -547,11 +551,10 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
                 style={{ marginTop: '0.25rem', background: '#f0f8ff', border: '1px solid #0066CC', color: '#0066CC', borderRadius: 4, padding: '4px 10px', cursor: 'pointer', fontSize: '0.82rem' }}
               >+ {t('transactions.addExecution')}</button>
               <div style={{ marginTop: '0.5rem', fontSize: '0.82rem', color: '#6A6E73' }}>
-                Total : {(
-                  Math.abs(form.quantity * form.unit_price) +
-                  form.additional_executions.reduce((s, e) => s + Math.abs(e.quantity * e.unit_price), 0)
-                ).toFixed(2)}€ ·{' '}
-                {Math.abs(form.quantity) + form.additional_executions.reduce((s, e) => s + Math.abs(e.quantity), 0)} parts
+                {t('transactions.fractionalTotal', {
+                  amount: formatEUR(fractionalTotals.eur),
+                  count: fractionalTotals.quantity,
+                })}
               </div>
             </div>
         </FormGroup>
@@ -671,6 +674,8 @@ export default function TransactionsPage() {
     account_id: accountIdFilter ? Number(accountIdFilter) : undefined,
     currency: currencyFilter || undefined,
   });
+
+  const linkedFeesQuery = useLinkedFees(portfolioId, editingTx?.id);
 
   const { data: accounts = [] } = useBrokers(portfolioId!);
   const { data: allProducts = [] } = useProducts();
@@ -1002,14 +1007,13 @@ export default function TransactionsPage() {
       )}
 
       {/* Modal */}
-      {isModalOpen && (
+      {/* An edit form waits for the transaction's own fees before it builds its fee lines */}
+      {isModalOpen && (!editingTx || !linkedFeesQuery.isPending) && (
         <TransactionModal
           isOpen={isModalOpen}
           portfolioId={portfolioId!}
           editingTx={editingTx}
-          linkedFees={editingTx
-            ? transactions.filter(tx => tx.linked_transaction_id === editingTx.id)
-            : []}
+          linkedFees={editingTx ? linkedFeesQuery.data : []}
           onClose={handleModalClose}
         />
       )}

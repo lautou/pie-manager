@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 interface AxiosErrorLike {
-  response?: { data?: { detail?: string } };
+  response?: { data?: { detail?: unknown } };
 }
 
 /**
- * Extracts a FastAPI `{detail: "..."}` message from an Axios rejection, falling back to
- * `fallback` when the error has no such shape (network error, non-Axios throw, etc.).
+ * The message to show for a failed action:
+ * - a FastAPI `{detail: "..."}` message from an Axios rejection;
+ * - a request-validation (422) `detail` list, joined;
+ * - otherwise `fallback` (network error, non-Axios throw, etc.). Never an Axios error's own
+ *   message, a generic "Request failed with status code 400".
  */
 export function extractApiErrorMessage(err: unknown, fallback: string): string {
-  return (err as AxiosErrorLike)?.response?.data?.detail ?? fallback;
+  const detail = (err as AxiosErrorLike)?.response?.data?.detail;
+  if (typeof detail === 'string' && detail) return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail.map((d) => (d as { msg?: unknown })?.msg).filter((m) => typeof m === 'string');
+    if (messages.length) return messages.join(' ; ');
+  }
+  return fallback;
 }

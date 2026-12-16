@@ -6,8 +6,12 @@ import { useSyncStatus } from './useSyncStatus';
 
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
-// Query keys that represent live portfolio data (prices, balances, positions)
-export const REFRESH_KEYS = ['dashboard', 'positions', 'accounts-summary', 'snapshots', 'sync-status'];
+// Query keys that represent live portfolio data (prices, balances, positions): everything a
+// price sync changes, including the unrealized gains and the IRR valued at today's prices.
+export const REFRESH_KEYS = [
+  'dashboard', 'holdings', 'accounts-summary', 'capital-gains', 'pool-allocation', 'tri',
+  'snapshots', 'sync-status',
+];
 
 export function useAutoRefresh(portfolioId: string | undefined) {
   const qc = useQueryClient();

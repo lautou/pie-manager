@@ -244,26 +244,42 @@ describe('TaxPage', () => {
     expect(screen.queryByTestId('new-row')).toBeNull();
   });
 
-  // ── Test 10: delete button calls mutate ───────────────────────────────────
-  it('clicking delete button calls deleteMutation.mutate', () => {
-    const mockMutate = vi.fn();
-    mockUseDeleteCarryForward.mockReturnValue({
-      mutate: mockMutate,
-      isPending: false,
-    });
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry],
-      isLoading: false,
-      isError: false,
-    });
-    render(<TaxPage />);
+  // ── Test 10: delete asks for confirmation first ──────────────────────────
+  describe('deleting a carry-forward', () => {
+    function renderWithDelete(mutateAsync: ReturnType<typeof vi.fn>) {
+      mockUseDeleteCarryForward.mockReturnValue({ mutateAsync, isPending: false });
+      mockUseFiscalCarryForwards.mockReturnValue({ data: [activeEntry], isLoading: false, isError: false });
+      render(<TaxPage />);
+      // The Button mock renders a <button> with the trash icon as child text
+      fireEvent.click(screen.getByText('trash'));
+    }
 
-    // The Button mock renders a <button> with the trash icon as child text
-    const deleteBtn = screen.getByText('trash');
-    fireEvent.click(deleteBtn);
-    expect(mockMutate).toHaveBeenCalledWith({
-      id: activeEntry.id,
-      portfolio_id: 1,
+    it('deletes only once confirmed', async () => {
+      const mutateAsync = vi.fn().mockResolvedValue(undefined);
+      renderWithDelete(mutateAsync);
+      expect(mutateAsync).not.toHaveBeenCalled();
+      expect(screen.getByText(`Supprimer le report de moins-value de ${activeEntry.tax_year} ?`)).toBeInTheDocument();
+      fireEvent.click(screen.getByText('Supprimer'));
+      await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ id: activeEntry.id, portfolio_id: 1 }));
+      await waitFor(() => expect(screen.queryByTestId('modal')).not.toBeInTheDocument());
+    });
+
+    it('deletes nothing when cancelled', () => {
+      const mutateAsync = vi.fn();
+      renderWithDelete(mutateAsync);
+      fireEvent.click(screen.getByText('Annuler'));
+      expect(mutateAsync).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
+    });
+
+    it("keeps the dialog open with the backend's error when the delete fails", async () => {
+      renderWithDelete(vi.fn().mockRejectedValue({ response: { data: { detail: 'Entry is locked' } } }));
+      fireEvent.click(screen.getByText('Supprimer'));
+      expect(await screen.findByText('Entry is locked')).toBeInTheDocument();
+      // Cancelling clears the error for the next attempt
+      fireEvent.click(screen.getByText('Annuler'));
+      fireEvent.click(screen.getByText('trash'));
+      expect(screen.queryByText('Entry is locked')).not.toBeInTheDocument();
     });
   });
 
@@ -962,8 +978,11 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
     expect(newRow).toBeInTheDocument();
   });
 
-  it('shows the thrown error message when creating a carry-forward fails', async () => {
-    const mockMutateAsync = vi.fn().mockRejectedValue(new Error('Duplicate entry'));
+  it("shows the backend's error detail when creating a carry-forward fails", async () => {
+    const mockMutateAsync = vi.fn().mockRejectedValue({
+      message: 'Request failed with status code 400',
+      response: { data: { detail: 'Duplicate entry' } },
+    });
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
     mockUseFiscalCarryForwards.mockReturnValue({ data: [], isLoading: false, isError: false });
 
@@ -975,7 +994,6 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
     fireEvent.change(amountInput, { target: { value: '500' } });
     fireEvent.click(screen.getByText('Enregistrer'));
 
-    // err instanceof Error → err.message = 'Duplicate entry' (true branch)
     await rtlWaitFor2(() => expect(screen.getByText('Duplicate entry')).toBeInTheDocument());
   });
 });

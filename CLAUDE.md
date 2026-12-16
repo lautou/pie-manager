@@ -421,11 +421,17 @@ carries `fees: list[FeeLine{ticker, amount}]` (`transaction_service.py`), replac
   rewritten. Prod data holds fees recorded at slightly different rates or roundings, and
   re-saving must keep them byte-identical. The form therefore loads each fee by its own ticker
   and `unit_price` (the native amount, `quantity` is always -1).
+- The edit form fetches the edited row's fees on their own (`useLinkedFees`,
+  `GET /api/transactions/?linked_transaction_id=`), never from the page's list: that list is
+  filtered by ticker/currency, and a form built from it would send `fees: []` and delete the
+  fees it never saw. If they fail to load, the form omits `fees` (left untouched).
 - `update_transaction_core` recomputes derived EUR amounts only when `exchange_rate`,
   `quantity` or `unit_price` actually changed, not merely because they were resent.
 - A broker's `default_fee_tickers` (`PUT /api/brokers/{id}/default-fees`, set in the broker
   modal) pre-fills empty lines on a new trade. The commission estimate only ever fills the EUR
-  courtage/TTF lines. In edit mode, the withdrawal-fee and Revolut FX auto-fills never run.
+  courtage/TTF lines, the TTF at the `ttf_rate` system setting (Configuration générale,
+  `resolveTtfRate`, 0.4% when unset). In edit mode, the withdrawal-fee and Revolut FX
+  auto-fills never run.
 
 Linked fees use dedicated `FRAIS.*` tickers, never the parent's ticker. This was a regression at some point (git history predates the public
 squash, exact commit unknown) — 2024 production data already used dedicated tickers; a
@@ -654,6 +660,12 @@ computed pool membership live and correctly.
 `['dashboard']` query keys, not just refetch its own page-local list. When a screen looks stale
 despite a confirmed-correct backend response, suspect a missing `invalidateQueries` call before
 suspecting the data.
+
+Shared helpers own these lists, so add a new key there rather than at a call site:
+`invalidatePortfolioQueries` (after any transaction change, including realized gains, the
+current-year tax simulation and pool allocation), `invalidatePoolDependents` (after any pool or
+pool-ticker change) and `REFRESH_KEYS` (after a price sync). An invalidated key must match a
+real query key: `['accounts']` and `'positions'` once matched nothing and refreshed nothing.
 
 ## UX design decisions — do not revisit
 

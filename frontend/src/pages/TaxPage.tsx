@@ -2,7 +2,7 @@
 /**
  * FiscalitePage — Moins-values reportables (tax carry-forward tracker).
  *
- * Business rules (relative to the current calendar year — see CURRENT_YEAR below):
+ * Business rules (relative to the current calendar year — see currentYear below):
  *  - EXPIRED:  tax_year is more than EXPIRY_LIMIT years old
  *  - EXPIRING: tax_year is exactly EXPIRY_LIMIT years old (last usable year — warn)
  *  - ACTIVE:   tax_year is EXPIRY_LIMIT years old or newer
@@ -35,24 +35,28 @@ import {
 import { formatEUR, formatDate, formatUnitPrice, localDateStr } from '../utils/format';
 import { computeLossHarvestingPlan, quoteAgeDays, STALE_QUOTE_DAYS } from '../utils/lossHarvesting';
 import { parseNumericInput } from '../utils/numericInput';
+import { extractApiErrorMessage } from '../utils/errors';
+import ConfirmModal from '../components/ConfirmModal';
 import type { FiscalCarryForward, Broker } from '../types';
 import type { FiscalPvDetail, FiscalLossCandidate } from '../api/queries';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
-const CURRENT_YEAR = new Date().getFullYear();
+// Read at call time, not at module load: a tab left open over New Year (or a test that
+// fakes the clock after import) would otherwise keep the previous year.
+const currentYear = (): number => new Date().getFullYear();
 const EXPIRY_LIMIT = 10; // carry-forward expires after 10 years
 
 function isExpired(taxYear: number): boolean {
-  return CURRENT_YEAR - taxYear > EXPIRY_LIMIT;
+  return currentYear() - taxYear > EXPIRY_LIMIT;
 }
 
 function isExpiring(taxYear: number): boolean {
-  return CURRENT_YEAR - taxYear === EXPIRY_LIMIT;
+  return currentYear() - taxYear === EXPIRY_LIMIT;
 }
 
 function isCurrent(taxYear: number): boolean {
-  return taxYear === CURRENT_YEAR;
+  return taxYear === currentYear();
 }
 
 // ── Year selector helpers ─────────────────────────────────────────────────────
@@ -63,7 +67,7 @@ function buildAvailableYears(
 ): number[] {
   const usedYears = new Set(existing.map((e) => e.tax_year));
   const years: number[] = [];
-  const start = CURRENT_YEAR; // current year is enterable (capital gains already realised)
+  const start = currentYear(); // current year is enterable (capital gains already realised)
   const end = Math.min(minYear, 2010);
   for (let y = start; y >= end; y--) {
     if (!usedYears.has(y)) years.push(y);
@@ -89,6 +93,8 @@ function ExistingRow({
 
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(Math.abs(entry.amount_eur));
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const rowStyle: React.CSSProperties = expired
     ? { backgroundColor: '#f5f5f5', color: '#888' }
@@ -98,8 +104,19 @@ function ExistingRow({
 
   const cellStyle: React.CSSProperties = expired ? { color: '#aaa' } : {};
 
-  function handleDelete() {
-    deleteMutation.mutate({ id: entry.id, portfolio_id: portfolioId });
+  async function confirmDelete() {
+    setDeleteError(null);
+    try {
+      await deleteMutation.mutateAsync({ id: entry.id, portfolio_id: portfolioId });
+      setConfirmingDelete(false);
+    } catch (err) {
+      setDeleteError(extractApiErrorMessage(err, t('error.deleteFailed')));
+    }
+  }
+
+  function cancelDelete() {
+    setConfirmingDelete(false);
+    setDeleteError(null);
   }
 
   function startEdit() {
@@ -156,7 +173,7 @@ function ExistingRow({
               fontWeight: 600,
             }}
           >
-            {t('taxation.expiringBadge', { year: CURRENT_YEAR })}
+            {t('taxation.expiringBadge', { year: currentYear() })}
           </span>
         )}
       </Td>
@@ -213,9 +230,18 @@ function ExistingRow({
         <Button icon={<TrashIcon />}
           variant="plain"
           aria-label={t('common.delete')}
-          onClick={handleDelete}
+          onClick={() => setConfirmingDelete(true)}
           isDisabled={deleteMutation.isPending}
          />
+        <ConfirmModal
+          isOpen={confirmingDelete}
+          title={t('common.confirmDeleteTitle')}
+          message={t('taxation.deleteConfirm', { year: entry.tax_year })}
+          isLoading={deleteMutation.isPending}
+          error={deleteError}
+          onConfirm={confirmDelete}
+          onCancel={cancelDelete}
+        />
       </Td>
     </Tr>
   );
@@ -251,7 +277,7 @@ function NewRow({
       onCancel(); // close new row on success
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : t('taxation.creationError');
+        extractApiErrorMessage(err, t('taxation.creationError'));
       setError(msg);
     }
   }
@@ -663,7 +689,7 @@ export default function TaxPage() {
           }}
         >
           <Title headingLevel="h2" size="md" style={{ marginBottom: '0.75rem' }}>
-            {t('taxation.fiscalSimulation', { year: CURRENT_YEAR })}
+            {t('taxation.fiscalSimulation', { year: currentYear() })}
           </Title>
           <div style={{ display: 'grid', gap: '0.4rem', fontSize: '0.95rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 420 }}>
@@ -671,7 +697,7 @@ export default function TaxPage() {
               <strong style={{ color: '#c00' }}>{formatEUR(totalRemaining)}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', maxWidth: 420 }}>
-              <span>{t('taxation.netRealizedGains', { year: CURRENT_YEAR })}</span>
+              <span>{t('taxation.netRealizedGains', { year: currentYear() })}</span>
               <strong style={{ color: pvNetCurrentYear >= 0 ? '#137333' : '#c00' }}>
                 {pvNetCurrentYear >= 0 ? '+' : ''}{formatEUR(pvNetCurrentYear)}
               </strong>
@@ -706,11 +732,11 @@ export default function TaxPage() {
           </div>
           {stockAjuste >= 0 ? (
             <div style={{ marginTop: '0.75rem', padding: '0.5rem', background: '#fff3cd', borderRadius: 4, fontSize: '0.85rem', color: '#856404' }}>
-              {t('taxation.taxableGainsAlert', { amount: formatEUR(stockAjuste), year: CURRENT_YEAR })}
+              {t('taxation.taxableGainsAlert', { amount: formatEUR(stockAjuste), year: currentYear() })}
             </div>
           ) : (
             <div style={{ marginTop: '0.75rem', padding: '0.5rem', background: '#d4edda', borderRadius: 4, fontSize: '0.85rem', color: '#155724' }}>
-              {t('taxation.lossStockAvailableAlert', { amount: formatEUR(Math.abs(stockAjuste)), year: CURRENT_YEAR })}
+              {t('taxation.lossStockAvailableAlert', { amount: formatEUR(Math.abs(stockAjuste)), year: currentYear() })}
             </div>
           )}
           <div style={{ marginTop: '0.75rem', fontSize: '0.78rem', color: '#6A6E73' }}>

@@ -16,7 +16,7 @@ import {
   usePortfolios, usePortfolio, useCreatePortfolio, useRenamePortfolio, useDeletePortfolio,
   useCreateDemoPortfolio,
   useBrokers, useAccountsSummary, useProducts,
-  useTransactions, useCreateTransaction, useUpdateTransaction, useDeleteTransaction,
+  useTransactions, useLinkedFees, invalidatePoolDependents, useCreateTransaction, useUpdateTransaction, useDeleteTransaction,
   useValidateImport, useCommitImport,
   usePools, usePoolProducts,
   usePrices, useCreatePrice,
@@ -398,7 +398,42 @@ describe('api/queries React Query hooks', () => {
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', 'daily-holding-values', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['tri', '1'] });
+      // A sale changes realized gains and the current-year tax simulation, and any trade a
+      // pool's allocation
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['capital-gains', '1'] });
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['fiscal-current-year-pv', '1'] });
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['pool-allocation', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['snapshots'] });
+    });
+  });
+
+  describe('invalidatePoolDependents', () => {
+    it('refreshes the pool lists and every screen showing pool figures', () => {
+      const qc = new QueryClient();
+      vi.spyOn(qc, 'invalidateQueries');
+      invalidatePoolDependents(qc);
+      for (const key of ['pools', 'pool-products', 'pool-allocation', 'holdings', 'dashboard']) {
+        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [key] });
+      }
+    });
+  });
+
+  describe('useLinkedFees', () => {
+    it('fetches the fees linked to one transaction', async () => {
+      const fee = { id: 9, linked_transaction_id: 5, ticker: 'FRAIS.COURTAGE.EUR' };
+      mockGet.mockResolvedValueOnce({ data: [fee] } as any);
+      const { result } = renderHook(() => useLinkedFees('1', 5), { wrapper: makeWrapper() });
+      await waitFor(() => expect(result.current.isSuccess).toBe(true));
+      expect(mockGet).toHaveBeenCalledWith('/api/transactions/', {
+        params: { portfolio_id: '1', linked_transaction_id: 5 },
+      });
+      expect(result.current.data).toEqual([fee]);
+    });
+
+    it('stays idle without a transaction', () => {
+      const { result } = renderHook(() => useLinkedFees('1', undefined), { wrapper: makeWrapper() });
+      expect(result.current.fetchStatus).toBe('idle');
+      expect(mockGet).not.toHaveBeenCalled();
     });
   });
 

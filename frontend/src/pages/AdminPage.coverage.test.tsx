@@ -6,7 +6,7 @@
  * (line 95 of the old AdminPage) is now covered in SystemAdminPage.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -39,6 +39,7 @@ const mockUsePools = vi.fn();
 const mockUsePoolProducts = vi.fn();
 const mockUseProducts = vi.fn();
 const mockUseAccounts = vi.fn();
+const mockInvalidatePoolDependents = vi.fn();
 
 vi.mock('../api/queries', () => ({
   usePools: (...args: any[]) => mockUsePools(...args),
@@ -51,6 +52,7 @@ vi.mock('../api/queries', () => ({
   deletePool: vi.fn().mockResolvedValue(undefined),
   addTickerToPool: vi.fn().mockResolvedValue(undefined),
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
+  invalidatePoolDependents: (...args: any[]) => mockInvalidatePoolDependents(...args),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
   updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
 }));
@@ -150,36 +152,28 @@ describe('AdminPage — handleAddTicker success path (lines 340 col 58, col 77)'
     await waitForRtl(() => expect(screen.getByText('Paramètres')).toBeInTheDocument());
   }, 10000);
 
-  it('line 346: handleRemoveTicker success path — selectedPool set, removeTickerFromPool resolves', async () => {
-    const { removeTickerFromPool } = await import('../api/queries');
-    vi.mocked(removeTickerFromPool).mockResolvedValue(undefined);
-
-    const mockRefetch = vi.fn();
-    mockUsePoolProducts.mockReturnValue({
-      data: [{ pool_id: 1, ticker: 'AAPL' }],
-      refetch: mockRefetch,
-    });
-
+  async function removeFirstTicker() {
+    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: vi.fn() });
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
+    await user.click(screen.getAllByText('Asie')[0].closest('tr')!);
+    await user.click(screen.getAllByRole('button').find(b => b.textContent === '×')!);
+  }
 
-    // Select pool
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (!row) return;
-    await user.click(row);
+  it('removing a ticker refreshes every screen showing pool figures', async () => {
+    const { removeTickerFromPool } = await import('../api/queries');
+    vi.mocked(removeTickerFromPool).mockResolvedValue(undefined);
+    await removeFirstTicker();
+    expect(removeTickerFromPool).toHaveBeenCalledWith(1, 'AAPL');
+    await waitFor(() => expect(mockInvalidatePoolDependents).toHaveBeenCalled());
+  }, 10000);
 
-    // Click × button to remove ticker
-    const xBtns = screen.getAllByRole('button').filter(b => b.textContent === '×');
-    if (xBtns.length > 0) {
-      await user.click(xBtns[0]);
-      const { waitFor } = await import('@testing-library/react');
-      await waitFor(() => {
-        expect(screen.getByText('Paramètres')).toBeInTheDocument();
-      });
-    } else {
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
+  it('a failed ticker removal shows the API error instead of an unhandled rejection', async () => {
+    const { removeTickerFromPool } = await import('../api/queries');
+    vi.mocked(removeTickerFromPool).mockRejectedValueOnce({ response: { data: { detail: 'Pool locked' } } });
+    await removeFirstTicker();
+    expect(await screen.findByText('Pool locked')).toBeInTheDocument();
+    expect(mockInvalidatePoolDependents).not.toHaveBeenCalled();
   }, 10000);
 });
 

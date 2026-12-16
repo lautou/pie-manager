@@ -67,6 +67,7 @@ async def list_transactions(
     currency: Optional[str] = Query(None),
     date_from: Optional[Date] = Query(None),
     date_to: Optional[Date] = Query(None),
+    linked_transaction_id: Optional[int] = Query(None),
     skip: int = Query(0),
     limit: int = Query(5000),
     db: AsyncSession = Depends(get_db),
@@ -82,6 +83,8 @@ async def list_transactions(
         stmt = stmt.where(Transaction.date >= date_from)
     if date_to:
         stmt = stmt.where(Transaction.date <= date_to)
+    if linked_transaction_id is not None:
+        stmt = stmt.where(Transaction.linked_transaction_id == linked_transaction_id)
     stmt = stmt.order_by(
         Transaction.date.desc(),
         Transaction.id.desc()

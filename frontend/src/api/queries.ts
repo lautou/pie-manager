@@ -486,6 +486,7 @@ export function useEtfComposition(ticker: string | undefined) {
 export function useGrowthIndicator(region: string) {
   return useQuery<RatioIndicator>({
     queryKey: ['macro-growth', region],
+    enabled: !!region, // the pages pick a region once the regions list has loaded (issue #210)
     queryFn: async () =>
       (await apiClient.get<RatioIndicator>('/api/indicators/growth', { params: { region } })).data,
     staleTime: 60 * 60 * 1000, // refreshed once a day server-side
@@ -495,6 +496,7 @@ export function useGrowthIndicator(region: string) {
 export function useInflationIndicator(region: string) {
   return useQuery<RatioIndicator>({
     queryKey: ['macro-inflation', region],
+    enabled: !!region, // the pages pick a region once the regions list has loaded (issue #210)
     queryFn: async () =>
       (await apiClient.get<RatioIndicator>('/api/indicators/inflation', { params: { region } })).data,
     staleTime: 60 * 60 * 1000,
@@ -504,6 +506,7 @@ export function useInflationIndicator(region: string) {
 export function useQuadrant(region: string) {
   return useQuery<QuadrantIndicator>({
     queryKey: ['macro-quadrant', region],
+    enabled: !!region, // the pages pick a region once the regions list has loaded (issue #210)
     queryFn: async () =>
       (await apiClient.get<QuadrantIndicator>('/api/indicators/quadrant', { params: { region } })).data,
     staleTime: 60 * 60 * 1000, // refreshed once a day server-side, same as growth/inflation

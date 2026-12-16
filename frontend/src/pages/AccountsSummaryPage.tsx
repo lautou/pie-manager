@@ -20,6 +20,7 @@ import EtfCompositionModal from '../components/EtfCompositionModal';
 import { PriceSourceBadge, StalePriceBadge } from '../components/PriceBadges';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 import type { AccountPosition, AccountSummary } from '../types';
+import { compareText } from '../utils/compare';
 
 // Fallback colors by account name (used when account.color is not set in DB)
 const ACCOUNT_COLOR_FB: Record<string, string> = {
@@ -135,8 +136,8 @@ function AccountDetailCard({
                 const pctA = computePV(a, cumpMap[a.ticker])?.pvPct ?? -Infinity;
                 const pctB = computePV(b, cumpMap[b.ticker])?.pvPct ?? -Infinity;
                 switch (index as AccColIndex) {
-                  case ACC_COL.ticker:   return a.ticker.localeCompare(b.ticker);
-                  case ACC_COL.name:     return a.product_name.localeCompare(b.product_name);
+                  case ACC_COL.ticker:   return compareText(a.ticker, b.ticker);
+                  case ACC_COL.name:     return compareText(a.product_name, b.product_name);
                   case ACC_COL.totalEur: return a.value_eur - b.value_eur;
                   case ACC_COL.pvEur:    return pvA - pvB;
                   case ACC_COL.pvPct:    return pctA - pctB;
@@ -229,7 +230,7 @@ export default function AccountsSummaryPage() {
   // Sort summaries for the summary table
   const compareSummaries = (a: AccountSummary, b: AccountSummary, index: number): number => {
     switch (index as SummColIndex) {
-      case SUMM_COL.name:      return a.name.localeCompare(b.name);
+      case SUMM_COL.name:      return compareText(a.name, b.name);
       case SUMM_COL.cash:      return a.cash_balance_eur - b.cash_balance_eur;
       case SUMM_COL.positions: return a.positions_value_eur - b.positions_value_eur;
       case SUMM_COL.total:     return a.total_eur - b.total_eur;

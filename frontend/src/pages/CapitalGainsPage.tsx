@@ -14,6 +14,7 @@ import { renderLoadingState, renderErrorState } from '../components/QueryStateGu
 import { useCapitalGains } from '../api/queries';
 import { useColumnSort } from '../hooks/useColumnSort';
 import type { TickerCapitalGains, CapitalGainsEvent } from '../types';
+import { compareText } from '../utils/compare';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -56,7 +57,7 @@ function compareTickers(a: TickerCapitalGains, b: TickerCapitalGains, col: Summa
   /* v8 ignore next -- @preserve */
   const pctB = b.cost_basis_eur !== 0 ? b.unrealized_pv / b.cost_basis_eur : 0;
   switch (col) {
-    case 'ticker':            return a.ticker.localeCompare(b.ticker);
+    case 'ticker':            return compareText(a.ticker, b.ticker);
     case 'cump':              return a.cump - b.cump;
     case 'current_value_eur': return a.current_value_eur - b.current_value_eur;
     case 'cost_basis_eur':    return a.cost_basis_eur - b.cost_basis_eur;
@@ -191,7 +192,7 @@ const EVENT_COLS: { key: EventSortCol }[] = [
 function compareEvents(a: CapitalGainsEvent, b: CapitalGainsEvent, col: EventSortCol): number {
   switch (col) {
     case 'date':           return a.date.localeCompare(b.date);
-    case 'ticker':         return a.ticker.localeCompare(b.ticker);
+    case 'ticker':         return compareText(a.ticker, b.ticker);
     case 'qty_sold':       return a.qty_sold - b.qty_sold;
     case 'cump_at_sell':   return a.cump_at_sell - b.cump_at_sell;
     case 'sell_price_eur': return a.sell_price_eur - b.sell_price_eur;

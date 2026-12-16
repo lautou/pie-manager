@@ -7,6 +7,7 @@
 import type {
   AccountPosition,
   AccountSummary,
+  Broker,
   Dashboard,
   Holding,
   PoolDashboard,
@@ -79,6 +80,32 @@ export function makeAccountSummary(overrides: Partial<AccountSummary> = {}): Acc
     positions: [],
     positions_value_eur: 0,
     total_eur: 0,
+    ...overrides,
+  };
+}
+
+/** A broker (account) as `useBrokers` returns it: EUR, no commission schedule, no ticker
+ *  restriction, no withdrawal fee, no monthly FX allowance, no extra cash currency. */
+export function makeBroker(overrides: Partial<Broker> = {}): Broker {
+  return {
+    id: 1,
+    portfolio_ids: [1],
+    name: 'Test broker',
+    currency: 'EUR',
+    commission_schedule: null,
+    allowed_tickers: null,
+    withdrawal_fee_eur: 0,
+    withdrawal_first_free: false,
+    commission_profile: null,
+    commission_sale_rate: 0,
+    include_fees_in_cump: false,
+    monthly_free_eur: null,
+    above_monthly_rate: 0.01,
+    weekend_rate: null,
+    color: null,
+    is_cto: false,
+    default_fee_tickers: null,
+    cash_currencies: null,
     ...overrides,
   };
 }

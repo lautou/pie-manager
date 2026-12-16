@@ -4,15 +4,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import '../i18n';
-import type { Broker, Product, Transaction } from '../types';
+import type { Product, Transaction } from '../types';
+import { makeBroker } from '../../tests/utils/factories';
 
-const fxBroker: Broker = {
-  id: 1, portfolio_ids: [1], name: 'Broker FX', currency: 'EUR',
-  commission_schedule: null, allowed_tickers: null,
-  withdrawal_fee_eur: 0, withdrawal_first_free: false,
-  commission_profile: null, commission_sale_rate: 0, include_fees_in_cump: false,
-  monthly_free_eur: 0, above_monthly_rate: 0.01, weekend_rate: null, is_cto: false,
-};
+const fxBroker = makeBroker({ name: 'Broker FX', monthly_free_eur: 0 });
 const jpy: Product = {
   ticker: 'JPYEUR=X', name: 'JPY', category: 'Actif', instrument_type: 'Cash',
   currency: 'EUR', is_ttf_eligible: false,

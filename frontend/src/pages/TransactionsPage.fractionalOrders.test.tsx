@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct } from '../../tests/utils/factories';
+import { makeProduct, makeBroker } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -116,7 +116,7 @@ vi.mock('../api/queries', () => ({
   useEtfComposition: () => queryResult(undefined),
 }));
 
-const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 
 import TransactionsPage from './TransactionsPage';
@@ -444,9 +444,9 @@ describe('TransactionsPage — fractional order executions, operation type switc
   it('selecting an account with allowed_tickers filters the ticker options accordingly', async () => {
     // Account with allowed_tickers set → filteredProducts uses allowedSet (lines 313-314)
     // filteredProducts is computed inside TransactionModal when selectedAccount.allowed_tickers is set
-    const accountWithAllowed = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR',
+    const accountWithAllowed = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR',
       allowed_tickers: ['AAPL'], // only AAPL allowed
-      portfolio_ids: [1] };
+    });
     mockUseAccounts.mockReturnValue({ data: [accountWithAllowed] });
     mockUseProducts.mockReturnValue({ data: [mockProduct, makeProduct({ ticker: 'OR', name: 'Or', category: 'Actif', currency: 'EUR' })] });
     mockUseTransactions.mockReturnValue(queryResult([]));

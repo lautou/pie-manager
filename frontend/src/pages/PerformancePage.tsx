@@ -21,7 +21,7 @@ import {
 	Title
 } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
-import { formatEUR, formatUnitPrice, dateToLocalStr } from '../utils/format';
+import { formatEUR, formatUnitPrice, dateToLocalStr, formatNumber } from '../utils/format';
 import { useDailySnapshots, useDailyWithPools, useMonthlySnapshots, useHoldingsAtDate, useTWRR } from '../api/queries';
 import type { TWRRPoint } from '../api/queries';
 import type { DailySnapshot, Holding } from '../types';
@@ -337,14 +337,14 @@ export default function PerformancePage() {
         </GridItem>
         <GridItem span={6}>
           <Card isFullHeight>
-            <CardTitle>TWRR (Time-Weighted Rate of Return)</CardTitle>
+            <CardTitle>{t('performance.twrrTitle')}</CardTitle>
             <CardBody>
               <PeriodGrid
                 values={PERIODS.map((p) => twrrPct(twrr?.total ?? [], p))}
                 timeScale={timeScale}
               />
               <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: '#3E8635' }}>
-                ✅ Mesure fiable — neutralise les flux externes
+                ✅ {t('performance.twrrNote')}
               </div>
             </CardBody>
           </Card>
@@ -476,7 +476,7 @@ export default function PerformancePage() {
                           {poolHoldings.sort((a, b) => b.value_eur - a.value_eur).map((h) => (
                             <Tr key={h.ticker}>
                               <Td><strong><TickerLink ticker={h.ticker} instrumentType={h.instrument_type} onClick={setCompositionTicker} /></strong></Td>
-                              <Td>{h.quantity.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
+                              <Td>{formatNumber(h.quantity, { maximumFractionDigits: 4 })}</Td>
                               <Td>{formatUnitPrice(h.last_price, h.currency || 'EUR')}</Td>
                               <Td>{formatEUR(h.value_eur)}</Td>
                             </Tr>

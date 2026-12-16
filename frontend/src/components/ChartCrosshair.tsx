@@ -6,6 +6,7 @@
  * instead of falling back to Victory's default flyout (verbose legend names, no bullets, no
  * date) — see CLAUDE.md's "Custom drag-to-zoom chart checklist".
  */
+import { formatLocaleDate } from '../utils/format';
 
 export interface ChartCrosshairSeries {
   name: string;
@@ -61,7 +62,7 @@ export default function ChartCrosshair({ crosshair }: ChartCrosshairProps) {
         }}
       >
         <div style={{ marginBottom: 2, fontSize: '0.75rem', color: '#ccc' }}>
-          {crosshair.date.toLocaleDateString('fr-FR')}
+          {formatLocaleDate(crosshair.date)}
         </div>
         {crosshair.series.map((s) => (
           <div key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

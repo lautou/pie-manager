@@ -32,7 +32,7 @@ export default function SyncBadge() {
   const label = sync.status === 'running'
     ? t('syncBadge.syncing')
     : sync.status === 'never'
-    ? 'Jamais synchronisé'
+    ? t('syncBadge.never')
     : t('syncBadge.lastSync', { time: timeLabel });
 
   // Only the "success" tooltip gets the background-sync note: a stale-looking timestamp next

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Card, CardBody, CardTitle,
   Content, ContentVariants,
@@ -13,7 +14,7 @@ import {
 } from '@patternfly/react-charts/victory';
 import { VictoryZoomContainer } from 'victory-zoom-container';
 import type { BrushState } from './IndexChart';
-import { formatEUR } from '../utils/format';
+import { formatEUR, formatLocaleDate } from '../utils/format';
 
 interface PatrimoineChartProps {
   patrimoineData: { x: Date; y: number }[];
@@ -52,6 +53,7 @@ export default function PatrimoineChart({
   makeAxisStyle, clampZoom,
   MIN_ZOOM_PATRIMOINE_MS, CHART_PADDING_LEFT,
 }: PatrimoineChartProps) {
+  const { t } = useTranslation();
   const patrimoineChartRef = useRef<HTMLDivElement>(null);
   const [crosshair, setCrosshair] = useState<CrosshairState>(null);
 
@@ -143,13 +145,13 @@ export default function PatrimoineChart({
     <Card style={{ marginBottom: '1.5rem' }}>
       <CardTitle>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <span>Évolution du patrimoine (€)</span>
+          <span>{t('performance.wealthChart.title')}</span>
           {isManuallyZoomed && (
             <button
               onClick={() => { setZoomPatrimoine(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
               style={{ fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer', border: '1px solid #ccc', borderRadius: 3, background: '#f5f5f5' }}
             >
-              ↺ Réinitialiser zoom
+              ↺ {t('common.resetZoom')}
             </button>
           )}
         </div>
@@ -157,7 +159,7 @@ export default function PatrimoineChart({
       <CardBody style={{ padding: '1rem 1rem 0.5rem' }}>
         {patrimoineData.length === 0 ? (
           <Content>
-            <Content component={ContentVariants.p}>Aucune donnée disponible.</Content>
+            <Content component={ContentVariants.p}>{t('performance.wealthChart.noData')}</Content>
           </Content>
         ) : (
           <div
@@ -217,14 +219,14 @@ export default function PatrimoineChart({
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  <div>{crosshair.date.toLocaleDateString('fr-FR')}</div>
+                  <div>{formatLocaleDate(crosshair.date)}</div>
                   <div style={{ fontWeight: 'bold' }}>{formatEUR(crosshair.value)}</div>
                 </div>
               </>
             )}
             <Chart
-              ariaDesc="Évolution du patrimoine"
-              ariaTitle="Patrimoine"
+              ariaDesc={t('performance.wealthChart.aria')}
+              ariaTitle={t('performance.patrimoine')}
               height={340} width={chartWidth}
               padding={{ bottom: 70, left: 55, right: 10, top: 10 }}
               domain={{ y: [minVal * 0.95, maxVal * 1.02] }}

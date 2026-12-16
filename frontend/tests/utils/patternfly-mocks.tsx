@@ -195,6 +195,7 @@ export const pfCoreStubs = {
   MastheadBrand: Stub,
   MastheadLogo: Stub,
   MastheadMain: Stub,
+  MastheadContent: Stub,
   MastheadToggle: Stub,
   Page: ({ children, sidebar, masthead }: any) => <div>{masthead}{sidebar}{children}</div>,
   SkipToContent: () => null,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 
 import {
   Alert, Button, Card, CardBody, CardTitle,
@@ -128,7 +128,7 @@ export default function SystemAdminPage() {
     setRestoreMsg(null);
     try {
       await restoreBackup(file);
-      setRestoreMsg({ type: 'success', text: 'Restauration réussie. Rechargez la page pour voir les données mises à jour.' });
+      setRestoreMsg({ type: 'success', text: t('systemAdmin.restoreSuccess') });
     } catch (err) {
       setRestoreMsg({ type: 'danger', text: extractApiErrorMessage(err, String(err)) });
     } finally {
@@ -174,19 +174,18 @@ export default function SystemAdminPage() {
 
       {/* ── Synchronisation manuelle ── */}
       <Card style={{ maxWidth: 640, marginBottom: '1.5rem' }}>
-        <CardTitle><SyncAltIcon style={{ marginRight: '0.5rem' }} />Synchronisation des prix</CardTitle>
+        <CardTitle><SyncAltIcon style={{ marginRight: '0.5rem' }} />{t('systemAdmin.priceSyncTitle')}</CardTitle>
         <CardBody>
           <Content style={{ marginBottom: '1rem' }}>
             <Content component={ContentVariants.p}>
-              Les prix sont automatiquement récupérés toutes les 15 minutes via PgQueuer.
-              Utilisez ce bouton uniquement pour forcer une synchronisation immédiate.
+              {t('systemAdmin.priceSyncDescription')}
             </Content>
             {syncStatus && syncStatus.status !== 'never' && (
               <Content component={ContentVariants.small} style={{ color: '#6A6E73' }}>
-                Dernière synchro : {formatSyncDateTime(syncStatus)}
+                {t('syncBadge.lastSync', { time: formatSyncDateTime(syncStatus) })}
                 {syncStatus.failed_tickers.length > 0 && (
                   <span style={{ color: '#E65100', marginLeft: '0.5rem' }}>
-                    — Échec : {syncStatus.failed_tickers.join(', ')}
+                    — {t('systemAdmin.syncFailedTickers', { tickers: syncStatus.failed_tickers.join(', ') })}
                   </span>
                 )}
               </Content>
@@ -210,10 +209,7 @@ export default function SystemAdminPage() {
         <CardBody>
           <Content style={{ marginBottom: '1rem' }}>
             <Content component={ContentVariants.p}>
-              La sauvegarde génère un dump SQL complet de la base de données. La restauration
-              <strong> vide entièrement</strong> la base actuelle avant de tout reconstruire
-              depuis le fichier de sauvegarde — conservez ce fichier à portée de main tant que
-              le succès n'est pas confirmé.
+              <Trans i18nKey="systemAdmin.backupDescription" components={{ strong: <strong /> }} />
             </Content>
           </Content>
 
@@ -263,8 +259,8 @@ export default function SystemAdminPage() {
         isOpen={!!pendingRestoreFile}
         title={t('admin.restore')}
         message={[
-          `Restaurer la base depuis "${pendingRestoreFile?.name ?? ''}" ?`,
-          "ATTENTION : toutes les données actuelles seront supprimées avant même que la restauration ne commence. Si la restauration échoue en cours de route, la base peut rester partiellement vide.",
+          t('systemAdmin.restoreConfirm', { file: pendingRestoreFile?.name ?? '' }),
+          t('systemAdmin.restoreWarning'),
         ]}
         confirmLabel={t('common.confirm')}
         isLoading={isRestoring}
@@ -277,21 +273,17 @@ export default function SystemAdminPage() {
         <CardBody>
           <Content style={{ marginBottom: '1rem' }}>
             <Content component={ContentVariants.p}>
-              Recalcule les snapshots de performance pour tous les utilisateurs
-              sur la plage de dates sélectionnée, en utilisant les prix disponibles
-              dans la base (yfinance + prix manuels). Les prix de l'or saisis
-              manuellement sont préservés.
+              {t('systemAdmin.recomputeDescription')}
             </Content>
           </Content>
 
           <Alert
             variant="info"
             isInline
-            title="Or physique (auCoffre)"
+            title={t('systemAdmin.goldNoteTitle')}
             style={{ marginBottom: '1rem' }}
           >
-            Les prix de l'or non disponibles via Yahoo Finance sont ignorés pour
-            les dates sans prix manuel. Le dernier prix connu est utilisé.
+            {t('systemAdmin.goldNote')}
           </Alert>
 
           <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
@@ -333,17 +325,17 @@ export default function SystemAdminPage() {
                 <>
                   <div style={{ marginBottom: '0.5rem', fontSize: '0.85rem', color: '#6A6E73' }}>
                     {taskStatus.state === 'PENDING'
-                      ? 'En attente de démarrage…'
+                      ? t('systemAdmin.taskPending')
                       : (() => {
                           /* v8 ignore next -- @preserve */
                           const d = taskStatus.date ?? '';
-                          return `Traitement : ${d} (${taskStatus.current}/${taskStatus.total})`;
+                          return t('systemAdmin.taskProgress', { date: d, current: taskStatus.current, total: taskStatus.total });
                         })()}
                   </div>
                   <Progress
                     value={pct}
                     measureLocation={ProgressMeasureLocation.outside}
-                    aria-label="Progression du recalcul"
+                    aria-label={t('systemAdmin.progressAria')}
                   />
                 </>
               )}
@@ -351,7 +343,7 @@ export default function SystemAdminPage() {
                 <Alert variant="success" isInline title={t('admin.snapshotsRegenerated')} />
               )}
               {taskStatus.state === 'FAILURE' && (
-                <Alert variant="danger" isInline title={`Erreur : ${taskStatus.error}`} />
+                <Alert variant="danger" isInline title={t('systemAdmin.taskError', { error: taskStatus.error })} />
               )}
             </div>
           )}

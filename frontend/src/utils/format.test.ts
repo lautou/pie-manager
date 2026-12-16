@@ -2,8 +2,8 @@
 /**
  * Non-regression tests for format.ts utilities.
  *
- * All functions are pure and locale-locked to fr-FR, so output is
- * deterministic regardless of the test environment's regional settings.
+ * Tests run in the default UI language (French), so output is deterministic regardless of
+ * the test environment's regional settings. English formatting: format.locale.test.ts.
  */
 import { describe, it, expect, test } from 'vitest'
 import {

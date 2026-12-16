@@ -80,7 +80,8 @@ vi.mock('@patternfly/react-table', () => ({
   ),
 }));
 
-vi.mock('../utils/format', () => ({
+vi.mock('../utils/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/format')>()),
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
   formatPct1: (val: number, withSign?: boolean) => `${withSign && val > 0 ? '+' : ''}${val.toFixed(1)} %`,
   formatDate: (iso: string) => {

@@ -46,7 +46,8 @@ vi.mock('../components/SyncBadge', () => ({
 }));
 
 // Mock format utils
-vi.mock('../utils/format', () => ({
+vi.mock('../utils/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/format')>()),
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
   formatPct1: (val: number) => `${val.toFixed(1)} %`,
 }));

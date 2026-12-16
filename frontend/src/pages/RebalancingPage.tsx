@@ -107,7 +107,7 @@ export default function RebalancingPage() {
         <CardTitle>
           <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
             <span>{t('rebalancing.simulator')}</span>
-            <ToggleGroup aria-label="Rebalancing mode">
+            <ToggleGroup aria-label={t('rebalancing.modeAria')}>
               <ToggleGroupItem text={t('rebalancing.modes.contribution')} isSelected={rebalMode === 'contribution'}
                 onChange={() => setRebalMode('contribution')} />
               <ToggleGroupItem text={t('rebalancing.modes.hybrid')} isSelected={rebalMode === 'hybrid'}
@@ -145,7 +145,7 @@ export default function RebalancingPage() {
                   onChange={(e) => handleInjectionChange(parseNumericInput(e.target.value))}
                   style={{ width: 120, padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.9rem' }}
                 />
-                <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>+ {formatEUR(dashboard?.liquidity_eur ?? 0)} liquidités</span>
+                <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>{t('rebalancing.plusLiquidity', { amount: formatEUR(dashboard?.liquidity_eur ?? 0) })}</span>
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'flex-end', paddingBottom: '2px' }}>
@@ -185,7 +185,7 @@ export default function RebalancingPage() {
                   min={0}
                   step={0.01}
                   value={commissionPct}
-                  placeholder="ex: 0.1"
+                  placeholder={t('common.example', { value: '0.1' })}
                   onChange={(e) => {
                     const v = parseNumericInput(e.target.value);
                     handleCommissionChange(v, commissionMin);
@@ -203,7 +203,7 @@ export default function RebalancingPage() {
                   min={0}
                   step={0.01}
                   value={commissionMin}
-                  placeholder="ex: 1.00"
+                  placeholder={t('common.example', { value: '1.00' })}
                   onChange={(e) => {
                     const v = parseNumericInput(e.target.value);
                     handleCommissionChange(commissionPct, v);

@@ -32,7 +32,7 @@ import {
   useDeleteCarryForward,
   useBrokers,
 } from '../api/queries';
-import { formatEUR, formatDate, formatUnitPrice, localDateStr } from '../utils/format';
+import { formatEUR, formatDate, formatUnitPrice, localDateStr, formatNumber } from '../utils/format';
 import { computeLossHarvestingPlan, quoteAgeDays, STALE_QUOTE_DAYS } from '../utils/lossHarvesting';
 import { parseNumericInput } from '../utils/numericInput';
 import { extractApiErrorMessage } from '../utils/errors';
@@ -344,7 +344,7 @@ function NewRow({
 function DisposalTable({ rows }: { rows: FiscalPvDetail[] }) {
   const { t } = useTranslation();
   return (
-    <Table aria-label="Détail des cessions" variant="compact" style={{ marginTop: '0.5rem' }}>
+    <Table aria-label={t('taxation.disposalsDetail')} variant="compact" style={{ marginTop: '0.5rem' }}>
       <Thead>
         <Tr>
           <Th>{t('capitalGains.eventDate')}</Th>
@@ -361,7 +361,7 @@ function DisposalTable({ rows }: { rows: FiscalPvDetail[] }) {
             <Td>{formatDate(d.date)}</Td>
             <Td><strong>{d.ticker}</strong></Td>
             <Td>{d.product_name}</Td>
-            <Td>{d.qty_sold.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
+            <Td>{formatNumber(d.qty_sold, { maximumFractionDigits: 4 })}</Td>
             <Td>
               {formatUnitPrice(d.sell_price, d.sell_currency)}
               {/* Converted at the broker's own rate, so an exact figure, not an estimate. */}
@@ -420,7 +420,7 @@ function LossHarvestingSection({
           {t('taxation.lossHarvestingEmpty')}
         </p>
       ) : (
-        <Table aria-label="Positions en moins-value latente" variant="compact">
+        <Table aria-label={t('taxation.lossHarvestingTitle')} variant="compact">
           <Thead>
             <Tr>
               <Th>{t('capitalGains.ticker')}</Th>
@@ -439,7 +439,7 @@ function LossHarvestingSection({
                 <Td><strong>{c.ticker}</strong></Td>
                 <Td>{c.product_name}</Td>
                 <Td>{brokersById.get(c.account_id)?.name ?? c.account_id}</Td>
-                <Td>{c.qty_held.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
+                <Td>{formatNumber(c.qty_held, { maximumFractionDigits: 4 })}</Td>
                 <Td>{formatEUR(c.cump)}</Td>
                 <Td><QuoteCell candidate={c} /></Td>
                 <Td>{formatEUR(c.current_value_eur)}</Td>
@@ -487,7 +487,7 @@ function LossHarvestingPlanSection({
         {t('taxation.planFractionable')}
       </label>
 
-      <Table aria-label="Recommandation vente puis rachat" variant="compact">
+      <Table aria-label={t('taxation.planTitle')} variant="compact">
         <Thead>
           <Tr>
             <Th>{t('capitalGains.ticker')}</Th>
@@ -504,7 +504,7 @@ function LossHarvestingPlanSection({
               <Td><strong>{line.ticker}</strong></Td>
               <Td>{line.product_name}</Td>
               <Td>{brokersById.get(line.account_id)?.name ?? line.account_id}</Td>
-              <Td>{line.qty.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
+              <Td>{formatNumber(line.qty, { maximumFractionDigits: 4 })}</Td>
               {/* Every plan line comes from a candidate, so the lookup always hits. */}
               <Td><QuoteCell candidate={candidatesByKey.get(lineKey(line.account_id, line.ticker))!} /></Td>
               <Td><span style={{ color: '#c00', fontWeight: 500 }}>{formatEUR(-line.estimated_loss)}</span></Td>
@@ -601,7 +601,7 @@ export default function TaxPage() {
         {t('taxation.trackingInfo')}
       </p>
 
-      <Table aria-label="Moins-values reportables">
+      <Table aria-label={t('taxation.carryForwardTable')}>
         <Thead>
           <Tr>
             <Th>{t('taxation.year')}</Th>

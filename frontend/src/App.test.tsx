@@ -327,7 +327,7 @@ describe('App', () => {
     expect(window.innerWidth).toBeLessThan(1200);
     const user = userEvent.setup({ delay: null });
     render(<App />);
-    const toggle = document.querySelector('[aria-label="Toggle sidebar"]') as HTMLButtonElement;
+    const toggle = document.querySelector('[aria-label="Afficher ou masquer le menu"]') as HTMLButtonElement;
     const sidebar = document.querySelector('[data-testid="sidebar"]') as HTMLElement;
     expect(toggle).toBeInTheDocument();
     // Starts open — also pushes the main content aside (issue #118 follow-up: PatternFly's

@@ -4,6 +4,7 @@
  */
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
 	Alert,
 	Button,
@@ -40,16 +41,17 @@ import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { useBrokerCrud } from '../hooks/useBrokerCrud';
 import { useCommissionEditor } from '../hooks/useCommissionEditor';
 import { extractApiErrorMessage } from '../utils/errors';
+import { valueLabel } from '../utils/valueLabels';
 
 // ── Broker Manager ─────────────────────────────────────────────────────────
 
 // ── Commission Manager (includes broker CRUD) ─────────────────────────────
 
-function formatScheduleSummary(schedule: CommissionTier[] | null): string {
+function formatScheduleSummary(schedule: CommissionTier[] | null, t: TFunction): string {
   if (!schedule || schedule.length === 0) return '—';
-  if (schedule.length === 1 && schedule[0].type === 'flat') return `Fixe ${schedule[0].value.toFixed(2)} €`;
+  if (schedule.length === 1 && schedule[0].type === 'flat') return t('brokers.commission.flatSummary', { amount: schedule[0].value.toFixed(2) });
   const example = computeCommission(700, schedule);
-  return `${schedule.length} tranches — ex. 700€ → ${example.toFixed(2)} €`;
+  return t('brokers.commission.tiersSummary', { count: schedule.length, example: example.toFixed(2) });
 }
 
 function CommissionManager() {
@@ -179,13 +181,13 @@ function CommissionManager() {
             <th style={accTh('name')} onClick={() => toggleAcc('name')}>{t('common.broker')}{accInd('name')}</th>
             <th style={{ ...thSt, whiteSpace: 'nowrap', color: '#6A6E73' }}>{t('brokers.fields.currency')}</th>
             <th style={{ ...thSt, textAlign: 'center' as const }} title={t('brokers.fields.isCtoHelp')}>{t('brokers.fields.isCto')}</th>
-            <th style={thSt}>Commission achat</th>
-            <th style={thSt}>Comm. vente %</th>
+            <th style={thSt}>{t('brokers.commission.buy')}</th>
+            <th style={thSt}>{t('brokers.commission.salePct')}</th>
             <th style={{ ...thSt, textAlign: 'center' as const }}>
-              <span title="Si coché : le courtage payé est inclus dans le coût de revient (CUMP/PRU). Si décoché : le CUMP est calculé sur le prix d'exécution seul, sans frais.">Frais dans CUMP ℹ️</span>
+              <span title={t('brokers.commission.feesInCumpHelp')}>{t('brokers.commission.feesInCump')} ℹ️</span>
             </th>
-            <th style={thSt}>Produits autorisés</th>
-            <th style={{ ...thSt, textAlign: 'left' as const }} title="Frais de change avec plafond mensuel gratuit">Change FX ℹ️</th>
+            <th style={thSt}>{t('brokers.commission.allowedProducts')}</th>
+            <th style={{ ...thSt, textAlign: 'left' as const }} title={t('brokers.fx.help')}>{t('brokers.fx.title')} ℹ️</th>
             <th style={{ padding: '6px 8px', borderBottom: '1px solid #ddd' }}></th>
           </tr>
         </thead>
@@ -198,7 +200,7 @@ function CommissionManager() {
               <td style={{ ...tdSt, fontWeight: 500 }}>{acc.name}</td>
               <td style={{ ...tdSt, fontFamily: 'monospace', fontSize: '0.85rem' }}>{acc.currency}</td>
               <td style={{ ...tdSt, textAlign: 'center' as const }}>{acc.is_cto ? '✓' : ''}</td>
-              <td style={{ ...tdSt, color: '#6A6E73', fontSize: '0.85rem' }}>{formatScheduleSummary(acc.commission_schedule)}</td>
+              <td style={{ ...tdSt, color: '#6A6E73', fontSize: '0.85rem' }}>{formatScheduleSummary(acc.commission_schedule, t)}</td>
               <td style={{ ...tdSt, fontSize: '0.85rem' }}>
                 {acc.commission_sale_rate > 0 ? (
                   <input type="number" min={0} step={0.001} value={acc.commission_sale_rate}
@@ -208,13 +210,13 @@ function CommissionManager() {
                         await putCommissionSaleRate(acc.id, parseFloat(e.target.value) || 0);
                         setRowActionError(null);
                       } catch (err) {
-                        setRowActionError(extractApiErrorMessage(err, 'Erreur lors de la mise à jour du taux de vente'));
+                        setRowActionError(extractApiErrorMessage(err, t('brokers.commission.saleRateError')));
                       }
                     }}
                     style={{ width: '70px', padding: '2px 6px', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.85rem' }}
-                    title={`${(acc.commission_sale_rate * 100).toFixed(1)}% sur les ventes`} />
+                    title={t('brokers.commission.saleRateTitle', { rate: (acc.commission_sale_rate * 100).toFixed(1) })} />
                 ) : acc.commission_schedule ? (
-                  <span style={{ color: '#6A6E73', fontSize: '0.82rem', fontStyle: 'italic' }} title="Même tarif qu'à l'achat">= achat</span>
+                  <span style={{ color: '#6A6E73', fontSize: '0.82rem', fontStyle: 'italic' }} title={t('brokers.commission.sameAsBuyHelp')}>{t('brokers.commission.sameAsBuy')}</span>
                 ) : <span style={{ color: '#aaa' }}>—</span>}
                 {acc.commission_sale_rate > 0 && (
                   <span style={{ marginLeft: 4, fontSize: '0.78rem', color: '#6A6E73' }}>({(acc.commission_sale_rate * 100).toFixed(1)}%)</span>
@@ -222,26 +224,26 @@ function CommissionManager() {
               </td>
               <td style={{ ...tdSt, textAlign: 'center' as const }}>
                 <input type="checkbox" checked={acc.include_fees_in_cump}
-                  title={acc.include_fees_in_cump ? 'Courtage inclus dans le CUMP' : 'Courtage exclu du CUMP'}
+                  title={acc.include_fees_in_cump ? t('brokers.commission.feesIncluded') : t('brokers.commission.feesExcluded')}
                   onChange={async () => {
                     try {
                       await putIncludeFeesInCump(acc.id, !acc.include_fees_in_cump);
                       setRowActionError(null);
                     } catch (err) {
-                      setRowActionError(extractApiErrorMessage(err, 'Erreur lors de la mise à jour du CUMP'));
+                      setRowActionError(extractApiErrorMessage(err, t('brokers.commission.cumpError')));
                     }
                   }}
                   style={{ width: 16, height: 16, cursor: 'pointer' }} />
               </td>
               <td style={{ ...tdSt, color: '#6A6E73', fontSize: '0.85rem' }}>
-                {acc.allowed_tickers ? <span title={acc.allowed_tickers.join(', ')}>{acc.allowed_tickers.length} produit{acc.allowed_tickers.length > 1 ? 's' : ''}</span> : <em>Tous</em>}
+                {acc.allowed_tickers ? <span title={acc.allowed_tickers.join(', ')}>{t('brokers.commission.productCount', { count: acc.allowed_tickers.length })}</span> : <em>{t('common.all')}</em>}
               </td>
               <td style={{ ...tdSt, fontSize: '0.82rem' }}>
                 {acc.monthly_free_eur !== null ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span>{acc.monthly_free_eur}€/mois gratuits</span>
-                    <span style={{ color: '#6A6E73' }}>au-delà: {(acc.above_monthly_rate * 100).toFixed(2)}%</span>
-                    {acc.weekend_rate !== null && <span style={{ color: '#6A6E73' }}>week-end: {(acc.weekend_rate * 100).toFixed(2)}%</span>}
+                    <span>{t('brokers.fx.freeMonthly', { amount: acc.monthly_free_eur })}</span>
+                    <span style={{ color: '#6A6E73' }}>{t('brokers.fx.above', { rate: (acc.above_monthly_rate * 100).toFixed(2) })}</span>
+                    {acc.weekend_rate !== null && <span style={{ color: '#6A6E73' }}>{t('brokers.fx.weekend', { rate: (acc.weekend_rate * 100).toFixed(2) })}</span>}
                   </div>
                 ) : <span style={{ color: '#aaa' }}>—</span>}
               </td>
@@ -249,18 +251,18 @@ function CommissionManager() {
                 {editingId === acc.id ? (
                   <div style={{ minWidth: 260 }}>
                     <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                      <Button size="sm" variant={editMode === 'commission' ? 'primary' : 'tertiary'} onClick={() => { setEditMode('commission'); setTiers(tiersFromSchedule(acc.commission_schedule)); }}>Commission</Button>
-                      <Button size="sm" variant={editMode === 'tickers' ? 'primary' : 'tertiary'} onClick={() => { setEditMode('tickers'); setSelectedTickers(acc.allowed_tickers ?? []); setTickerFilterLeft(''); setTickerFilterRight(''); }}>Produits</Button>
-                      <Button size="sm" variant={editMode === 'fx' ? 'primary' : 'tertiary'} onClick={() => { setEditMode('fx'); setFxMonthlyFree(acc.monthly_free_eur != null ? String(acc.monthly_free_eur) : ''); setFxAboveRate(acc.above_monthly_rate > 0 ? String((acc.above_monthly_rate * 100).toFixed(2)) : ''); setFxWeekendRate(acc.weekend_rate != null ? String((acc.weekend_rate * 100).toFixed(2)) : ''); }}>Change FX</Button>
+                      <Button size="sm" variant={editMode === 'commission' ? 'primary' : 'tertiary'} onClick={() => { setEditMode('commission'); setTiers(tiersFromSchedule(acc.commission_schedule)); }}>{t('brokers.commission.tab')}</Button>
+                      <Button size="sm" variant={editMode === 'tickers' ? 'primary' : 'tertiary'} onClick={() => { setEditMode('tickers'); setSelectedTickers(acc.allowed_tickers ?? []); setTickerFilterLeft(''); setTickerFilterRight(''); }}>{t('brokers.commission.productsTab')}</Button>
+                      <Button size="sm" variant={editMode === 'fx' ? 'primary' : 'tertiary'} onClick={() => { setEditMode('fx'); setFxMonthlyFree(acc.monthly_free_eur != null ? String(acc.monthly_free_eur) : ''); setFxAboveRate(acc.above_monthly_rate > 0 ? String((acc.above_monthly_rate * 100).toFixed(2)) : ''); setFxWeekendRate(acc.weekend_rate != null ? String((acc.weekend_rate * 100).toFixed(2)) : ''); }}>{t('brokers.fx.title')}</Button>
                     </div>
                     {editMode === 'commission' ? (
                       <div style={{ marginBottom: 6 }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', marginBottom: 4 }}>
                           <thead>
                             <tr style={{ background: '#f5f5f5' }}>
-                              <th style={{ padding: '4px 6px', textAlign: 'left', borderBottom: '1px solid #ddd', color: '#6A6E73' }}>Jusqu'à (€)</th>
-                              <th style={{ padding: '4px 6px', textAlign: 'left', borderBottom: '1px solid #ddd', color: '#6A6E73' }}>Type</th>
-                              <th style={{ padding: '4px 6px', textAlign: 'left', borderBottom: '1px solid #ddd', color: '#6A6E73' }}>Montant / Taux</th>
+                              <th style={{ padding: '4px 6px', textAlign: 'left', borderBottom: '1px solid #ddd', color: '#6A6E73' }}>{t('brokers.commission.upTo')}</th>
+                              <th style={{ padding: '4px 6px', textAlign: 'left', borderBottom: '1px solid #ddd', color: '#6A6E73' }}>{t('brokers.commission.type')}</th>
+                              <th style={{ padding: '4px 6px', textAlign: 'left', borderBottom: '1px solid #ddd', color: '#6A6E73' }}>{t('brokers.commission.amountOrRate')}</th>
                               <th style={{ padding: '4px 6px', borderBottom: '1px solid #ddd' }}></th>
                             </tr>
                           </thead>
@@ -268,12 +270,12 @@ function CommissionManager() {
                             {tiers.map((tier, i) => (
                               <tr key={i} style={{ borderBottom: '1px solid #f0f0f0' }}>
                                 <td style={{ padding: '3px 4px' }}>
-                                  <input type="number" min={0} step={1} value={tier.up_to} placeholder="Illimité" onFocus={(e) => e.target.select()} onChange={(e) => { const u = [...tiers]; u[i] = { ...u[i], up_to: e.target.value }; setTiers(u); }} style={{ width: '90px', padding: '2px 4px', border: '1px solid #ccc', borderRadius: 3, fontSize: '0.82rem' }} />
+                                  <input type="number" min={0} step={1} value={tier.up_to} placeholder={t('brokers.commission.unlimited')} onFocus={(e) => e.target.select()} onChange={(e) => { const u = [...tiers]; u[i] = { ...u[i], up_to: e.target.value }; setTiers(u); }} style={{ width: '90px', padding: '2px 4px', border: '1px solid #ccc', borderRadius: 3, fontSize: '0.82rem' }} />
                                 </td>
                                 <td style={{ padding: '3px 4px' }}>
                                   <select value={tier.type} onChange={(e) => { const u = [...tiers]; u[i] = { ...u[i], type: e.target.value as 'flat' | 'percent' }; setTiers(u); }} style={{ padding: '2px 4px', border: '1px solid #ccc', borderRadius: 3, fontSize: '0.82rem' }}>
-                                    <option value="flat">Fixe (€)</option>
-                                    <option value="percent">% du montant</option>
+                                    <option value="flat">{t('brokers.commission.flat')}</option>
+                                    <option value="percent">{t('brokers.commission.percent')}</option>
                                   </select>
                                 </td>
                                 <td style={{ padding: '3px 4px' }}>
@@ -289,67 +291,67 @@ function CommissionManager() {
                             ))}
                           </tbody>
                         </table>
-                        <button type="button" onClick={() => setTiers([...tiers, { up_to: '', type: 'flat', value: '' }])} style={{ background: '#f0f8ff', border: '1px solid #0066CC', color: '#0066CC', borderRadius: 4, padding: '3px 10px', cursor: 'pointer', fontSize: '0.78rem' }}>+ Ajouter une tranche</button>
-                        {tiers.length === 0 && <p style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: 4 }}>Grille vide → commission = 0€ pour tous les montants.</p>}
+                        <button type="button" onClick={() => setTiers([...tiers, { up_to: '', type: 'flat', value: '' }])} style={{ background: '#f0f8ff', border: '1px solid #0066CC', color: '#0066CC', borderRadius: 4, padding: '3px 10px', cursor: 'pointer', fontSize: '0.78rem' }}>+ {t('brokers.commission.addTier')}</button>
+                        {tiers.length === 0 && <p style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: 4 }}>{t('brokers.commission.emptyGrid')}</p>}
                       </div>
                     ) : editMode === 'tickers' ? (
                       <div style={{ display: 'flex', gap: 8, marginBottom: 6 }}>
                         {/* Gauche : produits disponibles */}
                         <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <div style={{ fontSize: '0.75rem', color: '#6A6E73', fontWeight: 600 }}>Disponibles</div>
-                          <input value={tickerFilterLeft} onChange={e => setTickerFilterLeft(e.target.value)} placeholder="Filtrer…"
+                          <div style={{ fontSize: '0.75rem', color: '#6A6E73', fontWeight: 600 }}>{t('brokers.tickers.available')}</div>
+                          <input value={tickerFilterLeft} onChange={e => setTickerFilterLeft(e.target.value)} placeholder={t('brokers.tickers.filter')}
                             style={{ width: '100%', padding: '3px 6px', border: '1px solid #ddd', borderRadius: 4, fontSize: '0.82rem', boxSizing: 'border-box' }} />
                           <div style={{ border: '1px solid #ccc', borderRadius: 4, overflowY: 'auto', maxHeight: 220, minHeight: 120, background: '#fafafa' }}>
                             {tickersAvailable.map(p => (
-                              <div key={p.ticker} onClick={() => addTicker(p.ticker)} title={`Clic pour autoriser`}
+                              <div key={p.ticker} onClick={() => addTicker(p.ticker)} title={t('brokers.tickers.clickToAllow')}
                                 style={{ padding: '3px 8px', cursor: 'pointer', fontSize: '0.82rem', fontFamily: 'monospace', borderBottom: '1px solid #f0f0f0', userSelect: 'none' }}>
                                 {p.ticker} <span style={{ color: '#6A6E73', fontFamily: 'sans-serif', fontSize: '0.75rem' }}>{p.name}</span>
                               </div>
                             ))}
                             {tickersAvailable.length === 0 && (
-                              <div style={{ padding: '6px 8px', color: '#aaa', fontSize: '0.8rem' }}>{tickerFilterLeft ? 'Aucun résultat' : 'Tous autorisés'}</div>
+                              <div style={{ padding: '6px 8px', color: '#aaa', fontSize: '0.8rem' }}>{tickerFilterLeft ? t('brokers.tickers.noResult') : t('brokers.tickers.allAllowed')}</div>
                             )}
                           </div>
                           <button type="button" onClick={() => setSelectedTickers(prev => [...prev, ...allProducts.filter(p => !prev.includes(p.ticker)).map(p => p.ticker)])}
                             style={{ fontSize: '0.75rem', padding: '2px 8px', border: '1px solid #ccc', borderRadius: 4, cursor: 'pointer', background: '#f5f5f5', alignSelf: 'flex-start' }}>
-                            Tout autoriser →
+                            {t('brokers.tickers.allowAll')} →
                           </button>
                         </div>
                         {/* Droite : produits autorisés */}
                         <div style={{ flex: 1, minWidth: 180, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                          <div style={{ fontSize: '0.75rem', color: '#0066CC', fontWeight: 600 }}>Autorisés ({selectedTickers.length})</div>
-                          <input value={tickerFilterRight} onChange={e => setTickerFilterRight(e.target.value)} placeholder="Filtrer…"
+                          <div style={{ fontSize: '0.75rem', color: '#0066CC', fontWeight: 600 }}>{t('brokers.tickers.allowed', { count: selectedTickers.length })}</div>
+                          <input value={tickerFilterRight} onChange={e => setTickerFilterRight(e.target.value)} placeholder={t('brokers.tickers.filter')}
                             style={{ width: '100%', padding: '3px 6px', border: '1px solid #ddd', borderRadius: 4, fontSize: '0.82rem', boxSizing: 'border-box' }} />
                           <div style={{ border: '1px solid #ccc', borderRadius: 4, overflowY: 'auto', maxHeight: 220, minHeight: 120, background: '#fafafa' }}>
                             {tickersAllowed.map(p => (
-                              <div key={p.ticker} onClick={() => removeTicker(p.ticker)} title={`Clic pour retirer`}
+                              <div key={p.ticker} onClick={() => removeTicker(p.ticker)} title={t('brokers.tickers.clickToRemove')}
                                 style={{ padding: '3px 8px', cursor: 'pointer', fontSize: '0.82rem', fontFamily: 'monospace', background: '#E7F3FF', borderBottom: '1px solid #f0f0f0', userSelect: 'none' }}>
                                 {p.ticker} <span style={{ color: '#6A6E73', fontFamily: 'sans-serif', fontSize: '0.75rem' }}>{p.name}</span>
                               </div>
                             ))}
-                            {tickersUnknown.filter(t => !tickerFilterRight || t.includes(tickerFilterRight.toUpperCase())).map(t => (
-                              <div key={t} onClick={() => removeTicker(t)} title={`Ticker inconnu — clic pour retirer`}
+                            {tickersUnknown.filter(tk => !tickerFilterRight || tk.includes(tickerFilterRight.toUpperCase())).map(tk => (
+                              <div key={tk} onClick={() => removeTicker(tk)} title={t('brokers.tickers.unknownClickToRemove')}
                                 style={{ padding: '3px 8px', cursor: 'pointer', fontSize: '0.82rem', fontFamily: 'monospace', background: '#FAEAE8', borderBottom: '1px solid #f0f0f0', userSelect: 'none' }}>
-                                {t} <span style={{ color: '#C9190B', fontFamily: 'sans-serif', fontSize: '0.75rem' }}>inconnu</span>
+                                {tk} <span style={{ color: '#C9190B', fontFamily: 'sans-serif', fontSize: '0.75rem' }}>{t('brokers.tickers.unknown')}</span>
                               </div>
                             ))}
                             {selectedTickers.length === 0 && (
-                              <div style={{ padding: '6px 8px', color: '#aaa', fontSize: '0.8rem' }}>Aucun — tous autorisés</div>
+                              <div style={{ padding: '6px 8px', color: '#aaa', fontSize: '0.8rem' }}>{t('brokers.tickers.noneMeansAll')}</div>
                             )}
                           </div>
                           <button type="button" onClick={() => setSelectedTickers([])}
                             style={{ fontSize: '0.75rem', padding: '2px 8px', border: '1px solid #ccc', borderRadius: 4, cursor: 'pointer', background: '#f5f5f5', alignSelf: 'flex-start' }}>
-                            ← Tout retirer
+                            ← {t('brokers.tickers.removeAll')}
                           </button>
                         </div>
                       </div>
                     ) : (
                       <div style={{ fontSize: '0.85rem' }}>
-                        <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginBottom: 8 }}>Laisser vide pour désactiver. Les taux sont en %.</div>
+                        <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginBottom: 8 }}>{t('brokers.fx.emptyToDisable')}</div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 6 }}>
-                          <label>Plafond mensuel gratuit (€)<input type="number" min={0} step={1} value={fxMonthlyFree} placeholder="ex: 1000" onFocus={(e) => e.target.select()} onChange={(e) => setFxMonthlyFree(e.target.value)} style={{ display: 'block', width: '100%', padding: '4px 6px', border: '1px solid #ccc', borderRadius: 4, marginTop: 2 }} /></label>
-                          <label>Taux au-delà du plafond (%)<input type="number" min={0} step={0.01} value={fxAboveRate} placeholder="ex: 1.00" onFocus={(e) => e.target.select()} onChange={(e) => setFxAboveRate(e.target.value)} style={{ display: 'block', width: '100%', padding: '4px 6px', border: '1px solid #ccc', borderRadius: 4, marginTop: 2 }} /></label>
-                          <label>Taux week-end NY (% — vide = idem taux au-delà)<input type="number" min={0} step={0.01} value={fxWeekendRate} placeholder="ex: 1.00" onFocus={(e) => e.target.select()} onChange={(e) => setFxWeekendRate(e.target.value)} style={{ display: 'block', width: '100%', padding: '4px 6px', border: '1px solid #ccc', borderRadius: 4, marginTop: 2 }} /></label>
+                          <label>{t('brokers.fx.monthlyFree')}<input type="number" min={0} step={1} value={fxMonthlyFree} placeholder={t('common.example', { value: '1000' })} onFocus={(e) => e.target.select()} onChange={(e) => setFxMonthlyFree(e.target.value)} style={{ display: 'block', width: '100%', padding: '4px 6px', border: '1px solid #ccc', borderRadius: 4, marginTop: 2 }} /></label>
+                          <label>{t('brokers.fx.aboveRate')}<input type="number" min={0} step={0.01} value={fxAboveRate} placeholder={t('common.example', { value: '1.00' })} onFocus={(e) => e.target.select()} onChange={(e) => setFxAboveRate(e.target.value)} style={{ display: 'block', width: '100%', padding: '4px 6px', border: '1px solid #ccc', borderRadius: 4, marginTop: 2 }} /></label>
+                          <label>{t('brokers.fx.weekendRate')}<input type="number" min={0} step={0.01} value={fxWeekendRate} placeholder={t('common.example', { value: '1.00' })} onFocus={(e) => e.target.select()} onChange={(e) => setFxWeekendRate(e.target.value)} style={{ display: 'block', width: '100%', padding: '4px 6px', border: '1px solid #ccc', borderRadius: 4, marginTop: 2 }} /></label>
                         </div>
                       </div>
                     )}
@@ -360,11 +362,11 @@ function CommissionManager() {
                   </div>
                 ) : (
                   <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <button onClick={() => openEditBroker(acc)} style={{ ...btnSm }} title="Modifier nom/couleur/portfolios">✏️</button>
-                    <button onClick={() => handleDeleteBroker(acc)} style={{ ...btnSm, background: '#FAEAE8', border: '1px solid #C9190B', color: '#C9190B' }} title="Supprimer le broker">🗑</button>
-                    <Button variant="tertiary" size="sm" onClick={() => openEditCommission(acc.id, acc.commission_schedule)}>Commission</Button>
-                    <Button variant="tertiary" size="sm" onClick={() => { setEditingId(acc.id); setEditMode('tickers'); setSelectedTickers(acc.allowed_tickers ?? []); setTickerFilterLeft(''); setTickerFilterRight(''); }}>Produits</Button>
-                    <Button variant="tertiary" size="sm" onClick={() => { setEditingId(acc.id); setEditMode('fx'); setFxMonthlyFree(acc.monthly_free_eur != null ? String(acc.monthly_free_eur) : ''); setFxAboveRate(acc.above_monthly_rate > 0 ? String((acc.above_monthly_rate * 100).toFixed(2)) : ''); setFxWeekendRate(acc.weekend_rate != null ? String((acc.weekend_rate * 100).toFixed(2)) : ''); }}>Change FX</Button>
+                    <button onClick={() => openEditBroker(acc)} style={{ ...btnSm }} title={t('brokers.editHelp')}>✏️</button>
+                    <button onClick={() => handleDeleteBroker(acc)} style={{ ...btnSm, background: '#FAEAE8', border: '1px solid #C9190B', color: '#C9190B' }} title={t('brokers.deleteHelp')}>🗑</button>
+                    <Button variant="tertiary" size="sm" onClick={() => openEditCommission(acc.id, acc.commission_schedule)}>{t('brokers.commission.tab')}</Button>
+                    <Button variant="tertiary" size="sm" onClick={() => { setEditingId(acc.id); setEditMode('tickers'); setSelectedTickers(acc.allowed_tickers ?? []); setTickerFilterLeft(''); setTickerFilterRight(''); }}>{t('brokers.commission.productsTab')}</Button>
+                    <Button variant="tertiary" size="sm" onClick={() => { setEditingId(acc.id); setEditMode('fx'); setFxMonthlyFree(acc.monthly_free_eur != null ? String(acc.monthly_free_eur) : ''); setFxAboveRate(acc.above_monthly_rate > 0 ? String((acc.above_monthly_rate * 100).toFixed(2)) : ''); setFxWeekendRate(acc.weekend_rate != null ? String((acc.weekend_rate * 100).toFixed(2)) : ''); }}>{t('brokers.fx.title')}</Button>
                   </div>
                 )}
               </td>
@@ -444,7 +446,7 @@ function ProductManager() {
       }
       closeModal(); refetch();
     } catch (e) {
-      setFormError(extractApiErrorMessage(e, 'Erreur lors de l\'enregistrement'));
+      setFormError(extractApiErrorMessage(e, t('error.saveError')));
     }
   };
 
@@ -462,7 +464,7 @@ function ProductManager() {
       refetch();
       setProductDeleteTarget(null);
     } catch (e) {
-      setDeleteError({ ticker: productDeleteTarget.ticker, message: extractApiErrorMessage(e, 'Erreur lors de la suppression') });
+      setDeleteError({ ticker: productDeleteTarget.ticker, message: extractApiErrorMessage(e, t('error.deleteError')) });
     } finally { setIsDeletingProduct(false); }
   };
 
@@ -475,7 +477,7 @@ function ProductManager() {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-        <span style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{products.length} produit(s)</span>
+        <span style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{t('configGenerale.productCount', { count: products.length })}</span>
         <Button variant="primary" icon={<PlusCircleIcon />} size="sm" onClick={openAdd}>{t('configGenerale.newProduct')}</Button>
       </div>
       {deleteError && <Alert variant="danger" isInline title={t('error.deleteFailed')} style={{ marginBottom: '0.75rem' }}>{deleteError.message}</Alert>}
@@ -489,7 +491,7 @@ function ProductManager() {
               <th style={{ padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '0.85rem', color: '#6A6E73' }}>{t('configGenerale.fields.type')}</th>
               <th style={thSt('currency')} onClick={() => toggleSort('currency')}>{t('configGenerale.fields.currency')}{ind('currency')}</th>
               <th style={{ padding: '6px 8px', textAlign: 'center', borderBottom: '1px solid #ddd', fontSize: '0.85rem', color: '#6A6E73' }}>
-                <span title="Taxe sur les Transactions Financières — 0,4% à l'achat pour les grandes caps françaises.">TTF ℹ️</span>
+                <span title={t('configGenerale.ttfHelp')}>{t('configGenerale.ttf')} ℹ️</span>
               </th>
               <th style={{ padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '0.85rem', color: '#6A6E73' }}>{t('common.actions')}</th>
             </tr>
@@ -501,11 +503,11 @@ function ProductManager() {
                   <TickerLink ticker={p.ticker} instrumentType={p.instrument_type} onClick={setCompositionTicker} />
                 </td>
                 <td style={tdSt}>{p.name}</td>
-                <td style={tdSt}><span style={{ padding: '2px 8px', borderRadius: 12, fontSize: '0.78rem', background: '#f0f0f0', border: '1px solid #ddd' }}>{p.category}</span></td>
-                <td style={tdSt}>{p.instrument_type || p.fee_type || '—'}</td>
+                <td style={tdSt}><span style={{ padding: '2px 8px', borderRadius: 12, fontSize: '0.78rem', background: '#f0f0f0', border: '1px solid #ddd' }}>{valueLabel(t, 'category', p.category)}</span></td>
+                <td style={tdSt}>{p.instrument_type ? valueLabel(t, 'instrumentType', p.instrument_type) : p.fee_type ? valueLabel(t, 'feeType', p.fee_type) : '—'}</td>
                 <td style={tdSt}>{p.currency}</td>
                 <td style={{ ...tdSt, textAlign: 'center' }}>
-                  <input type="checkbox" aria-label={`TTF éligible ${p.ticker}`} checked={p.is_ttf_eligible}
+                  <input type="checkbox" aria-label={t('configGenerale.ttfEligible', { ticker: p.ticker })} checked={p.is_ttf_eligible}
                     onChange={async () => { await updateProduct(p.ticker, { is_ttf_eligible: !p.is_ttf_eligible }); }}
                     style={{ width: 16, height: 16, cursor: 'pointer' }} />
                 </td>
@@ -515,7 +517,7 @@ function ProductManager() {
                 </td>
               </tr>
             ))}
-            {products.length === 0 && <tr><td colSpan={7} style={{ ...tdSt, color: '#6A6E73', textAlign: 'center' }}>Aucun produit</td></tr>}
+            {products.length === 0 && <tr><td colSpan={7} style={{ ...tdSt, color: '#6A6E73', textAlign: 'center' }}>{t('configGenerale.noProducts')}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -527,19 +529,19 @@ function ProductManager() {
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('configGenerale.fields.ticker')} {modalMode === 'add' && <span style={{ color: '#C9190B' }}>*</span>}</label>
             {modalMode === 'add' ? (
-              <input aria-label={t('configGenerale.fields.ticker')} value={form.ticker} onChange={e => setForm(f => ({ ...f, ticker: e.target.value.toUpperCase() }))} placeholder="Ex: AAPL" style={inputSt} />
+              <input aria-label={t('configGenerale.fields.ticker')} value={form.ticker} onChange={e => setForm(f => ({ ...f, ticker: e.target.value.toUpperCase() }))} placeholder={t('common.example', { value: 'AAPL' })} style={inputSt} />
             ) : (
               <input aria-label={t('configGenerale.fields.ticker')} value={form.ticker} disabled style={{ ...inputSt, background: '#f5f5f5', color: '#6A6E73' }} />
             )}
           </div>
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('configGenerale.fields.name')} <span style={{ color: '#C9190B' }}>*</span></label>
-            <input aria-label={t('configGenerale.fields.name')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Ex: Apple Inc." style={inputSt} />
+            <input aria-label={t('configGenerale.fields.name')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={t('common.example', { value: 'Apple Inc.' })} style={inputSt} />
           </div>
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('configGenerale.fields.category')} <span style={{ color: '#C9190B' }}>*</span></label>
             <select aria-label={t('configGenerale.fields.category')} value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value, instrument_type: '', fee_type: '' }))} style={inputSt}>
-              {PRODUCT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              {PRODUCT_CATEGORIES.map(c => <option key={c} value={c}>{valueLabel(t, 'category', c)}</option>)}
             </select>
           </div>
           {form.category === 'Actif' && (
@@ -547,7 +549,7 @@ function ProductManager() {
               <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('configGenerale.fields.instrumentType')}</label>
               <select aria-label={t('configGenerale.fields.instrumentType')} value={form.instrument_type} onChange={e => setForm(f => ({ ...f, instrument_type: e.target.value }))} style={inputSt}>
                 <option value="">—</option>
-                {INSTRUMENT_TYPES.map(it => <option key={it} value={it}>{it}</option>)}
+                {INSTRUMENT_TYPES.map(it => <option key={it} value={it}>{valueLabel(t, 'instrumentType', it)}</option>)}
               </select>
             </div>
           )}
@@ -556,13 +558,13 @@ function ProductManager() {
               <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('configGenerale.fields.feeType')}</label>
               <select aria-label={t('configGenerale.fields.feeType')} value={form.fee_type} onChange={e => setForm(f => ({ ...f, fee_type: e.target.value }))} style={inputSt}>
                 <option value="">—</option>
-                {FEE_TYPES.map(ft => <option key={ft} value={ft}>{ft}</option>)}
+                {FEE_TYPES.map(ft => <option key={ft} value={ft}>{valueLabel(t, 'feeType', ft)}</option>)}
               </select>
             </div>
           )}
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{t('configGenerale.fields.currency')} <span style={{ color: '#C9190B' }}>*</span></label>
-            <input aria-label={t('configGenerale.fields.currency')} value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))} placeholder="Ex: EUR" style={inputSt} />
+            <input aria-label={t('configGenerale.fields.currency')} value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))} placeholder={t('common.example', { value: 'EUR' })} style={inputSt} />
           </div>
           {formError && <div style={{ color: '#C9190B', fontSize: '0.85rem' }}>{formError}</div>}
         </div>
@@ -612,19 +614,19 @@ function RegionManager() {
       items={regions}
       emptyForm={EMPTY_REGION_FORM}
       codeLabel={t('indicators.regionCode')}
-      codePlaceholder="Ex: de"
+      codePlaceholder={t('common.example', { value: 'de' })}
       codeValidationMessage={t('indicators.validation.codeRequired')}
       fields={[
-        { key: 'label', label: t('indicators.regionLabel'), placeholder: 'Ex: Allemagne', validationMessage: t('indicators.validation.labelRequired') },
-        { key: 'equity_label', label: t('indicators.regionEquityLabel'), placeholder: 'Ex: DAX 40', validationMessage: t('indicators.validation.equityLabelRequired') },
-        { key: 'equity_ticker', label: t('indicators.tickerEquity'), placeholder: 'Ex: ^GDAXI', monospace: true, validationMessage: t('indicators.validation.equityTickerRequired') },
-        { key: 'bond_label', label: t('indicators.regionBondLabel'), placeholder: 'Ex: Bund 10 ans', validationMessage: t('indicators.validation.bondLabelRequired') },
-        { key: 'bond_ticker', label: t('indicators.tickerBond'), placeholder: 'Ex: BUND', monospace: true, validationMessage: t('indicators.validation.bondTickerRequired') },
+        { key: 'label', label: t('indicators.regionLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.germany') }), validationMessage: t('indicators.validation.labelRequired') },
+        { key: 'equity_label', label: t('indicators.regionEquityLabel'), placeholder: t('common.example', { value: 'DAX 40' }), validationMessage: t('indicators.validation.equityLabelRequired') },
+        { key: 'equity_ticker', label: t('indicators.tickerEquity'), placeholder: t('common.example', { value: '^GDAXI' }), monospace: true, validationMessage: t('indicators.validation.equityTickerRequired') },
+        { key: 'bond_label', label: t('indicators.regionBondLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.bund') }), validationMessage: t('indicators.validation.bondLabelRequired') },
+        { key: 'bond_ticker', label: t('indicators.tickerBond'), placeholder: t('common.example', { value: 'BUND' }), monospace: true, validationMessage: t('indicators.validation.bondTickerRequired') },
       ]}
       modalOrder={['label', 'equity_ticker', 'equity_label', 'bond_ticker', 'bond_label']}
       validationOrder={['label', 'equity_ticker', 'bond_ticker', 'equity_label', 'bond_label']}
       ariaNoun=""
-      countLabel={`${regions.length} région(s)`}
+      countLabel={t('indicators.regionCount', { count: regions.length })}
       newLabel={t('indicators.newRegion')}
       editLabel={t('indicators.editRegion')}
       emptyLabel={t('indicators.noRegions')}
@@ -658,21 +660,21 @@ function MarketCountryManager() {
       items={countries}
       emptyForm={EMPTY_COUNTRY_FORM}
       codeLabel={t('marketPerformance.countryCode')}
-      codePlaceholder="Ex: de"
+      codePlaceholder={t('common.example', { value: 'de' })}
       codeValidationMessage={t('marketPerformance.validation.codeRequired')}
       fields={[
-        { key: 'label', label: t('marketPerformance.countryLabel'), placeholder: 'Ex: Allemagne', validationMessage: t('marketPerformance.validation.labelRequired') },
-        { key: 'index_label', label: t('marketPerformance.indexLabel'), placeholder: 'Ex: DAX 40', validationMessage: t('marketPerformance.validation.indexLabelRequired') },
-        { key: 'index_ticker', label: t('marketPerformance.indexTicker'), placeholder: 'Ex: ^GDAXI', monospace: true, validationMessage: t('marketPerformance.validation.indexTickerRequired') },
-        { key: 'currency', label: t('marketPerformance.currency'), placeholder: 'Ex: EUR', monospace: true, transform: (v) => v.toUpperCase(), validationMessage: t('marketPerformance.validation.currencyRequired') },
+        { key: 'label', label: t('marketPerformance.countryLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.germany') }), validationMessage: t('marketPerformance.validation.labelRequired') },
+        { key: 'index_label', label: t('marketPerformance.indexLabel'), placeholder: t('common.example', { value: 'DAX 40' }), validationMessage: t('marketPerformance.validation.indexLabelRequired') },
+        { key: 'index_ticker', label: t('marketPerformance.indexTicker'), placeholder: t('common.example', { value: '^GDAXI' }), monospace: true, validationMessage: t('marketPerformance.validation.indexTickerRequired') },
+        { key: 'currency', label: t('marketPerformance.currency'), placeholder: t('common.example', { value: 'EUR' }), monospace: true, transform: (v) => v.toUpperCase(), validationMessage: t('marketPerformance.validation.currencyRequired') },
       ]}
       validationOrder={['label', 'index_ticker', 'currency', 'index_label']}
       // "pays" distinguishes these from RegionManager's bare "Modifier fr"/"Supprimer fr" —
       // both managers can have a row with the same code (e.g. "fr"), which made their
       // aria-labels collide on the same page until this was caught in a real browser check
       // (unit tests used non-overlapping fixture codes, hiding it).
-      ariaNoun="pays"
-      countLabel={`${countries.length} pays`}
+      ariaNoun={t('configGenerale.ariaNoun.country')}
+      countLabel={t('configGenerale.countryCount', { count: countries.length })}
       newLabel={t('marketPerformance.newCountry')}
       editLabel={t('marketPerformance.editCountry')}
       emptyLabel={t('marketPerformance.noCountries')}
@@ -706,20 +708,20 @@ function SectorManager() {
       items={sectors}
       emptyForm={EMPTY_SECTOR_FORM}
       codeLabel={t('sectorPerformance.sectorCode')}
-      codePlaceholder="Ex: metaux"
+      codePlaceholder={t('common.example', { value: 'metaux' })}
       codeValidationMessage={t('sectorPerformance.validation.codeRequired')}
       fields={[
-        { key: 'label', label: t('sectorPerformance.sectorLabel'), placeholder: 'Ex: Métaux industriels', validationMessage: t('sectorPerformance.validation.labelRequired') },
-        { key: 'index_label', label: t('sectorPerformance.indexLabel'), placeholder: 'Ex: Invesco DB Base Metals Fund', validationMessage: t('sectorPerformance.validation.indexLabelRequired') },
-        { key: 'index_ticker', label: t('sectorPerformance.indexTicker'), placeholder: 'Ex: DBB', monospace: true, validationMessage: t('sectorPerformance.validation.indexTickerRequired') },
-        { key: 'currency', label: t('sectorPerformance.currency'), placeholder: 'Ex: USD', monospace: true, transform: (v) => v.toUpperCase(), validationMessage: t('sectorPerformance.validation.currencyRequired') },
+        { key: 'label', label: t('sectorPerformance.sectorLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.industrialMetals') }), validationMessage: t('sectorPerformance.validation.labelRequired') },
+        { key: 'index_label', label: t('sectorPerformance.indexLabel'), placeholder: t('common.example', { value: 'Invesco DB Base Metals Fund' }), validationMessage: t('sectorPerformance.validation.indexLabelRequired') },
+        { key: 'index_ticker', label: t('sectorPerformance.indexTicker'), placeholder: t('common.example', { value: 'DBB' }), monospace: true, validationMessage: t('sectorPerformance.validation.indexTickerRequired') },
+        { key: 'currency', label: t('sectorPerformance.currency'), placeholder: t('common.example', { value: 'USD' }), monospace: true, transform: (v) => v.toUpperCase(), validationMessage: t('sectorPerformance.validation.currencyRequired') },
       ]}
       validationOrder={['label', 'index_ticker', 'currency', 'index_label']}
       // "secteur" disambiguates from RegionManager's/MarketCountryManager's own aria-labels —
       // same collision-avoidance rule as "pays" above, applied defensively even though sector
       // codes don't currently overlap either.
-      ariaNoun="secteur"
-      countLabel={`${sectors.length} secteurs`}
+      ariaNoun={t('configGenerale.ariaNoun.sector')}
+      countLabel={t('sectorPerformance.sectorCount', { count: sectors.length })}
       newLabel={t('sectorPerformance.newSector')}
       editLabel={t('sectorPerformance.editSector')}
       emptyLabel={t('sectorPerformance.noSectors')}
@@ -755,21 +757,21 @@ function EquityPremiumManager() {
       items={countries}
       emptyForm={EMPTY_EQUITY_PREMIUM_FORM}
       codeLabel={t('equityPremium.countryCode')}
-      codePlaceholder="Ex: de"
+      codePlaceholder={t('common.example', { value: 'de' })}
       codeValidationMessage={t('equityPremium.validation.codeRequired')}
       fields={[
-        { key: 'label', label: t('equityPremium.countryLabel'), placeholder: 'Ex: Allemagne', validationMessage: t('equityPremium.validation.labelRequired') },
-        { key: 'equity_label', label: t('equityPremium.equityLabel'), placeholder: 'Ex: Actions allemandes (EWG)', validationMessage: t('equityPremium.validation.equityLabelRequired') },
-        { key: 'equity_ticker', label: t('equityPremium.equityTicker'), placeholder: 'Ex: EWG', monospace: true, validationMessage: t('equityPremium.validation.equityTickerRequired') },
-        { key: 'bond_label', label: t('equityPremium.bondLabel'), placeholder: "Ex: Obligations d'État allemandes 10.5+ ans", validationMessage: t('equityPremium.validation.bondLabelRequired') },
-        { key: 'bond_ticker', label: t('equityPremium.bondTicker'), placeholder: 'Ex: EXX6.DE', monospace: true, validationMessage: t('equityPremium.validation.bondTickerRequired') },
+        { key: 'label', label: t('equityPremium.countryLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.germany') }), validationMessage: t('equityPremium.validation.labelRequired') },
+        { key: 'equity_label', label: t('equityPremium.equityLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.germanEquities') }), validationMessage: t('equityPremium.validation.equityLabelRequired') },
+        { key: 'equity_ticker', label: t('equityPremium.equityTicker'), placeholder: t('common.example', { value: 'EWG' }), monospace: true, validationMessage: t('equityPremium.validation.equityTickerRequired') },
+        { key: 'bond_label', label: t('equityPremium.bondLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.germanBonds') }), validationMessage: t('equityPremium.validation.bondLabelRequired') },
+        { key: 'bond_ticker', label: t('equityPremium.bondTicker'), placeholder: t('common.example', { value: 'EXX6.DE' }), monospace: true, validationMessage: t('equityPremium.validation.bondTickerRequired') },
       ]}
       validationOrder={['label', 'equity_ticker', 'bond_ticker', 'equity_label', 'bond_label']}
       // "prime" disambiguates from RegionManager's/MarketCountryManager's own aria-labels —
       // same collision-avoidance rule as "pays"/"secteur" above: these country codes
       // (us/de/fr/...) literally overlap both managers'.
-      ariaNoun="prime"
-      countLabel={`${countries.length} pays`}
+      ariaNoun={t('configGenerale.ariaNoun.premium')}
+      countLabel={t('configGenerale.countryCount', { count: countries.length })}
       newLabel={t('equityPremium.newCountry')}
       editLabel={t('equityPremium.editCountry')}
       emptyLabel={t('equityPremium.noCountries')}
@@ -803,21 +805,21 @@ function BondCountryManager() {
       items={countries}
       emptyForm={EMPTY_BOND_FORM}
       codeLabel={t('bondPerformance.countryCode')}
-      codePlaceholder="Ex: de"
+      codePlaceholder={t('common.example', { value: 'de' })}
       codeValidationMessage={t('bondPerformance.validation.codeRequired')}
       fields={[
-        { key: 'label', label: t('bondPerformance.countryLabel'), placeholder: 'Ex: Allemagne', validationMessage: t('bondPerformance.validation.labelRequired') },
-        { key: 'index_label', label: t('bondPerformance.indexLabel'), placeholder: "Ex: Obligations d'État allemandes 10.5+ ans", validationMessage: t('bondPerformance.validation.indexLabelRequired') },
-        { key: 'index_ticker', label: t('bondPerformance.indexTicker'), placeholder: 'Ex: EXX6.DE', monospace: true, validationMessage: t('bondPerformance.validation.indexTickerRequired') },
-        { key: 'currency', label: t('bondPerformance.currency'), placeholder: 'Ex: EUR', monospace: true, transform: (v) => v.toUpperCase(), validationMessage: t('bondPerformance.validation.currencyRequired') },
+        { key: 'label', label: t('bondPerformance.countryLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.germany') }), validationMessage: t('bondPerformance.validation.labelRequired') },
+        { key: 'index_label', label: t('bondPerformance.indexLabel'), placeholder: t('common.example', { value: t('configGenerale.examples.germanBonds') }), validationMessage: t('bondPerformance.validation.indexLabelRequired') },
+        { key: 'index_ticker', label: t('bondPerformance.indexTicker'), placeholder: t('common.example', { value: 'EXX6.DE' }), monospace: true, validationMessage: t('bondPerformance.validation.indexTickerRequired') },
+        { key: 'currency', label: t('bondPerformance.currency'), placeholder: t('common.example', { value: 'EUR' }), monospace: true, transform: (v) => v.toUpperCase(), validationMessage: t('bondPerformance.validation.currencyRequired') },
       ]}
       validationOrder={['label', 'index_ticker', 'currency', 'index_label']}
       // "obligation" disambiguates from RegionManager's/MarketCountryManager's/
       // EquityPremiumManager's own aria-labels — same collision-avoidance rule as "pays"/
       // "secteur"/"prime" above: these country codes (us/de/fr/...) literally overlap all
       // three of those managers.
-      ariaNoun="obligation"
-      countLabel={`${countries.length} pays`}
+      ariaNoun={t('configGenerale.ariaNoun.bond')}
+      countLabel={t('configGenerale.countryCount', { count: countries.length })}
       newLabel={t('bondPerformance.newCountry')}
       editLabel={t('bondPerformance.editCountry')}
       emptyLabel={t('bondPerformance.noCountries')}
@@ -857,11 +859,10 @@ export default function GlobalConfigPage() {
 
       {/* ── TTF Rate ── */}
       <Card style={{ maxWidth: 600, marginBottom: '1.5rem' }}>
-        <CardTitle>📊 Taux TTF (Taxe sur les Transactions Financières)</CardTitle>
+        <CardTitle>📊 {t('configGenerale.ttfCard.title')}</CardTitle>
         <CardBody>
           <p style={{ fontSize: '0.85rem', color: '#6A6E73', marginBottom: '1rem' }}>
-            Taux appliqué automatiquement à l'achat des valeurs françaises éligibles (grande cap &gt; 1 Md€).
-            Modifiable si la législation change.
+            {t('configGenerale.ttfCard.description')}
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -884,17 +885,17 @@ export default function GlobalConfigPage() {
             </button>
           </div>
           <p style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.5rem' }}>
-            Taux actuel en vigueur depuis mars 2025 : 0.4% (anciennement 0.3%)
+            {t('configGenerale.ttfCard.current')}
           </p>
         </CardBody>
       </Card>
 
       {/* ── Brokers + Commissions (tableau unifié) ── */}
       <Card style={{ marginBottom: '1.5rem' }}>
-        <CardTitle>🏦 Brokers</CardTitle>
+        <CardTitle>🏦 {t('brokers.title')}</CardTitle>
         <CardBody>
           <p style={{ fontSize: '0.85rem', color: '#6A6E73', marginBottom: '1rem' }}>
-            Gérer les brokers et leur configuration : nom, couleur, portfolios associés, grilles de commissions, produits autorisés et frais de change (FX).
+            {t('brokers.sectionDescription')}
           </p>
           <CommissionManager />
         </CardBody>
@@ -902,10 +903,10 @@ export default function GlobalConfigPage() {
 
       {/* ── Produits et frais financiers ── */}
       <Card style={{ marginBottom: '1.5rem' }}>
-        <CardTitle>📦 Produits et frais financiers</CardTitle>
+        <CardTitle>📦 {t('configGenerale.productsCard.title')}</CardTitle>
         <CardBody>
           <p style={{ fontSize: '0.85rem', color: '#6A6E73', marginBottom: '1rem' }}>
-            Catalogue des instruments financiers (ETF, actions, cash, or…) et des types de frais. Le ticker est la clé primaire et ne peut pas être modifié. La suppression est bloquée si des transactions y font référence.
+            {t('configGenerale.productsCard.description')}
           </p>
           <ProductManager />
         </CardBody>
@@ -921,9 +922,9 @@ export default function GlobalConfigPage() {
           <RegionManager />
           <div style={{ fontWeight: 600, margin: '1.25rem 0 0.5rem' }}>{t('indicators.sharedTickersLabel')}</div>
           <SettingField settingKey="macro.ticker.oil" label={t('indicators.tickerOil')} defaultValue="CL=F" />
-          <SettingField settingKey="macro.ticker.oil.label" label={t('indicators.tickerOilLabel')} defaultValue="Pétrole (WTI)" />
+          <SettingField settingKey="macro.ticker.oil.label" label={t('indicators.tickerOilLabel')} defaultValue={t('configGenerale.defaults.oilLabel')} />
           <SettingField settingKey="macro.ticker.gold" label={t('indicators.tickerGold')} defaultValue="GC=F" />
-          <SettingField settingKey="macro.ticker.gold.label" label={t('indicators.tickerGoldLabel')} defaultValue="Or" />
+          <SettingField settingKey="macro.ticker.gold.label" label={t('indicators.tickerGoldLabel')} defaultValue={t('configGenerale.defaults.goldLabel')} />
           <SettingField settingKey="macro.ma_years" label={t('indicators.maYearsLabel')} defaultValue="7" type="number" />
           <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: '0.5rem' }}>
             {t('indicators.settingsHint')}

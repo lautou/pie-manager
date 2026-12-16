@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Card, CardBody, CardTitle,
   ToggleGroup, ToggleGroupItem,
@@ -93,6 +94,9 @@ export default function IndexChart({
   makeAxisStyle, clampZoom,
   MIN_ZOOM_INDEX_MS, CHART_PADDING_LEFT,
 }: IndexChartProps) {
+  const { t } = useTranslation();
+  // 'Offensif'/'Défensif' stay the internal series keys; only their label is translated.
+  const stratLabel = (key: string) => t(`performance.strategy.${key}`);
   const indexChartRef = useRef<HTMLDivElement>(null);
   const [crosshair, setCrosshair] = useState<ChartCrosshairState>(null);
 
@@ -189,10 +193,10 @@ export default function IndexChart({
         };
 
         if (indexView === 'total') {
-          addToSeries('Total', totalIndexData, '#3E8635');
+          addToSeries(t('common.total'), totalIndexData, '#3E8635');
         } else if (indexView === 'strategie') {
-          if (isStratVisible('Offensif')) addToSeries('Offensif', offIndexData, OFF_COLOR);
-          if (isStratVisible('Défensif')) addToSeries('Défensif', defIndexData, DEF_COLOR);
+          if (isStratVisible('Offensif')) addToSeries(stratLabel('Offensif'), offIndexData, OFF_COLOR);
+          if (isStratVisible('Défensif')) addToSeries(stratLabel('Défensif'), defIndexData, DEF_COLOR);
         } else if (indexView === 'pools') {
           for (const name of activePools.filter((n) => isPoolVisible(n))) {
             addToSeries(name, poolSeriesData[name] ?? [], POOL_COLORS[name] ?? '#6A6E73');
@@ -259,25 +263,25 @@ export default function IndexChart({
     <Card style={{ marginBottom: '1.5rem' }}>
       <CardTitle>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-          <span>Indice de performance TWRR (base 100)</span>
-          <ToggleGroup aria-label="Vue indice">
+          <span>{t('performance.indexChart.title')}</span>
+          <ToggleGroup aria-label={t('performance.indexChart.view')}>
             <ToggleGroupItem
-              text="Total"
+              text={t('common.total')}
               isSelected={indexView === 'total'}
               onChange={() => { setIndexView('total'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
             />
             <ToggleGroupItem
-              text="Offensif / Défensif"
+              text={t('performance.indexChart.strategies')}
               isSelected={indexView === 'strategie'}
               onChange={() => { setIndexView('strategie'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
             />
             <ToggleGroupItem
-              text="Pools"
+              text={t('performance.indexChart.pools')}
               isSelected={indexView === 'pools'}
               onChange={() => { setIndexView('pools'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
             />
             <ToggleGroupItem
-              text="Positions"
+              text={t('performance.indexChart.positions')}
               isSelected={indexView === 'positions'}
               onChange={() => { setIndexView('positions'); setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
             />
@@ -287,7 +291,7 @@ export default function IndexChart({
               onClick={() => { setZoomIndex(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }}
               style={{ fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer', border: '1px solid #ccc', borderRadius: 3, background: '#f5f5f5' }}
             >
-              ↺ Réinitialiser zoom
+              ↺ {t('common.resetZoom')}
             </button>
           )}
         </div>
@@ -299,13 +303,13 @@ export default function IndexChart({
             {[{ key: 'Offensif', color: OFF_COLOR }, { key: 'Défensif', color: DEF_COLOR }].map(({ key, color }) => {
               const hidden = !isStratVisible(key);
               return (
-                <button key={key} onClick={() => toggleStrat(key)} title={hidden ? 'Afficher' : 'Masquer'} style={{
+                <button key={key} onClick={() => toggleStrat(key)} title={hidden ? t('performance.indexChart.show') : t('performance.indexChart.hide')} style={{
                   background: 'none', border: '1px solid transparent', borderRadius: 4, cursor: 'pointer',
                   padding: '2px 8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4,
                   opacity: hidden ? 0.35 : 1, textDecoration: hidden ? 'line-through' : 'none',
                 }}>
                   <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 2, backgroundColor: hidden ? '#bbb' : color }} />
-                  {key}
+                  {stratLabel(key)}
                 </button>
               );
             })}
@@ -313,7 +317,7 @@ export default function IndexChart({
               <button onClick={() => setVisibleStrats(null)} style={{
                 fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer',
                 border: '1px solid #0066CC', borderRadius: 3, background: '#e8f0fe', color: '#0066CC',
-              }}>↺ Tout afficher</button>
+              }}>↺ {t('performance.indexChart.showAll')}</button>
             )}
           </div>
         )}
@@ -323,7 +327,7 @@ export default function IndexChart({
               const hidden = !isPoolVisible(name);
               const color = POOL_COLORS[name] ?? '#6A6E73';
               return (
-                <button key={name} onClick={() => togglePool(name)} title={hidden ? 'Afficher' : 'Masquer'} style={{
+                <button key={name} onClick={() => togglePool(name)} title={hidden ? t('performance.indexChart.show') : t('performance.indexChart.hide')} style={{
                   background: 'none', border: '1px solid transparent', borderRadius: 4, cursor: 'pointer',
                   padding: '2px 8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4,
                   opacity: hidden ? 0.35 : 1, textDecoration: hidden ? 'line-through' : 'none',
@@ -337,7 +341,7 @@ export default function IndexChart({
               <button onClick={() => setVisiblePools(null)} style={{
                 fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer',
                 border: '1px solid #0066CC', borderRadius: 3, background: '#e8f0fe', color: '#0066CC',
-              }}>↺ Tout afficher</button>
+              }}>↺ {t('performance.indexChart.showAll')}</button>
             )}
           </div>
         )}
@@ -348,7 +352,7 @@ export default function IndexChart({
               const color = holdingColorMap[ticker];
               const label = ticker.length > 12 ? ticker.slice(0, 12) + '…' : ticker;
               return (
-                <button key={ticker} onClick={() => toggleHolding(ticker)} title={hidden ? 'Afficher' : 'Masquer'} style={{
+                <button key={ticker} onClick={() => toggleHolding(ticker)} title={hidden ? t('performance.indexChart.show') : t('performance.indexChart.hide')} style={{
                   background: 'none', border: '1px solid transparent', borderRadius: 4, cursor: 'pointer',
                   padding: '2px 8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4,
                   opacity: hidden ? 0.35 : 1, textDecoration: hidden ? 'line-through' : 'none',
@@ -362,7 +366,7 @@ export default function IndexChart({
               <button onClick={() => setVisibleHoldings(null)} style={{
                 fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer',
                 border: '1px solid #0066CC', borderRadius: 3, background: '#e8f0fe', color: '#0066CC',
-              }}>↺ Tout afficher</button>
+              }}>↺ {t('performance.indexChart.showAll')}</button>
             )}
           </div>
         )}
@@ -395,7 +399,7 @@ export default function IndexChart({
           <div ref={chartContainerRef} style={{ width: '100%', height: '100%' }}>
             {indexView === 'total' && totalIndexData.length > 0 && (
               <Chart
-                ariaDesc="Indice de performance base 100"
+                ariaDesc={t('performance.indexChart.ariaTotal')}
                 height={340} width={chartWidth}
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minIdx * 0.97, 95), maxIdx * 1.02] }}
@@ -418,7 +422,7 @@ export default function IndexChart({
 
             {indexView === 'strategie' && (offIndexData.length > 0 || defIndexData.length > 0) && (
               <Chart
-                ariaDesc="Indice offensif/défensif base 100"
+                ariaDesc={t('performance.indexChart.ariaStrategies')}
                 height={340} width={chartWidth}
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minIdx * 0.97, 95), maxIdx * 1.02] }}
@@ -442,7 +446,7 @@ export default function IndexChart({
 
             {indexView === 'pools' && Object.keys(poolSeriesData).length > 0 && (
               <Chart
-                ariaDesc="Indice pools base 100"
+                ariaDesc={t('performance.indexChart.ariaPools')}
                 height={340} width={chartWidth}
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minIdx * 0.97, 95), maxIdx * 1.02] }}
@@ -472,7 +476,7 @@ export default function IndexChart({
 
             {indexView === 'positions' && activeHoldingTickers.length > 0 && (
               <Chart
-                ariaDesc="Indice de performance positions base 100"
+                ariaDesc={t('performance.indexChart.ariaPositions')}
                 height={340} width={chartWidth}
                 padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
                 domain={{ y: [Math.min(minHoldingVal * 0.97, 95), maxHoldingVal * 1.02] }}

@@ -27,6 +27,7 @@ vi.mock('@patternfly/react-core', async (importOriginal) => {
   };
 });
 
+let capturedPredicate: ((query: { queryKey: readonly unknown[] }) => boolean) | undefined;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const mockUseIsFetching = vi.fn() as ReturnType<typeof vi.fn> & (() => number);
 
@@ -38,8 +39,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
     // stubbing the return value) so its branch is covered: one background
     // query key (filtered out) and one regular key (kept).
     useIsFetching: (options?: { predicate?: (query: { queryKey: readonly unknown[] }) => boolean }) => {
-      options?.predicate?.({ queryKey: ['sync-status'] });
-      options?.predicate?.({ queryKey: ['transactions'] });
+      capturedPredicate = options?.predicate;
       return mockUseIsFetching();
     },
   };
@@ -87,5 +87,20 @@ describe('RefreshBanner', () => {
     const { container } = render(<RefreshBanner />);
     const div = container.firstElementChild as HTMLElement;
     expect(Number(div.style.zIndex)).toBeGreaterThanOrEqual(9000);
+  });
+
+  it.each([
+    'github-update-status', 'sync-status', 'macro-sync-status', 'country-perf-sync-status',
+    'sector-perf-sync-status', 'equity-premium-sync-status', 'bond-perf-sync-status',
+  ])('ignores the background polling query %s', (key) => {
+    mockUseIsFetching.mockReturnValue(0);
+    render(<RefreshBanner />);
+    expect(capturedPredicate!({ queryKey: [key] })).toBe(false);
+  });
+
+  it('counts any other query', () => {
+    mockUseIsFetching.mockReturnValue(0);
+    render(<RefreshBanner />);
+    expect(capturedPredicate!({ queryKey: ['transactions', '1'] })).toBe(true);
   });
 });

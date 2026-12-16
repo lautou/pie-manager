@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
-import { invalidateBrokerDependents, invalidateBrokers } from './invalidation';
+import { invalidateBrokerDependents, invalidateBrokers, invalidateCumpDependents } from './invalidation';
 import { useInvalidatingMutation } from './mutation';
 import type { AccountSummary, Broker, CommissionTier } from '../types';
 
@@ -81,6 +81,6 @@ export const useUpdateBrokerDefaultFees = () => useInvalidatingMutation(updateBr
 export const useDeleteBroker = () => useInvalidatingMutation(deleteBrokerAPI, invalidateBrokers);
 export const useUpdateFXCommission = () => useInvalidatingMutation(putFXCommission, invalidateBrokers);
 export const useUpdateCommissionSaleRate = () => useInvalidatingMutation(putCommissionSaleRate, invalidateBrokers);
-export const useUpdateIncludeFeesInCump = () => useInvalidatingMutation(putIncludeFeesInCump, invalidateBrokers);
+export const useUpdateIncludeFeesInCump = () => useInvalidatingMutation(putIncludeFeesInCump, invalidateCumpDependents);
 export const useUpdateCommissionSchedule = () => useInvalidatingMutation(putCommissionSchedule, invalidateBrokers);
 export const useUpdateAllowedTickers = () => useInvalidatingMutation(putAllowedTickers, invalidateBrokers);

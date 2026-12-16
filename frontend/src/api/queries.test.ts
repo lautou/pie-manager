@@ -396,6 +396,7 @@ describe('api/queries React Query hooks', () => {
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings-history', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', '1'] });
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', 'twrr-summary', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['tri', '1'] });
       // A sale changes realized gains and the current-year tax simulation, and any trade a
       // pool's allocation

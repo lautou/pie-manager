@@ -17,6 +17,8 @@ export function invalidatePortfolioQueries(qc: QueryClient, portfolioId: Id) {
     qk.holdings(portfolioId),
     qk.holdingsHistory(portfolioId),
     qk.dashboard(portfolioId),
+    // ['dashboard', pid] doesn't prefix-match ['dashboard', 'twrr-summary', pid]
+    qk.twrrSummary(portfolioId),
     qk.tri(portfolioId),
     qk.capitalGainsOf(portfolioId),
     qk.fiscalCurrentYearPvOf(portfolioId),
@@ -43,6 +45,11 @@ export function invalidateBrokerDependents(qc: QueryClient) {
 
 export function invalidateBrokers(qc: QueryClient) {
   invalidateKeys(qc, [qk.brokers()]);
+}
+
+// Including fees in the CUMP changes every realized gain of that broker's sales.
+export function invalidateCumpDependents(qc: QueryClient) {
+  invalidateKeys(qc, [qk.brokers(), qk.capitalGainsRoot(), qk.fiscalCurrentYearPvRoot()]);
 }
 
 // Live portfolio data (prices, balances, positions): everything a price sync changes,

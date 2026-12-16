@@ -121,13 +121,18 @@ describe('broker mutations', () => {
     ['useUpdateFXCommission', useUpdateFXCommission, [4, { monthly_free_eur: null, above_monthly_rate: 0.01, weekend_rate: null }],
       ['/api/brokers/4/fx-commission', { monthly_free_eur: null, above_monthly_rate: 0.01, weekend_rate: null }]],
     ['useUpdateCommissionSaleRate', useUpdateCommissionSaleRate, [4, 0.2], ['/api/brokers/4/sale-rate', { commission_sale_rate: 0.2 }]],
-    ['useUpdateIncludeFeesInCump', useUpdateIncludeFeesInCump, [4, true], ['/api/brokers/4/include-fees', { include_fees_in_cump: true }]],
     ['useUpdateCommissionSchedule', useUpdateCommissionSchedule, [4, []], ['/api/brokers/4/commission', { commission_schedule: [] }]],
     ['useUpdateAllowedTickers', useUpdateAllowedTickers, [4, null], ['/api/brokers/4/allowed-tickers', { allowed_tickers: null }]],
   ] as const)('%s PUTs and refreshes the broker list only', async (_name, hook, args, put) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(await invalidatedBy(hook as any, ...args)).toEqual([['brokers']]);
     expect(mockPut).toHaveBeenCalledWith(...put);
+  });
+
+  it('including fees in the CUMP also refreshes realized gains and the Tax page', async () => {
+    expect(await invalidatedBy(useUpdateIncludeFeesInCump, 4, true))
+      .toEqual([['brokers'], ['capital-gains'], ['fiscal-current-year-pv']]);
+    expect(mockPut).toHaveBeenCalledWith('/api/brokers/4/include-fees', { include_fees_in_cump: true });
   });
 
   it('deleting a broker refreshes the broker list', async () => {

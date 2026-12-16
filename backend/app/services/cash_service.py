@@ -18,14 +18,15 @@ deleting it reverses that wallet, whatever the broker's wallets have become sinc
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Iterable, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AccountCashBalance, Broker, PortfolioAccount, Product, Transaction
-from app.services.price_service import to_eur, r2
+from app.services.price_service import get_spot_rates, to_eur, r2
 
 CASH_TICKER_PREFIX = "LIQUIDITE."
 _EUR_CASH_TICKER = "LIQUIDITE.EURO"
@@ -47,6 +48,11 @@ def is_cash_ticker(ticker: str) -> bool:
 def cash_ticker_clause(column):
     """SQL counterpart of is_cash_ticker, for a ticker column."""
     return column.like(f"{CASH_TICKER_PREFIX}%")
+
+
+def forex_ticker_clause(column):
+    """SQL counterpart of is_forex_ticker, for a ticker column."""
+    return column.op("~")(_FOREX_TICKER_RE.pattern)
 
 
 def is_forex_ticker(ticker: str) -> bool:
@@ -91,6 +97,14 @@ def wallet_amount(cash_currency: Optional[str], total_amount: float, total_amoun
     if cash_currency is None:
         return 0.0
     return total_amount_eur if cash_currency == "EUR" else total_amount
+
+
+def wallet_amount_clause():
+    """SQL counterpart of wallet_amount, for a row whose cash_currency is set."""
+    return case(
+        (Transaction.cash_currency == "EUR", Transaction.total_amount_eur),
+        else_=Transaction.total_amount,
+    )
 
 
 def check_forex_position_allowed(broker: Broker, ticker: str, tx_type: str) -> None:
@@ -152,6 +166,45 @@ async def account_wallets(
         stmt = stmt.where(AccountCashBalance.broker_id == broker_id)
     stmt = stmt.order_by(AccountCashBalance.broker_id, AccountCashBalance.currency)
     return list((await db.execute(stmt)).scalars().all())
+
+
+async def wallet_balances_at(db: AsyncSession, portfolio_id: int, as_of: date) -> dict[tuple[int, str], float]:
+    """Each wallet's balance at the end of `as_of`, {(broker_id, currency): balance in that
+    currency}: today's stored balance minus every movement dated after `as_of`.
+
+    Rolled back from the stored balance, never summed forward from the first transaction: the
+    stored balance is the verified figure (see CLAUDE.md, a forward sum doesn't reproduce it).
+    Each movement is exactly what apply_transaction_cash applied: the recorded wallet, by
+    wallet_amount. A movement on a wallet that doesn't exist was never applied (move_wallet
+    skips an account that doesn't exist), so it isn't rolled back either."""
+    balances = {(w.broker_id, w.currency): w.balance or 0.0 for w in await account_wallets(db, portfolio_id)}
+
+    def roll_back(broker_id: int, currency: str, amount: float) -> None:
+        if (broker_id, currency) in balances:
+            balances[(broker_id, currency)] -= amount
+
+    later = (Transaction.portfolio_id == portfolio_id, Transaction.date > as_of)
+    recorded = await db.execute(
+        select(Transaction.account_id, Transaction.cash_currency, func.sum(wallet_amount_clause()))
+        .where(*later, Transaction.cash_currency.is_not(None))
+        .group_by(Transaction.account_id, Transaction.cash_currency)
+    )
+    for broker_id, currency, amount in recorded.all():
+        roll_back(broker_id, currency, amount or 0.0)
+    # A row with no recorded wallet: the same fallback as apply_transaction_cash.
+    unrecorded = await db.execute(select(Transaction).where(*later, Transaction.cash_currency.is_(None)))
+    for tx in unrecorded.scalars().all():
+        currency = await recorded_wallet(db, tx)
+        if currency is not None:
+            roll_back(tx.account_id, currency, wallet_amount(currency, tx.total_amount, tx.total_amount_eur))
+    return balances
+
+
+async def cash_eur_at(db: AsyncSession, portfolio_id: int, as_of: date) -> float:
+    """The portfolio's cash at the end of `as_of`, every wallet in EUR at that day's rate."""
+    balances = await wallet_balances_at(db, portfolio_id, as_of)
+    spot_rates = await get_spot_rates(db, as_of=as_of)
+    return r2(sum(to_eur(amount, currency, spot_rates) for (_, currency), amount in balances.items()))
 
 
 def wallets_value_eur(wallets: Iterable[AccountCashBalance], spot_rates: dict[str, float]) -> float:

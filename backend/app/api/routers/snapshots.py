@@ -11,7 +11,7 @@ from app.core.database import get_db
 from app.models import DailySnapshot, MonthlySnapshot, Pool
 from app.services.price_service import r2
 from app.services.snapshot_service import dedupe_snapshots_by_date
-from app.services.twrr_service import compute_twrr
+from app.services.twrr_service import compute_twrr_report
 
 router = APIRouter(tags=["snapshots"])
 
@@ -31,6 +31,7 @@ class DailySnapshotOut(BaseModel):
     total_eur: float
     offensive_eur: Optional[float]
     defensive_eur: Optional[float]
+    cash_eur: Optional[float] = None
 
 
 class MonthlySnapshotOut(BaseModel):
@@ -158,95 +159,9 @@ async def get_twrr(
     portfolio_id: int = Query(...),
     db: AsyncSession = Depends(get_db),
 ):
-    """
-    Time-Weighted Rate of Return (TWRR) for total portfolio, offensive/defensive
-    strategies, and each pool. Returns daily index series (base 100).
-
-    TWRR formula per sub-period:
-        r_t = V_t / (V_{t-1} + F_t)   [days with external flow F_t]
-        r_t = V_t / V_{t-1}            [days with no flow]
-
-    External flow to a pool on day t:
-        F_t = -sum(total_amount_eur for that pool's tickers on day t)
-        (buys have negative total_amount_eur → F_t > 0, i.e. inflow)
-
-    External flow to total portfolio:
-        Approximated as net LIQUIDITE.* transactions per day.
-        This captures cash deposits and withdrawals while buy/sell pairs
-        cancel out (each buy: LIQUIDITE -X / position +X, net = 0).
-    """
-    from app.services.twrr_service import fetch_pool_twrr_data, fetch_position_twrr_data
-
-    # ── 1. Daily snapshots ─────────────────────────────────────────────────
-    snaps_raw = await db.execute(
-        select(DailySnapshot)
-        .where(DailySnapshot.portfolio_id == portfolio_id, DailySnapshot.total_eur > 0)
-        .order_by(DailySnapshot.date.asc())
-    )
-    daily_list = dedupe_snapshots_by_date(snaps_raw.scalars().all())
-    if not daily_list:
-        return {"total": [], "offensive": [], "defensive": [], "pools": {}}
-
-    snapshot_date_set = set(s.date for s in daily_list)
-
-    def remap_flows(flows: dict[date, float]) -> dict[date, float]:
-        remapped: dict[date, float] = {}
-        for dt, f in flows.items():
-            if dt in snapshot_date_set:
-                remapped[dt] = remapped.get(dt, 0.0) + f
-            else:
-                next_snap = next(
-                    (sd for sd in sorted(snapshot_date_set) if sd >= dt), None
-                )
-                if next_snap:
-                    remapped[next_snap] = remapped.get(next_snap, 0.0) + f
-        return remapped
-
-    # ── 2–4. Fetch pool/strategy data via service ──────────────────────────
-    pool_data = await fetch_pool_twrr_data(
-        db, portfolio_id, daily_list, snapshot_date_set, remap_flows
-    )
-    pools = pool_data["pools"]
-    pool_daily = pool_data["pool_daily"]
-    pool_flows = pool_data["pool_flows"]
-    strat_flows_off = pool_data["strat_flows_off"]
-    strat_flows_def = pool_data["strat_flows_def"]
-    total_flows = pool_data["total_flows"]
-
-    # ── 5. TWRR computation ────────────────────────────────────────────────
-    # Total
-    total_series = [(s.date, s.total_eur) for s in daily_list]
-    twrr_total = compute_twrr(total_series, total_flows)
-
-    # Offensive / Defensive
-    off_series = [(s.date, s.offensive_eur or 0.0) for s in daily_list if (s.offensive_eur or 0) > 0]
-    def_series = [(s.date, s.defensive_eur or 0.0) for s in daily_list if (s.defensive_eur or 0) > 0]
-    twrr_off = compute_twrr(off_series, strat_flows_off)
-    twrr_def = compute_twrr(def_series, strat_flows_def)
-
-    # Pools
-    twrr_pools: dict[str, list[dict]] = {}
-    all_dates = [s.date for s in daily_list]
-    for pool_id, pool in pools.items():
-        series = [(dt, pool_daily.get(dt, {}).get(pool_id, 0.0)) for dt in all_dates]
-        series = [(dt, v) for dt, v in series if v > 0 or any(
-            pool_daily.get(d2, {}).get(pool_id, 0) > 0 for d2 in all_dates if d2 >= dt
-        )]
-        if series:
-            twrr_pools[pool.name] = compute_twrr(series, pool_flows.get(pool_id, {}))
-
-    # ── 6. Per-position TWRR ───────────────────────────────────────────────
-    twrr_positions = await fetch_position_twrr_data(
-        db, portfolio_id, all_dates, remap_flows
-    )
-
-    return {
-        "total": twrr_total,
-        "offensive": twrr_off,
-        "defensive": twrr_def,
-        "pools": twrr_pools,
-        "positions": twrr_positions,
-    }
+    """Daily TWRR index series (base 100): whole portfolio, offensive/defensive strategies,
+    each pool and each position. See twrr_service.compute_twrr_report."""
+    return await compute_twrr_report(db, portfolio_id)
 
 
 @router.post("/monthly", response_model=MonthlySnapshotOut, status_code=201)

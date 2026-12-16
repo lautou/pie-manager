@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot, MonthlySnapshot, MonthlyPoolSnapshot
 from app.models.transaction import Transaction
-from app.services.cash_service import cash_ticker_clause
+from app.services.cash_service import cash_eur_at, cash_ticker_clause
 from app.services.valuation_service import load_pool_values
 
 
@@ -24,6 +24,12 @@ def dedupe_snapshots_by_date(snapshots: Sequence[DailySnapshot]) -> list[DailySn
     return sorted(seen.values(), key=lambda s: s.date)
 
 
+def portfolio_value(snapshot: DailySnapshot) -> float:
+    """The whole portfolio's value that day, the base of every performance figure (IRR, TWRR):
+    invested (pools) plus cash. A snapshot whose cash isn't computed yet counts none."""
+    return snapshot.total_eur + (snapshot.cash_eur or 0.0)
+
+
 async def compute_daily_snapshot(db: AsyncSession, portfolio_id: int, snap_date: date) -> DailySnapshot:
     """
     Computes portfolio value on snap_date by replaying transactions to get
@@ -35,15 +41,16 @@ async def compute_daily_snapshot(db: AsyncSession, portfolio_id: int, snap_date:
     # Use dict lookup to avoid zip ordering issues
     offensive = sum(pool_values[p.id] for p in pools if p.strategy == "Offensive")
     defensive = sum(pool_values[p.id] for p in pools if p.strategy == "Defensive")
+    cash = await cash_eur_at(db, portfolio_id, snap_date)
 
     # Upsert daily snapshot
     stmt = insert(DailySnapshot).values(
         portfolio_id=portfolio_id, date=snap_date, total_eur=total,
-        offensive_eur=offensive, defensive_eur=defensive
+        offensive_eur=offensive, defensive_eur=defensive, cash_eur=cash,
     )
     stmt = stmt.on_conflict_do_update(
         constraint="uq_daily_snapshot",
-        set_={"total_eur": total, "offensive_eur": offensive, "defensive_eur": defensive},
+        set_={"total_eur": total, "offensive_eur": offensive, "defensive_eur": defensive, "cash_eur": cash},
     )
     await db.execute(stmt)
 
@@ -70,6 +77,22 @@ async def compute_daily_snapshot(db: AsyncSession, portfolio_id: int, snap_date:
     return snapshot
 
 
+async def backfill_snapshot_cash(db: AsyncSession) -> int:
+    """Fills cash_eur on every daily snapshot that has none (snapshots computed before the
+    column existed), touching nothing else. Idempotent: run at each backend startup by
+    fill_missing_snapshots, it finds nothing left to do once the history is filled. Returns
+    the number of snapshots filled."""
+    result = await db.execute(
+        select(DailySnapshot).where(DailySnapshot.cash_eur.is_(None))
+        .order_by(DailySnapshot.portfolio_id, DailySnapshot.date)
+    )
+    snapshots = result.scalars().all()
+    for snapshot in snapshots:
+        snapshot.cash_eur = await cash_eur_at(db, snapshot.portfolio_id, snapshot.date)
+    await db.flush()
+    return len(snapshots)
+
+
 async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_date: date) -> MonthlySnapshot:
     """
     Computes monthly performance snapshot.
@@ -85,8 +108,17 @@ async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_dat
     prev = prev_result.scalar_one_or_none()
 
     prev_date = prev.date if prev else date(2000, 1, 1)
-    prev_total = prev.total_eur if prev else 0.0
     prev_index = prev.performance_index if prev else 100.0
+    # The whole portfolio's value at the previous month end (pools + cash), read from that
+    # day's daily snapshot; the monthly row itself stores the invested value only.
+    prev_value = 0.0
+    if prev:
+        prev_daily = (await db.execute(
+            select(DailySnapshot).where(
+                DailySnapshot.portfolio_id == portfolio_id, DailySnapshot.date == prev.date
+            )
+        )).scalar_one_or_none()
+        prev_value = portfolio_value(prev_daily) if prev_daily else prev.total_eur
 
     # Get daily snapshot for snap_date (must exist)
     daily = await db.execute(
@@ -99,6 +131,7 @@ async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_dat
         raise ValueError(f"No daily snapshot for user {portfolio_id} on {snap_date}")
 
     total = daily_snap.total_eur
+    value = portfolio_value(daily_snap)
 
     # Contributions = sum of LIQUIDITE.* "Actif" transactions in period, in EUR
     contrib_result = await db.execute(
@@ -115,9 +148,10 @@ async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_dat
     )
     contributions = sum(t.total_amount_eur for t in contrib_result.scalars().all())
 
-    # Performance% = ((total - contributions) / prev_total - 1) * 100
-    if prev_total != 0:
-        perf_pct = ((total - contributions) / prev_total - 1) * 100
+    # Performance% = ((value - contributions) / prev_value - 1) * 100, value = pools + cash:
+    # contributions are deposits into the portfolio, so the value must include the cash.
+    if prev_value != 0:
+        perf_pct = ((value - contributions) / prev_value - 1) * 100
     else:
         perf_pct = 0.0
 

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from datetime import date
+from typing import Optional
 
 from sqlalchemy import Date, Float, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -17,6 +18,10 @@ class DailySnapshot(Base):
     total_eur: Mapped[float] = mapped_column(Float, nullable=False)
     offensive_eur: Mapped[float] = mapped_column(Float, default=0.0)
     defensive_eur: Mapped[float] = mapped_column(Float, default=0.0)
+    # Cash held on the portfolio's accounts that day, every wallet in EUR at that day's rate.
+    # total_eur stays the invested (pools) value; performance uses total_eur + cash_eur.
+    # NULL until computed (see snapshot_service.backfill_snapshot_cash).
+    cash_eur: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     portfolio: Mapped["Portfolio"] = relationship(back_populates="daily_snapshots")
     pool_snapshots: Mapped[list["DailyPoolSnapshot"]] = relationship(

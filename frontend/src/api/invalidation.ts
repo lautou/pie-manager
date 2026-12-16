@@ -17,8 +17,6 @@ export function invalidatePortfolioQueries(qc: QueryClient, portfolioId: Id) {
     qk.holdings(portfolioId),
     qk.holdingsHistory(portfolioId),
     qk.dashboard(portfolioId),
-    // ['dashboard', pid] doesn't prefix-match ['dashboard', 'twrr-summary', pid]
-    qk.twrrSummary(portfolioId),
     qk.tri(portfolioId),
     qk.capitalGainsOf(portfolioId),
     qk.fiscalCurrentYearPvOf(portfolioId),

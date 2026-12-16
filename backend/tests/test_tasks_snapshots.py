@@ -139,6 +139,27 @@ async def test_async_compute_monthly_defaults_to_today():
 # _run_fill_missing_snapshots — single session for the whole run (issue #66 step 4)
 # ---------------------------------------------------------------------------
 
+@pytest.fixture(autouse=True)
+def _no_cash_backfill():
+    """These tests drive _run_fill_missing_snapshots with a mocked session; the cash backfill
+    it ends with runs real queries, tested on its own in test_snapshot_cash.py."""
+    with patch("app.tasks.snapshots.backfill_snapshot_cash", new_callable=AsyncMock, return_value=0) as m:
+        yield m
+
+
+@pytest.mark.asyncio
+async def test_run_fill_missing_snapshots_ends_with_the_cash_backfill(_no_cash_backfill):
+    import app.tasks.snapshots as mod
+
+    mock_db = AsyncMock()
+    with patch("app.tasks.snapshots.get_all_portfolios", new_callable=AsyncMock, return_value=[]), \
+         patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=_make_engine_mock()), \
+         patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=_make_full_session(mock_db)):
+        await mod._run_fill_missing_snapshots()
+
+    _no_cash_backfill.assert_awaited_once_with(mock_db)
+    mock_db.commit.assert_awaited_once()
+
 @pytest.mark.asyncio
 async def test_run_fill_missing_snapshots_no_portfolios():
     import app.tasks.snapshots as mod

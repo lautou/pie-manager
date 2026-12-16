@@ -24,7 +24,6 @@ import {
   useTRI, useDashboard,
   useDailySnapshots, useMonthlySnapshots, useDailyWithPools, useTWRR,
   useCapitalGains,
-  useTWRRSummary,
   // New functions added for coverage (lines 61-81, 470-595)
   useAllBrokers,
   createBrokerAPI, updateBrokerPortfoliosAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerDefaultFeesAPI, fetchEcbRate,
@@ -396,7 +395,6 @@ describe('api/queries React Query hooks', () => {
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings-history', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', '1'] });
-      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', 'twrr-summary', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['tri', '1'] });
       // A sale changes realized gains and the current-year tax simulation, and any trade a
       // pool's allocation
@@ -1196,41 +1194,6 @@ describe('api/queries React Query hooks', () => {
       const wrapper = makeWrapper();
       const { result } = renderHook(() => useTWRR(undefined), { wrapper });
       expect(result.current.isFetching).toBe(false);
-    });
-  });
-
-  // ── TWRR Summary ───────────────────────────────────────────────────────────
-
-  describe('useTWRRSummary', () => {
-    it('fetches GET /api/dashboard/twrr-summary when userId is defined', async () => {
-      const summary = { twrr_1m: 0.01, twrr_3m: 0.03, twrr_6m: 0.06, twrr_ytd: 0.04, twrr_1y: 0.12, twrr_since_inception: 0.35, period_days: 365, start_date: '2024-01-01', end_date: '2024-12-31', start_index: 100, end_index: 135 };
-      mockGet.mockResolvedValueOnce({ data: summary } as any);
-
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useTWRRSummary(1), { wrapper });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(result.current.data).toEqual(summary);
-      expect(mockGet).toHaveBeenCalledWith('/api/dashboard/twrr-summary', expect.objectContaining({
-        params: { portfolio_id: 1 },
-      }));
-    });
-
-    it('accepts string userId from useParams', async () => {
-      mockGet.mockResolvedValueOnce({ data: {} } as any);
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useTWRRSummary('2'), { wrapper });
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/dashboard/twrr-summary', expect.objectContaining({
-        params: { portfolio_id: '2' },
-      }));
-    });
-
-    it('is disabled when userId is undefined', () => {
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useTWRRSummary(undefined), { wrapper });
-      expect(result.current.isFetching).toBe(false);
-      expect(mockGet).not.toHaveBeenCalled();
     });
   });
 

@@ -90,28 +90,6 @@ export function useTWRR(userId: number | string | undefined) {
   });
 }
 
-export interface TWRRSummaryResult {
-  twrr_total_pct: number;
-  twrr_annualized_pct: number;
-  period_days: number;
-  start_date: string;
-  end_date: string;
-  start_index: number;
-  end_index: number;
-}
-
-export function useTWRRSummary(userId: number | string | undefined) {
-  return useQuery<TWRRSummaryResult>({
-    queryKey: qk.twrrSummary(userId),
-    queryFn: async () =>
-      (await apiClient.get<TWRRSummaryResult>('/api/dashboard/twrr-summary', {
-        params: { portfolio_id: userId },
-      })).data,
-    enabled: !!userId,
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
 export interface RebalancingRequest {
   portfolio_id: number;
   external_injection: number;

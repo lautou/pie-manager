@@ -587,6 +587,12 @@ safe here because this account is 100% EUR with no forex activity.
 editing date and amount together keeps the amount's cash impact (the `date_changed` branch once
 dropped it silently).
 
+**A running balance starts from zero only when its chain has no earlier row at all** (issue
+#209, `_prev_balance`): a new account's first row, or a backfill dated before its first row.
+When earlier rows exist but none carries a balance (legacy history), the row stays NULL ("—")
+rather than restarting from zero. Attributions are never part of a chain, and the
+`balance_currency` chain only counts rows whose money moved in that currency.
+
 ## Health check endpoint
 
 - `GET /api/admin/health` — returns `{"status": "healthy"}` (200) or 503 if DB unreachable

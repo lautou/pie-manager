@@ -799,10 +799,9 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
 
 
 @pytest.mark.asyncio
-async def test_create_transaction_no_prev_balance_leaves_balance_eur_none(client, db_session):
+async def test_create_transaction_first_row_of_a_new_account_starts_balance_eur(client, db_session):
     """
-    When no previous transaction has a known balance_eur, balance_eur stays null.
-    This is expected for the first transaction of a new account.
+    The first transaction of a new account starts the running balance from zero (issue #209).
     """
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
@@ -830,8 +829,8 @@ async def test_create_transaction_no_prev_balance_leaves_balance_eur_none(client
         "quantity": 100.0, "unit_price": 1.0,
     })
     assert r.status_code == 201
-    # No previous balance known → balance_eur stays null (shown as '—')
-    assert r.json()["balance_eur"] is None
+    assert r.json()["balance_eur"] == pytest.approx(100.0)
+    assert r.json()["balance_currency"] == pytest.approx(100.0)
 
 
 @pytest.mark.asyncio
@@ -1167,7 +1166,7 @@ async def test_update_transaction_date_change_recalculates_balance_eur(client, d
     Before: T1(Jan, +100, bal=100), T2(Feb, +50, bal=150), T3(Mar, +200, bal=350)
     Move T2 → 2024-12-01 (before T1):
       Undo at old pos: T3 -= 50 → 300
-      T2 at Dec: no prior → balance_eur = None
+      T2 at Dec: no earlier row → the chain starts there, balance_eur = 50 (issue #209)
       Apply at new pos: T1 += 50 → 150; T3 += 50 → 350
     """
     from app.models.portfolio import Portfolio
@@ -1216,16 +1215,17 @@ async def test_update_transaction_date_change_recalculates_balance_eur(client, d
     # Let's move T2 BEFORE T1 to make the test more illustrative.
     # Move T2 → 2024-12-01 (before T1):
     #   Undo at old pos: T3 -= 50 → 300
-    #   Recalc T2 at 2024-12-01: no prior → balance_eur = None
+    #   Recalc T2 at 2024-12-01: no earlier row → balance_eur = 50
     #   Apply at new pos: T1 += 50 → 150; T3 += 50 → 350
-    # Final: T2.balance_eur=None, T1=150, T3=350
+    # Final: T2=50, T1=150, T3=350
 
     r = await client.put(f"/api/transactions/{t2.id}", json={"date": "2024-12-01"})
     assert r.status_code == 200, r.text
     data = r.json()
 
-    # T2 has no prior transaction at 2024-12-01 → balance_eur stays None
-    assert data["balance_eur"] is None, f"Expected None (no prior), got {data['balance_eur']}"
+    # T2 has no earlier transaction at 2024-12-01 → the chain starts there
+    assert data["balance_eur"] == pytest.approx(50.0)
+    assert data["balance_currency"] == pytest.approx(50.0)
 
     # T1 (Jan-01) must now include T2's amount: 100 + 50 = 150
     await db_session.refresh(t1)
@@ -1384,7 +1384,7 @@ async def test_update_transaction_date_change_backward_propagates_to_lower_id(cl
 
     Move T_MANUAL Feb→Jan (before T_IMPORT):
       Undo at Feb: T_MANUAL was after T_IMPORT (higher id) → only T_FUTURE -= (-200) → -600-(-200)=-400
-      Recalc T_MANUAL at Jan: no prior → balance=None
+      Recalc T_MANUAL at Jan: no earlier row → the chain starts there, balance=-200
       Apply at Jan: T_IMPORT (Feb>Jan) += -200 → -500+(-200)=-700
                     T_FUTURE (Mar>Jan) += -200 → -400+(-200)=-600  (net 0 vs original)
     """
@@ -1442,10 +1442,8 @@ async def test_update_transaction_date_change_backward_propagates_to_lower_id(cl
     r = await client.put(f"/api/transactions/{t_manual.id}", json={"date": "2025-01-01"})
     assert r.status_code == 200, r.text
 
-    # T_MANUAL at Jan: no prior tx before Jan → balance_eur = None
-    assert r.json()["balance_eur"] is None, (
-        f"T_MANUAL moved to Jan has no prior → expected None, got {r.json()['balance_eur']}"
-    )
+    # T_MANUAL at Jan: no earlier tx → the chain starts there (issue #209)
+    assert r.json()["balance_eur"] == pytest.approx(-200.0)
 
     # T_IMPORT (Feb): T_MANUAL is now before it chronologically → gets -200 applied
     # -500 + (-200) = -700

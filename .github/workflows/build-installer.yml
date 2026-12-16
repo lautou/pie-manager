@@ -4,6 +4,11 @@ on:
     tags: ['v*.*.*']
   workflow_dispatch:
 
+# Least privilege by default (the repository default token is read-write);
+# a job that publishes a release raises its own permissions.
+permissions:
+  contents: read
+
 jobs:
   detect-installer-changes:
     # Full install-flow testing (below) is expensive relative to a routine
@@ -15,8 +20,9 @@ jobs:
     outputs:
       changed: ${{ steps.diff.outputs.changed }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Check if installer-relevant paths changed since the previous release
@@ -42,7 +48,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # git-cliff (changelog generation below) needs the full commit
           # history and all tags to compute the range since the previous
@@ -79,9 +85,9 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: '1.22'
+          go-version-file: installer/go.mod
           cache-dependency-path: installer/go.sum
 
       - name: Copy assets for embed
@@ -155,14 +161,14 @@ jobs:
           [ "$output" = "${VERSION}" ] || (echo "ERROR: expected ${VERSION}, got $output" && exit 1)
 
       - name: Upload binaries for real-hardware install testing
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pie-manager-darwin-arm64
           path: installer/pie-manager-darwin-arm64-*
           retention-days: 1
 
       - name: Upload Linux binary for real-install testing
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pie-manager-linux-amd64
           path: installer/pie-manager-linux-amd64-*
@@ -176,7 +182,7 @@ jobs:
         # it. Every tag from v1.0.22 onward gets an accurate, individually
         # generated entry. See CLAUDE.md and issue #15.
         if: github.event_name == 'push'
-        uses: orhun/git-cliff-action@v4.9.1
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
           config: cliff.toml
           args: v1.0.21..
@@ -186,7 +192,7 @@ jobs:
 
       - name: Extract this release's changelog entry for the release notes
         if: github.event_name == 'push'
-        uses: orhun/git-cliff-action@v4.9.1
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
           config: cliff.toml
           args: --latest --strip header
@@ -306,13 +312,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: actions/setup-go@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: '1.22'
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: installer/launcher-native/go.mod
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
 
@@ -592,7 +600,7 @@ jobs:
         # Kept even on failure (unlike the release-attach step below) so a failed run's
         # package can still be downloaded and inspected/sideloaded manually for debugging.
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pie-manager-native-launcher-msix
           path: |
@@ -624,7 +632,7 @@ jobs:
         # (9PM8GPSMJG0N), see CLAUDE.md. Only runs on a real tag push, never a manual
         # workflow_dispatch test build.
         if: github.event_name == 'push'
-        uses: microsoft/microsoft-store-apppublisher@v1.4
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
 
       - name: Configure Microsoft Store Developer CLI
         # Credentials for the "PIE Manager CI Publisher" Entra ID app, registered in its own
@@ -676,7 +684,7 @@ jobs:
     runs-on: macos-26
     steps:
       - name: Download macOS binary
-        uses: actions/download-artifact@v8.0.2   # node24-native
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pie-manager-darwin-arm64
 
@@ -701,7 +709,7 @@ jobs:
     continue-on-error: true
     steps:
       - name: Download Linux binary
-        uses: actions/download-artifact@v8.0.2   # node24-native
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pie-manager-linux-amd64
 

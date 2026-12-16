@@ -203,6 +203,7 @@
       "wallet": "Cash"
     },
     "addExecution": "Add execution",
+    "fractionalTotal": "Total: {{amount}} · {{count}} shares",
     "removeExecution": "Remove",
     "noLinkedTransaction": "None",
     "fractionalOrderTooltip": "Check if the order was executed in multiple parts by the broker",
@@ -429,6 +430,7 @@
     "disclaimerNoCto": "Excludes JPYEUR=X (movable assets) · No broker flagged as CTO for this portfolio · Estimate — verify at tax filing",
     "amountPositive": "Amount must be positive.",
     "creationError": "Error creating entry.",
+    "deleteConfirm": "Delete the {{year}} loss carry-forward?",
     "clickToEdit": "Click to edit",
     "selectYear": "Select tax year",
     "amountLabel": "Capital loss amount",

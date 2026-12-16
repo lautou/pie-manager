@@ -7,11 +7,13 @@ import {
   useTransactions,
   useCreateTransaction,
   useUpdateTransaction,
+  useSystemSetting,
 } from '../api/queries';
 import type { Transaction } from '../types';
-import { computeCommission, TTF_RATE, isWeekendNewYork, computeMonthlyLimitFXCommission } from '../utils/commission';
+import { computeCommission, resolveTtfRate, isWeekendNewYork, computeMonthlyLimitFXCommission } from '../utils/commission';
 import { localDateStr } from '../utils/format';
 import { cashTicker, isCashTicker, brokerWallets } from '../utils/transactionConstants';
+import { extractApiErrorMessage } from '../utils/errors';
 import {
   type FeeLine, COURTAGE_FEE_TICKER, TTF_FEE_TICKER,
   setFeeAmount, feeLinesFromLinked, defaultFeeLines, feeLinesPayload, eligibleFeeProducts,
@@ -69,7 +71,7 @@ export function useTransactionForm(
   isOpen: boolean,
   portfolioId: string,
   editingTx: Transaction | null,
-  linkedFees: Transaction[],
+  linkedFees: Transaction[] | undefined,
   onClose: () => void,
 ) {
   const { t } = useTranslation();
@@ -119,7 +121,7 @@ export function useTransactionForm(
         quantity: Math.abs(editingTx.quantity),
         unit_price: editingTx.unit_price,
         linked_transaction_id: editingTx.linked_transaction_id,
-        fees: feeLinesFromLinked(linkedFees),
+        fees: feeLinesFromLinked(linkedFees ?? []),
         fractional_order: false,
         additional_executions: [],
       };
@@ -163,7 +165,7 @@ export function useTransactionForm(
         quantity: Math.abs(editingTx.quantity),
         unit_price: editingTx.unit_price,
         linked_transaction_id: editingTx.linked_transaction_id,
-        fees: feeLinesFromLinked(linkedFees),
+        fees: feeLinesFromLinked(linkedFees ?? []),
         fractional_order: false,
         additional_executions: [],
       });
@@ -175,6 +177,9 @@ export function useTransactionForm(
   }, [isOpen, editingTx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-compute courtage + TTF on total amount (all executions combined)
+  const { data: ttfSetting } = useSystemSetting('ttf_rate');
+  const ttfRate = resolveTtfRate(ttfSetting?.value);
+
   const recomputeFees = useCallback((
     qty: number,
     price: number,
@@ -201,19 +206,17 @@ export function useTransactionForm(
       ? Math.round(computeCommission(amount, account.commission_schedule) * 100) / 100
       : 0;
     const newTTF = opType === 'buy' && product?.is_ttf_eligible
-      ? Math.round(amount * TTF_RATE * 100) / 100
+      ? Math.round(amount * ttfRate * 100) / 100
       : 0;
     // Only the EUR courtage/TTF lines are ever estimated; a fee in another currency is
     // always typed as the broker shows it.
     applyFeeAmount(COURTAGE_FEE_TICKER, newCourtage);
     applyFeeAmount(TTF_FEE_TICKER, newTTF);
-  }, [accounts, products, applyFeeAmount]);
+  }, [accounts, products, applyFeeAmount, ttfRate]);
 
   // Do not recalculate in edit mode (fees are managed via initFees)
   // and never for a fractional sibling (it has no fees of its own)
-  const isFractionalTx = isEditing && (
-    !!editingTx?.fractional_parent_id || linkedFees.length === 0 && !!editingTx?.fractional_parent_id
-  );
+  const isFractionalTx = isEditing && !!editingTx?.fractional_parent_id;
   // A new trade starts from the broker's default fee lines (amounts to fill in). Declared
   // before the estimate below so the estimate fills those lines rather than being wiped.
   useEffect(() => {
@@ -458,9 +461,10 @@ export function useTransactionForm(
         unit_price: isDepotRetraitType ? 1.0 : form.unit_price,
         linked_transaction_id: form.linked_transaction_id,
         operation,
-        // Fractional executions: omitted, so their fees are left as they are. A grant never
+        // Fractional executions: omitted, so their fees are left as they are; same when the
+        // form could not load the fees (sending none would delete them). A grant never
         // carries fees; other non-trade types have none to send.
-        fees: editingTx?.fractional_parent_id ? undefined
+        fees: editingTx?.fractional_parent_id || linkedFees === undefined ? undefined
           : feesApply ? feeLinesPayload(form.fees) : [],
         additional_executions: form.type === 'Actif' && form.fractional_order && !isEditing
           ? form.additional_executions.map(e => ({
@@ -480,7 +484,7 @@ export function useTransactionForm(
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : t('error.generic')
+        extractApiErrorMessage(err, t('error.generic'))
       );
     }
   };

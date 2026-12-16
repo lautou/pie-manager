@@ -16,9 +16,10 @@ vi.mock('react-router-dom', () => ({
 }));
 
 // Mock @tanstack/react-query
+const mockInvalidateQueries = vi.fn();
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({
-    invalidateQueries: vi.fn(),
+    invalidateQueries: mockInvalidateQueries,
   }),
 }));
 
@@ -46,6 +47,7 @@ const mockUsePoolProducts = vi.fn();
 const mockUseProducts = vi.fn();
 const mockUseAccounts = vi.fn();
 const mockUseAllBrokers = vi.fn();
+const mockInvalidatePoolDependents = vi.fn();
 
 vi.mock('../api/queries', () => ({
   usePools: (...args: any[]) => mockUsePools(...args),
@@ -58,6 +60,7 @@ vi.mock('../api/queries', () => ({
   deletePool: vi.fn().mockResolvedValue(undefined),
   addTickerToPool: vi.fn().mockResolvedValue(undefined),
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
+  invalidatePoolDependents: (...args: any[]) => mockInvalidatePoolDependents(...args),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
   updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
 }));
@@ -322,13 +325,13 @@ describe('AdminPage — coverage for uncovered branches', () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
 
-    const btns = screen.getAllByRole('button');
-    const editBtn = btns.find(b => b.textContent?.includes('✏️'));
-    if (editBtn) {
-      await user.click(editBtn);
-      await user.click(screen.getByText('Enregistrer'));
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
+    const { updatePool } = await import('../api/queries');
+    const editBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('✏️'));
+    await user.click(editBtn!);
+    await user.click(screen.getByText('Enregistrer'));
+    await rtlWaitFor(() => expect(updatePool).toHaveBeenCalled());
+    // A new target changes every pool gap shown on the dashboard
+    await rtlWaitFor(() => expect(mockInvalidatePoolDependents).toHaveBeenCalled());
   }, 10000);
 
   it('savePool: invalid target_pct shows error', async () => {
@@ -377,13 +380,12 @@ describe('AdminPage — coverage for uncovered branches', () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
 
-    const btns = screen.getAllByRole('button');
-    const deleteBtn = btns.find(b => b.textContent?.includes('🗑'));
-    if (deleteBtn) {
-      await user.click(deleteBtn);
-      await user.click(screen.getByText('Supprimer'));
-      expect(deletePool).toHaveBeenCalled();
-    }
+    const deleteBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('🗑'));
+    await user.click(deleteBtn!);
+    await user.click(screen.getByText('Supprimer'));
+    expect(deletePool).toHaveBeenCalled();
+    // Removing a pool changes the dashboard and holdings pool figures too
+    await rtlWaitFor(() => expect(mockInvalidatePoolDependents).toHaveBeenCalled());
   }, 10000);
 
   it('handleDelete: cancel in modal does not call deletePool', async () => {
@@ -799,11 +801,10 @@ describe('AdminPage — AccountAssignmentManager coverage', () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
 
-    const checkboxes = screen.getAllByRole('checkbox');
-    if (checkboxes.length > 0) {
-      await user.click(checkboxes[0]);
-      expect(updateBrokerPortfoliosAPI).toHaveBeenCalled();
-    }
+    await user.click(screen.getAllByRole('checkbox')[0]);
+    expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(1, []);
+    // The broker lists are cached under ['brokers', ...]; ['accounts'] matches no query
+    await rtlWaitFor(() => expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['brokers'] }));
   }, 10000);
 
   it('clicking an unassigned account checkbox adds the portfolio id to its assignment list', async () => {

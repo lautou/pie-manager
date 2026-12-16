@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
-import { computeCommission, TTF_RATE, isWeekendNewYork, computeRevolutFXCommission, computeMonthlyLimitFXCommission } from './commission';
+import { computeCommission, TTF_RATE, resolveTtfRate, isWeekendNewYork, computeRevolutFXCommission, computeMonthlyLimitFXCommission } from './commission';
 import type { CommissionTier } from '../types';
 
 const DEGIRO: CommissionTier[] = [
@@ -83,6 +83,20 @@ describe('computeCommission', () => {
 describe('TTF_RATE', () => {
   it('is 0.4%', () => {
     expect(TTF_RATE).toBe(0.004);
+  });
+});
+
+describe('resolveTtfRate', () => {
+  it.each([
+    ['0.003', 0.003],
+    ['0', 0],
+    [undefined, 0.004],
+    ['', 0.004],
+    ['  ', 0.004],
+    ['abc', 0.004],
+    ['-0.01', 0.004],
+  ])('resolves %j to %d', (setting, expected) => {
+    expect(resolveTtfRate(setting)).toBe(expected);
   });
 });
 

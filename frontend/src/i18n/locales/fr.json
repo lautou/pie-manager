@@ -213,6 +213,7 @@
       "wallet": "Espèces"
     },
     "addExecution": "Ajouter une exécution",
+    "fractionalTotal": "Total : {{amount}} · {{count}} parts",
     "removeExecution": "Retirer",
     "noLinkedTransaction": "Aucune",
     "fractionalOrderTooltip": "Cochez si l'ordre a été exécuté en plusieurs fois par le broker",
@@ -440,6 +441,7 @@
     "disclaimerNoCto": "Hors JPYEUR=X (biens meubles) · Aucun broker marqué CTO pour ce portefeuille · Estimation — à valider lors de votre déclaration",
     "amountPositive": "Le montant doit être positif.",
     "creationError": "Erreur lors de la création.",
+    "deleteConfirm": "Supprimer le report de moins-value de {{year}} ?",
     "clickToEdit": "Cliquer pour modifier",
     "selectYear": "Sélectionner l'année fiscale",
     "amountLabel": "Montant moins-value",

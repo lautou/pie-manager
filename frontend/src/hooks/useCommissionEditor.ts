@@ -5,35 +5,33 @@
 // machine), independent of the sibling broker CRUD modal state.
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import apiClient from '../api/client';
 import type { CommissionTier, Product } from '../types';
+import { extractApiErrorMessage } from '../utils/errors';
 
 export type CommissionEditMode = 'commission' | 'tickers' | 'fx';
 
 interface TierRow { up_to: string; type: 'flat' | 'percent'; value: string; }
 
+// Through apiClient (base URL, FastAPI error details), like every other API call.
 async function putFXCommission(accountId: number, params: { monthly_free_eur: number | null; above_monthly_rate: number; weekend_rate: number | null }) {
-  const res = await fetch(`/api/brokers/${accountId}/fx-commission`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params) });
-  if (!res.ok) throw new Error(await res.text());
+  await apiClient.put(`/api/brokers/${accountId}/fx-commission`, params);
 }
 
 export async function putCommissionSaleRate(accountId: number, rate: number) {
-  const res = await fetch(`/api/brokers/${accountId}/sale-rate`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commission_sale_rate: rate }) });
-  if (!res.ok) throw new Error(await res.text());
+  await apiClient.put(`/api/brokers/${accountId}/sale-rate`, { commission_sale_rate: rate });
 }
 
 export async function putIncludeFeesInCump(accountId: number, includeFees: boolean) {
-  const res = await fetch(`/api/brokers/${accountId}/include-fees`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ include_fees_in_cump: includeFees }) });
-  if (!res.ok) throw new Error(await res.text());
+  await apiClient.put(`/api/brokers/${accountId}/include-fees`, { include_fees_in_cump: includeFees });
 }
 
 async function putCommissionSchedule(accountId: number, schedule: CommissionTier[]) {
-  const res = await fetch(`/api/brokers/${accountId}/commission`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commission_schedule: schedule }) });
-  if (!res.ok) throw new Error(await res.text());
+  await apiClient.put(`/api/brokers/${accountId}/commission`, { commission_schedule: schedule });
 }
 
 async function putAllowedTickers(accountId: number, tickers: string[] | null) {
-  const res = await fetch(`/api/brokers/${accountId}/allowed-tickers`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowed_tickers: tickers }) });
-  if (!res.ok) throw new Error(await res.text());
+  await apiClient.put(`/api/brokers/${accountId}/allowed-tickers`, { allowed_tickers: tickers });
 }
 
 export function useCommissionEditor(allProducts: Product[]) {
@@ -100,7 +98,7 @@ export function useCommissionEditor(allProducts: Product[]) {
       qc.invalidateQueries({ queryKey: ['brokers'] });
       setEditingId(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Valeur invalide');
+      setError(extractApiErrorMessage(e, 'Valeur invalide'));
     } finally { setSaving(false); }
   };
 

@@ -170,7 +170,7 @@ test catches a purely visual regression like this, so this has to stay a manual 
 Full v5→v6 migration history: #59.
 
 **`recharts` is on v3** (bumped from v2, issue #3) — the only chart type it's used for is the
-Dashboard's Treemap (`DashboardPage.tsx`), since PatternFly-charts/Victory has no Treemap
+Dashboard's Treemap (`pages/dashboard/AllocationCharts.tsx`), since PatternFly-charts/Victory has no Treemap
 equivalent. v3's `Treemap` requires an index signature (`[key: string]: unknown`) on custom
 data node types to pass extra fields (`pool`, `poolColor`, `pct`) through to the `content`
 render prop — add it to any new `TreemapNode`-like interface, or those fields silently come

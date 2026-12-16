@@ -15,6 +15,7 @@ from app.services.price_service import (
     get_active_tickers,
     upsert_price,
     get_price_on_date,
+    held_quantity,
 )
 
 
@@ -256,3 +257,14 @@ def test_r2_normal_cases_unchanged():
     assert r2(4052.626) == 4052.63
     assert r2(0.0) == 0.0
     assert r2(100.0) == 100.0
+
+
+@pytest.mark.parametrize("raw_qty, instrument_type, expected", [
+    (-3.5, "ETF", 3.5),            # bought 3.5 units
+    (2.0, "ETF", 0.0),             # oversold: nothing held
+    (-1.6e-15, "Action", 0.0),     # float residue of a fully sold fractional position
+    (1000.0, "Cash", 1000.0),      # forex position: positive means held
+    (1.6e-15, "Cash", 0.0),
+])
+def test_held_quantity(raw_qty, instrument_type, expected):
+    assert held_quantity(raw_qty, instrument_type) == expected

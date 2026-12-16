@@ -5,6 +5,7 @@ force-including flagged duplicates, fee auto-linking (proving reuse of
 create_transaction_core rather than a parallel reimplementation), unsorted-file handling,
 and the single snapshot-recompute trigger per commit.
 """
+from tests.helpers import eur_wallet, eur_cash
 import io
 import json
 from datetime import date
@@ -51,7 +52,7 @@ async def _seed_basic(db_session, suffix):
     broker = Broker(name=f"CommitBroker-{suffix}", currency="EUR")
     db_session.add(broker)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id, cash_balance_eur=1000.0))
+    db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id, cash_balances=eur_wallet(1000.0)))
     product = Product(ticker=f"ETF.{suffix}", name="ETF Monde", category="Actif", instrument_type="ETF", currency="EUR")
     db_session.add(product)
     await db_session.flush()
@@ -403,7 +404,7 @@ async def test_commit_updates_cash_balance(client, db_session):
             PortfolioAccount.portfolio_id == portfolio.id, PortfolioAccount.broker_id == broker.id
         )
     )).scalar_one()
-    assert pa.cash_balance_eur == pytest.approx(1000.0 - 452.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0 - 452.0, abs=0.01)
 
 
 @pytest.mark.asyncio

@@ -9,6 +9,7 @@ from app.models import Pool, AssetPrice
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot
 from app.models.transaction import Transaction
 from app.models.product import Product
+from app.services.cash_service import cash_ticker_clause
 from app.services.price_service import _to_eur, held_quantity, position_value_eur
 from app.services.dashboard_service import _get_spot_rates
 
@@ -63,7 +64,7 @@ async def fetch_pool_twrr_data(
         JOIN pools pl ON pl.id = pp.pool_id
         JOIN products pr ON pr.ticker = t.ticker
         WHERE pl.portfolio_id = :uid AND t.portfolio_id = pl.portfolio_id
-          AND t.ticker != 'LIQUIDITE.EURO'
+          AND t.ticker NOT LIKE 'LIQUIDITE.%'
           AND t.type = 'Actif'
         GROUP BY t.date, pl.id, pl.strategy, pr.instrument_type
     """), {"uid": portfolio_id})
@@ -122,7 +123,7 @@ async def fetch_position_twrr_data(
         .join(Product, Transaction.ticker == Product.ticker)
         .where(
             Transaction.portfolio_id == portfolio_id,
-            Transaction.ticker != "LIQUIDITE.EURO",
+            ~cash_ticker_clause(Transaction.ticker),
             Transaction.type == "Actif",
             *non_cash_non_fee,
         )
@@ -145,7 +146,7 @@ async def fetch_position_twrr_data(
         .join(Product, Transaction.ticker == Product.ticker)
         .where(
             Transaction.portfolio_id == portfolio_id,
-            Transaction.ticker != "LIQUIDITE.EURO",
+            ~cash_ticker_clause(Transaction.ticker),
             Transaction.type == "Actif",
             *non_cash_non_fee,
         )

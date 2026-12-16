@@ -202,7 +202,7 @@ async def get_twrr(
         (buys have negative total_amount_eur → F_t > 0, i.e. inflow)
 
     External flow to total portfolio:
-        Approximated as net LIQUIDITE.EURO transactions per day.
+        Approximated as net LIQUIDITE.* transactions per day.
         This captures cash deposits and withdrawals while buy/sell pairs
         cancel out (each buy: LIQUIDITE -X / position +X, net = 0).
     """

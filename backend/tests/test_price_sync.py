@@ -164,7 +164,8 @@ async def test_run_price_refresh_single_ticker_success():
     assert result["failed_tickers"] == []
     # 2 execute calls: (1) fetch prev prices for glitch guard, (2) INSERT
     assert mock_db.execute.call_count == 2
-    mock_db.commit.assert_called_once()
+    # Once after get_active_tickers (rate products it may create), once after the INSERTs
+    assert mock_db.commit.call_count == 2
 
 
 @pytest.mark.asyncio

@@ -3,6 +3,7 @@
 transaction, each in EUR or the transaction's own currency, converted at the transaction's
 rate — plus the forex-position adjustment rules that come with them and the per-broker
 default fee lines setting."""
+from tests.helpers import eur_wallet, wallet_balance
 
 from datetime import date
 
@@ -20,16 +21,18 @@ from app.services.pv_service import compute_capital_gains
 RATE = 0.9  # USD → EUR rate of every USD line below
 
 
-async def _setup(db_session, suffix, n_brokers=1, cash=10_000.0):
+async def _setup(db_session, suffix, n_brokers=1, cash=10_000.0, usd_wallet=False):
+    """usd_wallet: the brokers also hold USD cash (issue #186), so USD rows move that wallet
+    and feed the USD running balance; without it the broker settles them in EUR."""
     portfolio = Portfolio(name=f"Fees173-{suffix}")
     db_session.add(portfolio)
     await db_session.flush()
     brokers = []
     for i in range(n_brokers):
-        b = Broker(name=f"Broker{i}-{suffix}", currency="EUR")
+        b = Broker(name=f"Broker{i}-{suffix}", currency="EUR", cash_currencies=["USD"] if usd_wallet else None)
         db_session.add(b)
         await db_session.flush()
-        db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=b.id, cash_balance_eur=cash))
+        db_session.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=b.id, cash_balances=eur_wallet(cash)))
         brokers.append(b)
     share = f"SHARE.US.{suffix}"
     db_session.add(Product(ticker=share, name="US share", category="Actif", instrument_type="Action", currency="USD"))
@@ -76,10 +79,7 @@ async def _linked(db_session, parent_id):
 
 
 async def _cash(db_session, pid, broker):
-    pa = (await db_session.execute(select(PortfolioAccount).where(
-        PortfolioAccount.portfolio_id == pid, PortfolioAccount.broker_id == broker.id))).scalar_one()
-    await db_session.refresh(pa)
-    return pa.cash_balance_eur
+    return await wallet_balance(db_session, pid, broker.id)
 
 
 # ── Creation ──────────────────────────────────────────────────────────────────
@@ -98,10 +98,28 @@ async def test_usd_fees_on_usd_sale_keep_their_currency_and_use_the_line_rate(cl
         (_fee("COURTAGE.USD", s), "USD", -5.0, RATE), (_fee("BOURSE.USD", s), "USD", -0.03, RATE)]
     assert fees[0].total_amount_eur == pytest.approx(-4.5)
     assert fees[1].total_amount_eur == pytest.approx(-0.027)
+    # No USD wallet: the broker settled everything in EUR, so no USD running balance.
+    assert [f.cash_currency for f in fees] == ["EUR", "EUR"]
+    assert [f.balance_currency for f in fees] == [None, None]
+    assert await _cash(db_session, pid, b) == pytest.approx(10_000 - 900 + 1080 - 4.5 - 0.03, abs=0.01)
+
+
+@pytest.mark.asyncio
+async def test_usd_fees_on_usd_sale_move_the_usd_wallet(client, db_session):
+    s = id(db_session)
+    pid, (b,), share = await _setup(db_session, s, usd_wallet=True)
+    r = await client.post("/api/transactions/", json=_trade(pid, b, share, -10, 100.0, d=date(2026, 3, 1)))
+    assert r.status_code == 201
+    r = await client.post("/api/transactions/", json=_trade(
+        pid, b, share, 10, 120.0, fees=[(_fee("COURTAGE.USD", s), 5.0), (_fee("BOURSE.USD", s), 0.03)]))
+    assert r.status_code == 201, r.text
+    fees = await _linked(db_session, r.json()["id"])
+    assert [f.cash_currency for f in fees] == ["USD", "USD"]
     # USD running balance chain: buy -1000, sale +1200, then the two fees.
     assert fees[0].balance_currency == pytest.approx(195.0)
     assert fees[1].balance_currency == pytest.approx(194.97)
-    assert await _cash(db_session, pid, b) == pytest.approx(10_000 - 900 + 1080 - 4.5 - 0.03, abs=0.01)
+    assert await wallet_balance(db_session, pid, b.id, "USD") == pytest.approx(194.97, abs=0.01)
+    assert await _cash(db_session, pid, b) == pytest.approx(10_000)
 
 
 @pytest.mark.asyncio
@@ -195,7 +213,7 @@ async def test_deposit_can_carry_a_linked_fee(client, db_session):
 @pytest.mark.asyncio
 async def test_backfilled_usd_fee_shifts_later_usd_balances(client, db_session):
     s = id(db_session)
-    pid, (b,), share = await _setup(db_session, s)
+    pid, (b,), share = await _setup(db_session, s, usd_wallet=True)
     early = await client.post("/api/transactions/", json=_trade(pid, b, share, -10, 100.0, d=date(2026, 3, 1)))
     later = await client.post("/api/transactions/", json=_trade(pid, b, share, 2, 110.0, d=date(2026, 3, 10)))
     assert early.status_code == later.status_code == 201
@@ -239,12 +257,13 @@ async def test_resaving_unchanged_fees_leaves_every_fee_row_untouched(client, db
 @pytest.mark.asyncio
 async def test_changed_and_removed_fees_are_fully_reversed(client, db_session):
     s = id(db_session)
-    pid, (b,), share = await _setup(db_session, s)
+    pid, (b,), share = await _setup(db_session, s, usd_wallet=True)
     parent_id = await _sale_with_fees(client, db_session, s, pid, b, share)
     later = await client.post("/api/transactions/", json=_trade(pid, b, share, -1, 100.0, d=date(2026, 3, 20)))
     later_id = later.json()["id"]
     eur_fee_id = [f.id for f in await _linked(db_session, parent_id) if f.currency == "EUR"][0]
     cash_before = await _cash(db_session, pid, b)
+    usd_before = await wallet_balance(db_session, pid, b.id, "USD")
     later_row = (await db_session.execute(select(Transaction).where(Transaction.id == later_id))).scalar_one()
     await db_session.refresh(later_row)
     later_eur, later_usd = later_row.balance_eur, later_row.balance_currency
@@ -255,8 +274,9 @@ async def test_changed_and_removed_fees_are_fully_reversed(client, db_session):
     fees = await _linked(db_session, parent_id)
     assert [(f.ticker, f.total_amount) for f in fees] == [(_fee("COURTAGE.USD", s), -7.0)]
     assert eur_fee_id not in [f.id for f in fees]
-    # cash: -2 USD more (-1.8 €) on the USD fee, +2 € back from the removed EUR fee
-    assert await _cash(db_session, pid, b) == pytest.approx(cash_before - 1.8 + 2.0, abs=0.01)
+    # cash: -2 USD more on the USD fee, +2 € back from the removed EUR fee
+    assert await wallet_balance(db_session, pid, b.id, "USD") == pytest.approx(usd_before - 2.0, abs=0.01)
+    assert await _cash(db_session, pid, b) == pytest.approx(cash_before + 2.0, abs=0.01)
     await db_session.refresh(later_row)
     assert later_row.balance_eur == pytest.approx(later_eur - 1.8 + 2.0, abs=0.01)
     assert later_row.balance_currency == pytest.approx(later_usd - 2.0, abs=0.01)

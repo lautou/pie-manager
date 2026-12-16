@@ -3,11 +3,12 @@
 Non-regression tests for fractional/multi-execution orders (a single logical trade split
 into several `additional_executions`, e.g. a broker filling one order across multiple
 lots): parent/sibling creation, derived-field computation per execution, and their
-interaction with cash_balance_eur/balance_eur/linked fees.
+interaction with the EUR cash wallet/balance_eur/linked fees.
 
 Split out of the former test_transactions.py — see test_transactions_crud.py's own header
 for the full split rationale and why each split file duplicates its own header.
 """
+from tests.helpers import eur_wallet, eur_cash
 import pytest
 from datetime import date
 
@@ -37,7 +38,7 @@ async def test_create_fractional_order_creates_siblings(client, db_session):
     account = Broker(name="Degiro", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=10000.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(10000.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -74,7 +75,7 @@ async def test_create_fractional_order_creates_siblings(client, db_session):
     # Cash balance: parent (-60*52.37) + sibling1 (-5*52.37) + sibling2 (-5*52.41) + courtage (-3)
     await db_session.refresh(pa)
     expected = 10000.0 + (-60*52.37) + (-5*52.37) + (-5*52.41) - 3.0
-    assert pa.cash_balance_eur == pytest.approx(expected, abs=0.02)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(expected, abs=0.02)
 
 
 @pytest.mark.asyncio
@@ -95,7 +96,7 @@ async def test_delete_parent_deletes_siblings(client, db_session):
     db_session.add(account)
     await db_session.flush()
     initial_balance = 5000.0
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=initial_balance)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(initial_balance))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -136,7 +137,7 @@ async def test_delete_parent_deletes_siblings(client, db_session):
 
     # Balance restored
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(initial_balance, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(initial_balance, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -185,7 +186,7 @@ async def test_delete_sibling_leaves_parent(client, db_session):
     sibling_amount = siblings[0].total_amount_eur
 
     await db_session.refresh(pa)
-    balance_before = pa.cash_balance_eur
+    balance_before = (await eur_cash(db_session, pa))
 
     r_del = await client.delete(f"/api/transactions/{sibling_id}")
     assert r_del.status_code == 204
@@ -202,7 +203,7 @@ async def test_delete_sibling_leaves_parent(client, db_session):
 
     # Balance: sibling amount reversed
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(balance_before - sibling_amount, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(balance_before - sibling_amount, abs=0.01)
 
 
 @pytest.mark.asyncio

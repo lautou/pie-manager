@@ -16,7 +16,7 @@ from app.models.price import AssetPrice
 from app.models.transaction import Transaction
 from app.models.portfolio_account import PortfolioAccount
 
-from tests.helpers import create_portfolio, create_broker
+from tests.helpers import create_portfolio, create_broker, eur_wallet
 
 _create_portfolio = create_portfolio
 _create_broker = create_broker
@@ -132,7 +132,7 @@ async def test_summary_account_with_no_positions(client, db_session):
     acc = Broker(name="Empty", currency="EUR")
     db_session.add(acc)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balance_eur=500.0))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balances=eur_wallet(500.0)))
     await db_session.flush()
 
     r = await client.get("/api/brokers/summary", params={"portfolio_id": uid})
@@ -317,7 +317,7 @@ async def test_summary_no_price_defaults_to_zero(client, db_session):
     acc = Broker(name="Test", currency="EUR")
     db_session.add(acc)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balance_eur=200.0))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balances=eur_wallet(200.0)))
     await db_session.flush()
 
     ticker = f"NOPRICE.{suffix}"
@@ -383,7 +383,7 @@ async def test_summary_position_with_zero_held_is_skipped(client, db_session):
     acc = Broker(name="Test", currency="EUR")
     db_session.add(acc)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balance_eur=100.0))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balances=eur_wallet(100.0)))
     await db_session.flush()
 
     ticker = f"SOLD.{suffix}"
@@ -410,7 +410,7 @@ async def test_summary_position_with_zero_held_is_skipped(client, db_session):
     assert len(summaries) == 1
     # The ticker should NOT appear in positions (held == 0 → skipped)
     assert all(p["ticker"] != ticker for p in summaries[0]["positions"])
-    # Only cash_balance_eur should contribute to total
+    # Only the EUR cash wallet should contribute to total
     assert summaries[0]["total_eur"] == pytest.approx(100.0)
 
 
@@ -469,7 +469,7 @@ async def test_summary_no_positions_all_tickers_empty(client, db_session):
     acc = Broker(name="Empty1", currency="EUR")
     db_session.add(acc)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balance_eur=200.0))
+    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id, cash_balances=eur_wallet(200.0)))
     await db_session.flush()
 
     # No transactions at all → raw_positions empty → all_tickers empty → else branch
@@ -1026,7 +1026,7 @@ async def test_summary_forex_deducts_foreign_currency_fees(client, db_session):
     broker = Broker(name=f"Revolut-{suffix}", currency="EUR")
     db_session.add(broker)
     await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=pid, broker_id=broker.id, cash_balance_eur=0.0))
+    db_session.add(PortfolioAccount(portfolio_id=pid, broker_id=broker.id, cash_balances=eur_wallet(0.0)))
     await db_session.flush()
 
     jpyeur_ticker = f"JPYEUR=X.{suffix}"

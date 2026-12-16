@@ -9,6 +9,9 @@ from datetime import date
 
 from app.core.database import get_db
 from app.models import Broker, Transaction, Product, PortfolioAccount
+from app.services.cash_service import (
+    account_wallets, broker_wallets, cash_ticker_clause, check_wallets_change, ensure_cash_products,
+)
 from app.services.price_service import _to_eur, r2, held_quantity, get_forex_position_adjustments, position_value_eur
 from app.api.routers.dashboard import _get_spot_rates
 from app.services.dashboard_service import _get_latest_price_rows
@@ -28,12 +31,46 @@ async def _broker_out(broker: Broker, db: AsyncSession) -> BrokerOut:
     return BrokerOut(**data, portfolio_ids=portfolio_ids)
 
 
+def _currency_code(v: str) -> str:
+    code = v.strip().upper()
+    if len(code) != 3 or not code.isalpha():
+        raise ValueError(f"{v!r} is not a 3-letter currency code")
+    return code
+
+
+def _currency_list(v: Optional[list[str]]) -> Optional[list[str]]:
+    """Normalizes a list of currency codes (upper case, no duplicates, order kept); an empty
+    list means none (None)."""
+    if v is None:
+        return None
+    codes = list(dict.fromkeys(_currency_code(c) for c in v))
+    return codes or None
+
+
+def _normalized_wallets(currency: str, cash_currencies: Optional[list[str]]) -> Optional[list[str]]:
+    """cash_currencies without the main currency (already a wallet), None when empty."""
+    rest = [c for c in (cash_currencies or []) if c != currency]
+    return rest or None
+
+
 class BrokerCreate(BaseModel):
     name: str
     currency: str = "EUR"
+    # Currencies held in cash besides the main one (issue #186)
+    cash_currencies: Optional[list[str]] = None
     color: Optional[str] = None
     is_cto: bool = False
     portfolio_ids: list[int] = []
+
+    @field_validator("currency")
+    @classmethod
+    def _check_currency(cls, v: str) -> str:
+        return _currency_code(v)
+
+    @field_validator("cash_currencies")
+    @classmethod
+    def _check_cash_currencies(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        return _currency_list(v)
 
 
 class BrokerOut(BaseModel):
@@ -42,6 +79,7 @@ class BrokerOut(BaseModel):
     id: int
     name: str
     currency: str
+    cash_currencies: Optional[list[str]] = None
     commission_schedule: Optional[list[Any]] = None
     allowed_tickers: Optional[list[str]] = None
     default_fee_tickers: Optional[list[str]] = None
@@ -61,8 +99,21 @@ class BrokerOut(BaseModel):
 class BrokerUpdate(BaseModel):
     name: Optional[str] = None
     currency: Optional[str] = None
+    cash_currencies: Optional[list[str]] = None
     color: Optional[str] = None
     is_cto: Optional[bool] = None
+
+    @field_validator("currency")
+    @classmethod
+    def _currency_not_null(cls, v: Optional[str]) -> str:
+        if v is None:
+            raise ValueError("currency cannot be null")
+        return _currency_code(v)
+
+    @field_validator("cash_currencies")
+    @classmethod
+    def _check_cash_currencies(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        return _currency_list(v)
 
     @field_validator("is_cto")
     @classmethod
@@ -113,11 +164,19 @@ class AccountHoldingOut(BaseModel):
     currency: str
 
 
+class CashBalanceOut(BaseModel):
+    currency: str
+    balance: float
+    balance_eur: float
+
+
 class AccountSummaryOut(BaseModel):
     id: int
     name: str
     currency: str
+    # Sum of the wallets at today's rate; cash_balances details each wallet (issue #186)
     cash_balance_eur: float
+    cash_balances: list[CashBalanceOut]
     positions: list[AccountHoldingOut]
     positions_value_eur: float
     total_eur: float
@@ -144,11 +203,13 @@ async def list_brokers(
 
 @router.post("/", response_model=BrokerOut, status_code=201)
 async def create_broker(body: BrokerCreate, db: AsyncSession = Depends(get_db)):
-    broker = Broker(**body.model_dump(exclude={"portfolio_ids"}))
+    broker = Broker(**body.model_dump(exclude={"portfolio_ids", "cash_currencies"}))
+    broker.cash_currencies = _normalized_wallets(body.currency, body.cash_currencies)
     db.add(broker)
     await db.flush()
     for pid in body.portfolio_ids:
         db.add(PortfolioAccount(portfolio_id=pid, broker_id=broker.id))
+    await ensure_cash_products(db, [c for c in broker_wallets(broker) if c != "EUR"])
     await db.commit()
     await db.refresh(broker)
     return await _broker_out(broker, db)
@@ -164,13 +225,20 @@ async def update_broker_portfolios(
     body: PortfolioIdsUpdate,
     db: AsyncSession = Depends(get_db),
 ):
+    """Links the broker to exactly these portfolios. Only the links that change are touched:
+    unlinking a portfolio deletes its account and, by cascade, the account's cash wallets, so
+    an unchanged link must never be deleted and re-created (issue #186)."""
     broker = await get_or_404(db, Broker.id, broker_id, "Broker not found")
     existing = await db.execute(
         select(PortfolioAccount).where(PortfolioAccount.broker_id == broker_id)
     )
+    wanted = set(body.portfolio_ids)
+    linked = set()
     for link in existing.scalars().all():
-        await db.delete(link)
-    for pid in body.portfolio_ids:
+        linked.add(link.portfolio_id)
+        if link.portfolio_id not in wanted:
+            await db.delete(link)
+    for pid in sorted(wanted - linked):
         db.add(PortfolioAccount(portfolio_id=pid, broker_id=broker_id))
     await db.commit()
     await db.refresh(broker)
@@ -184,7 +252,16 @@ async def update_broker(
     db: AsyncSession = Depends(get_db),
 ):
     broker = await get_or_404(db, Broker.id, broker_id, "Broker not found")
-    for field, value in body.model_dump(exclude_unset=True).items():
+    updates = body.model_dump(exclude_unset=True)
+    if "currency" in updates or "cash_currencies" in updates:
+        currency = updates.pop("currency", broker.currency)
+        cash_currencies = _normalized_wallets(
+            currency, updates.pop("cash_currencies", broker.cash_currencies),
+        )
+        await check_wallets_change(db, broker, [currency, *(cash_currencies or [])])
+        broker.currency = currency
+        broker.cash_currencies = cash_currencies
+    for field, value in updates.items():
         setattr(broker, field, value)
     await db.commit()
     await db.refresh(broker)
@@ -298,23 +375,22 @@ async def get_accounts_summary(
     portfolio_id: int = Query(...),
     db: AsyncSession = Depends(get_db),
 ):
-    # 1. Brokers for this portfolio + their cash balances (from portfolio_accounts)
-    pa_result = await db.execute(
-        select(PortfolioAccount.broker_id, PortfolioAccount.cash_balance_eur)
-        .where(PortfolioAccount.portfolio_id == portfolio_id)
-    )
-    pa_rows = pa_result.all()
-    if not pa_rows:
+    # 1. Brokers for this portfolio + their cash wallets (account_cash_balances)
+    broker_ids = list((await db.execute(
+        select(PortfolioAccount.broker_id).where(PortfolioAccount.portfolio_id == portfolio_id)
+    )).scalars().all())
+    if not broker_ids:
         return []
-    cash_by_broker: dict[int, float] = {r.broker_id: r.cash_balance_eur for r in pa_rows}
-    broker_ids = list(cash_by_broker.keys())
+    wallets_by_broker: dict[int, dict[str, float]] = {}
+    for w in await account_wallets(db, portfolio_id):
+        wallets_by_broker.setdefault(w.broker_id, {})[w.currency] = w.balance
 
     brokers_result = await db.execute(
         select(Broker).where(Broker.id.in_(broker_ids)).order_by(Broker.id)
     )
     brokers = brokers_result.scalars().all()
 
-    # 2. Per-broker positions: sum qty by (account_id, ticker) excluding LIQUIDITE.EURO
+    # 2. Per-broker positions: sum qty by (account_id, ticker) excluding the cash products
     qty_result = await db.execute(
         select(
             Transaction.account_id,
@@ -324,7 +400,7 @@ async def get_accounts_summary(
         .where(
             Transaction.portfolio_id == portfolio_id,
             Transaction.type == "Actif",
-            Transaction.ticker != "LIQUIDITE.EURO",
+            ~cash_ticker_clause(Transaction.ticker),
         )
         .group_by(Transaction.account_id, Transaction.ticker)
     )
@@ -369,7 +445,17 @@ async def get_accounts_summary(
     # 5. Build summary per broker
     summaries = []
     for broker in brokers:
-        cash_balance = cash_by_broker.get(broker.id, 0.0)
+        # Every wallet the broker declares (a wallet can't be removed while it holds cash,
+        # see check_wallets_change), at 0 until its first movement
+        held_cash = wallets_by_broker.get(broker.id, {})
+        cash_balances = [
+            CashBalanceOut(
+                currency=c, balance=held_cash.get(c, 0.0),
+                balance_eur=r2(_to_eur(held_cash.get(c, 0.0), c, spot_rates)),
+            )
+            for c in broker_wallets(broker)
+        ]
+        cash_balance = r2(sum(cb.balance_eur for cb in cash_balances))
         tickers_in_broker = raw_positions.get(broker.id, {})
         positions_out: list[AccountHoldingOut] = []
         positions_value = 0.0
@@ -408,6 +494,7 @@ async def get_accounts_summary(
             name=broker.name,
             currency=broker.currency,
             cash_balance_eur=cash_balance,
+            cash_balances=cash_balances,
             positions=positions_out,
             positions_value_eur=r2(positions_value),
             total_eur=r2(cash_balance + positions_value),

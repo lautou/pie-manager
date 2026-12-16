@@ -9,6 +9,7 @@ auto-calculation for non-EUR transactions (JPYEUR=X).
 Split out of the former test_transactions.py — see test_transactions_crud.py's own header
 for the full split rationale and why each split file duplicates its own header.
 """
+from tests.helpers import eur_wallet, eur_cash
 import pytest
 from datetime import date, timedelta
 
@@ -21,29 +22,6 @@ _LAST_WEEK = (date.today() - timedelta(days=7)).isoformat()
 # ---------------------------------------------------------------------------
 # Branch coverage — _update_account_cash_balance when account is None (108->exit)
 # ---------------------------------------------------------------------------
-
-@pytest.mark.asyncio
-async def test_update_cash_balance_account_not_found_is_noop(client, db_session):
-    """
-    Branch 108->exit: _update_account_cash_balance with a non-existent account_id
-    must silently do nothing (account is None → skip the update).
-
-    We test this indirectly by deleting a transaction whose account was deleted
-    from the DB — _update_account_cash_balance is called with the old account_id
-    but the account no longer exists, so it must not raise.
-
-    We achieve this by calling _update_account_cash_balance directly.
-    """
-    from app.services.transaction_service import _update_account_cash_balance
-
-    # account_id 999988 does not exist in the test DB
-    # Calling the helper with a missing account must silently return None (no error)
-    result = await _update_account_cash_balance(
-        db_session, account_id=999988, portfolio_id=999988, delta=100.0,
-        tx_type="Actif", ticker="TEST",
-    )
-    assert result is None  # function returns None implicitly
-
 
 # ---------------------------------------------------------------------------
 # Branch coverage — create_transaction: non-EUR currency with prev balance
@@ -620,7 +598,7 @@ async def test_update_transaction_date_change_with_amount_change_updates_cash_ba
     """
     Changing BOTH date and amount (quantity/unit_price/exchange_rate) in the same
     edit takes the date_changed branch, which must still apply the amount delta
-    to cash_balance_eur — it used to be silently dropped there (only the non-date-
+    to the EUR cash wallet — it used to be silently dropped there (only the non-date-
     move branch called _update_account_cash_balance).
     """
     from app.models.portfolio import Portfolio
@@ -635,7 +613,7 @@ async def test_update_transaction_date_change_with_amount_change_updates_cash_ba
     account = Broker(name="PEA", currency="EUR")
     db_session.add(account)
     await db_session.flush()
-    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balance_eur=500.0)
+    pa = PortfolioAccount(portfolio_id=uid, broker_id=account.id, cash_balances=eur_wallet(500.0))
     db_session.add(pa)
     await db_session.flush()
     aid = account.id
@@ -652,9 +630,9 @@ async def test_update_transaction_date_change_with_amount_change_updates_cash_ba
     assert r_create.status_code == 201
     tx_id = r_create.json()["id"]
 
-    # total_amount_eur was -250 (5*50); cash_balance_eur = 500 - 250 = 250
+    # total_amount_eur was -250 (5*50); the EUR cash wallet = 500 - 250 = 250
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(250.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(250.0, abs=0.01)
 
     # Change both the date AND the quantity in the same PUT
     r_update = await client.put(f"/api/transactions/{tx_id}", json={
@@ -663,9 +641,9 @@ async def test_update_transaction_date_change_with_amount_change_updates_cash_ba
     assert r_update.status_code == 200
 
     # New total_amount_eur = -8*50 = -400; delta = -400 - (-250) = -150
-    # cash_balance_eur must reflect the delta: 250 + (-150) = 100
+    # the EUR cash wallet must reflect the delta: 250 + (-150) = 100
     await db_session.refresh(pa)
-    assert pa.cash_balance_eur == pytest.approx(100.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(100.0, abs=0.01)
 
 
 # ---------------------------------------------------------------------------

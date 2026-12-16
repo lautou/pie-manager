@@ -5,7 +5,8 @@ from sqlalchemy import select, func
 from datetime import date
 from typing import Optional
 
-from app.models import AssetPrice, Transaction, Product, PortfolioAccount
+from app.models import AssetPrice, Transaction, Product
+from app.services.cash_service import account_wallets, cash_ticker_clause, wallets_value_eur
 from app.services.price_service import r2, held_quantity, get_forex_position_adjustments
 
 
@@ -18,8 +19,11 @@ async def get_holdings(
     Returns {ticker: units_held} as positive numbers.
 
     Convention:
-      - Cash products (LIQUIDITE.EURO, JPYEUR=X...): positive qty = you hold it
+      - Forex positions (JPYEUR=X...): positive qty = you hold it
       - Stock/ETF products: negative qty = you bought/hold it
+
+    Cash products (LIQUIDITE.*) are left out: an account's cash is its wallets
+    (account_cash_balances, see cash_service), never the sum of its deposit rows.
 
     Args:
         as_of: If provided, only transactions up to and including this date are
@@ -36,7 +40,7 @@ async def get_holdings(
         select(Transaction.ticker, func.sum(Transaction.quantity).label("qty"))
         .join(Product, Transaction.ticker == Product.ticker)
         .add_columns(Product.instrument_type)
-        .where(*where_clauses)
+        .where(*where_clauses, ~cash_ticker_clause(Transaction.ticker))
         .group_by(Transaction.ticker, Product.instrument_type)
     )
     cash_tickers: list[str] = []
@@ -158,18 +162,10 @@ async def _get_latest_holdings(db: AsyncSession, portfolio_id: int) -> dict[str,
 
 
 async def _get_liquidity_eur(db: AsyncSession, portfolio_id: int) -> float:
-    """
-    Return total EUR cash across all accounts for the portfolio.
-
-    Uses portfolio_accounts.cash_balance_eur — the authoritative balance updated
-    exclusively through the UI (all transaction creates/updates/deletes call
-    _update_account_cash_balance). The previous approach (summing LIQUIDITE.EURO
-    transactions) was incorrect: it summed all historical deposits without
-    subtracting the cash used to buy assets, producing wildly inflated values.
-    """
-    result = await db.execute(
-        select(func.sum(PortfolioAccount.cash_balance_eur))
-        .where(PortfolioAccount.portfolio_id == portfolio_id)
-    )
-    val = result.scalar_one_or_none()
-    return r2(float(val)) if val else 0.0
+    """Total cash across the portfolio's accounts: every wallet (account_cash_balances) valued
+    at today's rate (issue #186). Never a sum of LIQUIDITE transactions: that sums every
+    deposit without the cash spent on assets since."""
+    wallets = await account_wallets(db, portfolio_id)
+    if not wallets:
+        return 0.0
+    return r2(wallets_value_eur(wallets, await _get_spot_rates(db)))

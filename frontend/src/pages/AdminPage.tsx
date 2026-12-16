@@ -71,7 +71,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
   const savePool = async () => {
     if (!newName.trim()) { setPoolError(t('pools.nameRequired')); return; }
     const pct = parseFloat(newTarget) / 100;
-    if (isNaN(pct) || pct <= 0 || pct > 1) { setPoolError(t('pools.invalidTarget')); return; }
+    if (isNaN(pct) || pct < 0 || pct > 1) { setPoolError(t('pools.invalidTarget')); return; }
     try {
       if (editingPool!.id === 0) {
         await createPool({ portfolio_id: Number(portfolioId), name: newName.trim(), strategy: newStrategy, target_pct: pct, is_active: true, color: newColor });

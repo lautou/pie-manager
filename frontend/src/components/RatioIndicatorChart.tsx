@@ -32,6 +32,8 @@ interface RatioIndicatorChartProps {
   belowLabel: string;
   interpretationAbove: string;
   interpretationBelow: string;
+  /** Shown when the API sends no denominator label (the oil/gold name setting is unset). */
+  defaultDenominatorLabel: string;
 }
 
 type ZoomDomain = [Date, Date] | undefined;
@@ -58,6 +60,7 @@ function periodToDateRange(period: Period, end: Date): [Date, Date] | undefined 
 
 export default function RatioIndicatorChart({
   title, data, isLoading, aboveLabel, belowLabel, interpretationAbove, interpretationBelow,
+  defaultDenominatorLabel,
 }: RatioIndicatorChartProps) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -88,7 +91,7 @@ export default function RatioIndicatorChart({
   }, [isLoading, hasData]);
 
   const numeratorLabel = data?.numerator_label ?? data?.numerator_ticker ?? '';
-  const denominatorLabel = data?.denominator_label ?? data?.denominator_ticker ?? '';
+  const denominatorLabel = data?.denominator_label ?? defaultDenominatorLabel;
   const ratioLegendName = t('indicators.legendRatioLabel', { numerator: numeratorLabel, denominator: denominatorLabel });
   const movingAvgLegendName = t('indicators.movingAvgLabel', { years: data?.ma_years });
   // Short names for the hover crosshair — same convention as IndexChart's "Offensif"/

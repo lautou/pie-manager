@@ -5,7 +5,8 @@
  * Tests run in the default UI language (French), so output is deterministic regardless of
  * the test environment's regional settings. English formatting: format.locale.test.ts.
  */
-import { describe, it, expect, test } from 'vitest'
+import { describe, it, expect, test, afterEach } from 'vitest'
+import i18n from '../i18n'
 import {
   formatEUR,
   formatEUR3,
@@ -238,31 +239,21 @@ describe('formatPrice', () => {
 // formatUnitPrice — drops trailing zeros, EUR or currency code (lines 79-84)
 // ---------------------------------------------------------------------------
 describe('formatUnitPrice', () => {
-  it('formats EUR values with € symbol and no trailing zeros', () => {
-    const result = formatUnitPrice(181.96, 'EUR')
-    expect(result).toContain('€')
-    expect(result).toContain('181')
-  })
+  // Intl separates with no-break spaces: compare on plain spaces.
+  const plain = (s: string) => s.replace(/\s/g, ' ');
+  afterEach(async () => { await i18n.changeLanguage('fr'); });
 
-  it('formats non-EUR values with currency code instead of €', () => {
-    const result = formatUnitPrice(150.5, 'USD')
-    // Non-EUR path: appends currency code, not €
-    expect(result).toContain('USD')
-    expect(result).toContain('150')
-    expect(result).not.toContain('€')
-  })
-
-  it('drops trailing zeros (e.g. 181.9600 → "181,96 €")', () => {
-    const result = formatUnitPrice(181.9600, 'EUR')
-    // should not have more than 2 meaningful decimals for this value
-    expect(result).toContain('181')
-  })
-
-  it('keeps up to 4 decimals for values needing them', () => {
-    const result = formatUnitPrice(4.5608, 'EUR')
-    expect(result).toContain('4')
-    expect(result).toContain('5608')
-  })
+  it.each([
+    ['fr', 181.9600, 'EUR', '181,96 €'],
+    ['fr', 4.5608, 'EUR', '4,5608 €'],
+    ['fr', 150.5, 'USD', '150,50 USD'],
+    ['en', 362.7, 'EUR', '€362.70'],
+    ['en', 4.5608, 'EUR', '€4.5608'],
+    ['en', 150.5, 'USD', '150.50 USD'],
+  ])('in %s, %s %s reads "%s" (euro sign placed by the locale, 2 to 4 decimals)', async (lang, val, cur, expected) => {
+    await i18n.changeLanguage(lang);
+    expect(plain(formatUnitPrice(val, cur))).toBe(expected);
+  });
 })
 
 // ---------------------------------------------------------------------------

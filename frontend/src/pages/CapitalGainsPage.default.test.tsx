@@ -40,6 +40,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -125,7 +126,7 @@ import CapitalGainsPage from './CapitalGainsPage';
 describe('CapitalGainsPage — sort default branch documentation tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseCapitalGains.mockReturnValue({ data: mockData, isLoading: false, isError: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(mockData));
   });
 
   // This test verifies that all available summary sort cases are triggered via clicks.

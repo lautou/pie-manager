@@ -12,6 +12,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeCapitalGains, makeDashboard, makeHolding, makePoolDashboard, makeTickerCapitalGains } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -96,45 +98,39 @@ vi.mock('../api/queries', () => ({
   useDashboard: (...args: any[]) => mockUseDashboard(...args),
   useHoldings: (...args: any[]) => mockUseHoldings(...args),
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
   usePoolAllocation: () => ({ data: undefined }),
 }));
 
-const mockDashboard = {
+const mockDashboard = makeDashboard({
   total_eur: 100000,
   invested_eur: 99000,
   offensive_eur: 50000,
   defensive_eur: 50000,
   liquidity_eur: 1000,
-  last_updated: null,
   pools: [
-    { id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 },
+    makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25 }),
   ],
-};
+});
 
 // Two positions so the comparator actually runs (a !== b ensures default return 0 is called)
-const posA = {
-  ticker: 'AAPL', product_name: 'Apple', category: 'Actif',
-  pool_id: 1, pool_name: 'Asie', quantity: 10,
-  last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo',
-  value_eur: 1500, currency: 'USD',
-};
+const posA = makeHolding({
+  ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie',
+  quantity: 10, last_price: 150, last_price_source: 'yahoo', value_eur: 1500, currency: 'USD',
+});
 
-const posB = {
-  ticker: 'TSLA', product_name: 'Tesla', category: 'Actif',
-  pool_id: 1, pool_name: 'Asie', quantity: 5,
-  last_price: 200, last_price_date: '2024-01-01', last_price_source: 'yahoo',
-  value_eur: 3000, currency: 'USD',
-};
+const posB = makeHolding({
+  ticker: 'TSLA', product_name: 'Tesla', pool_id: 1, pool_name: 'Asie',
+  quantity: 5, last_price: 200, last_price_source: 'yahoo', value_eur: 3000, currency: 'USD',
+});
 
-const capitalGains = {
-  portfolio_id: 1,
+const capitalGains = makeCapitalGains({
   tickers: [
-    { ticker: 'AAPL', product_name: 'Apple', cump: 140, qty_held: 10, cost_basis_eur: 1400, current_value_eur: 1500, unrealized_pv: 100, realized_pv_total: 50, events: [] },
-    { ticker: 'TSLA', product_name: 'Tesla', cump: 250, qty_held: 5, cost_basis_eur: 1250, current_value_eur: 3000, unrealized_pv: 1750, realized_pv_total: 0, events: [] },
+    makeTickerCapitalGains({ ticker: 'AAPL', product_name: 'Apple', cump: 140, qty_held: 10, cost_basis_eur: 1400, current_value_eur: 1500, unrealized_pv: 100, realized_pv_total: 50 }),
+    makeTickerCapitalGains({ ticker: 'TSLA', product_name: 'Tesla', cump: 250, qty_held: 5, cost_basis_eur: 1250, current_value_eur: 3000, unrealized_pv: 1750, realized_pv_total: 0 }),
   ],
   total_unrealized_pv: 1850, total_realized_pv: 50, total_pv: 1900,
-};
+});
 
 import HoldingsPage from './HoldingsPage';
 
@@ -142,9 +138,9 @@ describe('PoolPositionsTable — default sort branch coverage (line 110)', () =>
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseSyncStatus.mockReturnValue({ data: { failed_tickers: [] } });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseHoldings.mockReturnValue({ data: [posA, posB], isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({ data: capitalGains, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseHoldings.mockReturnValue(queryResult([posA, posB]));
+    mockUseCapitalGains.mockReturnValue(queryResult(capitalGains));
   });
 
   it('line 110: default: return 0 — fired by invalid sort index 99 sent from Th mock', async () => {
@@ -189,7 +185,7 @@ describe('PoolPositionsTable — default sort branch coverage (line 110)', () =>
   // Line 104: pvB = pvMap.get(b.ticker)?.unrealized_pv ?? 0 — ?? 0 fallback for b.ticker absent
   // When BOTH tickers are absent from pvMap, pvB uses ?? 0
   it('line 104: pvB ?? 0 — b.ticker absent from pvMap when sorting pvLatente (col 8)', async () => {
-    mockUseCapitalGains.mockReturnValue({ data: { portfolio_id: 1, tickers: [], total_unrealized_pv: 0, total_realized_pv: 0, total_pv: 0 }, isLoading: false, isError: false });
+    mockUseCapitalGains.mockReturnValue(queryResult({ portfolio_id: 1, tickers: [], total_unrealized_pv: 0, total_realized_pv: 0, total_pv: 0 }));
     const user = userEvent.setup({ delay: null });
     render(<HoldingsPage />);
 
@@ -207,14 +203,14 @@ describe('HoldingsPage — additional branch coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseSyncStatus.mockReturnValue({ data: { failed_tickers: [] } });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-    mockUseCapitalGains.mockReturnValue({ data: capitalGains, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseCapitalGains.mockReturnValue(queryResult(capitalGains));
   });
 
   // Line 150: currency || 'EUR' — false branch (currency is empty string/falsy)
   it('line 150: currency || "EUR" fallback — position with no currency', () => {
     const posNoCurrency = { ...posA, currency: '' };
-    mockUseHoldings.mockReturnValue({ data: [posNoCurrency], isLoading: false, isError: false });
+    mockUseHoldings.mockReturnValue(queryResult([posNoCurrency]));
     render(<HoldingsPage />);
     // Should render without crash; currency defaults to 'EUR'
     expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
@@ -226,7 +222,7 @@ describe('HoldingsPage — additional branch coverage', () => {
     // useSyncStatus returns failed_tickers containing 'AAPL' → isStale=true
     // posA has last_price_date='2024-01-01' → both conditions true → tooltip renders
     mockUseSyncStatus.mockReturnValue({ data: { failed_tickers: ['AAPL'] } });
-    mockUseHoldings.mockReturnValue({ data: [posA], isLoading: false, isError: false });
+    mockUseHoldings.mockReturnValue(queryResult([posA]));
     render(<HoldingsPage />);
     // Tooltip renders as <div title="...">; date appears in DOM
     const body = document.body.textContent ?? '';
@@ -238,7 +234,7 @@ describe('HoldingsPage — additional branch coverage', () => {
   it('line 268: syncStatus?.failed_tickers ?? [] — fallback when useSyncStatus data is undefined', () => {
     // Return data=undefined → syncStatus=undefined → syncStatus?.failed_tickers = undefined → ?? [] fires
     mockUseSyncStatus.mockReturnValue({ data: undefined });
-    mockUseHoldings.mockReturnValue({ data: [posA], isLoading: false, isError: false });
+    mockUseHoldings.mockReturnValue(queryResult([posA]));
     render(<HoldingsPage />);
     // Should render without crash — failedTickers defaults to empty Set
     expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
@@ -253,8 +249,8 @@ describe('HoldingsPage — additional branch coverage', () => {
       offensive_eur: 0,
       defensive_eur: 0,
     };
-    mockUseDashboard.mockReturnValue({ data: zeroDashboard, isLoading: false, isError: false });
-    mockUseHoldings.mockReturnValue({ data: [posA], isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(zeroDashboard));
+    mockUseHoldings.mockReturnValue(queryResult([posA]));
     render(<HoldingsPage />);
     // When total_eur === 0, the ternary returns '–' (em-dash) for both offensive and defensive
     const allDashes = screen.getAllByText('–');

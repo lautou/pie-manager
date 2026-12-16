@@ -9,6 +9,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -111,11 +113,11 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
-const mockProduct = { ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' };
+const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 
 import TransactionsPage from './TransactionsPage';
 
@@ -124,7 +126,7 @@ import TransactionsPage from './TransactionsPage';
 describe('TransactionsPage — fractional order executions, operation type switches, and Attribution grants', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
@@ -316,7 +318,7 @@ describe('TransactionsPage — fractional order executions, operation type switc
   }, 10000);
 
   it('switching the transaction type back to Actif from Frais resets the operation type to Achat', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -365,7 +367,7 @@ describe('TransactionsPage — fractional order executions, operation type switc
       commission_schedule: [{ up_to: null, type: 'flat', value: 2.9 }],
     };
     mockUseAccounts.mockReturnValue({ data: [accountWithCommission] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -387,7 +389,7 @@ describe('TransactionsPage — fractional order executions, operation type switc
   it('submitting an Attribution grant transaction sends operation="Attribution" with the entered unit price', async () => {
     const mockCreate = vi.fn().mockResolvedValue({ id: 102, portfolio_id: 1 });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -419,10 +421,10 @@ describe('TransactionsPage — fractional order executions, operation type switc
     // independent of form.type — the Dépôt/Retrait toggle used to render for Revenu too
     // whenever a Cash-instrument ticker was selected, even though "deposit/withdrawal"
     // means nothing for an income transaction (e.g. interest paid in JPY).
-    const cashProduct = { ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' };
+    const cashProduct = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -446,8 +448,8 @@ describe('TransactionsPage — fractional order executions, operation type switc
       allowed_tickers: ['AAPL'], // only AAPL allowed
       portfolio_ids: [1] };
     mockUseAccounts.mockReturnValue({ data: [accountWithAllowed] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct, { ticker: 'OR', name: 'Or', category: 'Actif', currency: 'EUR' }] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseProducts.mockReturnValue({ data: [mockProduct, makeProduct({ ticker: 'OR', name: 'Or', category: 'Actif', currency: 'EUR' })] });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);

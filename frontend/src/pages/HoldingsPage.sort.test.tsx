@@ -13,6 +13,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeCapitalGains, makeDashboard, makeHolding, makePoolDashboard, makeTickerCapitalGains } from '../../tests/utils/factories';
 
 // ── react-router-dom ────────────────────────────────────────────────────────
 vi.mock('react-router-dom', () => ({
@@ -111,67 +113,39 @@ vi.mock('../api/queries', () => ({
   useDashboard: (...args: any[]) => mockUseDashboard(...args),
   useHoldings: (...args: any[]) => mockUseHoldings(...args),
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
   usePoolAllocation: () => ({ data: undefined }),
 }));
 
 // ── Shared fixtures ───────────────────────────────────────────────────────────
 
-const mockDashboard = {
+const mockDashboard = makeDashboard({
   total_eur: 100000,
   invested_eur: 99000,
   offensive_eur: 50000,
   defensive_eur: 50000,
   liquidity_eur: 1000,
-  last_updated: null,
   pools: [
-    {
-      id: 1,
-      name: 'Asie',
-      strategy: 'Offensive',
-      target_pct: 0.25,
-      current_value_eur: 25000,
-      current_pct: 25,
-      gap_pct: 0,
-    },
+    makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25 }),
   ],
-};
+});
 
 /** Two positions in the same pool to make sort order observable */
-const positionAAP = {
-  ticker: 'AAPL',
-  product_name: 'Apple',
-  category: 'Actif',
-  pool_id: 1,
-  pool_name: 'Asie',
-  quantity: 10,
-  last_price: 150,
-  last_price_date: '2024-01-01',
-  last_price_source: 'yahoo',
-  value_eur: 1500,
-  currency: 'USD',
-};
+const positionAAP = makeHolding({
+  ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie',
+  quantity: 10, last_price: 150, last_price_source: 'yahoo', value_eur: 1500, currency: 'USD',
+});
 
-const positionTSLA = {
-  ticker: 'TSLA',
-  product_name: 'Tesla',
-  category: 'Actif',
-  pool_id: 1,
-  pool_name: 'Asie',
-  quantity: 5,
-  last_price: 200,
-  last_price_date: '2024-01-01',
-  last_price_source: 'yahoo',
-  value_eur: 3000,
-  currency: 'USD',
-};
+const positionTSLA = makeHolding({
+  ticker: 'TSLA', product_name: 'Tesla', pool_id: 1, pool_name: 'Asie',
+  quantity: 5, last_price: 200, last_price_source: 'yahoo', value_eur: 3000, currency: 'USD',
+});
 
 const twoPositions = [positionAAP, positionTSLA];
 
-const capitalGainsBothPositive = {
-  portfolio_id: 1,
+const capitalGainsBothPositive = makeCapitalGains({
   tickers: [
-    {
+    makeTickerCapitalGains({
       ticker: 'AAPL',
       product_name: 'Apple Inc',
       cump: 140,
@@ -180,9 +154,8 @@ const capitalGainsBothPositive = {
       current_value_eur: 1500,
       unrealized_pv: 100,     // positive → green
       realized_pv_total: 50,
-      events: [],
-    },
-    {
+    }),
+    makeTickerCapitalGains({
       ticker: 'TSLA',
       product_name: 'Tesla Inc',
       cump: 250,
@@ -191,13 +164,12 @@ const capitalGainsBothPositive = {
       current_value_eur: 1000,
       unrealized_pv: -250,    // negative → red (#D93025)
       realized_pv_total: 0,
-      events: [],
-    },
+    }),
   ],
   total_unrealized_pv: -150,
   total_realized_pv: 50,
   total_pv: -100,
-};
+});
 
 import HoldingsPage from './HoldingsPage';
 
@@ -215,9 +187,9 @@ function setup(
   positions = twoPositions,
   capitalGains = capitalGainsBothPositive,
 ) {
-  mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
-  mockUseHoldings.mockReturnValue({ data: positions, isLoading: false, isError: false });
-  mockUseCapitalGains.mockReturnValue({ data: capitalGains, isLoading: false, isError: false });
+  mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+  mockUseHoldings.mockReturnValue(queryResult(positions));
+  mockUseCapitalGains.mockReturnValue(queryResult(capitalGains));
   return userEvent.setup({ delay: null });
 }
 

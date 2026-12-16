@@ -7,6 +7,8 @@ import { render, screen, waitFor as rtlWaitFor, fireEvent } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();
@@ -69,9 +71,9 @@ describe('AdminPage', () => {
     vi.clearAllMocks();
     mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({ data: [], isLoading: false });
+    mockUseAllBrokers.mockReturnValue(queryResult([]));
   });
 
   it('renders page title', () => {
@@ -122,7 +124,7 @@ describe('AdminPage', () => {
 
   it('shows ticker search results when pool is selected and ticker is typed', async () => {
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple Inc', category: 'Action', currency: 'USD' }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', category: 'Action', currency: 'USD' })], refetch: vi.fn() });
 
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
@@ -215,9 +217,9 @@ describe('AdminPage — additional coverage', () => {
     vi.clearAllMocks();
     mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({ data: [], isLoading: false });
+    mockUseAllBrokers.mockReturnValue(queryResult([]));
   });
 
   it('shows pool tickers panel with products when pool has products', async () => {
@@ -261,9 +263,9 @@ describe('AdminPage — additional coverage', () => {
 
   it('shows no available products message when search yields no results', async () => {
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({ data: [], isLoading: false });
+    mockUseAllBrokers.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
@@ -302,9 +304,9 @@ describe('AdminPage — coverage for uncovered branches', () => {
     vi.clearAllMocks();
     mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({ data: [], isLoading: false });
+    mockUseAllBrokers.mockReturnValue(queryResult([]));
   });
 
   afterEach(() => {
@@ -529,9 +531,9 @@ describe('AdminPage — direct state rendering coverage', () => {
     vi.clearAllMocks();
     mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [{ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false }], refetch: vi.fn() });
+    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({ data: [], isLoading: false });
+    mockUseAllBrokers.mockReturnValue(queryResult([]));
   });
 
   afterEach(() => {
@@ -665,7 +667,7 @@ describe('AdminPage — PoolManager sort headers and color input', () => {
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({ data: [], isLoading: false });
+    mockUseAllBrokers.mockReturnValue(queryResult([]));
   });
 
   it('clicking pool table column headers calls togglePool', async () => {
@@ -738,7 +740,7 @@ describe('AdminPage — AccountAssignmentManager coverage', () => {
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({ data: [], isLoading: false });
+    mockUseAllBrokers.mockReturnValue(queryResult([]));
 
     render(<AdminPage />);
     expect(screen.getByText('Aucun')).toBeInTheDocument();
@@ -765,13 +767,10 @@ describe('AdminPage — AccountAssignmentManager coverage', () => {
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({
-      data: [
-        { id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1], color: null },
-        { id: 2, name: 'IBKR', currency: 'USD', portfolio_ids: [], color: '#ff0000' },
-      ],
-      isLoading: false,
-    });
+    mockUseAllBrokers.mockReturnValue(queryResult([
+      { id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1], color: null },
+      { id: 2, name: 'IBKR', currency: 'USD', portfolio_ids: [], color: '#ff0000' },
+    ]));
 
     render(<AdminPage />);
     expect(screen.getByText('Paramètres')).toBeInTheDocument();
@@ -785,12 +784,9 @@ describe('AdminPage — AccountAssignmentManager coverage', () => {
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({
-      data: [
-        { id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1], color: null },
-      ],
-      isLoading: false,
-    });
+    mockUseAllBrokers.mockReturnValue(queryResult([
+      { id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1], color: null },
+    ]));
 
     const { updateBrokerPortfoliosAPI } = await import('../api/queries');
     const user = userEvent.setup({ delay: null });
@@ -807,10 +803,7 @@ describe('AdminPage — AccountAssignmentManager coverage', () => {
     mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
     mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue({
-      data: [{ id: 2, name: 'IBKR', currency: 'USD', portfolio_ids: [], color: null }],
-      isLoading: false,
-    });
+    mockUseAllBrokers.mockReturnValue(queryResult([{ id: 2, name: 'IBKR', currency: 'USD', portfolio_ids: [], color: null }]));
 
     const { updateBrokerPortfoliosAPI } = await import('../api/queries');
     const user = userEvent.setup({ delay: null });

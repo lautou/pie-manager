@@ -7,6 +7,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -133,20 +134,20 @@ describe('RebalancingPage', () => {
   });
 
   it('shows error when dashboard data is null', () => {
-    mockUseDashboard.mockReturnValue({ data: null, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(null));
     render(<RebalancingPage />);
     expect(screen.getByText(/Erreur lors du chargement des données/i)).toBeInTheDocument();
   });
 
   it('renders page title and sync badge when loaded', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     expect(screen.getByText('Rééquilibrage')).toBeInTheDocument();
     expect(screen.getByTestId('sync-badge')).toBeInTheDocument();
   });
 
   it('renders simulator card with mode toggles', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     expect(screen.getByText(/Simulateur de rééquilibrage/i)).toBeInTheDocument();
     expect(screen.getByTestId('toggle-Injection seule')).toBeInTheDocument();
@@ -155,26 +156,26 @@ describe('RebalancingPage', () => {
   });
 
   it('shows injection capital input and preset buttons by default (Injection seule mode)', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     expect(screen.getByText('Liquidités seules')).toBeInTheDocument();
     expect(screen.getByText('+1k€')).toBeInTheDocument();
   });
 
   it('shows Injection seule strategy description by default', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     expect(screen.getByText(/Proportionnel aux manques individuels/)).toBeInTheDocument();
   });
 
   it('shows placeholder when no rebal data yet', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     expect(screen.getByText(/Saisissez un montant/i)).toBeInTheDocument();
   });
 
   it('can switch to Hybride mode', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByTestId('toggle-Hybride'));
@@ -182,7 +183,7 @@ describe('RebalancingPage', () => {
   });
 
   it('can switch to Rééquilibrage complet mode (no injection input visible)', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByTestId('toggle-Rééquilibrage complet'));
@@ -192,7 +193,7 @@ describe('RebalancingPage', () => {
   });
 
   it('clicking +1k€ preset triggers rebalancing fetch and shows results', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -202,7 +203,7 @@ describe('RebalancingPage', () => {
   });
 
   it('clicking preset +1k€ triggers fetch', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -211,7 +212,7 @@ describe('RebalancingPage', () => {
   });
 
   it('shows commission inputs in frais de courtage section', () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     expect(screen.getByText(/Frais de courtage/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Commission (%)')).toBeInTheDocument();
@@ -219,7 +220,7 @@ describe('RebalancingPage', () => {
   });
 
   it('shows 🟢 Acheter when a pool receives injection', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -227,7 +228,7 @@ describe('RebalancingPage', () => {
   });
 
   it('shows sufficiency banner in Injection seule mode when budget > 0', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -247,7 +248,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -267,7 +268,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -288,7 +289,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -310,7 +311,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -333,7 +334,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('Liquidités seules'));
@@ -353,7 +354,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -372,7 +373,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByTestId('toggle-Hybride'));
@@ -396,7 +397,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -411,7 +412,7 @@ describe('RebalancingPage', () => {
   });
 
   it('changing commission re-triggers fetch when data is loaded', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -436,7 +437,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -458,7 +459,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -478,7 +479,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -488,7 +489,7 @@ describe('RebalancingPage', () => {
   it('switching from Hybride back to Injection seule sets the mode back to contribution', async () => {
     // Line 103: onChange={() => setRebalMode('contribution')} on ToggleGroupItem "Injection seule"
     // Switch to Hybride first, then switch back to Injection seule to fire line 103's onChange
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -504,7 +505,7 @@ describe('RebalancingPage', () => {
   it('typing a new value into the injection amount NumberInput updates the injection amount', async () => {
     // Line 133: onChange={(e) => handleInjectionChange(Number(e.target.value) || 0)}
     // Fire change on the injection NumberInput's <input type="number">
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
 
     // Find the injection NumberInput's <input>
@@ -518,7 +519,7 @@ describe('RebalancingPage', () => {
   it('focusing the injection amount NumberInput selects its existing text', async () => {
     // Line 135: inputProps={{ onFocus: (e) => e.currentTarget.select() }}
     // The NumberInput override passes inputProps.onFocus to the actual <input>
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
 
     const numberInputs = screen.getAllByRole('spinbutton') as HTMLInputElement[];
@@ -531,7 +532,7 @@ describe('RebalancingPage', () => {
   });
 
   it('injection input onChange fires handleInjectionChange', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     const inputs = screen.getAllByRole('spinbutton');
     if (inputs.length > 0) {
@@ -554,7 +555,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByTestId('toggle-Rééquilibrage complet'));
@@ -586,7 +587,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     await waitFor(() => screen.getByText('Asie'), { timeout: 1500 });
 
@@ -616,7 +617,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     render(<RebalancingPage />);
     await waitFor(() => screen.getByText('Asie'), { timeout: 1500 });
 
@@ -633,7 +634,7 @@ describe('RebalancingPage', () => {
     // Never-resolving promise keeps rebalData=null during the commission input interaction
     vi.mocked(apiClient.post).mockImplementation(() => new Promise(() => {}));
 
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -646,7 +647,7 @@ describe('RebalancingPage', () => {
 
   // Line 145: injection input onChange with non-numeric value — Number('') = 0 → 0 || 0 = 0 (|| 0 branch)
   it('clearing the injection amount input falls back to zero', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -664,7 +665,7 @@ describe('RebalancingPage', () => {
   // Line 148: dashboard?.liquidity_eur ?? 0 — ?? 0 fallback when liquidity_eur is undefined
   it('displays zero available liquidity when the dashboard data has no liquidity_eur', () => {
     const dashNoLiquidity = { ...mockDashboard, liquidity_eur: undefined };
-    mockUseDashboard.mockReturnValue({ data: dashNoLiquidity, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(dashNoLiquidity));
     render(<RebalancingPage />);
     // liquidity_eur=undefined → ?? 0 fires → formatEUR(0) = "0.00 €"
     const body = document.body.textContent ?? '';
@@ -692,7 +693,7 @@ describe('RebalancingPage', () => {
         ],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -710,7 +711,7 @@ describe('RebalancingPage', () => {
       resolvePost = resolve;
     }));
 
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -731,7 +732,7 @@ describe('RebalancingPage', () => {
 
   // Line 208: commission-min onChange → parseFloat(value) || 0 — falsy branch when value is ''
   it('clearing the minimum commission input falls back to zero', async () => {
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -752,7 +753,7 @@ describe('RebalancingPage', () => {
         total_after: 100000,
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -773,7 +774,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
     await user.click(screen.getByText('+1k€'));
@@ -787,7 +788,7 @@ describe('RebalancingPage', () => {
     // coverage, since RTL's automatic per-test cleanup now correctly cancels any
     // still-pending timer before it can leak into a later test's execution window.
     const { default: apiClient } = await import('../api/client');
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -802,7 +803,7 @@ describe('RebalancingPage', () => {
 
   it('handleCommissionChange debounce timer fires and re-fetches with the new commission (without unmounting)', async () => {
     const { default: apiClient } = await import('../api/client');
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 
@@ -828,7 +829,7 @@ describe('RebalancingPage', () => {
     // reproduction): revert the RebalancingPage.tsx cleanup effect and this test fails,
     // because postCallCount increases after the 700ms wait below.
     const { default: apiClient } = await import('../api/client');
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     const { unmount } = render(<RebalancingPage />);
 
@@ -871,7 +872,7 @@ describe('RebalancingPage', () => {
         }],
       },
     });
-    mockUseDashboard.mockReturnValue({ data: mockDashboard, isLoading: false, isError: false });
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const user = userEvent.setup({ delay: null });
     render(<RebalancingPage />);
 

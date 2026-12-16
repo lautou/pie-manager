@@ -9,6 +9,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeAccountPosition, makeAccountSummary } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -60,72 +62,61 @@ const mockUseCapitalGains = vi.fn();
 vi.mock('../api/queries', () => ({
   useAccountsSummary: (...args: any[]) => mockUseAccountsSummary(...args),
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 // Two accounts with different values to make comparisons non-trivial
-const accountA = {
+const accountA = makeAccountSummary({
   id: 1,
   name: 'Degiro',
-  currency: 'EUR',
   cash_balance_eur: 1000,
   positions_value_eur: 9000,
   total_eur: 10000,
   positions: [
-    {
+    makeAccountPosition({
       ticker: 'MSFT',
       product_name: 'Microsoft',
       category: 'Actif',
       quantity: 5,
-      last_price: 300,
-      last_price_date: '2024-01-01',
-      last_price_source: 'yahoo',
-      value_eur: 1500,
+      last_price: 300, value_eur: 1500,
       currency: 'USD',
-    },
-    {
+    }),
+    makeAccountPosition({
       ticker: 'AAPL',
       product_name: 'Apple',
       category: 'Actif',
       quantity: 10,
-      last_price: 150,
-      last_price_date: '2024-01-01',
-      last_price_source: 'yahoo',
-      value_eur: 1000,
+      last_price: 150, value_eur: 1000,
       currency: 'USD',
-    },
+    }),
   ],
-};
+});
 
-const accountB = {
+const accountB = makeAccountSummary({
   id: 2,
   name: 'Boursorama',
-  currency: 'EUR',
   cash_balance_eur: 2000,
   positions_value_eur: 5000,
   total_eur: 7000,
   positions: [
-    {
+    makeAccountPosition({
       ticker: 'TSLA',
       product_name: 'Tesla',
       category: 'Actif',
       quantity: 3,
-      last_price: 200,
-      last_price_date: '2024-01-01',
-      last_price_source: 'yahoo',
-      value_eur: 600,
+      last_price: 200, value_eur: 600,
       currency: 'USD',
-    },
+    }),
   ],
-};
+});
 
 import AccountsSummaryPage from './AccountsSummaryPage';
 
 describe('AccountsSummaryPage — sort switch coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: false, isError: false });
-    mockUseAccountsSummary.mockReturnValue({ data: [accountA, accountB], isLoading: false, isError: false });
+    mockUseCapitalGains.mockReturnValue(queryResult(undefined));
+    mockUseAccountsSummary.mockReturnValue(queryResult([accountA, accountB]));
   });
 
   // ── Line 109: default branch in summary sort switch ─────────────────────────

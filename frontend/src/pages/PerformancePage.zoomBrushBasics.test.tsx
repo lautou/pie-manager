@@ -11,6 +11,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeHolding } from '../../tests/utils/factories';
 
 // Polyfills for jsdom
 (globalThis as any).ResizeObserver = class {
@@ -127,7 +129,7 @@ vi.mock('../api/queries', () => ({
   useMonthlySnapshots: (...args: any[]) => mockUseMonthlySnapshots(...args),
   useDailyWithPools: (...args: any[]) => mockUseDailyWithPools(...args),
   useTWRR: (...args: any[]) => mockUseTWRR(...args),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 import PerformancePage from './PerformancePage';
@@ -161,7 +163,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     vi.clearAllMocks();
     capturedZoomCallbacks.length = 0;
     mockUseDailyWithPools.mockReturnValue({ data: [] });
-    mockUseHoldingsAtDate.mockReturnValue({ data: undefined, isLoading: false });
+    mockUseHoldingsAtDate.mockReturnValue(queryResult(undefined));
 
     // Mock getBoundingClientRect to return useful dimensions for brush handlers
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -176,9 +178,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
   });
 
   it('brush with large drag on index chart triggers zoom change', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
 
@@ -194,9 +196,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
   });
 
   it('brush with large drag on patrimoine chart triggers zoom change', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
 
@@ -213,10 +215,10 @@ describe('PerformancePage — coverage for uncovered branches', () => {
   it('brush endBrush with allData.length < 2 returns early (no zoom)', () => {
     // Only 1 daily snapshot → allData on mouseUp will have length 1
     const singleSnap = [{ id: 1, portfolio_id: 1, date: '2024-01-01', total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000 }];
-    mockUseDailySnapshots.mockReturnValue({ data: singleSnap, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(singleSnap));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
     const twrrEmpty = { total: [], offensive: [], defensive: [], pools: {}, positions: {} };
-    mockUseTWRR.mockReturnValue({ data: twrrEmpty, isLoading: false });
+    mockUseTWRR.mockReturnValue(queryResult(twrrEmpty));
 
     render(<PerformancePage />);
 
@@ -232,9 +234,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
   });
 
   it('moveBrush when brush is not active — no-op', () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     render(<PerformancePage />);
 
@@ -254,9 +256,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
       pools: {},
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithData, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithData));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -277,9 +279,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
       pools: {},
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithData, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithData));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -307,9 +309,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
       },
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithPools, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithPools));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -340,9 +342,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
         TSLA: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 80 }],
       },
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithPositions, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithPositions));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -374,9 +376,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
         'VERYLONGTICKERNAME': [{ date: recentDate, index: 100 }],
       },
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithLongName, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithLongName));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -395,15 +397,15 @@ describe('PerformancePage — coverage for uncovered branches', () => {
   });
 
   it('modal positions sorted: Non assigné pool goes last', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     const histPositions = [
-      { ticker: 'TSLA', product_name: 'Tesla', pool_id: null, pool_name: null, quantity: 5, last_price: 200, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 1000, currency: 'USD' },
-      { ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, last_price_date: '2024-01-01', last_price_source: 'yahoo', value_eur: 2000, currency: 'USD' },
+      makeHolding({ ticker: 'TSLA', product_name: 'Tesla', pool_id: null, pool_name: null, quantity: 5, last_price: 200, value_eur: 1000, currency: 'USD' }),
+      makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 2000, currency: 'USD' }),
     ];
-    mockUseHoldingsAtDate.mockReturnValue({ data: histPositions, isLoading: false });
+    mockUseHoldingsAtDate.mockReturnValue(queryResult(histPositions));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -430,18 +432,18 @@ describe('PerformancePage — coverage for uncovered branches', () => {
       pools: {},
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrFuture, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrFuture));
 
     render(<PerformancePage />);
     expect(screen.getByText('Performance')).toBeInTheDocument();
   });
 
   it('patrimoine reset zoom button works after brush zoom', async () => {
-    mockUseDailySnapshots.mockReturnValue({ data: mockDailySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: mockTWRR, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
 
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 800, height: 400, top: 0, left: 0,
@@ -487,9 +489,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
       },
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithRecentPools, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithRecentPools));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -520,9 +522,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
         TSLA: [{ date: d1, index: 100 }, { date: d2, index: 80 }],
       },
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrWithRecentPositions, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrWithRecentPositions));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -550,9 +552,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
       },
       positions: {},
     };
-    mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: twrrUnknownPool, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(twrrUnknownPool));
 
     const user = userEvent.setup({ delay: null });
     render(<PerformancePage />);
@@ -568,9 +570,9 @@ describe('PerformancePage — coverage for uncovered branches', () => {
       const d = new Date(); d.setDate(d.getDate() - (i + 1) * 10);
       return { id: i + 1, portfolio_id: 1, date: d.toISOString().slice(0, 10), total_eur: 10000 + i * 500, offensive_eur: 5000, defensive_eur: 5000 };
     });
-    mockUseDailySnapshots.mockReturnValue({ data: manySnapshots, isLoading: false });
-    mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: false });
-    mockUseTWRR.mockReturnValue({ data: { total: [], offensive: [], defensive: [], pools: {}, positions: {} }, isLoading: false });
+    mockUseDailySnapshots.mockReturnValue(queryResult(manySnapshots));
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult({ total: [], offensive: [], defensive: [], pools: {}, positions: {} }));
 
     render(<PerformancePage />);
 

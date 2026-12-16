@@ -9,6 +9,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct, makeTransaction } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -111,13 +113,10 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
-const mockTransaction = {
-  id: 1,
-  portfolio_id: 1,
-  account_id: 1,
+const mockTransaction = makeTransaction({
   date: '2024-01-15',
   type: 'Actif',
   ticker: 'AAPL',
@@ -128,12 +127,10 @@ const mockTransaction = {
   unit_price_eur: 136,
   total_amount: -1500,
   total_amount_eur: -1363,
-  balance_currency: null,
-  balance_eur: null,
-};
+});
 
 const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
-const mockProduct = { ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' };
+const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 
 import TransactionsPage from './TransactionsPage';
 
@@ -150,7 +147,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('transaction with EUR currency shows — for native price columns', () => {
     const eurTx = { ...mockTransaction, currency: 'EUR', ticker: 'LIQUIDITE.EURO' };
-    mockUseTransactions.mockReturnValue({ data: [eurTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([eurTx]));
     render(<TransactionsPage />);
     // EUR currency → native price columns show '—'
     const dashCells = screen.getAllByText('—');
@@ -159,7 +156,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('editing an Attribution transaction initializes operationType to grant', async () => {
     const grantTx = { ...mockTransaction, operation: 'Attribution' };
-    mockUseTransactions.mockReturnValue({ data: [grantTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([grantTx]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -184,7 +181,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
       balance_currency: null,
       balance_eur: 5000,
     };
-    mockUseTransactions.mockReturnValue({ data: [eurTxWithBalance], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([eurTxWithBalance]));
     render(<TransactionsPage />);
     // balance_eur should be shown (formatted)
     expect(screen.getByText('Transactions')).toBeInTheDocument();
@@ -194,7 +191,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
     // Two transactions on same date+currency — only first (latest id DESC) is endOfDay
     const tx1 = { ...mockTransaction, id: 2, currency: 'USD', balance_currency: 1000, balance_eur: null };
     const tx2 = { ...mockTransaction, id: 1, currency: 'USD', balance_currency: 900, balance_eur: null };
-    mockUseTransactions.mockReturnValue({ data: [tx1, tx2], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([tx1, tx2]));
     render(<TransactionsPage />);
     expect(screen.getByText('Transactions')).toBeInTheDocument();
   });
@@ -209,7 +206,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
       balance_eur: null,
       exchange_rate: 1.1,
     };
-    mockUseTransactions.mockReturnValue({ data: [txWithBalance], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([txWithBalance]));
     render(<TransactionsPage />);
     // The balance USD column should show formatted value
     expect(screen.getByText('Transactions')).toBeInTheDocument();
@@ -220,7 +217,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
     // Our mock Pagination doesn't expose perPageSelect; test via Pagination mock update
     // Override Pagination mock to trigger onPerPageSelect
 
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
 
     // Override Pagination mock locally for this test
     void MockPagination; // unused in this test
@@ -235,7 +232,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('handleSubmit: create mutation error shows error alert', async () => {
     const mockCreate = vi.fn().mockRejectedValueOnce(new Error('Server error'));
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -259,7 +256,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('handleSubmit: update mutation succeeds and closes modal', async () => {
     const mockUpdate = vi.fn().mockResolvedValueOnce({ id: 1 });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: mockUpdate, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -283,7 +280,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('handleDeleteClick: cancel in confirm modal — no delete', async () => {
     const mockDelete = vi.fn().mockResolvedValue(undefined);
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: mockDelete, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -297,7 +294,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('selecting Dépôt/Retrait type hides ticker dropdown and shows LIQUIDITE.EURO label', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -311,7 +308,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('handleTickerChange: selecting non-EUR currency product sets exchange_rate from prev', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -325,10 +322,10 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('handleTickerChange: forex ticker (JPYEUR=X) sets currency to the foreign currency, not product.currency', async () => {
     // JPYEUR=X product has currency='EUR' in DB, but the held currency is JPY.
     // The form should show JPY so the exchange rate field is editable.
-    const jpyProductEurCurrency = { ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' };
+    const jpyProductEurCurrency = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [jpyProductEurCurrency] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -342,7 +339,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('handleCurrencyChange: changing to EUR sets exchange_rate to 1.0', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -356,7 +353,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('exchange_rate NumberInput minus/plus when isEurCurrency (disabled) — no state change', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -381,7 +378,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('clicking the per-page selector updates the page size', async () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -390,7 +387,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('changing the date-to filter picker updates the date range filter', () => {
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
     render(<TransactionsPage />);
 
     // There are 2 FrDatePicker inputs (date from and date to)
@@ -408,7 +405,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('confirming the delete modal calls the delete mutation with the transaction id', async () => {
     const mockDelete = vi.fn().mockResolvedValue(undefined);
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: mockDelete, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [mockTransaction], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -422,7 +419,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('unit_price onChange updates the field via the NumberInput when the ticker is not Cash', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -442,10 +439,10 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('unit_price onChange is a no-op when the ticker is a Cash instrument', async () => {
-    const cashProduct = { ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' };
+    const cashProduct = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -463,7 +460,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('shows Quantité text for Actif type in modal', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -475,7 +472,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('changing the modal date picker updates the date field', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -490,7 +487,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('changing the modal account select updates the account_id field', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -505,7 +502,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('exchange_rate +/- buttons and onChange work when the currency is not EUR', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -534,7 +531,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('quantity +/- buttons and onChange update the quantity field', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -558,7 +555,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('unit_price +/- buttons work when the ticker is not a Cash instrument', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -581,7 +578,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('shows different Quantité text when type is Frais', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -598,7 +595,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('exchange_rate onChange calls setField when the currency is not EUR', async () => {
     // Explicitly tests: if (!isEurCurrency) { setField('exchange_rate', ...) }  [line 310]
     // When currency is not EUR, the setField call executes.
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -623,7 +620,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('quantity onChange calls setField with the parsed quantity value', async () => {
     // Tests: onChange={(e) => setField('quantity', parseFloat(...) || 0)}  [line 336]
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -642,7 +639,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('unit_price onChange updates the field via the raw input when the ticker is not Cash', async () => {
     // Tests: if (!isCash) { setField('unit_price', ...) }  [lines 353-354]
     // When ticker is not Cash category, isCash=false, so setField runs
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -666,7 +663,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('focusing the exchange_rate NumberInput selects its content', async () => {
     // Lines 376-394: exchange_rate NumberInput inputProps.onFocus fires when the input is focused
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -683,7 +680,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('focusing the quantity NumberInput selects its content', async () => {
     // Line 462: quantity NumberInput inputProps.onFocus for non-cash path
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -704,7 +701,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('focusing the unit_price NumberInput selects its content', async () => {
     // Line 489: unit_price NumberInput inputProps.onFocus
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -724,7 +721,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('typing in the linked transaction id field updates linked_transaction_id', async () => {
     // Line 508: onChange={(_evt, value) => setField('linked_transaction_id', ...)}
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -742,7 +739,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('clearing the linked transaction id field sets linked_transaction_id to null', async () => {
     // When value === '' → setField('linked_transaction_id', null)
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -760,7 +757,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('clicking "Retirer le lien" clears the linked_transaction_id field', async () => {
     // Line 516: onClick={() => setField('linked_transaction_id', null)}
     // Button appears when linked_transaction_id !== null
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -782,7 +779,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('Dépôt/Retrait type: toggle buttons Dépôt/Retrait and amount input work', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -809,7 +806,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('Dépôt/Retrait type: changing the date field updates form.date', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     const { container } = render(<TransactionsPage />);
@@ -825,7 +822,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   }, 10000);
 
   it('Dépôt/Retrait amount input onFocus selects content', async () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -848,7 +845,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('clicking the Forfait toggle sets forfait mode and resets quantity to 1', async () => {
     // Line 387: onClick={() => { setForfait(true); setField('quantity', 1); }}
     // This requires form.type === 'Frais' and then clicking the Forfait button
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -872,7 +869,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
 
   it('clicking the Par unité toggle switches off forfait mode', async () => {
     // Line 394: onClick={() => setForfait(false)}
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -897,7 +894,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
       currency: 'CHF', // not in EUR/JPY/GBP/USD
       account_id: 99,  // account not in mockAccount list → triggers accountMap.get() ?? tx.account_id
     };
-    mockUseTransactions.mockReturnValue({ data: [txUnknownCurrency], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([txUnknownCurrency]));
     render(<TransactionsPage />);
     // Should render without crash — AAPL ticker still appears
     expect(screen.getByText('AAPL')).toBeInTheDocument();
@@ -908,7 +905,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
   it('handleSubmit: Dépôt/Retrait Retrait sends negative quantity', async () => {
     const mockCreate = vi.fn().mockResolvedValue({ id: 100, portfolio_id: 1 });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -937,7 +934,7 @@ describe('TransactionsPage — coverage for uncovered branches', () => {
     // This covers the True branch of `forfait ? -1` in the ternary
     const mockCreate = vi.fn().mockResolvedValue({ id: 101, portfolio_id: 1 });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);

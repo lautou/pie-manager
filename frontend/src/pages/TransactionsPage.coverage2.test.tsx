@@ -10,6 +10,8 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct, makeTransaction } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -104,7 +106,7 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
 }));
 
 // ---------------------------------------------------------------------------
@@ -117,17 +119,15 @@ const mockAccount = {
   monthly_free_eur: null,
 };
 
-const mockProduct = { ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' };
-const cashProduct = { ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Cash', currency: 'EUR' };
+const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
+const cashProduct = makeProduct({ ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Cash', currency: 'EUR' });
 
-const baseTx = {
-  id: 1, portfolio_id: 1, account_id: 1, date: '2024-01-15',
+const baseTx = makeTransaction({
+  id: 1, date: '2024-01-15',
   type: 'Actif', ticker: 'AAPL', currency: 'USD',
   exchange_rate: 1.1, quantity: -10, unit_price: 150,
   unit_price_eur: 136, total_amount: -1500, total_amount_eur: -1363,
-  balance_currency: null, balance_eur: null,
-  linked_transaction_id: null,
-};
+});
 
 import TransactionsPage from './TransactionsPage';
 
@@ -154,7 +154,7 @@ describe('TransactionsPage — coverage2: defaultExecRow date fallback', () => {
   // The || fallback is a pure null-safety guard — mark as ignored.
   // (No test needed; handled via v8 ignore in source.)
   it('renders the transactions page as a smoke test for the unreachable date-fallback guard', () => {
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
@@ -180,7 +180,7 @@ describe('TransactionsPage — coverage2: operationType initial value when editi
   it('editing an Actif transaction with positive quantity initialises operationType to "vente"', async () => {
     // quantity > 0 → 'vente' branch
     const venteTx = { ...baseTx, quantity: 10 };
-    mockUseTransactions.mockReturnValue({ data: [venteTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([venteTx]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -196,7 +196,7 @@ describe('TransactionsPage — coverage2: operationType initial value when editi
     // quantity === 0 is falsy — the ?? 0 safety is there for null/undefined.
     // Use quantity=0 which is valid and exercises the > 0 false branch → 'achat'.
     const zeroQtyTx = { ...baseTx, quantity: 0 };
-    mockUseTransactions.mockReturnValue({ data: [zeroQtyTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([zeroQtyTx]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -226,7 +226,7 @@ describe('TransactionsPage — coverage2: direction initial value when editing a
       quantity: -500, unit_price: 1.0, exchange_rate: 1.0,
       total_amount: -500, total_amount_eur: -500,
     };
-    mockUseTransactions.mockReturnValue({ data: [withdrawalTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([withdrawalTx]));
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
 
     const user = userEvent.setup({ delay: null });
@@ -257,10 +257,10 @@ describe('TransactionsPage — coverage2: recomputeFees courtage and TTF calcula
       ...mockAccount,
       commission_schedule: [{ min: 0, max: 1000, rate: 0.005, min_fee: 0.99 }],
     };
-    const ttfProduct = { ticker: 'MSFT', name: 'Microsoft', category: 'Action', currency: 'EUR', is_ttf_eligible: true };
+    const ttfProduct = makeProduct({ ticker: 'MSFT', name: 'Microsoft', category: 'Action', currency: 'EUR', is_ttf_eligible: true });
     mockUseAccounts.mockReturnValue({ data: [accountWithFees] });
     mockUseProducts.mockReturnValue({ data: [ttfProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -289,10 +289,10 @@ describe('TransactionsPage — coverage2: recomputeFees courtage and TTF calcula
   }, 10000);
 
   it('TTF fee stays zero for a vente operation even on a TTF-eligible product', async () => {
-    const ttfProduct = { ticker: 'MSFT', name: 'Microsoft', category: 'Action', currency: 'EUR', is_ttf_eligible: true };
+    const ttfProduct = makeProduct({ ticker: 'MSFT', name: 'Microsoft', category: 'Action', currency: 'EUR', is_ttf_eligible: true });
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [ttfProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -327,13 +327,13 @@ describe('TransactionsPage — coverage2: handleTickerChange product lookup and 
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('selecting a Cash product sets unit_price to 1.0', async () => {
     // cashProduct.category === 'Cash' → unit_price is forced to 1.0
     // Use a Cash product whose ticker is NOT LIQUIDITE.EURO (which is excluded from the dropdown)
-    const otherCashProduct = { ticker: 'CASH.USD', name: 'Liquidités USD', category: 'Cash', currency: 'USD' };
+    const otherCashProduct = makeProduct({ ticker: 'CASH.USD', name: 'Liquidités USD', category: 'Cash', currency: 'USD' });
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [otherCashProduct] });
 
@@ -352,7 +352,7 @@ describe('TransactionsPage — coverage2: handleTickerChange product lookup and 
 
   it('selecting a EUR-denominated ticker sets exchange_rate to 1.0', async () => {
     // When firstCurrency === 'EUR' → exchange_rate is forced to 1.0
-    const eurProduct = { ticker: 'BNP', name: 'BNP Paribas', category: 'Action', currency: 'EUR' };
+    const eurProduct = makeProduct({ ticker: 'BNP', name: 'BNP Paribas', category: 'Action', currency: 'EUR' });
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [eurProduct] });
 
@@ -380,9 +380,9 @@ describe('TransactionsPage — coverage2: handleSubmit quantity sign normalisati
     const mockCreate = vi.fn().mockResolvedValue({ id: 200 });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    const revenuProduct = { ticker: 'DIV.EUR', name: 'Dividende EUR', category: 'Revenu', currency: 'EUR' };
+    const revenuProduct = makeProduct({ ticker: 'DIV.EUR', name: 'Dividende EUR', category: 'Revenu', currency: 'EUR' });
     mockUseProducts.mockReturnValue({ data: [revenuProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -413,9 +413,9 @@ describe('TransactionsPage — coverage2: handleSubmit quantity sign normalisati
     const mockCreate = vi.fn().mockResolvedValue({ id: 201 });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    const fraisProduct = { ticker: 'FRAIS.TAXE.EUR', name: 'Taxe EUR', category: 'Frais', currency: 'EUR' };
+    const fraisProduct = makeProduct({ ticker: 'FRAIS.TAXE.EUR', name: 'Taxe EUR', category: 'Frais', currency: 'EUR' });
     mockUseProducts.mockReturnValue({ data: [fraisProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -451,7 +451,7 @@ describe('TransactionsPage — coverage2: handleSubmit quantity sign normalisati
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -484,7 +484,7 @@ describe('TransactionsPage — coverage2: handleSubmit quantity sign normalisati
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -514,7 +514,7 @@ describe('TransactionsPage — coverage2: fractional order additional executions
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('fractional vente order with an additional execution at exchange_rate=0 falls back to the form exchange rate', async () => {
@@ -576,7 +576,7 @@ describe('TransactionsPage — coverage2: exchange_rate input display and EUR-cu
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('typing into the exchange_rate input for a non-EUR ticker updates the form field', async () => {
@@ -643,7 +643,7 @@ describe('TransactionsPage — coverage2: Dépôt/Retrait montant and fee input 
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('Dépôt/Retrait montant input selects its text on focus and displays empty when quantity is 0', async () => {
@@ -701,7 +701,7 @@ describe('TransactionsPage — coverage2: fractional order first-execution row f
   // Line 788: onChange setField('exchange_rate', ...)
   // Line 799: onFocus e.target.select() on quantity input
   // Line 809: onFocus e.target.select() on unit_price input
-  const usdProduct = { ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' };
+  const usdProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -710,7 +710,7 @@ describe('TransactionsPage — coverage2: fractional order first-execution row f
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('fractional order with a non-EUR ticker shows the exchange_rate input in the first execution row', async () => {
@@ -758,7 +758,7 @@ describe('TransactionsPage — coverage2: fractional order additional-execution 
   // Line 860: onChange for exec quantity
   // Line 874: onChange for exec unit_price
   // Line 881: exec.exchange_rate || 1 — the || 1 fallback for display
-  const usdProduct = { ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' };
+  const usdProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -767,7 +767,7 @@ describe('TransactionsPage — coverage2: fractional order additional-execution 
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('additional execution row for a non-EUR ticker shows the Taux (exchange rate) input', async () => {
@@ -831,7 +831,7 @@ describe('TransactionsPage — coverage2: fractional-child banner and Cash unit_
       ...baseTx, id: 50, fractional_parent_id: 1,
       linked_transaction_id: null,
     };
-    mockUseTransactions.mockReturnValue({ data: [fractionalChildTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([fractionalChildTx]));
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
@@ -850,14 +850,14 @@ describe('TransactionsPage — coverage2: fractional-child banner and Cash unit_
     // When selected product is Cash, isCash=true → unit_price input is disabled
     // But if onChange is fired anyway, the if(!isCash) guard prevents setField
     const cashOnlyAccount = { ...mockAccount, allowed_tickers: null };
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
     mockUseAccounts.mockReturnValue({ data: [cashOnlyAccount] });
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
 
     // A Cash product that can appear in the ticker list (a forex position: LIQUIDITE.* cash
     // products are only reachable through Dépôt/Retrait)
-    const fxCash = { ticker: 'USDEUR=X', name: 'USD position', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' };
+    const fxCash = makeProduct({ ticker: 'USDEUR=X', name: 'USD position', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
     mockUseProducts.mockReturnValue({ data: [fxCash] });
 
     const user = userEvent.setup({ delay: null });
@@ -894,7 +894,7 @@ describe('TransactionsPage — coverage2: Dépôt/Retrait quantity sign on submi
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('submitting Dépôt/Retrait in depot mode sends a positive quantity', async () => {
@@ -985,7 +985,7 @@ describe('TransactionsPage — coverage2: unit_price input NaN fallback', () => 
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('unit_price onChange with an empty value falls back to 0', async () => {
@@ -1016,7 +1016,7 @@ describe('TransactionsPage — coverage2: Revolut FX weekend-surcharge notice', 
     ...mockAccount,
     monthly_free_eur: 1000, above_monthly_rate: 0.01, weekend_rate: 0.02,
   };
-  const jpyProduct = { ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Cash', currency: 'JPY' };
+  const jpyProduct = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Cash', currency: 'JPY' });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1025,7 +1025,7 @@ describe('TransactionsPage — coverage2: Revolut FX weekend-surcharge notice', 
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   it('a weekday Revolut FX transaction renders the monthly free-allowance info', async () => {
@@ -1079,7 +1079,7 @@ describe('TransactionsPage — coverage2: Revolut FX weekend-surcharge notice', 
 });
 
 describe('TransactionsPage — TTF estimate uses the configured rate', () => {
-  const ttfProduct = { ticker: 'MSFT', name: 'Microsoft', category: 'Actif', instrument_type: 'Action', currency: 'EUR', is_ttf_eligible: true };
+  const ttfProduct = makeProduct({ ticker: 'MSFT', name: 'Microsoft', category: 'Actif', instrument_type: 'Action', currency: 'EUR', is_ttf_eligible: true });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1088,7 +1088,7 @@ describe('TransactionsPage — TTF estimate uses the configured rate', () => {
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [ttfProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
   });
 
   async function submitBuyOf1000Eur(mockCreate = vi.fn().mockResolvedValue({ id: 300 })) {
@@ -1139,7 +1139,7 @@ describe('TransactionsPage — editing when the linked fees fail to load', () =>
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: mockUpdate, isPending: false });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue({ data: [baseTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([baseTx]));
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct] });
 

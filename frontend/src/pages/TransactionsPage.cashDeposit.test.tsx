@@ -9,6 +9,8 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { queryResult } from '../../tests/utils/queries-mock';
+import { makeProduct, makeTransaction } from '../../tests/utils/factories';
 
 // Mock react-router-dom
 vi.mock('react-router-dom', () => ({
@@ -112,7 +114,7 @@ vi.mock('../api/queries', () => ({
   useCreateTransaction: () => mockUseCreateTransaction(),
   useUpdateTransaction: () => mockUseUpdateTransaction(),
   useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => ({ data: undefined, isLoading: false }),
+  useEtfComposition: () => queryResult(undefined),
   fetchEcbRate: () => Promise.resolve({ currency: 'USD', rate: 0.8, ecb_value: 1.25, ecb_date: '2026-02-27' }),
 }));
 
@@ -121,13 +123,12 @@ import TransactionsPage from './TransactionsPage';
 describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a same-currency Cash product)', () => {
   // isDepotRetrait checks: type === 'Actif' AND ticker === 'LIQUIDITE.EURO'
   // The DB stores Dépôt/Retrait as type='Actif' + ticker='LIQUIDITE.EURO'
-  const cashDepotTx = {
-    id: 99, portfolio_id: 1, account_id: 1, date: '2024-01-01',
+  const cashDepotTx = makeTransaction({
+    id: 99, date: '2024-01-01',
     type: 'Actif', ticker: 'LIQUIDITE.EURO', currency: 'EUR',
     exchange_rate: 1.0, quantity: 100, unit_price: 1.0,
     unit_price_eur: 1.0, total_amount: 100, total_amount_eur: 100,
-    balance_currency: null, balance_eur: null,
-  };
+  });
 
   // withdrawal_fee_eur/withdrawal_first_free are non-nullable on the real Broker model
   // (backend default 0/false) — always included here so a withdrawal-fee auto-fill never
@@ -137,11 +138,11 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
     id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1],
     withdrawal_fee_eur: 0, withdrawal_first_free: false,
   };
-  const cashProduct = { ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' };
+  const cashProduct = makeProduct({ ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue({ data: [cashDepotTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([cashDepotTx]));
     mockUseAccounts.mockReturnValue({ data: [eurAccount] });
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
     mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
@@ -217,7 +218,7 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
   it('editing a cash-direct withdrawal transaction preserves negative quantity on submit', async () => {
     const withdrawalTx = { ...cashDepotTx, id: 100, quantity: -50 };
     const mockUpdate = vi.fn().mockResolvedValue({});
-    mockUseTransactions.mockReturnValue({ data: [withdrawalTx], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([withdrawalTx]));
     mockUseUpdateTransaction.mockReturnValue({ mutateAsync: mockUpdate, isPending: false });
 
     const user = userEvent.setup({ delay: null });
@@ -238,7 +239,7 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
 
   it('the ECB button fills the exchange rate of a USD trade on request', async () => {
     mockUseProducts.mockReturnValue({ data: [cashProduct,
-      { ticker: 'IBM', name: 'IBM', category: 'Actif', instrument_type: 'Action', currency: 'USD' }] });
+      makeProduct({ ticker: 'IBM', name: 'IBM', category: 'Actif', instrument_type: 'Action', currency: 'USD' })] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     await user.click(screen.getByText('Nouvelle transaction'));
@@ -286,9 +287,7 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
     const withdrawalTx = { ...cashDepotTx, id: 101, quantity: -100 }; // negative quantity
     // The component calls useTransactions twice: once for the list, once for monthWithdrawals
     // The mock always returns the same data for all calls
-    mockUseTransactions.mockReturnValue({
-      data: [withdrawalTx], isLoading: false, isError: false
-    });
+    mockUseTransactions.mockReturnValue(queryResult([withdrawalTx]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
@@ -319,7 +318,7 @@ describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a
     const accountWithFree = { ...eurAccount, withdrawal_first_free: true };
     mockUseAccounts.mockReturnValue({ data: [accountWithFree] });
     mockUseProducts.mockReturnValue({ data: [cashProduct] });
-    mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: false });
+    mockUseTransactions.mockReturnValue(queryResult([]));
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);

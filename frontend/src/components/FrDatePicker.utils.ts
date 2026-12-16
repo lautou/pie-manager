@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** Pure date-conversion helpers for FrDatePicker — exported for testability. */
 
+// Always dd/mm/yyyy, whatever the UI language: dateParse reads exactly this shape back.
 export const dateFormat = (date: Date): string =>
-  date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
 
 export const dateParse = (val: string): Date => {
   const parts = val.split('/')

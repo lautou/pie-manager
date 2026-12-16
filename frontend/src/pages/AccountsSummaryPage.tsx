@@ -9,7 +9,7 @@ import {
   Content, ContentVariants, Title,
 } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td, type SortByDirection } from '@patternfly/react-table';
-import { formatEUR, formatPct2, formatUnitPrice, formatNativeCurrency, formatCashBreakdown } from '../utils/format';
+import { formatEUR, formatPct2, formatUnitPrice, formatNativeCurrency, formatCashBreakdown, formatNumber } from '../utils/format';
 import { pvColor } from '../utils/pv';
 import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { useAccountsSummary, useCapitalGains } from '../api/queries';
@@ -157,7 +157,7 @@ function AccountDetailCard({
                     <Td>
                       {pos.instrument_type === INSTRUMENT_TYPE_GOLD
                         ? '—'
-                        : pos.quantity.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}
+                        : formatNumber(pos.quantity, { maximumFractionDigits: 4 })}
                     </Td>
                     <Td>
                       {pos.instrument_type === INSTRUMENT_TYPE_GOLD ? '—' : (
@@ -317,7 +317,7 @@ export default function AccountsSummaryPage() {
                   <Td style={{ fontWeight: 'bold' }}>{formatEUR(account.total_eur)}</Td>
                   <Td style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>
                     {grandTotal > 0
-                      ? (account.total_eur / grandTotal * 100).toLocaleString('fr-FR', {
+                      ? formatNumber((account.total_eur / grandTotal * 100), {
                           minimumFractionDigits: 1,
                           maximumFractionDigits: 1,
                         }) + ' %'

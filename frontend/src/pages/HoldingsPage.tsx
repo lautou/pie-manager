@@ -13,7 +13,7 @@ import { ExclamationTriangleIcon } from '@patternfly/react-icons';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { useState } from 'react';
 import { useColumnSort } from '../hooks/useColumnSort';
-import { formatEUR, formatPct1, formatPct2, formatUnitPrice, formatNativeCurrency } from '../utils/format';
+import { formatEUR, formatPct1, formatPct2, formatUnitPrice, formatNativeCurrency, formatNumber } from '../utils/format';
 import { pvColor } from '../utils/pv';
 import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { useCapitalGains, useDashboard, useHoldings } from '../api/queries';
@@ -130,7 +130,7 @@ function PoolHoldingsTable({ holdings, poolName, failedTickers, pvMap }: {
                 </Td>
                 <Td>{h.product_name}</Td>
                 <Td>
-                  {h.instrument_type === INSTRUMENT_TYPE_GOLD ? '—' : h.quantity.toLocaleString('fr-FR', {
+                  {h.instrument_type === INSTRUMENT_TYPE_GOLD ? '—' : formatNumber(h.quantity, {
                     maximumFractionDigits: 4,
                   })}
                 </Td>

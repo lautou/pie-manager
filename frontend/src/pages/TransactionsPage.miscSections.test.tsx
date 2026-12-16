@@ -81,7 +81,8 @@ vi.mock('../components/FrDatePicker', () => ({
 }));
 
 // Mock format utils
-vi.mock('../utils/format', () => ({
+vi.mock('../utils/format', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../utils/format')>()),
   localDateStr: (_offset?: number) => '2026-01-01',
   dateToLocalStr: (_d?: Date) => '2026-01-01',
   formatEUR: (val: number) => `${val.toFixed(2)} €`,

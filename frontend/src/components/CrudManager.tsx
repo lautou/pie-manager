@@ -110,7 +110,7 @@ export default function CrudManager<T extends { code: string; label: string }>({
       }
       closeModal(); onMutated();
     } catch (e) {
-      setFormError(extractApiErrorMessage(e, 'Erreur lors de l\'enregistrement'));
+      setFormError(extractApiErrorMessage(e, t('error.saveError')));
     }
   };
 
@@ -125,7 +125,7 @@ export default function CrudManager<T extends { code: string; label: string }>({
       onMutated();
       setDeleteTarget(null);
     } catch (e) {
-      setDeleteError({ code: deleteTarget.code, message: extractApiErrorMessage(e, 'Erreur lors de la suppression') });
+      setDeleteError({ code: deleteTarget.code, message: extractApiErrorMessage(e, t('error.deleteError')) });
     } finally { setIsDeleting(false); }
   };
 

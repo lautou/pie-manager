@@ -43,13 +43,14 @@ import { isWeekendNewYork } from '../utils/commission';
 import { parseNumericInput } from '../utils/numericInput';
 import { executionEur, executionRate, fractionalOrderTotals } from '../utils/fractionalExecutions';
 import { TRANSACTION_TYPES, cashTicker, isCashTicker } from '../utils/transactionConstants';
+import { valueLabel } from '../utils/valueLabels';
 import { currencyColors, legendCurrencies } from '../utils/currencyColors';
 import { useTransactionForm, defaultExecRow } from '../hooks/useTransactionForm';
 import FeeLinesEditor from '../components/FeeLinesEditor';
 import EcbRateButton from '../components/EcbRateButton';
 import { totalFeesEur } from '../utils/feeLines';
 
-// Use centralized fr-FR formatters
+// Use the centralized formatters (UI locale)
 const formatQty = (val: number) => fmtQty(val);
 
 // ---------------------------------------------------------------------------
@@ -107,7 +108,7 @@ function TransactionModal({ isOpen, portfolioId, editingTx, linkedFees, onClose 
           style={{ width: '100%' }}
         >
           {TRANSACTION_TYPES.map((txType) => (
-            <FormSelectOption key={txType} value={txType} label={txType} />
+            <FormSelectOption key={txType} value={txType} label={valueLabel(t, 'transactionType', txType)} />
           ))}
         </FormSelect>
       </FormGroup>
@@ -778,8 +779,8 @@ export default function TransactionsPage() {
           <ToolbarItem>
             <TextInput
               type="text"
-              aria-label="Ticker"
-              placeholder="Ticker"
+              aria-label={t('transactions.fields.ticker')}
+              placeholder={t('transactions.fields.ticker')}
               value={tickerFilter}
               onChange={(_e, val) => handleFilterChange(setTickerFilter)(val)}
             />
@@ -907,11 +908,11 @@ export default function TransactionsPage() {
                     : '—';
                   return (
                   <Tr key={tx.id} style={{ backgroundColor: rowBg }}>
-                    <Td dataLabel="Date">{tx.date}</Td>
-                    <Td dataLabel="Compte">{accountMap.get(tx.account_id) ?? tx.account_id}</Td>
-                    <Td dataLabel="Type">{tx.type}</Td>
-                    <Td dataLabel="Sens">{sens}</Td>
-                    <Td dataLabel="Ticker">
+                    <Td dataLabel={t('transactions.fields.date')}>{tx.date}</Td>
+                    <Td dataLabel={t('transactions.fields.account')}>{accountMap.get(tx.account_id) ?? tx.account_id}</Td>
+                    <Td dataLabel={t('transactions.fields.type')}>{valueLabel(t, 'transactionType', tx.type)}</Td>
+                    <Td dataLabel={t('transactions.fields.direction')}>{sens}</Td>
+                    <Td dataLabel={t('transactions.fields.ticker')}>
                       {productByTicker.has(tx.ticker) ? (
                         <Tooltip content={productByTicker.get(tx.ticker)?.name}>
                           <span style={{ cursor: 'help', textDecoration: 'underline dotted' }}>
@@ -930,44 +931,44 @@ export default function TransactionsPage() {
                         />
                       )}
                     </Td>
-                    <Td dataLabel="Quantité" modifier="nowrap">
+                    <Td dataLabel={t('transactions.fields.quantity')} modifier="nowrap">
                       {formatQty(tx.quantity)}
                     </Td>
                     {showDevise && (
-                    <Td dataLabel="Prix unitaire devise" modifier="nowrap">
+                    <Td dataLabel={t('transactions.fields.unitPriceCurrency')} modifier="nowrap">
                       {tx.currency === 'EUR'
                         ? '—'
                         : formatNativeCurrency(tx.unit_price, tx.currency, 3, 0)}
                     </Td>
                     )}
-                    <Td dataLabel="Prix unitaire EUR" modifier="nowrap">
+                    <Td dataLabel={t('transactions.fields.unitPriceEur')} modifier="nowrap">
                       {formatEUR3(tx.unit_price_eur)}
                     </Td>
                     {showDevise && (
-                    <Td dataLabel="Total devise" modifier="nowrap">
+                    <Td dataLabel={t('transactions.fields.totalCurrency')} modifier="nowrap">
                       {tx.currency === 'EUR'
                         ? '—'
                         : formatNativeCurrency(tx.total_amount, tx.currency, 3, 0)}
                     </Td>
                     )}
-                    <Td dataLabel="Total EUR" modifier="nowrap">
+                    <Td dataLabel={`${t('common.total')} EUR`} modifier="nowrap">
                       {formatEUR(tx.total_amount_eur)}
                     </Td>
                     {showDevise && (
-                    <Td dataLabel="Solde compte devise" modifier="nowrap">
+                    <Td dataLabel={t('transactions.fields.balanceCurrency')} modifier="nowrap">
                       {endOfDayCurrencyIds.has(tx.id) && tx.currency !== 'EUR' && tx.balance_currency != null
                         ? formatNativeCurrency(tx.balance_currency, tx.currency, 2)
                         : '—'}
                     </Td>
                     )}
-                    <Td dataLabel="Contrevaleur solde EUR" modifier="nowrap">
+                    <Td dataLabel={t('transactions.fields.balanceEur')} modifier="nowrap">
                       {endOfDayCurrencyIds.has(tx.id)
                         ? tx.currency !== 'EUR' && tx.balance_currency != null
                           ? formatEUR(tx.balance_currency * tx.exchange_rate)
                           : tx.balance_eur != null ? formatEUR(tx.balance_eur) : '—'
                         : '—'}
                     </Td>
-                    <Td dataLabel="Actions" modifier="nowrap">
+                    <Td dataLabel={t('common.actions')} modifier="nowrap">
                       <Button icon={<PencilAltIcon />}
                         variant="plain"
                         aria-label={t('common.edit')}

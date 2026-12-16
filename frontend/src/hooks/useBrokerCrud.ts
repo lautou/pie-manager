@@ -86,7 +86,7 @@ export function useBrokerCrud(portfolios: User[]) {
         }
       }
       closeBrokerModal();
-    } catch (e) { setBrokerError(extractApiErrorMessage(e, 'Erreur')); }
+    } catch (e) { setBrokerError(extractApiErrorMessage(e, t('error.saveFailed'))); }
     finally { setBrokerSaving(false); }
   };
   const handleDeleteBroker = (acc: Broker) => {
@@ -100,7 +100,7 @@ export function useBrokerCrud(portfolios: User[]) {
       await deleteBrokerAPI(brokerDeleteTarget.id);
       setBrokerDeleteTarget(null);
       setDeleteBrokerError(null);
-    } catch (e) { setDeleteBrokerError(extractApiErrorMessage(e, 'Impossible de supprimer')); }
+    } catch (e) { setDeleteBrokerError(extractApiErrorMessage(e, t('brokers.deleteError'))); }
     finally { setIsDeletingBroker(false); }
   };
 

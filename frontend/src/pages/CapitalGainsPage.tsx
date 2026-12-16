@@ -8,7 +8,7 @@ import {
   Title,
 } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
-import { formatEUR, formatPct1, formatDate } from '../utils/format';
+import { formatEUR, formatPct1, formatDate, formatNumber } from '../utils/format';
 import { pvColor } from '../utils/pv';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 import { useCapitalGains } from '../api/queries';
@@ -29,16 +29,17 @@ function PvCell({ val }: { val: number }) {
 
 type SummarySortCol = 'ticker' | 'cump' | 'current_value_eur' | 'cost_basis_eur' | 'unrealized_pv' | 'unrealized_pv_pct' | 'realized_pv_total' | 'net_pv';
 
-const SUMMARY_COLS: { key: SummarySortCol; label: string; index: number }[] = [
-  { key: 'ticker',            label: 'Ticker',         index: 0 },
-  { key: 'ticker',            label: 'Nom',            index: 1 },  // label only, sort same col
-  { key: 'cump',              label: 'CUMP',           index: 2 },
-  { key: 'current_value_eur', label: 'Valeur actuelle',index: 3 },
-  { key: 'cost_basis_eur',    label: 'Coût de revient',index: 4 },
-  { key: 'unrealized_pv',     label: 'PV latente',     index: 5 },
-  { key: 'unrealized_pv_pct', label: 'PV latente %',   index: 6 },
-  { key: 'realized_pv_total', label: 'PV réalisée',    index: 7 },
-  { key: 'net_pv',            label: 'PV globale',     index: 8 },
+// Column labels come from i18n (summaryColLabels); this only maps a column to its sort key.
+const SUMMARY_COLS: { key: SummarySortCol; index: number }[] = [
+  { key: 'ticker',            index: 0 },
+  { key: 'ticker',            index: 1 },  // name column, sorts like the ticker
+  { key: 'cump',              index: 2 },
+  { key: 'current_value_eur', index: 3 },
+  { key: 'cost_basis_eur',    index: 4 },
+  { key: 'unrealized_pv',     index: 5 },
+  { key: 'unrealized_pv_pct', index: 6 },
+  { key: 'realized_pv_total', index: 7 },
+  { key: 'net_pv',            index: 8 },
 ];
 
 // Sort key for column index
@@ -89,7 +90,7 @@ function SummaryTable({ tickers }: { tickers: TickerCapitalGains[] }) {
   ];
 
   return (
-    <Table aria-label="Résumé plus-values" variant="compact">
+    <Table aria-label={t('capitalGains.summaryByTicker')} variant="compact">
       <Thead>
         <Tr>
           {SUMMARY_COLS.map((col) => (
@@ -176,14 +177,15 @@ function KpiCards({ totalUnrealized, totalRealized, totalCost, earliestEventDate
 
 type EventSortCol = 'date' | 'ticker' | 'qty_sold' | 'cump_at_sell' | 'sell_price_eur' | 'realized_pv';
 
-const EVENT_COLS: { key: EventSortCol; label: string }[] = [
-  { key: 'date',           label: 'Date' },
-  { key: 'ticker',         label: 'Ticker' },
-  { key: 'ticker',         label: 'Nom produit' },
-  { key: 'qty_sold',       label: 'Qté vendue' },
-  { key: 'cump_at_sell',   label: 'CUMP à la vente' },
-  { key: 'sell_price_eur', label: 'Prix de cession' },
-  { key: 'realized_pv',   label: 'PV réalisée' },
+// Column labels come from i18n (eventColLabels); this only maps a column to its sort key.
+const EVENT_COLS: { key: EventSortCol }[] = [
+  { key: 'date' },
+  { key: 'ticker' },
+  { key: 'ticker' },
+  { key: 'qty_sold' },
+  { key: 'cump_at_sell' },
+  { key: 'sell_price_eur' },
+  { key: 'realized_pv' },
 ];
 
 function compareEvents(a: CapitalGainsEvent, b: CapitalGainsEvent, col: EventSortCol): number {
@@ -232,7 +234,7 @@ function HistoryTable({ events }: { events: CapitalGainsEvent[] }) {
   }
 
   return (
-    <Table aria-label="Historique des cessions" variant="compact">
+    <Table aria-label={t('capitalGains.historyTitle')} variant="compact">
       <Thead>
         <Tr>
           {EVENT_COLS.map((_col, idx) => (
@@ -249,7 +251,7 @@ function HistoryTable({ events }: { events: CapitalGainsEvent[] }) {
             <Td><strong>{ev.ticker}</strong></Td>
             <Td>{ev.product_name}</Td>
             <Td>
-              {ev.qty_sold.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}
+              {formatNumber(ev.qty_sold, { maximumFractionDigits: 4 })}
             </Td>
             <Td style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>{formatEUR(ev.cump_at_sell)}</Td>
             <Td>{formatEUR(ev.sell_price_eur)}</Td>

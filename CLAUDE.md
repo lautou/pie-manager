@@ -237,6 +237,23 @@ breakpoint.
   even if it's copied out of the repo — the root `LICENSE` file alone doesn't. Applied repo-wide
   in one pass; new files must carry it from creation.
 
+## UI language (French/English)
+
+The masthead's FR/EN switcher (`components/LanguageSwitcher.tsx`, on every layout in `App.tsx`)
+changes the language; `i18n/language.ts` keeps the choice in localStorage (`pie-language`,
+French by default) and tags `<html lang>`. `App` remounts its tree on a change, so memoised
+labels and charts rebuild in the new language. Rules:
+- No hardcoded UI string: every label, title, aria-label, placeholder and error fallback goes
+  through `t()` (`Trans` for text with markup), with the key in both `fr.json` and `en.json`.
+  `i18n/locales.test.ts` fails on a key missing from either file, an empty value, mismatched
+  `{{placeholders}}`, or a literal `t('...')` key absent from the files.
+- No `'fr-FR'` literal: format through `utils/format.ts` (`formatNumber`, `formatLocaleDate`,
+  `formatLocaleTime`, `formatEUR`...), which reads the locale (`fr-FR`/`en-GB`) at call time.
+  en-GB keeps day/month/year; date inputs (`FrDatePicker`) always use dd/mm/yyyy.
+- Values the backend stores in French (`Actif`, `Or physique`, `Courtage`, `Achat`...) are never
+  translated, only their display, via `utils/valueLabels.ts`.
+- Backend error messages are shown as the API returns them (mostly English, a few French).
+
 ## Key commands
 
 ```bash

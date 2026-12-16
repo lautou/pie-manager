@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import {
 	Button,
 	Card,
@@ -23,11 +23,12 @@ import {
 } from '../api/queries';
 import { extractApiErrorMessage } from '../utils/errors';
 import ConfirmModal from '../components/ConfirmModal';
+import { formatLocaleDate } from '../utils/format';
 
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
-  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' });
+  return formatLocaleDate(d, { day: '2-digit', month: 'long', year: 'numeric' });
 }
 
 export default function PortfolioSelectPage() {
@@ -104,7 +105,7 @@ export default function PortfolioSelectPage() {
 
       {isError && (
         <Content style={{ textAlign: 'center', color: 'var(--pf-t--global--text--color--status--danger--default)' }}>
-          <Content component="p">Erreur lors du chargement.</Content>
+          <Content component="p">{t('portfolioSelect.loadError')}</Content>
         </Content>
       )}
 
@@ -112,8 +113,7 @@ export default function PortfolioSelectPage() {
       {!isLoading && !isError && portfolios?.length === 0 && (
         <EmptyState titleText={<Title headingLevel="h2" size="lg">{t('portfolioSelect.noPortfolios')}</Title>}>
           <EmptyStateBody>
-            Commencez par créer votre premier portefeuille,<br />
-            ou restaurez une sauvegarde depuis Administration système.
+            <Trans i18nKey="portfolioSelect.emptyHint" components={{ br: <br /> }} />
           </EmptyStateBody>
           <Button variant="primary" icon={<PlusCircleIcon />} onClick={() => setCreateOpen(true)}>
             {t('portfolioSelect.createPortfolio')}
@@ -125,7 +125,7 @@ export default function PortfolioSelectPage() {
           </div>
           <div style={{ marginTop: '1rem' }}>
             <Button variant="link" component="a" href="/system">
-              Administration système (restaurer une sauvegarde)
+              {t('portfolioSelect.systemAdminLink')}
             </Button>
           </div>
         </EmptyState>
@@ -149,7 +149,7 @@ export default function PortfolioSelectPage() {
                   <CardBody>
                     {fmtDate(portfolio.created_at) && (
                       <div style={{ fontSize: '0.8rem', color: '#6A6E73', marginBottom: '1rem' }}>
-                        Créé le {fmtDate(portfolio.created_at)}
+                        {t('portfolioSelect.createdOn', { date: fmtDate(portfolio.created_at) })}
                       </div>
                     )}
                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -186,7 +186,7 @@ export default function PortfolioSelectPage() {
           </div>
           <div style={{ textAlign: 'center' }}>
             <Button variant="tertiary" onClick={() => navigate('/system')} style={{ marginTop: '1rem' }}>
-              ⚙️ Administration système
+              ⚙️ {t('nav.systemAdmin')}
             </Button>
           </div>
         </>
@@ -203,7 +203,7 @@ export default function PortfolioSelectPage() {
         onConfirm={handleCreate}
         onCancel={() => { setCreateOpen(false); setError(''); }}
       >
-        <TextInput placeholder="Nom du portefeuille" value={newName}
+        <TextInput placeholder={t('portfolioSelect.namePlaceholder')} value={newName}
           onChange={(_e, v) => setNewName(v)}
           onKeyDown={(e) => e.key === 'Enter' && handleCreate()} />
       </ConfirmModal>
@@ -230,7 +230,7 @@ export default function PortfolioSelectPage() {
       {/* Delete confirmation modal — GitHub-style name confirmation */}
       <ConfirmModal
         isOpen={!!deleteTarget}
-        title="Supprimer le portefeuille"
+        title={t('portfolioSelect.deleteTitle')}
         variant="danger"
         confirmLabel={t('portfolioSelect.deleteConfirmButton')}
         isLoading={deletePortfolio.isPending}
@@ -239,13 +239,11 @@ export default function PortfolioSelectPage() {
         onCancel={() => { setDeleteTarget(null); setDeleteConfirmName(''); }}
       >
         <Content component={ContentVariants.p}>
-          Cette action est <strong>irréversible</strong>. Toutes les transactions,
-          snapshots et données associées au portefeuille{' '}
-          <strong>{deleteTarget?.name}</strong> seront définitivement supprimés.
+          <Trans i18nKey="portfolioSelect.deleteWarning" values={{ name: deleteTarget?.name }} components={{ strong: <strong /> }} />
         </Content>
         <div style={{ marginTop: '1.25rem' }}>
           <div style={{ fontSize: '0.85rem', marginBottom: '0.4rem', color: '#6A6E73' }}>
-            Saisissez <strong>{deleteTarget?.name}</strong> pour confirmer :
+            <Trans i18nKey="portfolioSelect.deleteTypeName" values={{ name: deleteTarget?.name }} components={{ strong: <strong /> }} />
           </div>
           <TextInput
             value={deleteConfirmName}
@@ -253,11 +251,11 @@ export default function PortfolioSelectPage() {
             onPaste={(e) => e.preventDefault()}
             placeholder={deleteTarget?.name}
             validated={deleteConfirmName === deleteTarget?.name ? 'success' : deleteConfirmName ? 'error' : 'default'}
-            aria-label="Confirmer le nom du portefeuille"
+            aria-label={t('portfolioSelect.confirmNameAria')}
             autoComplete="off"
           />
           <div style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.3rem' }}>
-            Le copier-coller est désactivé dans ce champ.
+            {t('portfolioSelect.pasteDisabled')}
           </div>
         </div>
       </ConfirmModal>

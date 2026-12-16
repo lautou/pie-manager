@@ -30,7 +30,7 @@ import {
 	ChartThemeColor
 } from '@patternfly/react-charts/victory';
 import { Treemap, ResponsiveContainer } from 'recharts';
-import { formatEUR, formatPct1, formatUnitPrice, localDateStr, formatCashBreakdown } from '../utils/format';
+import { formatEUR, formatPct1, formatUnitPrice, localDateStr, formatCashBreakdown, formatNumber } from '../utils/format';
 import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 import { useCapitalGains, useDashboard, useHoldings, useProducts, usePrices } from '../api/queries';
@@ -475,7 +475,7 @@ export default function DashboardPage() {
       <Card>
         <CardTitle>{t('dashboard.detailByPool')}</CardTitle>
         <CardBody>
-          <Table aria-label="Pools" variant="compact">
+          <Table aria-label={t('dashboard.pools')} variant="compact">
             <Thead>
               <Tr>
                 <Th>{t('common.pool')}</Th>
@@ -559,7 +559,7 @@ export default function DashboardPage() {
                       <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? '#fff' : '#f5f5f5' }}>
                         <Td><strong><TickerLink ticker={pos.ticker} instrumentType={pos.instrument_type} onClick={setCompositionTicker} /></strong></Td>
                         <Td>{pos.product_name}</Td>
-                        <Td>{pos.quantity.toLocaleString('fr-FR', { maximumFractionDigits: 4 })}</Td>
+                        <Td>{formatNumber(pos.quantity, { maximumFractionDigits: 4 })}</Td>
                         <Td>
                           {formatUnitPrice(pos.last_price, pos.currency || 'EUR')}
                           {pos.last_price_date && (
@@ -636,7 +636,7 @@ export default function DashboardPage() {
                 </div>
                 <div>
                   <div style={{ color: '#6A6E73', fontSize: '0.78rem', marginBottom: 2 }}>{t('common.quantity')}</div>
-                  <strong>{pos.quantity.toLocaleString('fr-FR', { maximumFractionDigits: 6 })}</strong>
+                  <strong>{formatNumber(pos.quantity, { maximumFractionDigits: 6 })}</strong>
                 </div>
                 <div>
                   <div style={{ color: '#6A6E73', fontSize: '0.78rem', marginBottom: 2 }}>{t('positions.lastPrice')}</div>
@@ -648,7 +648,7 @@ export default function DashboardPage() {
                 {gains && (
                   <>
                     <div>
-                      <div style={{ color: '#6A6E73', fontSize: '0.78rem', marginBottom: 2 }}>PRU (CUMP)</div>
+                      <div style={{ color: '#6A6E73', fontSize: '0.78rem', marginBottom: 2 }}>{t('dashboard.cumpLabel')}</div>
                       <strong>{formatUnitPrice(gains.cump, 'EUR')}</strong>
                     </div>
                     <div>

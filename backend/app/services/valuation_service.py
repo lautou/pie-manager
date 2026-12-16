@@ -2,20 +2,22 @@
 """
 Pool valuation logic shared across dashboard, rebalancing, and snapshot services.
 
-This module centralises the computation of pool EUR values from positions and
-prices, eliminating the duplicated loop that previously existed in:
-  - app/api/routers/dashboard.py (GET /)
-  - app/api/routers/rebalancing.py (POST /rebalancing)
-  - app/services/snapshot_service.py (compute_daily_snapshot)
+load_pool_values loads positions, prices and rates and values every active pool; the
+dashboard (GET /), the rebalancing (POST /rebalancing) and compute_daily_snapshot all use it.
 """
 from __future__ import annotations
 
 from datetime import date
+from typing import Optional
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.models import Pool, Product
 from app.services.cash_service import is_cash_ticker
-from app.services.price_service import _to_eur, get_price_on_date
+from app.services.dashboard_service import get_holdings
+from app.services.price_service import get_latest_prices, get_spot_rates, to_eur
 
 
 def compute_pool_values(
@@ -61,7 +63,7 @@ def compute_pool_values(
             if price_tuple is None:
                 continue
             price, price_currency = price_tuple
-            price_eur = _to_eur(price, price_currency, spot_rates)
+            price_eur = to_eur(price, price_currency, spot_rates)
             qty = positions.get(ticker, 0.0)
             if instrument_type == "Or physique":
                 # Price stores the TOTAL value of the physical asset (not per unit)
@@ -73,20 +75,29 @@ def compute_pool_values(
     return pool_values
 
 
-async def load_prices_at_date(
-    db: AsyncSession,
-    tickers: set[str],
-    snap_date: date,
-) -> dict[str, tuple[float, str]]:
-    """
-    Load {ticker: (price, currency)} for the given tickers at or before snap_date.
+async def load_pool_values(
+    db: AsyncSession, portfolio_id: int, as_of: Optional[date] = None,
+) -> tuple[list[Pool], dict[int, float]]:
+    """The portfolio's active pools and {pool_id: value_eur}, valued today (latest prices and
+    rates) or at `as_of` (positions, prices and rates at or before that date). The single
+    pipeline behind the dashboard, the rebalancing and the daily snapshots."""
+    result = await db.execute(
+        select(Pool)
+        .where(Pool.portfolio_id == portfolio_id, Pool.is_active == True)  # noqa: E712
+        .options(selectinload(Pool.products))
+    )
+    pools = list(result.scalars().all())
+    if not pools:
+        return [], {}
 
-    Used by compute_daily_snapshot to pre-load all prices in a single batch
-    before calling compute_pool_values, avoiding one DB round-trip per ticker.
-    """
-    prices: dict[str, tuple[float, str]] = {}
-    for ticker in tickers:
-        result = await get_price_on_date(db, ticker, snap_date)
-        if result is not None:
-            prices[ticker] = result
-    return prices
+    tickers_by_pool = {pool.id: [pp.ticker for pp in pool.products] for pool in pools}
+    all_tickers = {t for tickers in tickers_by_pool.values() for t in tickers}
+    itype_result = await db.execute(
+        select(Product.ticker, Product.instrument_type).where(Product.ticker.in_(all_tickers))
+    )
+    instrument_types = {row.ticker: row.instrument_type for row in itype_result.all()}
+
+    positions = await get_holdings(db, portfolio_id, as_of=as_of)
+    prices = await get_latest_prices(db, {t for t in all_tickers if not is_cash_ticker(t)}, as_of)
+    spot_rates = await get_spot_rates(db, as_of)
+    return pools, compute_pool_values(pools, tickers_by_pool, positions, prices, spot_rates, instrument_types)

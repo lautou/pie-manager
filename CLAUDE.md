@@ -341,7 +341,7 @@ sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
   wallet. An edit re-decides it only when currency/ticker/type/operation really changed.
 - Totals (`cash_balance_eur` in the accounts summary, dashboard liquidity, rebalancing) value
   every wallet at today's `<CUR>EUR=X` rate. The price sync creates and fetches that rate for
-  every currency in use (`get_active_tickers`); `_to_eur` logs a missing rate once.
+  every currency in use (`get_active_tickers`); `price_service.to_eur` logs a missing rate once.
 - `balance_currency` (non-EUR chain) only follows rows whose currency's money really moved
   (`_tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
 - LIQUIDITE.* rows are excluded from holdings and positions everywhere (`cash_ticker_clause`),
@@ -490,6 +490,15 @@ broker charges it on the trade, not by drawing on the forex position (issue #173
 Dashboard computes each broker's position separately, clamps it at 0, then sums, so one
 broker's leftover fees can't eat into another broker's holding. Both pass zero-sum and negative Cash positions to it too, since a
 position whose Actif rows net to zero can still be held thanks to its income alone.
+
+**Prices, FX rates and pool values have one public home each** (never import a `_private`
+helper across modules, and never import a router from a service):
+- `price_service`: `get_latest_prices`/`get_latest_price_rows` (optionally `as_of` a date),
+  `get_spot_rates`, `to_eur`.
+- `valuation_service.load_pool_values(db, portfolio_id, as_of=None)`: the single pool-valuation
+  pipeline used by the dashboard, rebalancing and daily snapshots.
+- `twrr_service.compute_twrr`, `pv_service.compute_capital_gains_by_account` (loads the
+  portfolio's transactions once for several accounts, used by the Tax page).
 
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule
 

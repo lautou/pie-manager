@@ -157,17 +157,17 @@ async def test_dashboard_gold_pool(client, db_session):
 # ===========================================================================
 
 # ---------------------------------------------------------------------------
-# Line 40: _get_latest_prices returns {} when called with empty tickers list.
+# Line 40: get_latest_prices returns {} when called with empty tickers list.
 # Triggered in GET /api/dashboard/ when active pools exist but have no products.
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_dashboard_pools_with_no_products_uses_empty_prices(client, db_session):
     """
-    Line 40: _get_latest_prices(db, []) → return {}
+    Line 40: get_latest_prices(db, []) → return {}
 
     Create a user with an active pool but attach zero products to it.
-    The dashboard still runs; all_tickers is empty, so _get_latest_prices
+    The dashboard still runs; all_tickers is empty, so get_latest_prices
     is called with [] and immediately returns {}.
     """
     suffix = f"noprod-{id(db_session)}"
@@ -202,7 +202,7 @@ async def test_dashboard_pools_with_no_products_uses_empty_prices(client, db_ses
                 target_pct=1.0, is_active=True)
     db_session.add(pool)
     await db_session.flush()
-    # No PoolProduct rows → all_tickers == set() → _get_latest_prices([]) → line 40
+    # No PoolProduct rows → all_tickers == set() → get_latest_prices([]) → line 40
 
     r = await client.get("/api/dashboard/", params={"portfolio_id": uid})
     assert r.status_code == 200
@@ -245,7 +245,7 @@ async def test_dashboard_liquidite_euro_in_pool_is_skipped(client, db_session):
                                 category="Actif", instrument_type="Cash", currency="EUR"))
         await db_session.flush()
 
-    # Add a cash deposit so _get_liquidity_eur returns 1000
+    # Add a cash deposit so get_liquidity_eur returns 1000
     db_session.add(Transaction(
         portfolio_id=uid, account_id=account.id,
         date=date(2025, 1, 1), type="Actif", ticker=liq_ticker,
@@ -282,7 +282,7 @@ async def test_dashboard_liquidite_euro_in_pool_is_skipped(client, db_session):
 @pytest.mark.asyncio
 async def test_dashboard_non_eur_ticker_with_spot_rate(client, db_session):
     """
-    Dashboard pool value calculation with a non-EUR asset requiring _to_eur conversion.
+    Dashboard pool value calculation with a non-EUR asset requiring to_eur conversion.
     Covers the spot_rates path in pool value computation (lines 150-209).
     """
     suffix = f"fxpool-{id(db_session)}"
@@ -400,13 +400,13 @@ async def test_dashboard_total_zero_gives_zero_current_pct(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# _get_liquidity_eur regression — must use the EUR cash wallet, not LIQUIDITE.EURO
+# get_liquidity_eur regression — must use the EUR cash wallet, not LIQUIDITE.EURO
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_liquidity_uses_account_cash_balance_not_liquidite_transactions(client, db_session):
     """
-    Regression: the old _get_liquidity_eur() summed LIQUIDITE.EURO transactions,
+    Regression: the old get_liquidity_eur() summed LIQUIDITE.EURO transactions,
     returning all historical deposits (~209 k€) instead of the real current
     cash balance (~547 €).
 
@@ -457,7 +457,7 @@ async def test_liquidity_uses_account_cash_balance_not_liquidite_transactions(cl
     # Must reflect the EUR cash wallet total (547.49), NOT the LIQUIDITE.EURO sum (100 000)
     assert abs(data["liquidity_eur"] - 547.49) < 0.01, (
         f"Expected ~547.49 (sum of the cash wallets) but got {data['liquidity_eur']}. "
-        "Regression: _get_liquidity_eur must use the account cash wallets, "
+        "Regression: get_liquidity_eur must use the account cash wallets, "
         "not LIQUIDITE.EURO transaction sum."
     )
 

@@ -2,18 +2,14 @@
 from datetime import date
 from typing import Sequence
 
-from sqlalchemy import select, select as sa_select, and_
+from sqlalchemy import and_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from app.models.pool import Pool
-from app.models.product import Product
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot, MonthlySnapshot, MonthlyPoolSnapshot
 from app.models.transaction import Transaction
-from app.services.cash_service import cash_ticker_clause, is_cash_ticker
-from app.services.valuation_service import compute_pool_values, load_prices_at_date
-from app.services.dashboard_service import get_holdings, _get_spot_rates
+from app.services.cash_service import cash_ticker_clause
+from app.services.valuation_service import load_pool_values
 
 
 def dedupe_snapshots_by_date(snapshots: Sequence[DailySnapshot]) -> list[DailySnapshot]:
@@ -33,35 +29,7 @@ async def compute_daily_snapshot(db: AsyncSession, portfolio_id: int, snap_date:
     Computes portfolio value on snap_date by replaying transactions to get
     current positions, then pricing each position with the closest known price.
     """
-    pools = await _get_user_pools_with_products(db, portfolio_id)
-
-    # Build holdings: {ticker: quantity} from all transactions up to snap_date
-    positions = await get_holdings(db, portfolio_id, as_of=snap_date)
-
-    # Fetch product instrument types for all pool tickers
-    all_tickers = {pp.ticker for pool in pools for pp in pool.products}
-    itype_result = await db.execute(
-        sa_select(Product.ticker, Product.instrument_type).where(Product.ticker.in_(all_tickers))
-    )
-    instrument_types = {row.ticker: row.instrument_type for row in itype_result.all()}
-
-    # Fetch latest FX rates (tickers like GBPEUR=X, USDEUR=X) at or before snap_date
-    spot_rates = await _get_spot_rates(db, as_of=snap_date)
-
-    # Build tickers_by_pool mapping (required by compute_pool_values)
-    tickers_by_pool: dict[int, list[str]] = {
-        pool.id: [pp.ticker for pp in pool.products]
-        for pool in pools
-    }
-
-    # Pre-load prices for all non-liquidity tickers at snap_date in one batch
-    priced_tickers = {t for t in all_tickers if not is_cash_ticker(t)}
-    prices = await load_prices_at_date(db, priced_tickers, snap_date)
-
-    # Compute pool values using the shared valuation logic
-    pool_values = compute_pool_values(
-        pools, tickers_by_pool, positions, prices, spot_rates, instrument_types
-    )
+    pools, pool_values = await load_pool_values(db, portfolio_id, as_of=snap_date)
 
     total = sum(pool_values.values())
     # Use dict lookup to avoid zip ordering issues
@@ -207,11 +175,3 @@ async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_dat
     return monthly
 
 
-
-async def _get_user_pools_with_products(db: AsyncSession, portfolio_id: int) -> list[Pool]:
-    result = await db.execute(
-        select(Pool)
-        .where(Pool.portfolio_id == portfolio_id, Pool.is_active == True)  # noqa: E712
-        .options(selectinload(Pool.products))
-    )
-    return list(result.scalars().all())

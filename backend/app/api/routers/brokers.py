@@ -12,9 +12,7 @@ from app.models import Broker, Transaction, Product, PortfolioAccount
 from app.services.cash_service import (
     account_wallets, broker_wallets, cash_ticker_clause, check_wallets_change, ensure_cash_products,
 )
-from app.services.price_service import _to_eur, r2, held_quantity, get_forex_position_adjustments, position_value_eur
-from app.api.routers.dashboard import _get_spot_rates
-from app.services.dashboard_service import _get_latest_price_rows
+from app.services.price_service import to_eur, r2, held_quantity, get_forex_position_adjustments, position_value_eur, get_spot_rates, get_latest_price_rows
 from app.api.deps import get_or_404, ensure_unreferenced
 
 
@@ -438,9 +436,9 @@ async def get_accounts_summary(
     }
 
     # 4. Latest prices
-    price_meta = await _get_latest_price_rows(db, list(all_tickers))
+    price_meta = await get_latest_price_rows(db, list(all_tickers))
 
-    spot_rates = await _get_spot_rates(db)
+    spot_rates = await get_spot_rates(db)
 
     # 5. Build summary per broker
     summaries = []
@@ -451,7 +449,7 @@ async def get_accounts_summary(
         cash_balances = [
             CashBalanceOut(
                 currency=c, balance=held_cash.get(c, 0.0),
-                balance_eur=r2(_to_eur(held_cash.get(c, 0.0), c, spot_rates)),
+                balance_eur=r2(to_eur(held_cash.get(c, 0.0), c, spot_rates)),
             )
             for c in broker_wallets(broker)
         ]
@@ -471,7 +469,7 @@ async def get_accounts_summary(
             if held == 0:
                 continue
 
-            value_eur = position_value_eur(held, _to_eur(price, currency, spot_rates), instrument_type)
+            value_eur = position_value_eur(held, to_eur(price, currency, spot_rates), instrument_type)
 
             positions_value += value_eur
             positions_out.append(AccountHoldingOut(

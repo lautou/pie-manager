@@ -11,41 +11,10 @@ from app.core.database import get_db
 from app.models import DailySnapshot, MonthlySnapshot, Pool
 from app.services.price_service import r2
 from app.services.snapshot_service import dedupe_snapshots_by_date
+from app.services.twrr_service import compute_twrr
 
 router = APIRouter(tags=["snapshots"])
 
-
-def _compute_twrr(
-    value_series: list[tuple[date, float]],
-    flows: dict[date, float],
-) -> list[dict]:
-    """
-    Pure TWRR computation — module-level for testability.
-
-    value_series: [(date, end-of-day value)] sorted ascending.
-    flows: {date: external_flow} — positive = capital inflow to the portfolio/pool.
-
-    r_t = V_t / (V_{t-1} + F_t)  [days with flow]
-    r_t = V_t / V_{t-1}           [days without flow]
-
-    Index starts at 100 on the first day with a positive value.
-    """
-    result: list[dict] = []
-    index = 100.0
-    prev_v: float | None = None
-    for dt, v in value_series:
-        if prev_v is None or prev_v <= 0:
-            if v > 0:
-                result.append({"date": dt.isoformat(), "index": round(index, 2)})
-                prev_v = v
-            continue
-        f = flows.get(dt, 0.0)
-        denom = prev_v + f
-        if denom > 0 and v >= 0:
-            index *= v / denom
-        result.append({"date": dt.isoformat(), "index": round(index, 2)})
-        prev_v = v
-    return result
 
 
 class MonthlySnapshotCreate(BaseModel):
@@ -247,13 +216,13 @@ async def get_twrr(
     # ── 5. TWRR computation ────────────────────────────────────────────────
     # Total
     total_series = [(s.date, s.total_eur) for s in daily_list]
-    twrr_total = _compute_twrr(total_series, total_flows)
+    twrr_total = compute_twrr(total_series, total_flows)
 
     # Offensive / Defensive
     off_series = [(s.date, s.offensive_eur or 0.0) for s in daily_list if (s.offensive_eur or 0) > 0]
     def_series = [(s.date, s.defensive_eur or 0.0) for s in daily_list if (s.defensive_eur or 0) > 0]
-    twrr_off = _compute_twrr(off_series, strat_flows_off)
-    twrr_def = _compute_twrr(def_series, strat_flows_def)
+    twrr_off = compute_twrr(off_series, strat_flows_off)
+    twrr_def = compute_twrr(def_series, strat_flows_def)
 
     # Pools
     twrr_pools: dict[str, list[dict]] = {}
@@ -264,7 +233,7 @@ async def get_twrr(
             pool_daily.get(d2, {}).get(pool_id, 0) > 0 for d2 in all_dates if d2 >= dt
         )]
         if series:
-            twrr_pools[pool.name] = _compute_twrr(series, pool_flows.get(pool_id, {}))
+            twrr_pools[pool.name] = compute_twrr(series, pool_flows.get(pool_id, {}))
 
     # ── 6. Per-position TWRR ───────────────────────────────────────────────
     twrr_positions = await fetch_position_twrr_data(

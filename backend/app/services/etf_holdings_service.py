@@ -17,8 +17,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import EtfHolding, EtfSectorWeighting, Pool, PoolProduct, Product
-from app.services.dashboard_service import get_holdings, _get_latest_prices, _get_spot_rates
-from app.services.price_service import _to_eur, r2
+from app.services.dashboard_service import get_holdings
+from app.services.price_service import get_latest_prices, get_spot_rates, to_eur, r2
 
 # Sentinel key for the "beyond the top-10" remainder in a pool's by-company allocation.
 OTHER_KEY = "__OTHER__"
@@ -199,8 +199,8 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
     products_result = await db.execute(select(Product).where(Product.ticker.in_(relevant_tickers)))
     product_by_ticker = {p.ticker: p for p in products_result.scalars().all()}
 
-    prices = await _get_latest_prices(db, relevant_tickers)
-    spot_rates = await _get_spot_rates(db)
+    prices = await get_latest_prices(db, relevant_tickers)
+    spot_rates = await get_spot_rates(db)
 
     position_values: dict[str, float] = {}
     for ticker in relevant_tickers:
@@ -212,7 +212,7 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
         if price_tuple is None:
             continue
         price, price_currency = price_tuple
-        price_eur = _to_eur(price, price_currency, spot_rates)
+        price_eur = to_eur(price, price_currency, spot_rates)
         value_eur = r2(positions[ticker] * price_eur)
         if value_eur > 0:
             position_values[ticker] = value_eur

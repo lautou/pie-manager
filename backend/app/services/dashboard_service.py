@@ -5,9 +5,9 @@ from sqlalchemy import select, func
 from datetime import date
 from typing import Optional
 
-from app.models import AssetPrice, Transaction, Product
+from app.models import Transaction, Product
 from app.services.cash_service import account_wallets, cash_ticker_clause, wallets_value_eur
-from app.services.price_service import _to_eur, r2, held_quantity, get_forex_position_adjustments
+from app.services.price_service import to_eur, r2, held_quantity, get_forex_position_adjustments, get_spot_rates
 
 
 async def get_holdings(
@@ -84,91 +84,14 @@ async def get_holdings(
     return holdings
 
 
-async def _get_latest_prices(
-    db: AsyncSession, tickers: list[str]
-) -> dict[str, tuple[float, str]]:
-    """Returns {ticker: (price, currency)} for the latest known price of each ticker."""
-    if not tickers:
-        return {}
-    subq = (
-        select(AssetPrice.ticker, func.max(AssetPrice.date).label("max_date"))
-        .where(AssetPrice.ticker.in_(tickers))
-        .group_by(AssetPrice.ticker)
-        .subquery()
-    )
-    result = await db.execute(
-        select(AssetPrice).join(
-            subq,
-            (AssetPrice.ticker == subq.c.ticker) & (AssetPrice.date == subq.c.max_date),
-        )
-    )
-    return {row.ticker: (row.price, row.currency) for row in result.scalars().all()}
-
-
-async def _get_latest_price_rows(
-    db: AsyncSession, tickers: list[str], as_of: Optional[date] = None
-) -> dict[str, AssetPrice]:
-    """Returns {ticker: AssetPrice} for the latest known price row of each ticker, or the
-    latest at or before `as_of` when given. Like _get_latest_prices, but keeps the full row
-    (date, source included) for callers that need that metadata too, instead of re-querying it
-    separately."""
-    if not tickers:
-        return {}
-    where_clauses = [AssetPrice.ticker.in_(tickers)]
-    if as_of is not None:
-        where_clauses.append(AssetPrice.date <= as_of)
-    subq = (
-        select(AssetPrice.ticker, func.max(AssetPrice.date).label("max_date"))
-        .where(*where_clauses)
-        .group_by(AssetPrice.ticker)
-        .subquery()
-    )
-    result = await db.execute(
-        select(AssetPrice).join(
-            subq,
-            (AssetPrice.ticker == subq.c.ticker) & (AssetPrice.date == subq.c.max_date),
-        )
-    )
-    return {row.ticker: row for row in result.scalars().all()}
-
-
-async def _get_spot_rates(db: AsyncSession, as_of: Optional[date] = None) -> dict[str, float]:
-    """Returns {ticker: rate} for all forex tickers (e.g. GBPEUR=X) — the latest known rate,
-    or the latest at or before `as_of` when given. The single shared implementation of
-    "latest FX rate [at or before a date]" in this app — previously duplicated a 2nd time in
-    snapshot_service.py using a different SQL strategy (DISTINCT ON) for the exact same
-    result, a real drift risk if one copy were ever fixed without the other."""
-    where_clauses = [AssetPrice.ticker.like("%EUR=X")]
-    if as_of is not None:
-        where_clauses.append(AssetPrice.date <= as_of)
-    subq = (
-        select(AssetPrice.ticker, func.max(AssetPrice.date).label("max_date"))
-        .where(*where_clauses)
-        .group_by(AssetPrice.ticker)
-        .subquery()
-    )
-    result = await db.execute(
-        select(AssetPrice).join(
-            subq,
-            (AssetPrice.ticker == subq.c.ticker) & (AssetPrice.date == subq.c.max_date),
-        )
-    )
-    return {row.ticker: row.price for row in result.scalars().all()}
-
-
-async def _get_latest_holdings(db: AsyncSession, portfolio_id: int) -> dict[str, float]:
-    """Convenience wrapper — delegates to get_holdings(as_of=None)."""
-    return await get_holdings(db, portfolio_id)
-
-
-async def _get_liquidity_eur(db: AsyncSession, portfolio_id: int) -> float:
+async def get_liquidity_eur(db: AsyncSession, portfolio_id: int) -> float:
     """Total cash across the portfolio's accounts: every wallet (account_cash_balances) valued
     at today's rate (issue #186). Never a sum of LIQUIDITE transactions: that sums every
     deposit without the cash spent on assets since."""
     wallets = await account_wallets(db, portfolio_id)
     if not wallets:
         return 0.0
-    return r2(wallets_value_eur(wallets, await _get_spot_rates(db)))
+    return r2(wallets_value_eur(wallets, await get_spot_rates(db)))
 
 
 async def get_cash_by_currency(db: AsyncSession, portfolio_id: int) -> list[dict]:
@@ -179,8 +102,8 @@ async def get_cash_by_currency(db: AsyncSession, portfolio_id: int) -> list[dict
         totals[w.currency] = totals.get(w.currency, 0.0) + w.balance
     if not totals:
         return []
-    spot_rates = await _get_spot_rates(db)
+    spot_rates = await get_spot_rates(db)
     return [
-        {"currency": c, "balance": r2(b), "balance_eur": r2(_to_eur(b, c, spot_rates))}
+        {"currency": c, "balance": r2(b), "balance_eur": r2(to_eur(b, c, spot_rates))}
         for c, b in sorted(totals.items(), key=lambda item: (item[0] != "EUR", item[0]))
     ]

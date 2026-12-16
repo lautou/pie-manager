@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Tests for Part 1 and Part 2 changes:
-  - _to_eur() currency conversion helper
+  - to_eur() currency conversion helper
   - get_price_on_date() returning (price, currency) tuple
   - Transaction POST account ownership validation (HTTP 400)
 """
@@ -12,30 +12,30 @@ from app.models.portfolio import Portfolio
 from app.models.broker import Broker
 from app.models.product import Product
 from app.models.price import AssetPrice
-from app.services.price_service import get_price_on_date, _to_eur
+from app.services.price_service import get_price_on_date, to_eur
 
 
 # ---------------------------------------------------------------------------
-# _to_eur — unit tests (no DB required)
+# to_eur — unit tests (no DB required)
 # ---------------------------------------------------------------------------
 
 def test_to_eur_already_eur():
     """EUR input returns unchanged price."""
-    result = _to_eur(100.0, "EUR", {})
+    result = to_eur(100.0, "EUR", {})
     assert result == pytest.approx(100.0)
 
 
 def test_to_eur_gbp_with_rate():
     """GBP is converted using GBPEUR=X rate."""
     spot_rates = {"GBPEUR=X": 1.17}
-    result = _to_eur(100.0, "GBP", spot_rates)
+    result = to_eur(100.0, "GBP", spot_rates)
     assert result == pytest.approx(117.0)
 
 
 def test_to_eur_gbp_pence_converted_to_gbp_first():
     """GBp (pence) is divided by 100 to get GBP, then converted to EUR."""
     spot_rates = {"GBPEUR=X": 1.17}
-    result = _to_eur(10000.0, "GBp", spot_rates)
+    result = to_eur(10000.0, "GBp", spot_rates)
     # 10000 GBp → 100 GBP → 117 EUR
     assert result == pytest.approx(117.0)
 
@@ -43,19 +43,19 @@ def test_to_eur_gbp_pence_converted_to_gbp_first():
 def test_to_eur_usd_with_rate():
     """USD converted using USDEUR=X rate."""
     spot_rates = {"USDEUR=X": 0.92}
-    result = _to_eur(200.0, "USD", spot_rates)
+    result = to_eur(200.0, "USD", spot_rates)
     assert result == pytest.approx(184.0)
 
 
 def test_to_eur_no_rate_fallback():
     """When no conversion rate exists, price is returned as-is."""
-    result = _to_eur(50.0, "CHF", {})
+    result = to_eur(50.0, "CHF", {})
     assert result == pytest.approx(50.0)
 
 
 def test_to_eur_gbp_pence_no_gbp_rate_fallback():
     """GBp without GBPEUR=X rate: still divides by 100, then returns the GBP value as-is."""
-    result = _to_eur(500.0, "GBp", {})
+    result = to_eur(500.0, "GBp", {})
     # 500 GBp → 5.0 GBP, no rate → return 5.0
     assert result == pytest.approx(5.0)
 
@@ -63,9 +63,9 @@ def test_to_eur_gbp_pence_no_gbp_rate_fallback():
 def test_to_eur_zero_price():
     """Zero price stays zero regardless of currency."""
     spot_rates = {"GBPEUR=X": 1.17}
-    assert _to_eur(0.0, "GBP", spot_rates) == pytest.approx(0.0)
-    assert _to_eur(0.0, "GBp", spot_rates) == pytest.approx(0.0)
-    assert _to_eur(0.0, "EUR", spot_rates) == pytest.approx(0.0)
+    assert to_eur(0.0, "GBP", spot_rates) == pytest.approx(0.0)
+    assert to_eur(0.0, "GBp", spot_rates) == pytest.approx(0.0)
+    assert to_eur(0.0, "EUR", spot_rates) == pytest.approx(0.0)
 
 
 # ---------------------------------------------------------------------------

@@ -28,7 +28,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-import sqlalchemy as sa
 from sqlalchemy import select, func as sa_func
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -78,6 +77,54 @@ class PortfolioCapitalGains:
     total_pv: float             # total_unrealized_pv + total_realized_pv (filled by endpoint)
 
 
+@dataclass
+class _CapitalGainsInputs:
+    """Everything the CUMP computation reads, loaded once per portfolio for every account."""
+    product_map: dict[str, Product]
+    transactions: list[Transaction]          # chronological, every account
+    fees: list[tuple[int, int, float]]       # (parent transaction id, fee account id, |EUR amount|)
+    fees_in_cump_accounts: set[int]          # accounts whose include_fees_in_cump is set
+
+
+async def _load_capital_gains_inputs(db: AsyncSession, portfolio_id: int) -> _CapitalGainsInputs:
+    from app.models.broker import Broker
+    from app.models.portfolio_account import PortfolioAccount
+
+    products_result = await db.execute(select(Product))
+    product_map = {p.ticker: p for p in products_result.scalars().all()}
+
+    acct_result = await db.execute(
+        select(Broker.id)
+        .join(PortfolioAccount, PortfolioAccount.broker_id == Broker.id)
+        .where(PortfolioAccount.portfolio_id == portfolio_id, Broker.include_fees_in_cump.is_(True))
+    )
+    fees_in_cump_accounts = {row[0] for row in acct_result.all()}
+
+    tx_result = await db.execute(
+        select(Transaction)
+        .where(Transaction.portfolio_id == portfolio_id)
+        .order_by(Transaction.date.asc(), Transaction.id.asc())
+    )
+    transactions = list(tx_result.scalars().all())
+
+    # Linked fees (brokerage + TTF) per parent transaction and fee account
+    fee_rows = await db.execute(
+        select(
+            Transaction.linked_transaction_id,
+            Transaction.account_id,
+            sa_func.sum(sa_func.abs(Transaction.total_amount_eur)),
+        )
+        .where(
+            Transaction.portfolio_id == portfolio_id,
+            Transaction.type == "Frais",
+            Transaction.linked_transaction_id.isnot(None),
+        )
+        .group_by(Transaction.linked_transaction_id, Transaction.account_id)
+    )
+    fees = [(r[0], r[1], float(r[2])) for r in fee_rows.all()]
+    return _CapitalGainsInputs(product_map, transactions, fees, fees_in_cump_accounts)
+
+
 async def compute_capital_gains(
     db: AsyncSession,
     portfolio_id: int,
@@ -108,63 +155,44 @@ async def compute_capital_gains(
         for each ticker (the endpoint is responsible for filling those fields from
         live prices).
     """
-    # ── 1. Fetch all products to determine categories ────────────────────────
-    products_result = await db.execute(select(Product))
-    product_map: dict[str, Product] = {p.ticker: p for p in products_result.scalars().all()}
-
-    # ── 1b. Fetch accounts with include_fees_in_cump flag ────────────────────
-    from app.models.broker import Broker
-    from app.models.portfolio_account import PortfolioAccount
-    acct_result = await db.execute(
-        select(Broker.id, Broker.include_fees_in_cump)
-        .join(PortfolioAccount, PortfolioAccount.broker_id == Broker.id)
-        .where(PortfolioAccount.portfolio_id == portfolio_id)
+    return _compute_capital_gains(
+        portfolio_id, await _load_capital_gains_inputs(db, portfolio_id), account_id, force_include_fees,
     )
-    fees_in_cump_by_account: dict[int, bool] = {
-        row[0]: row[1] for row in acct_result.all()
-    }
 
-    # ── 2. Fetch transactions in chronological order ─────────────────────────
-    where_clauses = [Transaction.portfolio_id == portfolio_id]
-    if account_id is not None:
-        where_clauses.append(Transaction.account_id == account_id)
 
-    tx_result = await db.execute(
-        select(Transaction)
-        .where(*where_clauses)
-        .order_by(Transaction.date.asc(), Transaction.id.asc())
-    )
-    transactions = tx_result.scalars().all()
+async def compute_capital_gains_by_account(
+    db: AsyncSession,
+    portfolio_id: int,
+    account_ids,
+    force_include_fees: bool = False,
+) -> dict:
+    """compute_capital_gains for several accounts (None = the whole portfolio), from a single
+    load of the portfolio's products, transactions and fees: {account_id: PortfolioCapitalGains}."""
+    inputs = await _load_capital_gains_inputs(db, portfolio_id)
+    return {aid: _compute_capital_gains(portfolio_id, inputs, aid, force_include_fees) for aid in account_ids}
 
-    # ── 2b. Build linked-fee cost lookup (brokerage + TTF per buy transaction) ──
-    # Only include fees for accounts where include_fees_in_cump = True — unless
-    # force_include_fees (fiscal callers), which always includes every account's
-    # fees regardless of that per-broker display setting.
-    fees_account_ids = {
-        aid for aid, include in fees_in_cump_by_account.items() if include
-    }
-    fees_query = (
-        select(
-            Transaction.linked_transaction_id,
-            sa_func.sum(sa_func.abs(Transaction.total_amount_eur)),
-        )
-        .where(
-            Transaction.portfolio_id == portfolio_id,
-            Transaction.type == "Frais",
-            Transaction.linked_transaction_id.isnot(None),
-            sa.literal(True) if force_include_fees else (
-                Transaction.account_id.in_(fees_account_ids) if fees_account_ids
-                else sa.literal(False)
-            ),
-        )
-        .group_by(Transaction.linked_transaction_id)
-    )
-    if account_id is not None:
-        fees_query = fees_query.where(Transaction.account_id == account_id)
-    fee_rows = await db.execute(fees_query)
-    fees_by_parent: dict[int, float] = {r[0]: float(r[1]) for r in fee_rows.all()}
 
-    # ── 3. Apply CUMP algorithm per ticker ───────────────────────────────────
+def _compute_capital_gains(
+    portfolio_id: int,
+    inputs: _CapitalGainsInputs,
+    account_id: int | None,
+    force_include_fees: bool,
+) -> PortfolioCapitalGains:
+    """The CUMP computation over pre-loaded inputs (see compute_capital_gains)."""
+    product_map = inputs.product_map
+    transactions = [tx for tx in inputs.transactions if account_id is None or tx.account_id == account_id]
+
+    # Linked fees count only for accounts where include_fees_in_cump = True, unless
+    # force_include_fees (fiscal callers), and only the fees booked on the account analysed.
+    fees_by_parent: dict[int, float] = {}
+    for parent_id, fee_account, amount in inputs.fees:
+        if account_id is not None and fee_account != account_id:
+            continue
+        if not force_include_fees and fee_account not in inputs.fees_in_cump_accounts:
+            continue
+        fees_by_parent[parent_id] = fees_by_parent.get(parent_id, 0.0) + amount
+
+    # ── CUMP algorithm per ticker ────────────────────────────────────────────
     # State per ticker
     cump_by_ticker: dict[str, float] = {}
     qty_held_by_ticker: dict[str, float] = {}
@@ -255,7 +283,7 @@ async def compute_capital_gains(
         cump_by_ticker[ticker] = cump
         qty_held_by_ticker[ticker] = qty_held
 
-    # ── 4. Build result objects ───────────────────────────────────────────────
+    # ── Result objects ────────────────────────────────────────────────────────
     ticker_results: list[TickerCapitalGains] = []
     total_realized_pv = 0.0
 

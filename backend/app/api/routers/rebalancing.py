@@ -2,11 +2,9 @@
 from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from pydantic import BaseModel
 
 from app.core.database import get_db
-from app.models import Pool, PoolProduct, Product
 from app.services.price_service import r2
 from app.services.rebalancing_service import (
     PoolRebalanceInput,
@@ -15,13 +13,8 @@ from app.services.rebalancing_service import (
     find_untargeted_pools_with_value,
     get_tolerance_ok_pct,
 )
-from app.services.dashboard_service import (
-    _get_latest_prices,
-    _get_spot_rates,
-    _get_latest_holdings,
-    _get_liquidity_eur,
-)
-from app.services.valuation_service import compute_pool_values
+from app.services.dashboard_service import get_liquidity_eur
+from app.services.valuation_service import load_pool_values
 
 router = APIRouter(tags=["dashboard"])
 
@@ -74,40 +67,10 @@ async def compute_rebalancing_endpoint(
     body: RebalancingRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    pools_result = await db.execute(
-        select(Pool).where(Pool.portfolio_id == body.portfolio_id, Pool.is_active == True)  # noqa: E712
-    )
-    pools = list(pools_result.scalars().all())
+    pools, pool_values = await load_pool_values(db, body.portfolio_id)
     if not pools:
         raise HTTPException(status_code=404, detail="No active pools found for portfolio")
-
-    pool_ids = [p.id for p in pools]
-    pp_result = await db.execute(
-        select(PoolProduct).where(PoolProduct.pool_id.in_(pool_ids))
-    )
-    pool_products = pp_result.scalars().all()
-
-    tickers_by_pool: dict[int, list[str]] = {p.id: [] for p in pools}
-    all_tickers: set[str] = set()
-    for pp in pool_products:
-        tickers_by_pool[pp.pool_id].append(pp.ticker)
-        all_tickers.add(pp.ticker)
-
-    positions = await _get_latest_holdings(db, body.portfolio_id)
-    prices = await _get_latest_prices(db, list(all_tickers))
-    spot_rates = await _get_spot_rates(db)
-    liquidity_eur = await _get_liquidity_eur(db, body.portfolio_id)
-
-    # Fetch instrument types so Or physique assets (OR.PHYSIQUE) are valued
-    # using price = total value, not qty × price (which would give 0 since no qty tracked)
-    itype_result = await db.execute(
-        select(Product.ticker, Product.instrument_type).where(Product.ticker.in_(all_tickers))
-    )
-    rebal_instrument_types = {row.ticker: row.instrument_type for row in itype_result.all()}
-
-    pool_values = compute_pool_values(
-        pools, tickers_by_pool, positions, prices, spot_rates, rebal_instrument_types
-    )
+    liquidity_eur = await get_liquidity_eur(db, body.portfolio_id)
 
     pool_inputs = [
         PoolRebalanceInput(

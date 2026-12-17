@@ -1,0 +1,246 @@
+//go:build linux
+
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// Tests of config.go.
+
+package main
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// --- writeInstallConfig ---
+
+func withTestAssets(t *testing.T, compose, haproxy []byte) {
+	t.Helper()
+	origCompose, origHaproxy := composeProd, haproxyCfg
+	composeProd, haproxyCfg = compose, haproxy
+	t.Cleanup(func() { composeProd, haproxyCfg = origCompose, origHaproxy })
+}
+
+func TestWriteInstallConfig_WritesAllFiles(t *testing.T) {
+	withTestAssets(t, []byte("services:\n  postgres:\n    image: docker.io/library/postgres:18-alpine\n"), []byte("# haproxy config\n"))
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "install-target") // also exercises the MkdirAll branch
+	if err := writeInstallConfig(target, "1.2.3"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	compose, _ := os.ReadFile(filepath.Join(target, "compose-prod.yaml"))
+	if string(compose) != string(composeProd) {
+		t.Error("compose-prod.yaml not written correctly")
+	}
+	haproxy, _ := os.ReadFile(filepath.Join(target, "haproxy.cfg"))
+	if string(haproxy) != string(haproxyCfg) {
+		t.Error("haproxy.cfg not written correctly")
+	}
+	version, _ := os.ReadFile(filepath.Join(target, "VERSION"))
+	if strings.TrimSpace(string(version)) != Version {
+		t.Errorf("VERSION not written correctly, got %q", string(version))
+	}
+	env, _ := os.ReadFile(filepath.Join(target, ".env"))
+	if !strings.Contains(string(env), "APP_VERSION=1.2.3") {
+		t.Errorf("expected .env to contain APP_VERSION=1.2.3, got %q", string(env))
+	}
+	if !strings.Contains(string(env), "APP_PORT=") {
+		t.Error("expected .env to contain an APP_PORT")
+	}
+}
+
+func TestWriteInstallConfig_PicksFallbackPortWhenDefaultIsBusy(t *testing.T) {
+	withTestAssets(t, []byte("compose"), []byte("haproxy"))
+
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", defaultPort))
+	if err != nil {
+		t.Skip("default port already in use — skipping")
+	}
+	defer ln.Close()
+
+	dir := t.TempDir()
+	if err := writeInstallConfig(dir, "1.2.3"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	env, _ := os.ReadFile(filepath.Join(dir, ".env"))
+	if strings.Contains(string(env), fmt.Sprintf("APP_PORT=%d", defaultPort)) {
+		t.Errorf("expected a fallback port, got default port in .env: %q", string(env))
+	}
+}
+
+func TestWriteInstallConfig_MkdirError(t *testing.T) {
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "blocker")
+	os.WriteFile(blocker, []byte("x"), 0644)
+	target := filepath.Join(blocker, "subdir") // MkdirAll under a file, not a dir -> error
+
+	if err := writeInstallConfig(target, "1.2.3"); err == nil {
+		t.Error("expected error when target's parent path is a file")
+	}
+}
+
+func TestWriteInstallConfig_ComposeWriteError(t *testing.T) {
+	withTestAssets(t, []byte("compose"), []byte("haproxy"))
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "compose-prod.yaml"), 0755)
+
+	if err := writeInstallConfig(dir, "1.2.3"); err == nil {
+		t.Error("expected error when compose-prod.yaml path is a directory")
+	}
+}
+
+func TestWriteInstallConfig_VersionWriteError(t *testing.T) {
+	withTestAssets(t, []byte("compose"), []byte("haproxy"))
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "VERSION"), 0755)
+
+	if err := writeInstallConfig(dir, "1.2.3"); err == nil {
+		t.Error("expected error when VERSION path is a directory")
+	}
+}
+
+func TestWriteInstallConfig_EnvWriteError(t *testing.T) {
+	withTestAssets(t, []byte("compose"), []byte("haproxy"))
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, ".env"), 0755)
+
+	err := writeInstallConfig(dir, "1.2.3")
+	if err == nil || !strings.Contains(err.Error(), "writing .env") {
+		t.Errorf("expected a wrapped .env write error, got %v", err)
+	}
+}
+
+func TestWriteInstallConfig_HaproxyWriteError(t *testing.T) {
+	withTestAssets(t, []byte("compose"), []byte("haproxy"))
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "haproxy.cfg"), 0755)
+
+	err := writeInstallConfig(dir, "1.2.3")
+	if err == nil || !strings.Contains(err.Error(), "writing haproxy.cfg") {
+		t.Errorf("expected a wrapped haproxy.cfg write error, got %v", err)
+	}
+}
+
+// --- findAvailablePort ---
+
+func TestFindAvailablePort_ReturnsDefault(t *testing.T) {
+	p := findAvailablePort(14943)
+	if p < 14943 || p > 65534 {
+		t.Errorf("expected port in [14943, 65534], got %d", p)
+	}
+}
+
+func TestFindAvailablePort_SkipsBusyPort(t *testing.T) {
+	// Occupy port 14943 so the function must pick the next one
+	ln, err := net.Listen("tcp", ":14943")
+	if err != nil {
+		t.Skip("port 14943 already in use — skipping")
+	}
+	defer ln.Close()
+
+	p := findAvailablePort(14943)
+	if p == 14943 {
+		t.Error("expected a port other than 14943 (it is busy)")
+	}
+	if p < 14944 {
+		t.Errorf("expected port >= 14944, got %d", p)
+	}
+}
+
+// --- readInstalledVersion ---
+
+func TestReadInstalledVersion_Missing(t *testing.T) {
+	dir := t.TempDir()
+	if v := readInstalledVersion(dir); v != "" {
+		t.Errorf("expected empty string for missing VERSION, got %q", v)
+	}
+}
+
+func TestReadInstalledVersion_Present(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "VERSION"), []byte("1.0.0\n"), 0644)
+	if v := readInstalledVersion(dir); v != "1.0.0" {
+		t.Errorf("expected 1.0.0, got %q", v)
+	}
+}
+
+func TestReadInstalledVersion_TrimsWhitespace(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "VERSION"), []byte("  1.2.3  \n"), 0644)
+	if v := readInstalledVersion(dir); v != "1.2.3" {
+		t.Errorf("expected trimmed version, got %q", v)
+	}
+}
+
+// --- readAppPort / updateEnvPort ---
+
+func TestReadAppPort_DefaultWhenMissing(t *testing.T) {
+	dir := t.TempDir()
+	if p := readAppPort(dir); p != defaultPort {
+		t.Errorf("expected defaultPort %d, got %d", defaultPort, p)
+	}
+}
+
+func TestReadAppPort_ParsesFromEnv(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, ".env"), []byte("APP_VERSION=1.0.0\nAPP_PORT=15000\n"), 0644)
+	if p := readAppPort(dir); p != 15000 {
+		t.Errorf("expected 15000, got %d", p)
+	}
+}
+
+func TestReadAppPort_DefaultOnInvalidValue(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, ".env"), []byte("APP_PORT=notanumber\n"), 0644)
+	if p := readAppPort(dir); p != defaultPort {
+		t.Errorf("expected defaultPort on invalid value, got %d", p)
+	}
+}
+
+func TestUpdateEnvPort_WritesNewPort(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, ".env"), []byte("APP_VERSION=1.0.0\nAPP_PORT=14943\n"), 0644)
+	updateEnvPort(dir, 15001)
+	if p := readAppPort(dir); p != 15001 {
+		t.Errorf("expected 15001 after update, got %d", p)
+	}
+}
+
+func TestUpdateEnvPort_AddsWhenMissing(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, ".env"), []byte("APP_VERSION=1.0.0\n"), 0644)
+	updateEnvPort(dir, 15002)
+	if p := readAppPort(dir); p != 15002 {
+		t.Errorf("expected 15002 after adding APP_PORT, got %d", p)
+	}
+}
+
+func TestUpdateEnvPort_PreservesOtherVars(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, ".env"), []byte("APP_VERSION=1.0.0\nAPP_PORT=14943\n"), 0644)
+	updateEnvPort(dir, 15003)
+	data, _ := os.ReadFile(filepath.Join(dir, ".env"))
+	content := string(data)
+	if !strings.Contains(content, "APP_VERSION=1.0.0") {
+		t.Error("APP_VERSION was lost after updateEnvPort")
+	}
+}
+
+func TestFindAvailablePort_FallbackWhenBusy(t *testing.T) {
+	// Bind 65534 so the loop starts there, fails, increments to 65535 which
+	// exits the loop condition (port < 65535), exercising the fallback return.
+	ln, err := net.Listen("tcp", ":65534")
+	if err != nil {
+		t.Skip("port 65534 already in use — skipping fallback test")
+	}
+	defer ln.Close()
+	p := findAvailablePort(65534)
+	if p != 65534 {
+		t.Errorf("expected fallback to start=65534, got %d", p)
+	}
+}

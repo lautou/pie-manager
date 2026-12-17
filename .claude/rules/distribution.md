@@ -518,7 +518,7 @@ Command Line Tools, whose install pops up an interactive GUI dialog with no reli
 mode — unlike Windows's winget/DISM, which are fully scriptable. Instead,
 `installPodmanFromGitHub()` in `install_darwin.go` reuses the exact same "official package
 straight from GitHub, not a third-party package manager" pattern already used for WSL2/winget
-on Windows (`githubLatestAssetURL`/`downloadFile` from `common.go`): downloads
+on Windows (`githubLatestAssetURL`/`downloadFile` from `download.go`): downloads
 `podman-installer-macos-arm64.pkg` from `containers/podman`'s latest release, then
 `sudo installer -pkg ... -target /` (macOS's native package-install CLI, no GUI). Podman's own
 docs recommend this `.pkg` over Homebrew anyway ("community-maintained, we cannot guarantee
@@ -534,7 +534,7 @@ upgrades are left to the user/Homebrew, not this installer.
 process** (`git log --grep 'macOS Podman PATH'`): the `.pkg` registers its install directory via
 `/etc/paths.d/` for *future login shells* only. `refreshPathForPodman()` reads that same
 `/etc/paths.d/` entry and prepends it to the current process's `PATH` before continuing, rather
-than hardcoding the `.pkg`'s install directory. Also, `githubLatestAssetURL` (`common.go`) passes
+than hardcoding the `.pkg`'s install directory. Also, `githubLatestAssetURL` (`download.go`) passes
 `GITHUB_TOKEN`/`GH_TOKEN` as a bearer token when present in the environment — shared GitHub
 Actions runner IPs can already be near the unauthenticated GitHub API's 60/hour limit, while a
 real end user's install never has this env var set.
@@ -581,7 +581,7 @@ per-user app-data convention, playing the same role as Linux's `~/.local/share/p
 **Shared refactor enabling this:** `readInstalledVersion`, `detectComposeCmd`,
 `podmanImageExists`, `updateEnvPort`, `forceRecreate`, and `copyFile` were moved from
 `install.go`/`start.go` (previously `//go:build linux`-scoped) into `common.go` (no build
-tag) — these six functions are pure `os`/`os/exec`/`path/filepath` calls with no Linux-specific
+tag; since split by concern into `config.go`, `images.go` and `binary.go`, still untagged) — these six functions are pure `os`/`os/exec`/`path/filepath` calls with no Linux-specific
 behavior, so `install_darwin.go`/`start_darwin.go` reuse them directly instead of duplicating
 them. Windows has no equivalent to share with: the native launcher (`installer/launcher-native/`)
 is an entirely separate module with its own architecture (bundled Postgres + Python, no

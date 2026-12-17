@@ -5,7 +5,9 @@ paths:
   - "compose.yaml"
   - "compose-prod.yaml"
   - ".github/workflows/ci.yml"
-  - "installer/common.go"
+  - "installer/config.go"
+  - "installer/images.go"
+  - "installer/pg_guard.go"
   - "backend/app/services/backup_service.py"
 ---
 
@@ -136,7 +138,7 @@ give it an explicit `name:` too — don't rely on directory basenames staying di
 
 ### Port selection (production)
 
-Default port: **14943** (constant `defaultPort` in `installer/common.go`).
+Default port: **14943** (constant `defaultPort` in `installer/common.go`, port logic in `installer/config.go`).
 
 At install time, `findAvailablePort(14943)` scans from 14943 upward for the first free TCP port. The chosen port is written to `~/.local/share/pie-manager/.env` as `APP_PORT=<n>`. At subsequent starts, `runStart()` reads `APP_PORT` from `.env` and checks whether it is still free; if not, it picks a new port and rewrites `.env`.
 
@@ -206,7 +208,7 @@ its own fix:
    a bug) — `backend/Containerfile`'s pinned client version bump must happen in lockstep with
    the server bump, never independently.
 3. **Existing installs.** Even with (1) fixed, a v18 binary still cannot read v16's on-disk
-   catalog format — some data migration is mandatory. **`installer/common.go`'s
+   catalog format — some data migration is mandatory. **`installer/pg_guard.go`'s
    `pgDataVolumeName`/`pgVersionMajor`/`composePostgresMajor`/`postgresMajorMismatch`
    implement a hard-stop guard**, wired into `install.go`/`install_darwin.go`'s upgrade path
    (Linux/macOS only — the native Windows launcher bundles fixed-version Postgres binaries

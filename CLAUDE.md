@@ -45,13 +45,13 @@ The Go installer (`installer/`) splits into **fully testable** (pure logic, 100%
 mocking `podman`/`exec.Command`). Apply the same split to any new installer code.
 
 **`installer/` (container-based, Linux/macOS):**
-- Fully testable, in `common.go` (no build constraint, shared by Linux/macOS — see
+- Fully testable, in the untagged files shared by Linux/macOS (see "Installer structure" below and
   `.claude/rules/distribution.md`): `findAvailablePort`, `readAppPort`, `readInstalledVersion`,
   `updateEnvPort`, `detectComposeCmd`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
   `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch` (the PostgreSQL
   major-version mismatch guard, see `.claude/rules/containers-and-backup.md`),
-  `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`. Tested in
-  `install_test.go`/`common_test.go`. `pullImages` pre-pulls the exact Postgres and HAProxy
+  `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`. Each file's tests sit in its
+  `<file>_test.go` (`//go:build linux`). `pullImages` pre-pulls the exact Postgres and HAProxy
   references (tag + `@sha256:` digest) parsed from the embedded `compose-prod.yaml` by
   `composeImageRef`, never a hand-written tag: a floating tag like `haproxy:alpine` pulled an
   image compose never started, while the pinned one was fetched again at `compose up`.
@@ -61,13 +61,19 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
   `pullImages`, `removeOldImageVersions`, `symlinkBinaryIntoLocalBin`, `performInstall` (thin
   sequencing glue — every decision it makes is covered by testing the pure functions it calls),
   `checkPostgresUpgradeCompatibility`'s real mismatch-detection path, and everything in
-  `install_darwin.go`/`start_darwin.go`/`main_darwin.go`.
+  `install_darwin.go`/`start_darwin.go`.
 
 **Installer structure:**
-- `common.go` — shared code (no build constraint): `Version`, `defaultPort`, `findAvailablePort`, `readAppPort`
-- `main.go` — Linux CLI dispatcher (`//go:build linux`)
-- `install.go`, `start.go`, `install_test.go` — Linux only (`//go:build linux`)
-- `main_darwin.go`, `install_darwin.go`, `start_darwin.go` — macOS full installer (`//go:build darwin`)
+- Shared by Linux and macOS (no build constraint), one concern per file:
+  - `common.go`: CLI entry point (`main`, `printUsage`), `Version`, `defaultPort`;
+  - `config.go`: the install directory's files (`.env` port, `VERSION`, `writeInstallConfig`);
+  - `images.go`: image repos, compose command, pull, recreate, old-version cleanup;
+  - `download.go`: GitHub release assets and `downloadFile`;
+  - `binary.go`: `copyFile`, `selfUpdateBinary`, the `~/.local/bin` symlink;
+  - `pg_guard.go`: the PostgreSQL major-version guard;
+  - `flow.go`: `performInstall`/`performStart`, the sequences both platforms share.
+- `install.go`, `start.go` — Linux only (`//go:build linux`), embedding the assets
+- `install_darwin.go`, `start_darwin.go` — macOS (`//go:build darwin`)
 - `launcher-native/` — separate Go module (issue #82): a native Windows launcher with no
   Podman, orchestrating a bundled Postgres + Python backend directly. Same fully-tested/
   untestable split as above; packaging assets (`AppxManifest.xml`,

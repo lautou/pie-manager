@@ -12,7 +12,7 @@ import (
 )
 
 // notify sends a macOS notification (best-effort, silent on any error). `urgency` exists
-// only to match Linux's notify signature — unified so performStart's shared core (common.go)
+// only to match Linux's notify signature — unified so performStart's shared core (flow.go)
 // can call notify uniformly across platforms; macOS notifications have no urgency concept,
 // so it's accepted and ignored here.
 func notify(summary, body, urgency string) {

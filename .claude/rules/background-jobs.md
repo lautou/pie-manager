@@ -15,7 +15,7 @@ paths:
   - "compose.yaml"
   - "compose-prod.yaml"
   - "installer/assets/compose-prod.yaml"
-  - "installer/common.go"
+  - "installer/flow.go"
 ---
 
 ## Background job processing — PgQueuer (issue #66, Celery/Redis fully removed)

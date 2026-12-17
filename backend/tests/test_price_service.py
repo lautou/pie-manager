@@ -254,3 +254,21 @@ def test_r2_normal_cases_unchanged():
 ])
 def test_held_quantity(raw_qty, instrument_type, expected):
     assert held_quantity(raw_qty, instrument_type) == expected
+
+
+@pytest.mark.asyncio
+async def test_upsert_price_returns_stored_row(db_session):
+    """upsert_price returns the stored row, updated in place on a conflict."""
+    suffix = id(db_session)
+    ticker = f"RET.{suffix}"
+    await ensure_product(db_session, ticker)
+
+    first = await upsert_price(db_session, ticker, date(2025, 4, 1), 10.0, "EUR")
+    assert (first.ticker, first.price, first.source) == (ticker, 10.0, "yfinance")
+    # A row already in the session's identity map is returned as is, not refreshed: start
+    # from an empty map, as a fresh request session does.
+    db_session.expunge_all()
+    second = await upsert_price(db_session, ticker, date(2025, 4, 1), 12.0, "EUR", source="manual")
+
+    assert second.id == first.id
+    assert (second.price, second.source) == (12.0, "manual")

@@ -2,7 +2,7 @@
 /**
  * Shared React Query wrapper for renderHook tests.
  *
- * Usage (in queries.test.ts, useSyncStatus.test.ts, etc.):
+ * Usage (in the api/queries.*.test.ts files, useSyncStatus.test.ts, etc.):
  *   import { makeWrapper } from '../../tests/utils/react-query-wrapper';
  *   const wrapper = makeWrapper();
  *   const { result } = renderHook(() => useMyHook(), { wrapper });

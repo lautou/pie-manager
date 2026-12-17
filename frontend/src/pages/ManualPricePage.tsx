@@ -27,6 +27,7 @@ import { localDateStr, formatPrice } from '../utils/format';
 import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
 import { renderLoadingState } from '../components/QueryStateGuard';
 import FrDatePicker from '../components/FrDatePicker';
+import './transactions/transactions.css';
 
 const today = () => localDateStr();
 
@@ -113,7 +114,7 @@ function ProductCard({ product }: ProductCardProps) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div className="tx-inline-group">
             {product.name}
             <Badge isRead>{product.ticker}</Badge>
           </div>
@@ -121,7 +122,7 @@ function ProductCard({ product }: ProductCardProps) {
       </CardHeader>
       <CardBody>
         {/* Last known price */}
-        <div style={{ marginBottom: '1rem' }}>
+        <div className="tx-mb-1">
           {pricesLoading ? (
             <Spinner size="sm" aria-label={t('common.loading')} />
           ) : latestPrice ? (
@@ -129,7 +130,7 @@ function ProductCard({ product }: ProductCardProps) {
               <Content component={ContentVariants.p}>
                 <strong>{t('manualPrices.lastKnownPrice')}</strong>{' '}
                 {formatPrice(latestPrice.price, latestPrice.currency)}{' '}
-                <span style={{ color: 'var(--pf-t--global--text--color--subtle)', fontSize: '0.85rem' }}>
+                <span className="tx-price-date">
                   ({latestPrice.date})
                 </span>
                 {' '}
@@ -140,7 +141,7 @@ function ProductCard({ product }: ProductCardProps) {
             <Content>
               <Content
                 component={ContentVariants.p}
-                style={{ color: 'var(--pf-t--global--text--color--subtle)', fontStyle: 'italic' }}
+                className="tx-empty-note"
               >
                 {t('manualPrices.noPriceRecorded')}{' '}
                 <PriceAgeBadge dateStr={null} />
@@ -178,7 +179,7 @@ function ProductCard({ product }: ProductCardProps) {
                   if (!isNaN(val)) setPrice(val);
                   else setPrice(0);
                 }}
-                style={{ width: '100%', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
+                className="tx-input tx-input--full"
               />
             </FormGroup>
           </GridItem>
@@ -251,11 +252,11 @@ export default function ManualPricePage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '0.5rem' }}>
+      <Title headingLevel="h1" size="xl" className="tx-mb-05">
         {t('manualPrices.title')}
       </Title>
 
-      <Content style={{ marginBottom: '1.5rem' }}>
+      <Content className="tx-mb-15">
         <Content component={ContentVariants.p}>
           {t('manualPrices.description')}
         </Content>
@@ -265,7 +266,7 @@ export default function ManualPricePage() {
         <Content>
           <Content
             component={ContentVariants.p}
-            style={{ color: 'var(--pf-t--global--text--color--subtle)', fontStyle: 'italic' }}
+            className="tx-empty-note"
           >
             {t('configGenerale.noManualProducts')}
           </Content>

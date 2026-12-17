@@ -213,6 +213,39 @@ def _pool_result(
     )
 
 
+def _rebalance_amounts(
+    pools: list[PoolRebalanceInput], total_current: float, tolerance_current: float,
+) -> dict[int, float]:
+    """Rééquilibrage complet: each pool's buy/sell within the current total to reach its
+    target (negative = sell), 0 within tolerance of total_current."""
+    return {
+        p.id: 0.0 if abs(total_current * p.target_pct - p.current_value) < tolerance_current
+        else total_current * p.target_pct - p.current_value  # negative = sell
+        for p in pools
+    }
+
+
+def _injection_amount(shortfall: float, total_shortfall: float, total_apport: float) -> float:
+    """Injection seule: the pool's share of the apport, proportional to its individual
+    shortfall, no strategy constraint."""
+    return (shortfall / total_shortfall * total_apport) if total_shortfall > 0 else 0.0
+
+
+def _hybrid_amount(
+    p: PoolRebalanceInput, total_after: float, tolerance_after: float, use_raw_apport_distribution: bool,
+) -> float:
+    """Hybride: what brings the pool to its target in the post-injection portfolio.
+    Overweight pools sell less as injection grows (target_after > target_before).
+    Same use_raw_apport_distribution fallback as the shortfall — hybrid amounts always sum
+    to total_apport by construction (targets sum to 1), which per-pool tolerance
+    suppression would otherwise silently break for a meaningful apport."""
+    raw_hybrid = total_after * p.target_pct - p.current_value
+    return (
+        raw_hybrid if use_raw_apport_distribution or abs(raw_hybrid) >= tolerance_after
+        else 0.0
+    )
+
+
 def compute_rebalancing(
     pools: list[PoolRebalanceInput],
     liquidity_available: float,  # every cash wallet, in EUR at today's rate
@@ -242,39 +275,18 @@ def compute_rebalancing(
         pools, total_apport, total_after, tolerance_after, tolerance_current
     )
     total_shortfall = sum(shortfalls.values())
+    rebalance_amounts = _rebalance_amounts(pools, total_current, tolerance_current)
 
-    # --- Rebalance without injection (full rebalancing within current holdings) ---
-    # Buy/sell within current total to reach target allocation.
-    rebalance_amounts: dict[int, float] = {
-        p.id: 0.0 if abs(total_current * p.target_pct - p.current_value) < tolerance_current
-        else total_current * p.target_pct - p.current_value  # negative = sell
-        for p in pools
-    }
-
-    results = []
-    for p in pools:
-        shortfall = shortfalls[p.id]
-
-        # Injection seule: proportional to individual shortfall, no strategy constraint
-        mon_apport = (shortfall / total_shortfall * total_apport) if total_shortfall > 0 else 0.0
-
-        # Hybride: each pool reaches its target in the post-injection portfolio.
-        # Overweight pools sell less as injection grows (target_after > target_before).
-        # Same use_raw_apport_distribution fallback as the shortfall above — hybrid amounts
-        # always sum to total_apport by construction (targets sum to 1), which per-pool
-        # tolerance suppression would otherwise silently break for a meaningful apport.
-        raw_hybrid = total_after * p.target_pct - p.current_value
-        hybrid = (
-            raw_hybrid if use_raw_apport_distribution or abs(raw_hybrid) >= tolerance_after
-            else 0.0
-        )
-
-        results.append(_pool_result(
-            p, mon_apport, rebalance_amounts[p.id], hybrid,
+    return [
+        _pool_result(
+            p,
+            _injection_amount(shortfalls[p.id], total_shortfall, total_apport),
+            rebalance_amounts[p.id],
+            _hybrid_amount(p, total_after, tolerance_after, use_raw_apport_distribution),
             total_current, total_after, commission_pct, commission_min,
-        ))
-
-    return results
+        )
+        for p in pools
+    ]
 
 
 async def simulate_rebalancing(

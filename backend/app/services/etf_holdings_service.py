@@ -271,6 +271,48 @@ def _to_sorted_entries(
     ]
 
 
+async def _held_pool_tickers(
+    db: AsyncSession, portfolio_id: int, pool_id: int,
+) -> tuple[list[str], dict[str, float]]:
+    """(the pool's tickers currently held, the portfolio's holdings). Holdings aren't loaded
+    when the pool has no ticker at all."""
+    pp_result = await db.execute(select(PoolProduct.ticker).where(PoolProduct.pool_id == pool_id))
+    pool_tickers = [row[0] for row in pp_result.all()]
+    if not pool_tickers:
+        return [], {}
+
+    positions = await get_holdings(db, portfolio_id)
+    return [t for t in pool_tickers if positions.get(t, 0.0) > 0], positions
+
+
+async def _value_pool_positions(
+    db: AsyncSession, relevant_tickers: list[str], positions: dict[str, float],
+) -> tuple[dict[str, Product], dict[str, float]]:
+    """({ticker: Product}, {ticker: value_eur}) of the pool's held positions at their latest price."""
+    products_result = await db.execute(select(Product).where(Product.ticker.in_(relevant_tickers)))
+    product_by_ticker = {p.ticker: p for p in products_result.scalars().all()}
+
+    prices = await get_latest_prices(db, relevant_tickers)
+    spot_rates = await get_spot_rates(db)
+
+    position_values = _lookthrough_position_values(
+        relevant_tickers, product_by_ticker, positions, prices, spot_rates
+    )
+    return product_by_ticker, position_values
+
+
+def _oldest_holdings_update(
+    position_values: dict[str, float], product_by_ticker: dict[str, Product],
+) -> Optional[datetime]:
+    """The oldest `holdings_updated_at` among the valued positions' products, or None."""
+    updated_dates = [
+        product_by_ticker[t].holdings_updated_at
+        for t in position_values
+        if product_by_ticker.get(t) and product_by_ticker[t].holdings_updated_at is not None
+    ]
+    return min(updated_dates) if updated_dates else None
+
+
 async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id: int) -> Optional[dict]:
     """
     Look-through sector/company allocation for one pool.
@@ -287,27 +329,12 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
     if pool is None or pool.portfolio_id != portfolio_id:
         return None
 
-    pp_result = await db.execute(select(PoolProduct.ticker).where(PoolProduct.pool_id == pool_id))
-    pool_tickers = [row[0] for row in pp_result.all()]
-
     empty_result = _empty_lookthrough(pool_id, pool)
-    if not pool_tickers:
-        return empty_result
-
-    positions = await get_holdings(db, portfolio_id)
-    relevant_tickers = [t for t in pool_tickers if positions.get(t, 0.0) > 0]
+    relevant_tickers, positions = await _held_pool_tickers(db, portfolio_id, pool_id)
     if not relevant_tickers:
         return empty_result
 
-    products_result = await db.execute(select(Product).where(Product.ticker.in_(relevant_tickers)))
-    product_by_ticker = {p.ticker: p for p in products_result.scalars().all()}
-
-    prices = await get_latest_prices(db, relevant_tickers)
-    spot_rates = await get_spot_rates(db)
-
-    position_values = _lookthrough_position_values(
-        relevant_tickers, product_by_ticker, positions, prices, spot_rates
-    )
+    product_by_ticker, position_values = await _value_pool_positions(db, relevant_tickers, positions)
     total_eur = r2(sum(position_values.values()))
     if total_eur <= 0:
         return empty_result
@@ -316,12 +343,6 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
     by_company, by_sector, unclassified_eur = _accumulate_lookthrough(
         position_values, holdings_by_parent, sectors_by_parent
     )
-
-    updated_dates = [
-        product_by_ticker[t].holdings_updated_at
-        for t in position_values
-        if product_by_ticker.get(t) and product_by_ticker[t].holdings_updated_at is not None
-    ]
 
     # total_eur > 0 is guaranteed here (checked above), so every pct below is a plain division.
     return {
@@ -332,5 +353,5 @@ async def compute_pool_lookthrough(db: AsyncSession, portfolio_id: int, pool_id:
         "by_company": _to_sorted_entries(by_company, total_eur, last_key=OTHER_KEY),
         "unclassified_eur": r2(unclassified_eur),
         "unclassified_pct": r2(unclassified_eur / total_eur * 100),
-        "holdings_updated_at": min(updated_dates) if updated_dates else None,
+        "holdings_updated_at": _oldest_holdings_update(position_values, product_by_ticker),
     }

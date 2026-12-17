@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import '@testing-library/jest-dom/vitest';
 
 // Polyfills for jsdom
@@ -65,7 +66,7 @@ const patrimoineData = [
   { x: JUN, y: 11000 },
 ];
 
-const defaultProps = {
+const defaultProps: ComponentProps<typeof PatrimoineChart> = {
   patrimoineData,
   zoomPatrimoine: undefined,
   setZoomPatrimoine: vi.fn(),
@@ -96,7 +97,7 @@ const crosshairLine = () => screen.queryByTestId('crosshair-line');
 const crosshairTooltip = () => screen.queryByTestId('crosshair-tooltip');
 
 /** Renders the chart with fresh spies for the setters; returns them. */
-function renderChart(props: Partial<typeof defaultProps> = {}) {
+function renderChart(props: Partial<ComponentProps<typeof PatrimoineChart>> = {}) {
   const setters = { setBrush: vi.fn(), setZoomPatrimoine: vi.fn(), setIsManuallyZoomed: vi.fn() };
   render(<PatrimoineChart {...defaultProps} {...setters} {...props} />);
   return setters;

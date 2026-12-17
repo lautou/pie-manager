@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import '@testing-library/jest-dom/vitest';
 
 // Polyfills for jsdom
@@ -85,8 +86,8 @@ const clampZoom = (domain: any, _minMs: number) => domain;
 const makeAxisStyle = () => ({});
 const scaleToDateRange = vi.fn((_s: string) => SCALE_RANGE);
 
-const defaultProps = {
-  indexView: 'total' as const,
+const defaultProps: ComponentProps<typeof IndexChart> = {
+  indexView: 'total',
   setIndexView: vi.fn(),
   zoomIndex: undefined,
   setZoomIndex: vi.fn(),
@@ -118,7 +119,7 @@ const defaultProps = {
   CHART_PADDING_LEFT: 50,
 };
 
-type Props = Partial<Omit<typeof defaultProps, 'indexView'>> & { indexView?: 'total' | 'strategie' | 'pools' | 'positions' };
+type Props = Partial<ComponentProps<typeof IndexChart>>;
 
 /** Plot geometry under the default 800px-wide container: 50px left and 10px right padding. */
 const PLOT_W = 800 - 50 - 10;

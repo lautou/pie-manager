@@ -113,7 +113,6 @@ describe("GlobalConfigPage — SectorManager (Performance des classes d'actifs)"
     expect(screen.getByText('or')).toBeInTheDocument();
     expect(screen.getByText('Or')).toBeInTheDocument();
     expect(screen.getByText('GC=F')).toBeInTheDocument();
-    expect(screen.getAllByText('USD').length).toBeGreaterThan(0);
     expect(screen.queryByLabelText(/Nombre de secteurs/i)).toBeNull();
   });
 
@@ -258,5 +257,39 @@ describe("GlobalConfigPage — SectorManager (Performance des classes d'actifs)"
     await user.click(screen.getByRole('button', { name: /Supprimer secteur petrole/i }));
     await user.click(screen.getByText('Supprimer'));
     await rtlWaitFor(() => expect(screen.getByText(/Erreur lors de la suppression/i)).toBeInTheDocument());
+  }, 10000);
+
+  it('lists each sector with every field in its column order, under its own count', () => {
+    render(<GlobalConfigPage />);
+    const row = screen.getByRole('button', { name: 'Modifier secteur or' }).closest('tr')!;
+    expect(Array.from(row.querySelectorAll('td')).map((td) => td.textContent).slice(0, -1)).toEqual(['or', 'Or', 'Or (COMEX)', 'GC=F', 'USD']);
+    const manager = row.closest('table')!.parentElement!.parentElement!;
+    expect(within(manager).getByText('2 secteurs')).toBeInTheDocument();
+  });
+
+  it('saving an edited sector refreshes the list and closes the modal', async () => {
+    const refetch = vi.fn();
+    mockUseSectorPerfConfigs.mockReturnValue({ data: MOCK_SECTORS, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Modifier secteur or' }));
+    await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
+  }, 10000);
+
+  it('deleting a sector asks to confirm with its code and name, then refreshes the list and closes', async () => {
+    const { deleteSectorPerfConfig } = await import('../api/queries');
+    const refetch = vi.fn();
+    mockUseSectorPerfConfigs.mockReturnValue({ data: MOCK_SECTORS, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Supprimer secteur petrole' }));
+    const confirm = screen.getByTestId('modal');
+    expect(within(confirm).getByText('Supprimer le secteur "petrole — Pétrole" ?')).toBeInTheDocument();
+    await user.click(within(confirm).getByText('Supprimer'));
+    expect(deleteSectorPerfConfig).toHaveBeenCalledWith('petrole');
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
   }, 10000);
 });

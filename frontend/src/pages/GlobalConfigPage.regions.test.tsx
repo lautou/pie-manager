@@ -109,74 +109,28 @@ describe('GlobalConfigPage — RegionManager (Indicateurs macro)', () => {
     expect(screen.getByText('Aucune région')).toBeInTheDocument();
   });
 
-  it('saving without a code shows validation error', async () => {
+  // Each step fills every field validated before the missing one, in validation order.
+  const REGION_FIELDS: [label: string, value: string][] = [
+    ['Code', 'de'], ['Nom', 'Allemagne'], ['Ticker actions', '^GDAXI'], ['Ticker obligations', 'BUND'],
+    ['Nom actions', 'DAX 40'], ['Nom obligations', 'Bund 10 ans'],
+  ];
+  it.each([
+    ['a code', [1], /Le code est requis/i],
+    ['a label', [0], /Le nom est requis/i],
+    ['an equity ticker', [0, 1], /Le ticker actions est requis/i],
+    ['a bond ticker', [0, 1, 2], /Le ticker obligations est requis/i],
+    ['an equity label', [0, 1, 2, 3], /Le nom des actions est requis/i],
+    ['a bond label', [0, 1, 2, 3, 4], /Le nom des obligations est requis/i],
+  ])('saving without %s shows its validation error and creates nothing', async (_missing, filled, errorPattern) => {
+    const { createMacroRegion } = await import('../api/queries');
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByText('Nouvelle région'));
-    await user.type(screen.getByLabelText('Nom'), 'Allemagne');
+    for (const i of filled) await user.type(screen.getByLabelText(REGION_FIELDS[i][0]), REGION_FIELDS[i][1]);
     const modal = screen.getByTestId('modal');
     await user.click(within(modal).getByText('Enregistrer'));
-    expect(screen.getByText(/Le code est requis/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('saving without a label shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Nouvelle région'));
-    await user.type(screen.getByLabelText('Code'), 'de');
-    const modal = screen.getByTestId('modal');
-    await user.click(within(modal).getByText('Enregistrer'));
-    expect(screen.getByText(/Le nom est requis/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('saving without an equity ticker shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Nouvelle région'));
-    await user.type(screen.getByLabelText('Code'), 'de');
-    await user.type(screen.getByLabelText('Nom'), 'Allemagne');
-    const modal = screen.getByTestId('modal');
-    await user.click(within(modal).getByText('Enregistrer'));
-    expect(screen.getByText(/Le ticker actions est requis/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('saving without a bond ticker shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Nouvelle région'));
-    await user.type(screen.getByLabelText('Code'), 'de');
-    await user.type(screen.getByLabelText('Nom'), 'Allemagne');
-    await user.type(screen.getByLabelText('Ticker actions'), '^GDAXI');
-    const modal = screen.getByTestId('modal');
-    await user.click(within(modal).getByText('Enregistrer'));
-    expect(screen.getByText(/Le ticker obligations est requis/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('saving without an equity label shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Nouvelle région'));
-    await user.type(screen.getByLabelText('Code'), 'de');
-    await user.type(screen.getByLabelText('Nom'), 'Allemagne');
-    await user.type(screen.getByLabelText('Ticker actions'), '^GDAXI');
-    await user.type(screen.getByLabelText('Ticker obligations'), 'BUND');
-    const modal = screen.getByTestId('modal');
-    await user.click(within(modal).getByText('Enregistrer'));
-    expect(screen.getByText(/Le nom des actions est requis/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('saving without a bond label shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Nouvelle région'));
-    await user.type(screen.getByLabelText('Code'), 'de');
-    await user.type(screen.getByLabelText('Nom'), 'Allemagne');
-    await user.type(screen.getByLabelText('Ticker actions'), '^GDAXI');
-    await user.type(screen.getByLabelText('Ticker obligations'), 'BUND');
-    await user.type(screen.getByLabelText('Nom actions'), 'DAX 40');
-    const modal = screen.getByTestId('modal');
-    await user.click(within(modal).getByText('Enregistrer'));
-    expect(screen.getByText(/Le nom des obligations est requis/i)).toBeInTheDocument();
+    expect(within(modal).getByText(errorPattern)).toBeInTheDocument();
+    expect(createMacroRegion).not.toHaveBeenCalled();
   }, 10000);
 
   it('can create a region with valid data', async () => {
@@ -303,5 +257,39 @@ describe('GlobalConfigPage — RegionManager (Indicateurs macro)', () => {
     await user.click(screen.getByRole('button', { name: /Supprimer fr/i }));
     await user.click(screen.getByText('Supprimer'));
     await rtlWaitFor(() => expect(screen.getByText(/Erreur lors de la suppression/i)).toBeInTheDocument());
+  }, 10000);
+
+  it('lists each region with every field in its column order, under its own count', () => {
+    render(<GlobalConfigPage />);
+    const row = screen.getByRole('button', { name: 'Modifier us' }).closest('tr')!;
+    expect(Array.from(row.querySelectorAll('td')).map((td) => td.textContent).slice(0, -1)).toEqual(['us', 'États-Unis', 'S&P 500 Equal Weight', '^SPXEW', 'Obligations Trésor américain', 'GOVT']);
+    const manager = row.closest('table')!.parentElement!.parentElement!;
+    expect(within(manager).getByText('2 région(s)')).toBeInTheDocument();
+  });
+
+  it('saving an edited region refreshes the list and closes the modal', async () => {
+    const refetch = vi.fn();
+    mockUseMacroRegions.mockReturnValue({ data: MOCK_REGIONS, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Modifier us' }));
+    await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
+  }, 10000);
+
+  it('deleting a region asks to confirm with its code and name, then refreshes the list and closes', async () => {
+    const { deleteMacroRegion } = await import('../api/queries');
+    const refetch = vi.fn();
+    mockUseMacroRegions.mockReturnValue({ data: MOCK_REGIONS, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Supprimer fr' }));
+    const confirm = screen.getByTestId('modal');
+    expect(within(confirm).getByText('Supprimer la région "fr — France" ?')).toBeInTheDocument();
+    await user.click(within(confirm).getByText('Supprimer'));
+    expect(deleteMacroRegion).toHaveBeenCalledWith('fr');
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
   }, 10000);
 });

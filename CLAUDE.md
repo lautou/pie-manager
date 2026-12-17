@@ -719,7 +719,7 @@ the app.
 
 ## React pattern to avoid — setState with unmodified new array ref
 
-**Witnessed bug (commit 8ca41c2):** infinite re-render loop causing a 16-minute test hang.
+**Witnessed bug (fixed before the public v1.0.0 squash, so no commit to cite):** infinite re-render loop causing a 16-minute test hang.
 
 **Dangerous pattern:**
 ```tsx
@@ -897,9 +897,9 @@ real portfolio-owner names into `backend/tests/test_transactions.py` and this fi
 later commit removed them from the tree, but the original commit stayed fully visible in this
 public repo's history for months (a plain removal commit never erases history — only a real
 rewrite does). **Fixed 2026-10-09** via `git filter-repo --replace-text` across every branch and
-all 42 affected release tags (commit `9e46ca7` → `d86791b`, `73ea2dc` → `9dac8c9` — every hash
-from that point forward changed; see `git log --grep 'scrub remaining real'` for the rewritten
-commit). The pre-rewrite objects may still be served directly by SHA from GitHub's own servers
+all 42 affected release tags (every hash from that point forward changed; see `git log --grep
+'scrub remaining real'` for the rewritten commit). History was rewritten again on 2026-12-17
+(commit author email moved to the GitHub noreply address), so every hash changed once more. The pre-rewrite objects may still be served directly by SHA from GitHub's own servers
 for a window after a force-push (no branch/tag reaches them anymore, but GitHub's background
 garbage collection isn't instant) — not something a repo owner can force on demand, only request
 via GitHub Support.

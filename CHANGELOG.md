@@ -2,6 +2,71 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.9.0] - 2026-12-17
+
+### Added
+
+- **brokers:** Set the CTO flag from the broker modal (#175)
+- **tax:** Show the price behind each loss estimate and sale (#177)
+- Enter linked fees in their own currency (#173) (#185)
+- **backend:** Hold cash per currency on each account (#186) (#206)
+- **frontend:** Manage and show cash per currency (#186) (#207)
+- Propose the ECB reference rate on request in the transaction form (#186) (#208)
+- **frontend:** FR/EN language switcher, translate every UI string (#228)
+- Coded backend errors, translated in the frontend (#236)
+
+### Changed
+
+- **backend:** Public price/FX service, single pool-valuation pipeline (#221) (#222)
+- **frontend:** Query layer split, one key factory, mutations own their refresh (#224) (#225)
+- **backend:** Move accounts summary and holdings logic out of the routers (#230)
+- **backend:** Move the remaining router logic into services (#235)
+- **frontend:** Split TaxPage into tax/ components and utils (#237)
+- **frontend:** Split GlobalConfigPage into one component per section (#238)
+- **frontend:** Split DashboardPage into per-block components (#239)
+- **frontend:** Split TransactionsPage into transactions/ components (#240)
+- **tests:** Shared backend test factories (#241)
+- **tests:** Shared frontend test data builders (#243)
+- **frontend:** Single table sort hook (#246)
+- **backend:** One generic performance-universe refresh and computation (#247)
+- **frontend:** Pure transaction form rules (#248)
+- **backend:** Split the longest service functions into named steps (#256)
+- **frontend:** One shared chart-zoom hook (#257)
+- **frontend:** Split types by domain, drop remaining any, translate hardcoded strings (#262)
+- **frontend:** Type and extract the rebalancing simulator (#263)
+- **frontend:** Honest effect triggers in useTransactionForm (#264)
+- **backend:** No router touches the database, logic in services (#266)
+- **backend:** Split oversized services, tasks and long functions (#268)
+- **frontend:** Split oversized pages, index chart and App shell (#269)
+- **backend:** Macro refresh on refresh_common, drop unused TWRR params (#275)
+- **installer:** Split common.go by concern (#280)
+
+### Fixed
+
+- **dev:** Apply migrations when the dev stack starts (#176)
+- **installer:** Pin HAProxy to the 3.4 branch and pre-pull the exact compose images (#181)
+- **backend:** Add income booked on a forex ticker to the forex position (#179) (#183)
+- **frontend:** Cancel SystemAdminPage timers on unmount (#180) (#184)
+- **backend:** Rename fee product FRAIS.COMPTE to FRAIS.COMPTE.EUR (#187)
+- **backend:** Pin typer below 0.29 so the PgQueuer worker starts (#191)
+- **ci:** Make the Dependabot Postgres major-version ignore rule match (#194)
+- **frontend:** Wait for a region before requesting macro indicators (#210) (#211)
+- **backend:** Start the running balance at zero on a brand-new account (#209) (#212)
+- **backend:** Keep running balances in line on edit and delete (#213) (#214)
+- **frontend:** Keep linked fees on a filtered edit, and other pre-release fixes (#215) (#216)
+- **backend:** Shift later balances by every fractional execution, ignore sold-out gold (#217) (#218)
+- Publish the app and dev ports on the loopback interface only (#219) (#220)
+- **installer:** Bump golang.org/x/sys to v0.51.0 (GO-2026-5024) (#226)
+- Dev test findings after the language switcher (#231)
+- **backend:** Measure IRR and TWRR on the whole portfolio, cash included (#233) (#234)
+- **frontend:** Locale-aware zero share, show failed TTF saves (#242)
+- **frontend:** Sort text columns in French collation order everywhere (#254)
+- Chart zoom edge cases and a dead TWRR condition (#258)
+- **frontend:** Keep a typed fee while this month's transactions load (#265)
+- **backend:** Duplicate product ticker, stale upsert result, dead snapshot code (#267)
+- No-currency position shown as EUR everywhere, half cents hidden by float noise (#274)
+- **performance:** One external-flow rule for monthly, TWRR and IRR (#205) (#277)
+
 ## [1.8.5] - 2026-10-13
 
 ### Fixed

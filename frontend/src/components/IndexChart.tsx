@@ -17,26 +17,16 @@ import { ResetZoomButton, ZoomBrushOverlay, xZoomContainer } from './ChartZoomPa
 import {
   nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange,
 } from '../hooks/useChartZoom';
+import {
+  CHART_GRID_STROKE, DEFAULT_SERIES_COLOR, POOL_COLORS, STRATEGY_COLORS, TOTAL_SERIES_COLOR,
+} from '../theme/chartPalette';
+import { ui } from '../theme/uiColors';
+import './charts.css';
 
 export type IndexView = 'total' | 'strategie' | 'pools' | 'positions';
 
-export const POOL_COLORS: Record<string, string> = {
-  Asie:    '#0066CC',
-  Energie: '#F0AB00',
-  Or:      '#B8860B',
-  Yen:     '#3E8635',
-  Legacy:  '#8A8D90',
-};
-
-export const HOLDING_COLORS: string[] = [
-  '#0066CC', '#F0AB00', '#3E8635', '#C9190B', '#8481DD',
-  '#009596', '#F4C145', '#EC7A08', '#A2D9D9', '#B2A3FF',
-  '#EF9234', '#23511E', '#7D1007', '#004D63', '#8B8B00',
-  '#C73600', '#519DE9', '#6EC664', '#BEF5CA', '#F9E0A2',
-];
-
-const OFF_COLOR = '#0066CC';
-const DEF_COLOR = '#3E8635';
+const OFF_COLOR = STRATEGY_COLORS.offensive;
+const DEF_COLOR = STRATEGY_COLORS.defensive;
 const CHART_PADDING_RIGHT = 10;
 const timeOfPoint = (d: { x: Date }) => d.x.getTime();
 
@@ -81,6 +71,19 @@ interface IndexChartProps {
   ) => { x?: [Date, Date]; y?: [number, number] };
   MIN_ZOOM_INDEX_MS: number;
   CHART_PADDING_LEFT: number;
+}
+
+/** One series toggle in the index chart's legend: a colour swatch and the series label. */
+function LegendToggleButton({ label, color, hidden, onClick }: {
+  label: string; color: string; hidden: boolean; onClick: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <button onClick={onClick} title={hidden ? t('performance.indexChart.show') : t('performance.indexChart.hide')} className={hidden ? 'chart-legend-btn chart-legend-btn--hidden' : 'chart-legend-btn'}>
+      <span className="chart-legend-swatch" style={{ backgroundColor: hidden ? ui.border.default : color }} />
+      {label}
+    </button>
+  );
 }
 
 export default function IndexChart({
@@ -143,7 +146,7 @@ export default function IndexChart({
   const minIdx = allIndexVals.length ? Math.min(...allIndexVals) : 0;
   const maxIdx = allIndexVals.length ? Math.max(...allIndexVals) : 150;
 
-  const depAxisStyle = { tickLabels: { fontSize: 10 }, grid: { stroke: '#d4d4d4', strokeWidth: 0.5 } };
+  const depAxisStyle = { tickLabels: { fontSize: 10 }, grid: { stroke: CHART_GRID_STROKE, strokeWidth: 0.5 } };
 
   const applyZoom = (domain: { x?: [Date, Date]; y?: [number, number] }) => {
     setZoomIndex(clampZoom(domain, MIN_ZOOM_INDEX_MS));
@@ -188,17 +191,17 @@ export default function IndexChart({
     };
 
     if (indexView === 'total') {
-      addToSeries(t('common.total'), totalIndexData, '#3E8635');
+      addToSeries(t('common.total'), totalIndexData, TOTAL_SERIES_COLOR);
     } else if (indexView === 'strategie') {
       if (isStratVisible('Offensif')) addToSeries(stratLabel('Offensif'), offIndexData, OFF_COLOR);
       if (isStratVisible('Défensif')) addToSeries(stratLabel('Défensif'), defIndexData, DEF_COLOR);
     } else if (indexView === 'pools') {
       for (const name of activePools.filter((n) => isPoolVisible(n))) {
-        addToSeries(name, poolSeriesData[name] ?? [], POOL_COLORS[name] ?? '#6A6E73');
+        addToSeries(name, poolSeriesData[name] ?? [], POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR);
       }
     } else {
       for (const ticker of activeHoldingTickers.filter((t) => isHoldingVisible(t))) {
-        addToSeries(ticker, holdingSeriesData[ticker] ?? [], holdingColorMap[ticker] ?? '#6A6E73');
+        addToSeries(ticker, holdingSeriesData[ticker] ?? [], holdingColorMap[ticker] ?? DEFAULT_SERIES_COLOR);
       }
     }
 
@@ -221,9 +224,9 @@ export default function IndexChart({
   const zoomContainer = xZoomContainer(zoomIndex, onZoomDomainChange);
 
   return (
-    <Card style={{ marginBottom: '1.5rem' }}>
+    <Card className="chart-card">
       <CardTitle>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+        <div className="chart-title-row">
           <span>{t('performance.indexChart.title')}</span>
           <ToggleGroup aria-label={t('performance.indexChart.view')}>
             <ToggleGroupItem
@@ -250,84 +253,48 @@ export default function IndexChart({
           {isManuallyZoomed && <ResetZoomButton onClick={resetZoom} />}
         </div>
       </CardTitle>
-      <CardBody style={{ padding: '1rem 1rem 0.5rem' }}>
+      <CardBody className="chart-card-body">
         {/* Legend for multi-series views */}
         {indexView === 'strategie' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-            {[{ key: 'Offensif', color: OFF_COLOR }, { key: 'Défensif', color: DEF_COLOR }].map(({ key, color }) => {
-              const hidden = !isStratVisible(key);
-              return (
-                <button key={key} onClick={() => toggleStrat(key)} title={hidden ? t('performance.indexChart.show') : t('performance.indexChart.hide')} style={{
-                  background: 'none', border: '1px solid transparent', borderRadius: 4, cursor: 'pointer',
-                  padding: '2px 8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4,
-                  opacity: hidden ? 0.35 : 1, textDecoration: hidden ? 'line-through' : 'none',
-                }}>
-                  <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 2, backgroundColor: hidden ? '#bbb' : color }} />
-                  {stratLabel(key)}
-                </button>
-              );
-            })}
+          <div className="chart-legend">
+            {[{ key: 'Offensif', color: OFF_COLOR }, { key: 'Défensif', color: DEF_COLOR }].map(({ key, color }) => (
+              <LegendToggleButton key={key} label={stratLabel(key)} color={color} hidden={!isStratVisible(key)} onClick={() => toggleStrat(key)} />
+            ))}
             {visibleStrats !== null && (['Offensif', 'Défensif'].some(k => !isStratVisible(k))) && (
-              <button onClick={() => setVisibleStrats(null)} style={{
-                fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer',
-                border: '1px solid #0066CC', borderRadius: 3, background: '#e8f0fe', color: '#0066CC',
-              }}>↺ {t('performance.indexChart.showAll')}</button>
+              <button onClick={() => setVisibleStrats(null)} className="chart-show-all-btn">↺ {t('performance.indexChart.showAll')}</button>
             )}
           </div>
         )}
         {indexView === 'pools' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-            {activePools.map((name) => {
-              const hidden = !isPoolVisible(name);
-              const color = POOL_COLORS[name] ?? '#6A6E73';
-              return (
-                <button key={name} onClick={() => togglePool(name)} title={hidden ? t('performance.indexChart.show') : t('performance.indexChart.hide')} style={{
-                  background: 'none', border: '1px solid transparent', borderRadius: 4, cursor: 'pointer',
-                  padding: '2px 8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4,
-                  opacity: hidden ? 0.35 : 1, textDecoration: hidden ? 'line-through' : 'none',
-                }}>
-                  <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 2, backgroundColor: hidden ? '#bbb' : color }} />
-                  {name}
-                </button>
-              );
-            })}
+          <div className="chart-legend">
+            {activePools.map((name) => (
+              <LegendToggleButton key={name} label={name} color={POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR} hidden={!isPoolVisible(name)} onClick={() => togglePool(name)} />
+            ))}
             {visiblePools !== null && activePools.some(n => !isPoolVisible(n)) && (
-              <button onClick={() => setVisiblePools(null)} style={{
-                fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer',
-                border: '1px solid #0066CC', borderRadius: 3, background: '#e8f0fe', color: '#0066CC',
-              }}>↺ {t('performance.indexChart.showAll')}</button>
+              <button onClick={() => setVisiblePools(null)} className="chart-show-all-btn">↺ {t('performance.indexChart.showAll')}</button>
             )}
           </div>
         )}
         {indexView === 'positions' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
-            {activeHoldingTickers.map((ticker) => {
-              const hidden = !isHoldingVisible(ticker);
-              const color = holdingColorMap[ticker];
-              const label = ticker.length > 12 ? ticker.slice(0, 12) + '…' : ticker;
-              return (
-                <button key={ticker} onClick={() => toggleHolding(ticker)} title={hidden ? t('performance.indexChart.show') : t('performance.indexChart.hide')} style={{
-                  background: 'none', border: '1px solid transparent', borderRadius: 4, cursor: 'pointer',
-                  padding: '2px 8px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4,
-                  opacity: hidden ? 0.35 : 1, textDecoration: hidden ? 'line-through' : 'none',
-                }}>
-                  <span style={{ display: 'inline-block', width: 12, height: 12, borderRadius: 2, backgroundColor: hidden ? '#bbb' : color }} />
-                  {label}
-                </button>
-              );
-            })}
+          <div className="chart-legend">
+            {activeHoldingTickers.map((ticker) => (
+              <LegendToggleButton
+                key={ticker}
+                label={ticker.length > 12 ? ticker.slice(0, 12) + '…' : ticker}
+                color={holdingColorMap[ticker]}
+                hidden={!isHoldingVisible(ticker)}
+                onClick={() => toggleHolding(ticker)}
+              />
+            ))}
             {visibleHoldings !== null && activeHoldingTickers.some(t => !isHoldingVisible(t)) && (
-              <button onClick={() => setVisibleHoldings(null)} style={{
-                fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer',
-                border: '1px solid #0066CC', borderRadius: 3, background: '#e8f0fe', color: '#0066CC',
-              }}>↺ {t('performance.indexChart.showAll')}</button>
+              <button onClick={() => setVisibleHoldings(null)} className="chart-show-all-btn">↺ {t('performance.indexChart.showAll')}</button>
             )}
           </div>
         )}
 
         <div
           ref={indexChartRef}
-          style={{ width: '100%', height: 340, position: 'relative', userSelect: 'none' }}
+          className="chart-plot"
           onMouseDown={startBrush}
           onMouseMove={moveBrush}
           onMouseUp={endBrush}
@@ -337,7 +304,7 @@ export default function IndexChart({
           {brush?.active && brush.chartId === 'index' && <ZoomBrushOverlay brush={brush} />}
           {/* Crosshair overlay */}
           <ChartCrosshair crosshair={brush?.active ? null : crosshair} />
-          <div ref={chartContainerRef} style={{ width: '100%', height: '100%' }}>
+          <div ref={chartContainerRef} className="chart-fill">
             {indexView === 'total' && totalIndexData.length > 0 && (
               <Chart
                 ariaDesc={t('performance.indexChart.ariaTotal')}
@@ -390,7 +357,7 @@ export default function IndexChart({
                       key={name}
                       data={poolSeriesData[name]}
                       interpolation="monotoneX"
-                      style={{ data: { stroke: POOL_COLORS[name] ?? '#6A6E73' } }}
+                      style={{ data: { stroke: POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR } }}
                     />
                   ))}
                 </ChartGroup>
@@ -424,7 +391,7 @@ export default function IndexChart({
         </div>
 
         {indexView !== 'total' && (
-          <div style={{ fontSize: '0.75rem', color: '#8A8D90', marginTop: '0.25rem' }}>
+          <div className="chart-footnote">
             * TWRR (Time-Weighted Rate of Return) — indice normalisé à 100 au début de la période, insensible aux flux externes
           </div>
         )}

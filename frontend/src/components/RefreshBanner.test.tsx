@@ -10,6 +10,7 @@
  * - Mock @patternfly/react-core Spinner to avoid DOM/CSS issues in jsdom.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import '../../src/i18n';
 import RefreshBanner from './RefreshBanner';
@@ -77,16 +78,14 @@ describe('RefreshBanner', () => {
     const { container } = render(<RefreshBanner />);
     const div = container.firstElementChild as HTMLElement;
     expect(div).not.toBeNull();
-    expect(div.style.position).toBe('fixed');
-    // jsdom normalises numeric 0 to '0px'
-    expect(div.style.top).toMatch(/^0/);
+    expect(div).toHaveClass('cmn-refresh-banner');
   });
 
   it('has a high z-index so it overlays other content', () => {
     mockUseIsFetching.mockReturnValue(1);
     const { container } = render(<RefreshBanner />);
     const div = container.firstElementChild as HTMLElement;
-    expect(Number(div.style.zIndex)).toBeGreaterThanOrEqual(9000);
+    expect(div).toHaveClass('cmn-refresh-banner');
   });
 
   it.each([

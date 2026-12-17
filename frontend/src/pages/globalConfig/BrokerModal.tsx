@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader, ModalVariant } from '@patternfly/react-core';
 import type { Product, User } from '../../types';
 import type { useBrokerCrud } from '../../hooks/useBrokerCrud';
+import './globalConfig.css';
 
 type BrokerCrud = ReturnType<typeof useBrokerCrud>;
 
@@ -14,11 +15,6 @@ interface Props {
   feeProducts: Product[];
   portfolios: User[];
 }
-
-const labelSt: React.CSSProperties = { fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 };
-const labelWithHelpSt: React.CSSProperties = { ...labelSt, marginBottom: 2 };
-const helpSt: React.CSSProperties = { fontSize: '0.78rem', color: '#6A6E73', marginBottom: 4 };
-const inputSt: React.CSSProperties = { padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem' };
 
 export default function BrokerModal({ crud, editingName, feeProducts, portfolios }: Props) {
   const { t } = useTranslation();
@@ -32,53 +28,53 @@ export default function BrokerModal({ crud, editingName, feeProducts, portfolios
       isOpen={brokerModal !== null} onClose={closeBrokerModal}>
       <ModalHeader title={brokerModal === 'new' ? t('brokers.newBroker') : `${t('common.edit')} — ${editingName}`} />
       <ModalBody>
-      {brokerError && <Alert variant="danger" title={brokerError} isInline style={{ marginBottom: '0.75rem' }} />}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      {brokerError && <Alert variant="danger" title={brokerError} isInline className="gc-alert-below" />}
+      <div className="gc-form-stack">
         <div>
-          <label style={labelSt}>{t('brokers.fields.name')} <span style={{ color: '#C9190B' }}>*</span></label>
-          <input value={brokerForm.name} onChange={e => setBrokerForm(f => ({ ...f, name: e.target.value }))} style={{ ...inputSt, width: '100%' }} />
+          <label className="gc-label">{t('brokers.fields.name')} <span className="gc-required">*</span></label>
+          <input value={brokerForm.name} onChange={e => setBrokerForm(f => ({ ...f, name: e.target.value }))} className="gc-input gc-input-full" />
         </div>
         <div>
-          <label htmlFor="broker-currency" style={labelSt}>{t('brokers.fields.currency')}</label>
-          <input id="broker-currency" value={brokerForm.currency} onChange={e => setBrokerForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))} maxLength={3} style={{ ...inputSt, width: 80 }} />
+          <label htmlFor="broker-currency" className="gc-label">{t('brokers.fields.currency')}</label>
+          <input id="broker-currency" value={brokerForm.currency} onChange={e => setBrokerForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))} maxLength={3} className="gc-input gc-input-w80" />
         </div>
         <div>
-          <label htmlFor="broker-cash-currencies" style={labelWithHelpSt}>{t('brokers.fields.cashCurrencies')}</label>
-          <div style={helpSt}>{t('brokers.fields.cashCurrenciesHelp')}</div>
-          <input id="broker-cash-currencies" value={brokerForm.cash_currencies} placeholder="USD, GBP" onChange={e => setBrokerForm(f => ({ ...f, cash_currencies: e.target.value.toUpperCase() }))} style={{ ...inputSt, width: 200 }} />
+          <label htmlFor="broker-cash-currencies" className="gc-label gc-label-with-help">{t('brokers.fields.cashCurrencies')}</label>
+          <div className="gc-help">{t('brokers.fields.cashCurrenciesHelp')}</div>
+          <input id="broker-cash-currencies" value={brokerForm.cash_currencies} placeholder="USD, GBP" onChange={e => setBrokerForm(f => ({ ...f, cash_currencies: e.target.value.toUpperCase() }))} className="gc-input gc-input-w200" />
         </div>
         <div>
-          <label style={labelSt}>{t('brokers.fields.color')}</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input type="color" value={brokerForm.color} onChange={e => setBrokerForm(f => ({ ...f, color: e.target.value }))} style={{ width: 36, height: 32, border: 'none', cursor: 'pointer', borderRadius: 4 }} />
-            <span style={{ fontFamily: 'monospace', fontSize: '0.82rem', color: '#6A6E73' }}>{brokerForm.color}</span>
+          <label className="gc-label">{t('brokers.fields.color')}</label>
+          <div className="gc-color-row">
+            <input type="color" value={brokerForm.color} onChange={e => setBrokerForm(f => ({ ...f, color: e.target.value }))} className="gc-color-input" />
+            <span className="gc-color-value">{brokerForm.color}</span>
           </div>
         </div>
         <div>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.9rem', fontWeight: 600, cursor: 'pointer' }}>
+          <label className="gc-check-label">
             <input type="checkbox" checked={brokerForm.is_cto} onChange={e => setBrokerForm(f => ({ ...f, is_cto: e.target.checked }))} />
             {t('brokers.fields.isCtoLabel')}
           </label>
-          <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: 2 }}>{t('brokers.fields.isCtoHelp')}</div>
+          <div className="gc-cto-help">{t('brokers.fields.isCtoHelp')}</div>
         </div>
         <div>
-          <label style={labelWithHelpSt}>{t('brokers.fields.defaultFees')}</label>
-          <div style={helpSt}>{t('brokers.fields.defaultFeesHelp')}</div>
-          <div style={{ maxHeight: 160, overflowY: 'auto', border: '1px solid #eee', borderRadius: 4, padding: '4px 8px' }}>
+          <label className="gc-label gc-label-with-help">{t('brokers.fields.defaultFees')}</label>
+          <div className="gc-help">{t('brokers.fields.defaultFeesHelp')}</div>
+          <div className="gc-fee-list">
             {feeProducts.map(p => (
-              <label key={p.ticker} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', cursor: 'pointer' }}>
+              <label key={p.ticker} className="gc-fee-option">
                 <input type="checkbox" checked={brokerForm.default_fee_tickers.includes(p.ticker)} onChange={() => toggleDefaultFee(p.ticker)} />
-                <span style={{ fontFamily: 'monospace' }}>{p.ticker}</span>
-                <span style={{ color: '#6A6E73' }}>{p.name}</span>
+                <span className="gc-mono">{p.ticker}</span>
+                <span className="gc-subtle">{p.name}</span>
               </label>
             ))}
           </div>
         </div>
         <div>
-          <label style={labelSt}>{t('common.portfolio')}</label>
-          <div style={{ display: 'flex', gap: 12 }}>
+          <label className="gc-label">{t('common.portfolio')}</label>
+          <div className="gc-portfolio-options">
             {portfolios.map(p => (
-              <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.9rem', cursor: 'pointer' }}>
+              <label key={p.id} className="gc-portfolio-option">
                 <input type="checkbox" checked={brokerForm.portfolio_ids.includes(p.id)} onChange={() => toggleBrokerPortfolio(p.id)} />
                 {p.name}
               </label>

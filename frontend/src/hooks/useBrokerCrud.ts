@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import {
   useCreateBroker, useUpdateBroker, useDeleteBroker, useUpdateBrokerPortfolios, useUpdateBrokerDefaultFees,
 } from '../api/queries';
+import { DEFAULT_ENTITY_COLOR } from '../theme/chartPalette';
 import type { Broker, User } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
 
@@ -40,7 +41,7 @@ export function useBrokerCrud(portfolios: User[]) {
   const updateBrokerDefaultFeesAPI = useUpdateBrokerDefaultFees();
 
   const [brokerModal, setBrokerModal] = useState<'new' | 'edit' | null>(null);
-  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', cash_currencies: '', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
+  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', cash_currencies: '', color: DEFAULT_ENTITY_COLOR, is_cto: false, default_fee_tickers: [] });
   const [brokerSaving, setBrokerSaving] = useState(false);
   const [brokerError, setBrokerError] = useState('');
   const [brokerEditingId, setBrokerEditingId] = useState<number | null>(null);
@@ -49,11 +50,11 @@ export function useBrokerCrud(portfolios: User[]) {
   const [deleteBrokerError, setDeleteBrokerError] = useState<string | null>(null);
 
   const openNewBroker = () => {
-    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', cash_currencies: '', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
+    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', cash_currencies: '', color: DEFAULT_ENTITY_COLOR, is_cto: false, default_fee_tickers: [] });
     setBrokerError(''); setBrokerModal('new');
   };
   const openEditBroker = (acc: Broker) => {
-    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', cash_currencies: (acc.cash_currencies ?? []).join(', '), color: acc.color ?? '#1890FF', is_cto: acc.is_cto, default_fee_tickers: acc.default_fee_tickers ?? [] });
+    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', cash_currencies: (acc.cash_currencies ?? []).join(', '), color: acc.color ?? DEFAULT_ENTITY_COLOR, is_cto: acc.is_cto, default_fee_tickers: acc.default_fee_tickers ?? [] });
     setBrokerError(''); setBrokerEditingId(acc.id); setBrokerModal('edit');
   };
   const closeBrokerModal = () => { setBrokerModal(null); setBrokerEditingId(null); setBrokerError(''); };

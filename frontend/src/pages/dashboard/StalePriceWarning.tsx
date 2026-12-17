@@ -5,6 +5,7 @@ import { Alert } from '@patternfly/react-core';
 import { usePrices } from '../../api/queries';
 import type { Product } from '../../types';
 import { STALE_DAYS, isPriceStale } from './dashboard.utils';
+import './dashboard.css';
 
 /**
  * One sub-component per Manuel product so each can call usePrices() unconditionally.
@@ -72,7 +73,7 @@ export default function StalePriceWarning({ manuelProducts }: { manuelProducts: 
           variant="warning"
           isInline
           title={t('dashboard.stalePriceWarning', { days: STALE_DAYS, names: staleNames.join(', ') })}
-          style={{ marginBottom: '1rem' }}
+          className="dash-mb-1"
         />
       )}
     </>

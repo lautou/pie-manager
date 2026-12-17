@@ -18,6 +18,8 @@ import {
   nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange,
 } from '../hooks/useChartZoom';
 import { formatEUR, formatLocaleDate } from '../utils/format';
+import { CHART_GRID_STROKE } from '../theme/chartPalette';
+import './charts.css';
 
 interface PatrimoineChartProps {
   patrimoineData: { x: Date; y: number }[];
@@ -66,7 +68,7 @@ export default function PatrimoineChart({
   const maxVal = patrimoineData.length ? Math.max(...patrimoineData.map((d) => d.y)) : 100;
   const minVal = patrimoineData.length ? Math.min(...patrimoineData.map((d) => d.y)) : 0;
 
-  const depAxisStyle = { tickLabels: { fontSize: 10 }, grid: { stroke: '#d4d4d4', strokeWidth: 0.5 } };
+  const depAxisStyle = { tickLabels: { fontSize: 10 }, grid: { stroke: CHART_GRID_STROKE, strokeWidth: 0.5 } };
 
   const applyZoom = (domain: { x?: [Date, Date]; y?: [number, number] }) => {
     setZoomPatrimoine(clampZoom(domain, MIN_ZOOM_PATRIMOINE_MS));
@@ -101,16 +103,16 @@ export default function PatrimoineChart({
   };
 
   return (
-    <Card style={{ marginBottom: '1.5rem' }}>
+    <Card className="chart-card">
       <CardTitle>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+        <div className="chart-title-row-nowrap">
           <span>{t('performance.wealthChart.title')}</span>
           {isManuallyZoomed && (
             <ResetZoomButton onClick={() => { setZoomPatrimoine(scaleToDateRange(timeScale)); setIsManuallyZoomed(false); }} />
           )}
         </div>
       </CardTitle>
-      <CardBody style={{ padding: '1rem 1rem 0.5rem' }}>
+      <CardBody className="chart-card-body">
         {patrimoineData.length === 0 ? (
           <Content>
             <Content component={ContentVariants.p}>{t('performance.wealthChart.noData')}</Content>
@@ -118,7 +120,7 @@ export default function PatrimoineChart({
         ) : (
           <div
             ref={patrimoineChartRef}
-            style={{ width: '100%', height: 340, position: 'relative', userSelect: 'none' }}
+            className="chart-plot"
             onMouseDown={startBrush}
             onMouseMove={moveBrush}
             onMouseUp={endBrush}
@@ -130,38 +132,21 @@ export default function PatrimoineChart({
                 {/* Vertical crosshair line */}
                 <div
                   data-testid="crosshair-line"
-                  style={{
-                    position: 'absolute',
-                    left: crosshair.xPx,
-                    top: 10,
-                    width: 1,
-                    height: 'calc(100% - 80px)',
-                    borderLeft: '1px dashed rgba(60,63,66,0.5)',
-                    pointerEvents: 'none',
-                    zIndex: 11,
-                  }}
+                  className="chart-crosshair-line"
+                  style={{ left: crosshair.xPx }}
                 />
                 {/* Tooltip */}
                 <div
                   data-testid="crosshair-tooltip"
+                  className="chart-crosshair-tooltip"
                   style={{
-                    position: 'absolute',
                     left: crosshair.xPx + 8 > crosshair.containerWidth - 150
                       ? crosshair.xPx - 140
                       : crosshair.xPx + 8,
-                    top: 16,
-                    background: 'rgba(21,21,21,0.85)',
-                    color: '#fff',
-                    borderRadius: 4,
-                    padding: '4px 8px',
-                    fontSize: '0.78rem',
-                    pointerEvents: 'none',
-                    zIndex: 12,
-                    whiteSpace: 'nowrap',
                   }}
                 >
                   <div>{formatLocaleDate(crosshair.date)}</div>
-                  <div style={{ fontWeight: 'bold' }}>{formatEUR(crosshair.value)}</div>
+                  <div className="chart-bold">{formatEUR(crosshair.value)}</div>
                 </div>
               </>
             )}

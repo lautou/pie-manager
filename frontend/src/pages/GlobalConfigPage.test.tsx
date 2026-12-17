@@ -111,11 +111,11 @@ describe('GlobalConfigPage — ProductManager', () => {
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
 
-    // The TTF save button has a specific background color (#0066CC) and text "Enregistrer"
-    // Find it by looking for a native button with background style
+    // The TTF save button has its own class (gc-ttf-save) and text "Enregistrer"
+    // Find it by looking for a native button with that class
     const buttons = Array.from(document.querySelectorAll('button'));
     const ttfSaveBtn = buttons.find(b =>
-      b.textContent === 'Enregistrer' && (b as HTMLButtonElement).style.background === 'rgb(0, 102, 204)'
+      b.textContent === 'Enregistrer' && b.classList.contains('gc-ttf-save')
     );
     if (ttfSaveBtn) {
       await user.click(ttfSaveBtn);

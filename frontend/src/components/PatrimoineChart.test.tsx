@@ -131,7 +131,7 @@ describe('PatrimoineChart', () => {
   it('mouseDown starts brush, mouseMove updates brush', () => {
     const setBrush = vi.fn();
     render(<PatrimoineChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
     expect(setBrush).toHaveBeenCalledWith(expect.objectContaining({ active: true, chartId: 'patrimoine' }));
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
@@ -141,7 +141,7 @@ describe('PatrimoineChart', () => {
     // brush is null → !brush?.active is true → setBrush(null); return
     const setBrush = vi.fn();
     render(<PatrimoineChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
   });
@@ -150,7 +150,7 @@ describe('PatrimoineChart', () => {
     const setBrush = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 103, active: true, chartId: 'patrimoine' };
     render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
   });
@@ -162,7 +162,7 @@ describe('PatrimoineChart', () => {
     const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'patrimoine' };
     // No zoom set → goes into else branch
     render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomPatrimoine={setZoomPatrimoine} setIsManuallyZoomed={setIsManuallyZoomed} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     // With 2 data points, should compute zoom and call setZoomPatrimoine + setIsManuallyZoomed
     expect(setZoomPatrimoine).toHaveBeenCalled();
@@ -183,7 +183,7 @@ describe('PatrimoineChart', () => {
         zoomPatrimoine={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     // allData.length < 2 → setBrush(null); return
     expect(setBrush).toHaveBeenCalledWith(null);
@@ -206,7 +206,7 @@ describe('PatrimoineChart', () => {
         zoomPatrimoine={zoom}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setZoomPatrimoine).toHaveBeenCalled();
     expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
@@ -216,7 +216,7 @@ describe('PatrimoineChart', () => {
     const setBrush = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
     render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseLeave(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
   });
@@ -224,7 +224,7 @@ describe('PatrimoineChart', () => {
   it('mouseLeave does nothing when brush is null', () => {
     const setBrush = vi.fn();
     render(<PatrimoineChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseLeave(chartDiv);
     expect(setBrush).not.toHaveBeenCalled();
   });
@@ -233,14 +233,14 @@ describe('PatrimoineChart', () => {
     const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
     render(<PatrimoineChart {...defaultProps} brush={activeBrush} />);
     // The overlay div should be rendered (brush active + chartId=patrimoine)
-    const overlayDivs = document.querySelectorAll('[style*="rgba(0, 102, 204, 0.15)"]');
+    const overlayDivs = document.querySelectorAll('.chart-zoom-brush');
     expect(overlayDivs.length).toBeGreaterThan(0);
   });
 
   it('startBrush: getBoundingClientRect returns null → early return', () => {
     const setBrush = vi.fn();
     render(<PatrimoineChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     chartDiv.getBoundingClientRect = () => null as any;
     fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
     expect(setBrush).not.toHaveBeenCalled();
@@ -250,7 +250,7 @@ describe('PatrimoineChart', () => {
     const setBrush = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 100, active: true, chartId: 'patrimoine' };
     render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     chartDiv.getBoundingClientRect = () => null as any;
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
     expect(setBrush).not.toHaveBeenCalled();
@@ -263,7 +263,7 @@ describe('PatrimoineChart', () => {
     render(
       <PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomPatrimoine={setZoomPatrimoine} />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     chartDiv.getBoundingClientRect = () => null as any;
     fireEvent.mouseUp(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
@@ -298,7 +298,7 @@ describe('PatrimoineChart', () => {
   it('moveBrush: no-op when brush is not active', () => {
     const setBrush = vi.fn();
     render(<PatrimoineChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
     expect(setBrush).not.toHaveBeenCalled();
   });
@@ -314,7 +314,7 @@ describe('PatrimoineChart', () => {
     });
     const activeBrush: BrushState = { startX: 100, endX: 100, active: true, chartId: 'patrimoine' };
     render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
     // Call captured updater with null to exercise the `b ? ... : null` null branch (line 57)
     if (capturedUpdaters.length > 0) {
@@ -335,7 +335,7 @@ describe('PatrimoineChart', () => {
         setZoomPatrimoine={setZoomPatrimoine}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     // Mock getBoundingClientRect to return width=0 so plotW = 0 - 50 - 10 = -60 <= 0
     chartDiv.getBoundingClientRect = () => ({
       width: 0, height: 400, top: 0, left: 0,
@@ -351,7 +351,7 @@ describe('PatrimoineChart', () => {
 
   it('crosshair shows line and tooltip on mouseMove in plot area (no zoom)', () => {
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     // clientX=300, CHART_PADDING_LEFT=50, rect.width=800, plotW=740, relX=250 → in range
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
@@ -360,7 +360,7 @@ describe('PatrimoineChart', () => {
 
   it('crosshair tooltip contains date and EUR formatted value', () => {
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     // Should show a date and a value formatted as EUR
@@ -372,14 +372,14 @@ describe('PatrimoineChart', () => {
   it('crosshair uses zoomPatrimoine x-range when provided', () => {
     const zoom = { x: [new Date('2024-01-01'), new Date('2024-06-01')] as [Date, Date] };
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={zoom} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-tooltip"]')).toBeInTheDocument();
   });
 
   it('crosshair disappears on mouseLeave', () => {
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
     fireEvent.mouseLeave(chartDiv);
@@ -388,7 +388,7 @@ describe('PatrimoineChart', () => {
 
   it('crosshair hidden when mouse is left of plot area (relX < 0)', () => {
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     // clientX=10, CHART_PADDING_LEFT=50 → relX = 10 - 50 = -40 < 0
     fireEvent.mouseMove(chartDiv, { clientX: 10, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -396,7 +396,7 @@ describe('PatrimoineChart', () => {
 
   it('crosshair hidden when mouse is beyond plot width (relX > plotW)', () => {
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     // clientX=800 (rect.right), relX=750, plotW=800-50-10=740 → 750 > 740
     fireEvent.mouseMove(chartDiv, { clientX: 800, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -405,7 +405,7 @@ describe('PatrimoineChart', () => {
   it('crosshair hidden when brush is active (no crosshair during drag)', () => {
     const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
     render(<PatrimoineChart {...defaultProps} brush={activeBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
@@ -418,14 +418,14 @@ describe('PatrimoineChart', () => {
         zoomPatrimoine={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
 
   it('crosshair not visible when brush is null (mouseLeave clears crosshair too)', () => {
     render(<PatrimoineChart {...defaultProps} brush={null} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     fireEvent.mouseLeave(chartDiv);
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -437,7 +437,7 @@ describe('PatrimoineChart', () => {
     // relX = clientX - 50; at clientX=790 → relX=740 (rightmost)
     // tMs maps to near 2024-06-01, so nearest should be the second point
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 789, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
     // The tooltip should show 11000 or 10000 as the nearest value
@@ -455,7 +455,7 @@ describe('PatrimoineChart', () => {
     // clientX=200, relX=200-50=150, plotW=300-50-10=240 → in range
     // xPx=200, 200+8=208 > 300-150=150 → flip condition is true
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     // Tooltip should still appear (flipped to the left)
@@ -465,7 +465,7 @@ describe('PatrimoineChart', () => {
   it('crosshair tooltip does not flip when mouse is near left side', () => {
     // Default rect width=800; xPx=100, 100+8=108 < 800-150=650 → no flip
     render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 100, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     // Tooltip appears to the right of cursor (no flip)

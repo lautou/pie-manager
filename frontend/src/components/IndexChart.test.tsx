@@ -192,7 +192,7 @@ describe('IndexChart', () => {
   it('mouseDown starts brush on chart div', () => {
     const setBrush = vi.fn();
     render(<IndexChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
     expect(setBrush).toHaveBeenCalledWith(expect.objectContaining({ active: true, chartId: 'index' }));
   });
@@ -200,7 +200,7 @@ describe('IndexChart', () => {
   it('startBrush: getBoundingClientRect returns null → early return', () => {
     const setBrush = vi.fn();
     render(<IndexChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     chartDiv.getBoundingClientRect = () => null as any;
     fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
     expect(setBrush).not.toHaveBeenCalled();
@@ -209,7 +209,7 @@ describe('IndexChart', () => {
   it('mouseUp with no active brush → setBrush(null)', () => {
     const setBrush = vi.fn();
     render(<IndexChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
   });
@@ -218,7 +218,7 @@ describe('IndexChart', () => {
     const setBrush = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 103, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
   });
@@ -229,7 +229,7 @@ describe('IndexChart', () => {
     const setIsManuallyZoomed = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} setIsManuallyZoomed={setIsManuallyZoomed} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setZoomIndex).toHaveBeenCalled();
     expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
@@ -251,7 +251,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
     expect(setZoomIndex).not.toHaveBeenCalled();
@@ -270,7 +270,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setZoomIndex).toHaveBeenCalledTimes(1);
     const [start, end] = setZoomIndex.mock.calls[0][0].x as [Date, Date];
@@ -286,7 +286,7 @@ describe('IndexChart', () => {
     const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
     const zoom = { x: [makeDate('2024-01-01'), makeDate('2024-06-01')] as [Date, Date] };
     render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} zoomIndex={zoom} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseUp(chartDiv);
     expect(setZoomIndex).toHaveBeenCalled();
   });
@@ -296,7 +296,7 @@ describe('IndexChart', () => {
     const setZoomIndex = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     chartDiv.getBoundingClientRect = () => null as any;
     fireEvent.mouseUp(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
@@ -308,7 +308,7 @@ describe('IndexChart', () => {
     const setZoomIndex = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     chartDiv.getBoundingClientRect = () => ({
       width: 0, height: 340, top: 0, left: 0,
       bottom: 340, right: 0, x: 0, y: 0,
@@ -323,7 +323,7 @@ describe('IndexChart', () => {
     const setBrush = vi.fn();
     const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseLeave(chartDiv);
     expect(setBrush).toHaveBeenCalledWith(null);
   });
@@ -331,7 +331,7 @@ describe('IndexChart', () => {
   it('mouseLeave does nothing to brush when brush is null', () => {
     const setBrush = vi.fn();
     render(<IndexChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseLeave(chartDiv);
     expect(setBrush).not.toHaveBeenCalled();
   });
@@ -339,20 +339,20 @@ describe('IndexChart', () => {
   it('brush overlay renders when brush is active on index chart', () => {
     const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} brush={activeBrush} />);
-    const overlayDivs = document.querySelectorAll('[style*="rgba(0, 102, 204, 0.15)"]');
+    const overlayDivs = document.querySelectorAll('.chart-zoom-brush');
     expect(overlayDivs.length).toBeGreaterThan(0);
   });
 
   it('brush overlay does not render for patrimoine chartId', () => {
     const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
     render(<IndexChart {...defaultProps} brush={activeBrush} />);
-    const overlayDivs = document.querySelectorAll('[style*="rgba(0, 102, 204, 0.15)"]');
+    const overlayDivs = document.querySelectorAll('.chart-zoom-brush');
     expect(overlayDivs.length).toBe(0);
   });
 
   it('moveBrush: getBoundingClientRect returns null → early return', () => {
     render(<IndexChart {...defaultProps} brush={null} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     chartDiv.getBoundingClientRect = () => null as any;
     // No error should be thrown
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
@@ -367,7 +367,7 @@ describe('IndexChart', () => {
     });
     const activeBrush: BrushState = { startX: 100, endX: 100, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
     expect(setBrush).toHaveBeenCalled();
     // Also test the null branch of the updater
@@ -381,7 +381,7 @@ describe('IndexChart', () => {
 
   it('crosshair shows vertical line and tooltip on mouseMove in total view', () => {
     render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     // Move to a position within the plot area (left=50..790)
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
@@ -390,7 +390,7 @@ describe('IndexChart', () => {
 
   it('crosshair shows date and value in tooltip (total view)', () => {
     render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Total/);
@@ -398,7 +398,7 @@ describe('IndexChart', () => {
 
   it('crosshair disappears on mouseLeave (total view)', () => {
     render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
     fireEvent.mouseLeave(chartDiv);
@@ -407,7 +407,7 @@ describe('IndexChart', () => {
 
   it('crosshair hidden when mouse is left of plot area (relX < 0)', () => {
     render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     // clientX=10, CHART_PADDING_LEFT=50 → relX = 10 - 50 = -40 < 0
     fireEvent.mouseMove(chartDiv, { clientX: 10, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -415,7 +415,7 @@ describe('IndexChart', () => {
 
   it('crosshair hidden when mouse is right of plot area (relX > plotW)', () => {
     render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     // clientX=800 (rect.width), relX = 800-50=750, plotW = 800-50-10=740 → relX > plotW
     fireEvent.mouseMove(chartDiv, { clientX: 800, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -424,7 +424,7 @@ describe('IndexChart', () => {
   it('crosshair uses zoomIndex x-range when provided', () => {
     const zoom = { x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] };
     render(<IndexChart {...defaultProps} indexView="total" zoomIndex={zoom} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-tooltip"]')).toBeInTheDocument();
   });
@@ -432,7 +432,7 @@ describe('IndexChart', () => {
   it('crosshair hidden when brush is active (no crosshair during drag)', () => {
     const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'index' };
     render(<IndexChart {...defaultProps} indexView="total" brush={activeBrush} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
@@ -441,7 +441,7 @@ describe('IndexChart', () => {
 
   it('crosshair shows Offensif/Défensif series in strategie view', () => {
     render(<IndexChart {...defaultProps} indexView="strategie" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Offensif/);
@@ -450,7 +450,7 @@ describe('IndexChart', () => {
 
   it('crosshair shows only Offensif when Défensif hidden', () => {
     render(<IndexChart {...defaultProps} indexView="strategie" visibleStrats={new Set(['Offensif'])} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Offensif/);
@@ -459,7 +459,7 @@ describe('IndexChart', () => {
 
   it('crosshair shows no series when all strats hidden (empty series → no crosshair)', () => {
     render(<IndexChart {...defaultProps} indexView="strategie" visibleStrats={new Set()} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     // No series → no crosshair
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -469,7 +469,7 @@ describe('IndexChart', () => {
 
   it('crosshair shows pool names in pools view', () => {
     render(<IndexChart {...defaultProps} indexView="pools" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Asie/);
@@ -478,7 +478,7 @@ describe('IndexChart', () => {
 
   it('crosshair respects visible pools filter', () => {
     render(<IndexChart {...defaultProps} indexView="pools" visiblePools={new Set(['Asie'])} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Asie/);
@@ -489,7 +489,7 @@ describe('IndexChart', () => {
 
   it('crosshair shows position tickers in positions view', () => {
     render(<IndexChart {...defaultProps} indexView="positions" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/CW8\.PA/);
@@ -497,7 +497,7 @@ describe('IndexChart', () => {
 
   it('crosshair respects visible positions filter', () => {
     render(<IndexChart {...defaultProps} indexView="positions" visibleHoldings={new Set()} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     // no visible positions → no series → no crosshair
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -516,7 +516,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
@@ -652,7 +652,7 @@ describe('IndexChart', () => {
     } as DOMRect);
     // clientX=200, relX=200-50=150, plotW=300-50-10=240 → in range
     render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip).toBeInTheDocument();
@@ -665,7 +665,7 @@ describe('IndexChart', () => {
     // Energie's `if (!hoverDate) hoverDate = pt.x` is false — coverage for the
     // already-set branch
     render(<IndexChart {...defaultProps} indexView="pools" visiblePools={null} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Asie/);
@@ -683,7 +683,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/CW8\.PA/);
@@ -701,7 +701,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Défensif/);
@@ -718,7 +718,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
@@ -735,7 +735,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Offensif/);
@@ -746,7 +746,7 @@ describe('IndexChart', () => {
     // Both Asie and Energie visible; Asie runs first (sets hoverDate), Energie then
     // hits the `if (!hoverDate)` false branch.
     render(<IndexChart {...defaultProps} indexView="pools" visiblePools={null} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/Asie/);
@@ -764,7 +764,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
@@ -778,7 +778,7 @@ describe('IndexChart', () => {
         zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
@@ -796,7 +796,7 @@ describe('IndexChart', () => {
         zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
   });
@@ -812,7 +812,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     // defIndexData has 2 points so baseData.length >= 2, but indexView=total
     // finds nearest from totalIndexData=[] → returns null → no crosshair
@@ -831,7 +831,7 @@ describe('IndexChart', () => {
         zoomIndex={undefined}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     // indexView=total: findNearest(totalIndexData=[]) → null → no crosshair
     // but baseData = offIndexData (covers branch 26 true alt)
@@ -850,7 +850,7 @@ describe('IndexChart', () => {
         zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     // Empty data → no crosshair
     expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
@@ -873,7 +873,7 @@ describe('IndexChart', () => {
         zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
       />
     );
-    const chartDiv = document.querySelector('[style*="user-select: none"]') as HTMLElement;
+    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
     fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
     const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
     expect(tooltip?.textContent).toMatch(/CustomPool/);

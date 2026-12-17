@@ -22,6 +22,7 @@ import { DownloadIcon, UploadIcon } from '@patternfly/react-icons';
 import { useValidateImport, useCommitImport } from '../api/queries';
 import type { ImportRowResult } from '../api/queries';
 import { extractApiErrorMessage } from '../utils/errors';
+import './transactions/transactions.css';
 
 function StatusLabel({ status }: { status: ImportRowResult['status'] }) {
   const { t } = useTranslation();
@@ -33,7 +34,7 @@ function StatusLabel({ status }: { status: ImportRowResult['status'] }) {
 function RowDetail({ row }: { row: ImportRowResult }) {
   const { t } = useTranslation();
   if (row.status === 'error') {
-    return <span style={{ color: 'var(--pf-t--global--text--color--status--danger--default)' }}>{row.errors.join(' ')}</span>;
+    return <span className="tx-text-danger">{row.errors.join(' ')}</span>;
   }
   if (row.status === 'duplicate' && row.duplicate_of) {
     return row.duplicate_of.kind === 'db'
@@ -131,16 +132,16 @@ export default function TransactionImportPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '0.5rem' }}>
+      <Title headingLevel="h1" size="xl" className="tx-mb-05">
         {t('import.title')}
       </Title>
-      <Content style={{ marginBottom: '1rem' }}>
+      <Content className="tx-mb-1">
         <Content component={ContentVariants.p}>{t('import.intro')}</Content>
       </Content>
 
-      <Card style={{ marginBottom: '1.5rem' }}>
+      <Card className="tx-mb-15">
         <CardBody>
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="tx-import-actions">
             <Button variant="secondary" icon={<DownloadIcon />} onClick={handleDownloadTemplate}>
               {t('import.downloadTemplate')}
             </Button>
@@ -149,7 +150,7 @@ export default function TransactionImportPage() {
               type="file"
               accept=".xlsx"
               data-testid="import-file-input"
-              style={{ display: 'none' }}
+              className="tx-hidden"
               onChange={handleFileChange}
             />
             <Button
@@ -166,20 +167,20 @@ export default function TransactionImportPage() {
       </Card>
 
       {validateImport.isPending && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+        <div className="tx-import-validating">
           <Spinner size="md" aria-label={t('import.validating')} />
           <span>{t('import.validating')}</span>
         </div>
       )}
 
       {errorMsg && (
-        <Alert variant="danger" isInline title={t('error.generic')} style={{ marginBottom: '1rem' }}>
+        <Alert variant="danger" isInline title={t('error.generic')} className="tx-mb-1">
           {errorMsg}
         </Alert>
       )}
 
       {successMsg && (
-        <Alert variant="success" isInline title={t('import.title')} style={{ marginBottom: '1rem' }}>
+        <Alert variant="success" isInline title={t('import.title')} className="tx-mb-1">
           {successMsg}
         </Alert>
       )}
@@ -188,7 +189,7 @@ export default function TransactionImportPage() {
         <Card>
           <CardTitle>{t('import.summary', summary)}</CardTitle>
           <CardBody>
-            <div style={{ overflowX: 'auto', marginBottom: '1rem' }}>
+            <div className="tx-import-table-wrap">
               <Table aria-label={t('import.title')} variant="compact">
                 <Thead>
                   <Tr>

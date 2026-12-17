@@ -24,6 +24,7 @@ import {
 import { extractApiErrorMessage } from '../utils/errors';
 import ConfirmModal from '../components/ConfirmModal';
 import { formatLocaleDate } from '../utils/format';
+import './portfolio.css';
 
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return '';
@@ -91,19 +92,19 @@ export default function PortfolioSelectPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Content style={{ marginBottom: '2rem', textAlign: 'center' }}>
+      <Content className="pt-select-intro">
         <Title headingLevel="h1" size="2xl">{t('app.name')}</Title>
         <Content component={ContentVariants.p}>{t('portfolioSelect.title')}</Content>
       </Content>
 
       {isLoading && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '2rem' }}>
+        <div className="pt-select-spinner">
           <Spinner size="xl" />
         </div>
       )}
 
       {isError && (
-        <Content style={{ textAlign: 'center', color: 'var(--pf-t--global--text--color--status--danger--default)' }}>
+        <Content className="pt-select-error">
           <Content component="p">{t('portfolioSelect.loadError')}</Content>
         </Content>
       )}
@@ -117,12 +118,12 @@ export default function PortfolioSelectPage() {
           <Button variant="primary" icon={<PlusCircleIcon />} onClick={() => setCreateOpen(true)}>
             {t('portfolioSelect.createPortfolio')}
           </Button>
-          <div style={{ marginTop: '1rem' }}>
+          <div className="pt-mt-1">
             <Button variant="secondary" icon={<MagicIcon />} onClick={() => { setDemoOpen(true); setError(''); }}>
               {t('portfolioSelect.generateDemo')}
             </Button>
           </div>
-          <div style={{ marginTop: '1rem' }}>
+          <div className="pt-mt-1">
             <Button variant="link" component="a" href="/system">
               {t('portfolioSelect.systemAdminLink')}
             </Button>
@@ -133,13 +134,13 @@ export default function PortfolioSelectPage() {
       {/* Portfolio list */}
       {portfolios && portfolios.length > 0 && (
         <>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.5rem', justifyContent: 'center', marginBottom: '2rem' }}>
+          <div className="pt-select-list">
             {portfolios.map((portfolio) => (
-              <div key={portfolio.id} style={{ width: '300px', flexShrink: 0 }}>
-                <Card  style={{ cursor: 'default', height: '100%' }}>
+              <div key={portfolio.id} className="pt-select-item">
+                <Card className="pt-select-card">
                   <CardTitle>
                     <span
-                      style={{ cursor: 'pointer', color: 'var(--pf-t--global--text--color--link--default)', fontSize: '1.1rem', fontWeight: 'bold' }}
+                      className="pt-select-name"
                       onClick={() => navigate(`/portfolio/${portfolio.id}/dashboard`)}
                     >
                       {portfolio.name}
@@ -147,11 +148,11 @@ export default function PortfolioSelectPage() {
                   </CardTitle>
                   <CardBody>
                     {fmtDate(portfolio.created_at) && (
-                      <div style={{ fontSize: '0.8rem', color: '#6A6E73', marginBottom: '1rem' }}>
+                      <div className="pt-select-created">
                         {t('portfolioSelect.createdOn', { date: fmtDate(portfolio.created_at) })}
                       </div>
                     )}
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <div className="pt-select-actions">
                       <Button variant="primary" size="sm"
                         onClick={() => navigate(`/portfolio/${portfolio.id}/dashboard`)}>
                         {t('portfolioSelect.open')}
@@ -175,7 +176,7 @@ export default function PortfolioSelectPage() {
             ))}
           </div>
 
-          <div style={{ textAlign: 'center', display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
+          <div className="pt-select-footer">
             <Button variant="secondary" icon={<PlusCircleIcon />} onClick={() => { setCreateOpen(true); setError(''); setNewName(''); }}>
               {t('portfolioSelect.newPortfolio')}
             </Button>
@@ -183,8 +184,8 @@ export default function PortfolioSelectPage() {
               {t('portfolioSelect.generateDemo')}
             </Button>
           </div>
-          <div style={{ textAlign: 'center' }}>
-            <Button variant="tertiary" onClick={() => navigate('/system')} style={{ marginTop: '1rem' }}>
+          <div className="pt-text-center">
+            <Button variant="tertiary" onClick={() => navigate('/system')} className="pt-mt-1">
               ⚙️ {t('nav.systemAdmin')}
             </Button>
           </div>
@@ -239,8 +240,8 @@ export default function PortfolioSelectPage() {
         <Content component={ContentVariants.p}>
           <Trans i18nKey="portfolioSelect.deleteWarning" values={{ name: deleteTarget?.name }} components={{ strong: <strong /> }} />
         </Content>
-        <div style={{ marginTop: '1.25rem' }}>
-          <div style={{ fontSize: '0.85rem', marginBottom: '0.4rem', color: '#6A6E73' }}>
+        <div className="pt-delete-confirm">
+          <div className="pt-delete-label">
             <Trans i18nKey="portfolioSelect.deleteTypeName" values={{ name: deleteTarget?.name }} components={{ strong: <strong /> }} />
           </div>
           <TextInput
@@ -252,7 +253,7 @@ export default function PortfolioSelectPage() {
             aria-label={t('portfolioSelect.confirmNameAria')}
             autoComplete="off"
           />
-          <div style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.3rem' }}>
+          <div className="pt-delete-hint">
             {t('portfolioSelect.pasteDisabled')}
           </div>
         </div>

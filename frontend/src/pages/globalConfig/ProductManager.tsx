@@ -14,13 +14,9 @@ import { valueLabel } from '../../utils/valueLabels';
 import { useColumnSort } from '../../hooks/useColumnSort';
 import ProductFormModal, { EMPTY_FORM, type ProductForm } from './ProductFormModal';
 import { compareText } from '../../utils/compare';
+import './globalConfig.css';
 
 type ProductSortCol = 'ticker' | 'name' | 'category' | 'currency';
-
-const tdSt: React.CSSProperties = { padding: '6px 8px', fontSize: '0.9rem', borderBottom: '1px solid #eee' };
-const btnSm = (extra?: React.CSSProperties): React.CSSProperties => ({ padding: '3px 8px', borderRadius: 4, cursor: 'pointer', fontSize: '0.8rem', border: 'none', ...extra });
-const thSt: React.CSSProperties = { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '0.85rem', color: '#6A6E73', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' };
-const plainThSt: React.CSSProperties = { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '0.85rem', color: '#6A6E73' };
 
 export default function ProductManager() {
   const { t } = useTranslation();
@@ -96,49 +92,49 @@ export default function ProductManager() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-        <span style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{t('configGenerale.productCount', { count: products.length })}</span>
+      <div className="gc-toolbar">
+        <span className="gc-count">{t('configGenerale.productCount', { count: products.length })}</span>
         <Button variant="primary" icon={<PlusCircleIcon />} size="sm" onClick={openAdd}>{t('configGenerale.newProduct')}</Button>
       </div>
-      {ttfError && <Alert variant="danger" isInline title={t('error.saveFailed')} style={{ marginBottom: '0.75rem' }}>{ttfError}</Alert>}
-      {deleteError && <Alert variant="danger" isInline title={t('error.deleteFailed')} style={{ marginBottom: '0.75rem' }}>{deleteError.message}</Alert>}
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+      {ttfError && <Alert variant="danger" isInline title={t('error.saveFailed')} className="gc-alert-below">{ttfError}</Alert>}
+      {deleteError && <Alert variant="danger" isInline title={t('error.deleteFailed')} className="gc-alert-below">{deleteError.message}</Alert>}
+      <div className="gc-scroll-x">
+        <table className="gc-table">
           <thead>
-            <tr style={{ background: '#f5f5f5' }}>
-              <th style={thSt} onClick={() => toggleSort('ticker')}>{t('configGenerale.fields.ticker')}{ind('ticker')}</th>
-              <th style={thSt} onClick={() => toggleSort('name')}>{t('configGenerale.fields.name')}{ind('name')}</th>
-              <th style={thSt} onClick={() => toggleSort('category')}>{t('configGenerale.fields.category')}{ind('category')}</th>
-              <th style={plainThSt}>{t('configGenerale.fields.type')}</th>
-              <th style={thSt} onClick={() => toggleSort('currency')}>{t('configGenerale.fields.currency')}{ind('currency')}</th>
-              <th style={{ ...plainThSt, textAlign: 'center' }}>
+            <tr className="gc-thead-row">
+              <th className="gc-th gc-th-sortable" onClick={() => toggleSort('ticker')}>{t('configGenerale.fields.ticker')}{ind('ticker')}</th>
+              <th className="gc-th gc-th-sortable" onClick={() => toggleSort('name')}>{t('configGenerale.fields.name')}{ind('name')}</th>
+              <th className="gc-th gc-th-sortable" onClick={() => toggleSort('category')}>{t('configGenerale.fields.category')}{ind('category')}</th>
+              <th className="gc-th">{t('configGenerale.fields.type')}</th>
+              <th className="gc-th gc-th-sortable" onClick={() => toggleSort('currency')}>{t('configGenerale.fields.currency')}{ind('currency')}</th>
+              <th className="gc-th gc-th-center">
                 <span title={t('configGenerale.ttfHelp')}>{t('configGenerale.ttf')} ℹ️</span>
               </th>
-              <th style={plainThSt}>{t('common.actions')}</th>
+              <th className="gc-th">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {sortedProducts.map(p => (
               <tr key={p.ticker}>
-                <td style={{ ...tdSt, fontFamily: 'monospace', fontWeight: 600 }}>
+                <td className="gc-td gc-td-code">
                   <TickerLink ticker={p.ticker} instrumentType={p.instrument_type} onClick={setCompositionTicker} />
                 </td>
-                <td style={tdSt}>{p.name}</td>
-                <td style={tdSt}><span style={{ padding: '2px 8px', borderRadius: 12, fontSize: '0.78rem', background: '#f0f0f0', border: '1px solid #ddd' }}>{valueLabel(t, 'category', p.category)}</span></td>
-                <td style={tdSt}>{p.instrument_type ? valueLabel(t, 'instrumentType', p.instrument_type) : p.fee_type ? valueLabel(t, 'feeType', p.fee_type) : '—'}</td>
-                <td style={tdSt}>{p.currency}</td>
-                <td style={{ ...tdSt, textAlign: 'center' }}>
+                <td className="gc-td">{p.name}</td>
+                <td className="gc-td"><span className="gc-badge">{valueLabel(t, 'category', p.category)}</span></td>
+                <td className="gc-td">{p.instrument_type ? valueLabel(t, 'instrumentType', p.instrument_type) : p.fee_type ? valueLabel(t, 'feeType', p.fee_type) : '—'}</td>
+                <td className="gc-td">{p.currency}</td>
+                <td className="gc-td gc-td-center">
                   <input type="checkbox" aria-label={t('configGenerale.ttfEligible', { ticker: p.ticker })} checked={p.is_ttf_eligible}
                     onChange={() => toggleTtfEligible(p)}
-                    style={{ width: 16, height: 16, cursor: 'pointer' }} />
+                    className="gc-checkbox" />
                 </td>
-                <td style={{ ...tdSt, whiteSpace: 'nowrap' }}>
-                  <button aria-label={`${t('common.edit')} ${p.ticker}`} style={btnSm({ marginRight: 4, background: '#f5f5f5', border: '1px solid #ccc' })} onClick={() => openEdit(p)}><PencilAltIcon /></button>
-                  <button aria-label={`${t('common.delete')} ${p.ticker}`} style={btnSm({ background: '#FAEAE8', border: '1px solid #C9190B', color: '#C9190B' })} onClick={() => handleDelete(p)}><TrashIcon /></button>
+                <td className="gc-td gc-td-nowrap">
+                  <button aria-label={`${t('common.edit')} ${p.ticker}`} className="gc-icon-btn gc-icon-btn-edit" onClick={() => openEdit(p)}><PencilAltIcon /></button>
+                  <button aria-label={`${t('common.delete')} ${p.ticker}`} className="gc-icon-btn gc-icon-btn-delete" onClick={() => handleDelete(p)}><TrashIcon /></button>
                 </td>
               </tr>
             ))}
-            {products.length === 0 && <tr><td colSpan={7} style={{ ...tdSt, color: '#6A6E73', textAlign: 'center' }}>{t('configGenerale.noProducts')}</td></tr>}
+            {products.length === 0 && <tr><td colSpan={7} className="gc-td gc-td-empty">{t('configGenerale.noProducts')}</td></tr>}
           </tbody>
         </table>
       </div>

@@ -6,6 +6,7 @@ import { isWeekendNewYork } from '../../utils/commission';
 import { totalFeesEur } from '../../utils/feeLines';
 import type { Transaction } from '../../types';
 import type { TransactionFormApi } from './types';
+import './transactions.css';
 
 type LinkedFeesSectionProps = Pick<
   TransactionFormApi,
@@ -20,23 +21,23 @@ export default function LinkedFeesSection({
 }: LinkedFeesSectionProps) {
   const { t } = useTranslation();
   return (
-    <div style={{ background: '#f5f5f5', borderRadius: 6, padding: '0.75rem 1rem', marginBottom: '1rem' }}>
-      <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+    <div className="tx-fees-panel">
+      <div className="tx-fees-row">
         <FeeLinesEditor lines={form.fees} onChange={setFees} feeProducts={feeProducts}
           products={products} exchangeRate={form.exchange_rate}
           disabled={!!editingTx?.fractional_parent_id} />
-        <div style={{ fontSize: '0.85rem', color: '#6A6E73', paddingBottom: '0.35rem' }}>
+        <div className="tx-fees-total">
           {t('transactions.totalCost')}{' '}
           <strong>
             {formatEUR(Math.abs(form.quantity * form.unit_price * form.exchange_rate) + totalFeesEur(form.fees, products, form.exchange_rate))}
           </strong>
         </div>
       </div>
-      <div style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.5rem' }}>
+      <div className="tx-fees-note">
         {t('transactions.brokerageAutoNote')}
         {/* isRevolutFX implies a selected account with a monthly_free_eur; above_monthly_rate is never null */}
         {isRevolutFX && (
-          <span style={{ marginLeft: '0.5rem', color: isWeekendNewYork() ? '#C9190B' : '#0066CC' }}>
+          <span className={isWeekendNewYork() ? 'tx-fx-note tx-text-danger' : 'tx-fx-note tx-text-link'}>
             {
               isWeekendNewYork()
               ? ` ${t('transactions.weekendFXNote', { rate: ((selectedAccount!.weekend_rate ?? selectedAccount!.above_monthly_rate) * 100).toFixed(1) })}`

@@ -6,11 +6,12 @@ import { formatEUR, formatPct1, formatUnitPrice, formatNumber } from '../../util
 import type { Dashboard, Holding, PortfolioCapitalGains } from '../../types';
 import TickerLink from '../../components/TickerLink';
 import { signColor, signPrefix, unrealizedPvPct } from './dashboard.utils';
+import './dashboard.css';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <div style={{ color: '#6A6E73', fontSize: '0.78rem', marginBottom: 2 }}>{label}</div>
+      <div className="dash-field-label">{label}</div>
       {children}
     </div>
   );
@@ -48,7 +49,7 @@ export default function TickerDetailModal({
       {!pos ? (
         <Content><Content component="p">{t('error.notFound')}</Content></Content>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem 2rem', fontSize: '0.9rem' }}>
+        <div className="dash-detail-grid">
           <Field label={t('common.ticker')}>
             <strong><TickerLink ticker={pos.ticker} instrumentType={pos.instrument_type} onClick={onOpenComposition} /></strong>
           </Field>
@@ -59,7 +60,7 @@ export default function TickerDetailModal({
             <strong>{formatEUR(pos.value_eur)}</strong>
             {/* Share of invested assets, never of the total portfolio (see CLAUDE.md). */}
             {dashboard.invested_eur > 0 && (
-              <span style={{ marginLeft: 6, color: '#6A6E73', fontSize: '0.82rem' }}>
+              <span className="dash-detail-share">
                 ({formatPct1(pos.value_eur / dashboard.invested_eur * 100)} {t('dashboard.ofInvested')})
               </span>
             )}
@@ -70,7 +71,7 @@ export default function TickerDetailModal({
           <Field label={t('positions.lastPrice')}>
             <strong>{formatUnitPrice(pos.last_price, pos.currency || 'EUR')}</strong>
             {pos.last_price_date && (
-              <span style={{ marginLeft: 4, color: '#6A6E73', fontSize: '0.78rem' }}>{pos.last_price_date}</span>
+              <span className="dash-detail-date">{pos.last_price_date}</span>
             )}
           </Field>
           {gains && (
@@ -98,7 +99,7 @@ function GainFields({ cump, unrealizedPv, pvPct }: { cump: number; unrealizedPv:
         <strong style={{ color: signColor(unrealizedPv) }}>
           {signPrefix(unrealizedPv)}{formatEUR(unrealizedPv)}
           {pvPct !== null && (
-            <span style={{ marginLeft: 4, fontSize: '0.82rem' }}>
+            <span className="dash-pv-pct">
               ({signPrefix(pvPct)}{pvPct.toFixed(1)} %)
             </span>
           )}

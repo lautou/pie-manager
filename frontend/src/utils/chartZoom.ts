@@ -5,6 +5,7 @@
  * the same, already-correct tick granularity instead of re-deriving it — see CLAUDE.md's
  * "Drag-to-zoom chart checklist" for the full list of gotchas this encodes.
  */
+import { CHART_GRID_STROKE } from '../theme/chartPalette';
 
 export function clampZoomRange(domain: [Date, Date], minMs: number): [Date, Date] {
   const [s, e] = domain;
@@ -41,7 +42,7 @@ export function timeAxisStyle(zoomDomain: [Date, Date] | undefined) {
     fixLabelOverlap: true,
     style: {
       tickLabels: { fontSize: 10, angle: -45, textAnchor: 'end' as const },
-      grid: { stroke: '#d4d4d4', strokeWidth: 0.5 },
+      grid: { stroke: CHART_GRID_STROKE, strokeWidth: 0.5 },
     },
   };
 }

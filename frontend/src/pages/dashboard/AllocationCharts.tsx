@@ -7,6 +7,7 @@ import { formatEUR } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
 import { buildDonutData, getPoolColor, poolNameFromDonutLabel, type TreemapNode } from './dashboard.utils';
 import TreemapContent from './TreemapContent';
+import './dashboard.css';
 
 /** Donut of the active pools' allocation; clicking a slice selects its pool. */
 export function StrategyDonutCard({
@@ -20,9 +21,9 @@ export function StrategyDonutCard({
   const donutData = buildDonutData(activePools);
   const donutColors = activePools.map((p) => getPoolColor(p.name, activePools));
   return (
-    <Card style={{ height: 320 }}>
+    <Card className="dash-chart-card">
       <CardTitle>{t('dashboard.allocationByStrategy')}</CardTitle>
-      <CardBody style={{ display: 'flex', justifyContent: 'center' }}>
+      <CardBody className="dash-donut-body">
         <ChartDonut
           data={donutData}
           colorScale={donutColors}
@@ -68,9 +69,9 @@ export function AssetTreemapCard({
 }) {
   const { t } = useTranslation();
   return (
-    <Card style={{ height: 320 }}>
+    <Card className="dash-chart-card">
       <CardTitle>{t('dashboard.assetWeightByPool')}</CardTitle>
-      <CardBody style={{ paddingTop: 4 }}>
+      <CardBody className="dash-treemap-body">
         {treemapData.length === 0 ? (
           <Content>
             <Content component={ContentVariants.p}>{t('common.loading')}</Content>

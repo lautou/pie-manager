@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { ReactNode } from 'react';
 import { PageSection, PageSectionVariants, Spinner, Content, ContentVariants } from '@patternfly/react-core';
+import './common.css';
 
 /**
  * Full-page centered spinner, for the "still loading" branch of a page's data-fetch guard
@@ -10,7 +11,7 @@ import { PageSection, PageSectionVariants, Spinner, Content, ContentVariants } f
 export function renderLoadingState(ariaLabel: string): ReactNode {
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <div style={{ display: 'flex', justifyContent: 'center', marginTop: '2rem' }}>
+      <div className="cmn-loading-state">
         <Spinner size="xl" aria-label={ariaLabel} />
       </div>
     </PageSection>
@@ -22,7 +23,7 @@ export function renderErrorState(message: string): ReactNode {
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
       <Content>
-        <Content component={ContentVariants.p} style={{ color: 'var(--pf-t--global--text--color--status--danger--default)' }}>
+        <Content component={ContentVariants.p} className="cmn-error-text">
           {message}
         </Content>
       </Content>

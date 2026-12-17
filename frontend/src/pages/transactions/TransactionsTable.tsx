@@ -9,7 +9,9 @@ import TickerLink from '../../components/TickerLink';
 import { formatEUR, formatEUR3, formatQty as fmtQty, formatNativeCurrency } from '../../utils/format';
 import { valueLabel } from '../../utils/valueLabels';
 import { currencyColors } from '../../utils/currencyColors';
+import { ui } from '../../theme/uiColors';
 import { balanceCurrencyCell, balanceEurCell, directionLabel, endOfDayCurrencyIds } from './transactionsTable.utils';
+import './transactions.css';
 
 // Use the centralized formatters (UI locale)
 const formatQty = (val: number) => fmtQty(val);
@@ -55,7 +57,7 @@ export default function TransactionsTable({
       <Tbody>
         {rows.length === 0 ? (
           <Tr>
-            <Td colSpan={showDevise ? 13 : 10} style={{ textAlign: 'center', color: 'var(--pf-t--global--text--color--subtle)' }}>
+            <Td colSpan={showDevise ? 13 : 10} style={{ textAlign: 'center', color: ui.text.subtle }}>
               {t('transactions.noTransactions')}
             </Td>
           </Tr>
@@ -79,7 +81,7 @@ export default function TransactionsTable({
               <Td dataLabel={t('transactions.fields.ticker')}>
                 {productByTicker.has(tx.ticker) ? (
                   <Tooltip content={productByTicker.get(tx.ticker)?.name}>
-                    <span style={{ cursor: 'help', textDecoration: 'underline dotted' }}>
+                    <span className="tx-ticker-hint">
                       {tickerLink}
                     </span>
                   </Tooltip>
@@ -127,7 +129,7 @@ export default function TransactionsTable({
                   variant="plain"
                   aria-label={t('common.delete')}
                   onClick={() => onDelete(tx)}
-                  style={{ padding: '0 0.5rem', color: 'var(--pf-t--global--text--color--status--danger--default)' }}
+                  style={{ padding: '0 0.5rem', color: ui.text.danger }}
                  />
               </Td>
             </Tr>

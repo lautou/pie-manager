@@ -25,7 +25,7 @@ import { formatEUR, formatUnitPrice, dateToLocalStr, formatNumber } from '../uti
 import { useDailySnapshots, useDailyWithPools, useMonthlySnapshots, useHoldingsAtDate, useTWRR } from '../api/queries';
 import type { TWRRPoint } from '../api/queries';
 import type { DailySnapshot, Holding } from '../types';
-import IndexChart, { HOLDING_COLORS } from '../components/IndexChart';
+import IndexChart from '../components/IndexChart';
 import type { IndexView, BrushState } from '../components/IndexChart';
 import PatrimoineChart from '../components/PatrimoineChart';
 import { renderLoadingState } from '../components/QueryStateGuard';
@@ -33,6 +33,9 @@ import { clampZoomRange, timeAxisStyle } from '../utils/chartZoom';
 import SnapshotsTable from '../components/SnapshotsTable';
 import TickerLink from '../components/TickerLink';
 import EtfCompositionModal from '../components/EtfCompositionModal';
+import { HOLDING_COLORS } from '../theme/chartPalette';
+import { ui } from '../theme/uiColors';
+import '../components/charts.css';
 
 const defaultScale = (() => { const e = new Date(); const s = new Date(e); s.setFullYear(s.getFullYear()-1); return { x: [s, e] as [Date,Date] }; })();
 
@@ -95,8 +98,8 @@ function patrimoineAbsChange(sorted: DailySnapshot[], period: Period): number | 
 }
 
 function PctBadge({ value }: { value: number | null }) {
-  if (value === null) return <span style={{ color: '#aaa' }}>—</span>;
-  const color = value >= 0 ? '#137333' : '#C9190B';
+  if (value === null) return <span className="chart-pct-empty">—</span>;
+  const color = value >= 0 ? ui.text.success : ui.text.danger;
   return (
     <span style={{ color }}>
       {value >= 0 ? '+' : ''}{value.toFixed(2)} %
@@ -112,22 +115,16 @@ function PeriodGrid({
   absValues?: (number | null)[];
 }) {
   return (
-    <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+    <div className="chart-period-grid">
       {PERIODS.map((p, i) => (
-        <div key={p} style={{
-          textAlign: 'center',
-          padding: '3px 8px',
-          borderRadius: 4,
-          background: timeScale === p ? '#e8f0fe' : undefined,
-          border: timeScale === p ? '1px solid #0066CC' : '1px solid transparent',
-        }}>
-          <div style={{ fontSize: '0.65rem', color: '#6A6E73', fontWeight: 600, marginBottom: '1px', textTransform: 'uppercase' }}>{p}</div>
+        <div key={p} className={timeScale === p ? 'chart-period-cell chart-period-cell--active' : 'chart-period-cell'}>
+          <div className="chart-period-label">{p}</div>
           {absValues && (
-            <div style={{ fontSize: '0.75rem', color: absValues[i] === null ? '#aaa' : absValues[i]! >= 0 ? '#137333' : '#C9190B' }}>
+            <div className="chart-period-abs" style={{ color: absValues[i] === null ? ui.text.subtle : absValues[i]! >= 0 ? ui.text.success : ui.text.danger }}>
               {absValues[i] === null ? '—' : `${absValues[i]! >= 0 ? '+' : ''}${formatEUR(absValues[i]!)}`}
             </div>
           )}
-          <div style={{ fontSize: '0.85rem', fontWeight: timeScale === p ? 700 : 400 }}>
+          <div className={timeScale === p ? 'chart-period-pct chart-period-pct--active' : 'chart-period-pct'}>
             <PctBadge value={values[i]} />
           </div>
         </div>
@@ -297,19 +294,19 @@ export default function PerformancePage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '1.5rem' }}>
+      <Title headingLevel="h1" size="xl" className="chart-page-title">
         {t('performance.title')}
       </Title>
 
       {/* ── Valeur patrimoine + TWRR multi-périodes ── */}
-      <Grid hasGutter style={{ marginBottom: '1.5rem' }}>
+      <Grid hasGutter className="chart-summary-grid">
         <GridItem span={6}>
           <Card isFullHeight>
             <CardTitle>{t('performance.patrimoine')}</CardTitle>
             <CardBody>
               {sortedDaily.length > 0 ? (
                 <>
-                  <div style={{ fontSize: '1.6rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>
+                  <div className="chart-big-value">
                     {formatEUR(sortedDaily[sortedDaily.length - 1].total_eur)}
                   </div>
                   <PeriodGrid
@@ -319,7 +316,7 @@ export default function PerformancePage() {
                   />
                 </>
               ) : (
-                <Content component={ContentVariants.p} style={{ color: '#6A6E73' }}>{t('performance.noData')}</Content>
+                <Content component={ContentVariants.p} className="chart-no-data">{t('performance.noData')}</Content>
               )}
             </CardBody>
           </Card>
@@ -332,7 +329,7 @@ export default function PerformancePage() {
                 values={PERIODS.map((p) => twrrPct(twrr?.total ?? [], p))}
                 timeScale={timeScale}
               />
-              <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: '#3E8635' }}>
+              <div className="chart-twrr-note">
                 ✅ {t('performance.twrrNote')}
               </div>
             </CardBody>
@@ -341,15 +338,9 @@ export default function PerformancePage() {
       </Grid>
 
       {/* ── Time scale selector (shared between both charts) ── */}
-      <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+      <div className="chart-period-row">
         {(['1M', '3M', '1Y', 'YTD', '5Y', '10Y', 'MAX'] as const).map((s) => (
-          <button key={s} onClick={() => applyTimeScale(s)} style={{
-            padding: '3px 10px', cursor: 'pointer', borderRadius: 4, fontSize: '0.8rem',
-            border: timeScale === s ? '2px solid #0066CC' : '1px solid #ccc',
-            background: timeScale === s ? '#e8f0fe' : '#f5f5f5',
-            fontWeight: timeScale === s ? 'bold' : 'normal',
-            color: timeScale === s ? '#0066CC' : 'inherit',
-          }}>
+          <button key={s} onClick={() => applyTimeScale(s)} className={timeScale === s ? 'chart-period-btn chart-period-btn--active' : 'chart-period-btn'}>
             {s}
           </button>
         ))}
@@ -425,7 +416,7 @@ export default function PerformancePage() {
           <ModalHeader title={`${t('holdings.currentHoldings')} ${selectedSnap.date} — ${t('common.total')} ${formatEUR(selectedSnap.total_eur)}`} />
           <ModalBody>
           {loadingHist ? (
-            <div style={{ textAlign: 'center', padding: '2rem' }}><Spinner size="lg" /></div>
+            <div className="chart-modal-spinner"><Spinner size="lg" /></div>
           ) : !histHoldings || histHoldings.length === 0 ? (
             <Content><Content component="p">{t('performance.noHoldingsAtDate')}</Content></Content>
           ) : (() => {
@@ -449,11 +440,11 @@ export default function PerformancePage() {
                 {sorted.map(([poolName, poolHoldings]) => {
                   const poolTotal = poolHoldings.reduce((s, h) => s + h.value_eur, 0);
                   return (
-                    <div key={poolName} style={{ marginBottom: '1.5rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+                    <div key={poolName} className="chart-pool-group">
+                      <div className="chart-pool-header">
                         <strong>{poolName}</strong>
                         <Badge>{formatEUR(poolTotal)}</Badge>
-                        <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>
+                        <span className="chart-pool-pct">
                           {selectedSnap.total_eur > 0
                             ? `${(poolTotal / selectedSnap.total_eur * 100).toFixed(1)} %`
                             : ''}

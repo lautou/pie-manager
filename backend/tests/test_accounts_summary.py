@@ -296,7 +296,7 @@ async def test_r2_rounding_in_summary(client, db_session):
     db_session.add(Product(ticker=ticker, name="Round ETF", category="Actif", currency="EUR"))
     await db_session.flush()
 
-    # 3 * 20857.425 = 62572.275 → should round half-up to 62572.28 (or per r2 logic)
+    # 3 * 20857.425 = 62572.275 → rounds half up to 62572.28
     db_session.add(Transaction(
         portfolio_id=uid, account_id=acc.id,
         date=date(2025, 4, 1), type="Actif", ticker=ticker,
@@ -313,9 +313,9 @@ async def test_r2_rounding_in_summary(client, db_session):
     r = await client.get("/api/brokers/summary", params={"portfolio_id": uid})
     assert r.status_code == 200
     s = r.json()[0]
-    # 3 x 20857.425 is 62572.274999999994 as a float product: kept to 2 decimals
-    assert s["positions_value_eur"] == 62572.27
-    assert s["total_eur"] == 62572.27
+    # 3 x 20857.425 is 62572.274999999994 as a float product: still rounds half up
+    assert s["positions_value_eur"] == 62572.28
+    assert s["total_eur"] == 62572.28
 
 
 @pytest.mark.asyncio

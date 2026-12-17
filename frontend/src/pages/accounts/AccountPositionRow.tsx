@@ -17,6 +17,8 @@ export default function AccountPositionRow({ position: pos, index, cump, onTicke
   onTickerClick: (ticker: string) => void;
 }) {
   const pv = computePV(pos, cump);
+  // A position with no recorded currency is shown as EUR in every column, like HoldingRow.
+  const currency = pos.currency || 'EUR';
   return (
     <Tr style={{ backgroundColor: index % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
       <Td className="pt-cell-ticker">
@@ -33,12 +35,12 @@ export default function AccountPositionRow({ position: pos, index, cump, onTicke
       </Td>
       <Td>
         {pos.instrument_type === INSTRUMENT_TYPE_GOLD ? '—' : (
-          formatUnitPrice(pos.last_price, pos.currency || 'EUR')
+          formatUnitPrice(pos.last_price, currency)
         )}
       </Td>
       <Td>
-        {pos.currency !== 'EUR' && pos.last_price > 0 && pos.instrument_type !== INSTRUMENT_TYPE_GOLD
-          ? formatNativeCurrency(pos.value_eur / pos.last_price, pos.currency, 0)
+        {currency !== 'EUR' && pos.last_price > 0 && pos.instrument_type !== INSTRUMENT_TYPE_GOLD
+          ? formatNativeCurrency(pos.value_eur / pos.last_price, currency, 0)
           : '—'}
       </Td>
       <Td>

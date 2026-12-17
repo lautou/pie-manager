@@ -26,8 +26,12 @@ def r2(val: float) -> float:
     Python's built-in round() uses banker's rounding (IEEE 754 half-to-even),
     which rounds 4052.625 → 4052.62 instead of 4052.63.
     This function always rounds .5 away from zero, as expected for monetary amounts.
+
+    A float product can land just below a true half cent (3 x 20857.425 is
+    62572.274999999994), so the value is first snapped to 9 decimals: noise far below
+    a cent is dropped and the half cent still rounds up (62572.28).
     """
-    return float(Decimal(str(val)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return float(Decimal(str(round(val, 9))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _rate_currency(currency: str) -> str:

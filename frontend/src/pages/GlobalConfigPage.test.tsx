@@ -6,7 +6,7 @@
  * this same full mock header since GlobalConfigPage always renders every manager at once.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, waitFor as rtlWaitFor } from '@testing-library/react';
+import { act, render, screen, within, waitFor as rtlWaitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -117,6 +117,7 @@ describe('GlobalConfigPage — ProductManager', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -191,7 +192,9 @@ describe('GlobalConfigPage — ProductManager', () => {
   });
 
   describe('TTF rate card', () => {
-    it('saving sends the typed percentage as a fraction and confirms the save', async () => {
+    it('saving sends the typed percentage as a fraction and confirms the save for 2 seconds', async () => {
+      // Fake timers so the 2 s reset runs inside the test, not whenever the run happens to last that long.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       const mockMutateAsync = vi.fn().mockResolvedValue({});
       mockUseSetSystemSetting.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
       const user = setup();
@@ -202,6 +205,8 @@ describe('GlobalConfigPage — ProductManager', () => {
       await user.click(ttfSaveButton());
       expect(mockMutateAsync).toHaveBeenCalledWith({ key: 'ttf_rate', value: '0.005' });
       expect(await screen.findByText('✓ Enregistrer')).toBe(ttfSaveButton());
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(ttfSaveButton()).toHaveTextContent(/^Enregistrer$/);
     }, 10000);
 
     it('the save button shows a pending label and is disabled while the save is in flight', () => {

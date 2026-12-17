@@ -1,0 +1,181 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Shared components (ConfirmModal, QueryStateGuard, RefreshBanner, SyncBadge, PriceBadges,
+   EtfCompositionModal) and the app chrome in App.tsx (masthead, sidebar). Interface colours are
+   PatternFly tokens (see .claude/rules/ui-colors.md). A rule overriding a PatternFly component's
+   own property is compounded with that component's class: Vite doesn't guarantee this file loads
+   after PatternFly's, so equal specificity isn't enough (same convention as index.css). */
+
+/* ── Status text ── */
+.cmn-danger-text {
+  color: var(--pf-t--global--text--color--status--danger--default);
+}
+
+.pf-v6-c-content--p.cmn-error-text {
+  color: var(--pf-t--global--text--color--status--danger--default);
+}
+
+.cmn-confirm-error {
+  color: var(--pf-t--global--text--color--status--danger--default);
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+
+/* ── QueryStateGuard ── */
+.cmn-loading-state {
+  display: flex;
+  justify-content: center;
+  margin-top: 2rem;
+}
+
+/* ── RefreshBanner ── */
+.cmn-refresh-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 9999;
+  background-color: var(--pf-t--global--color--nonstatus--blue--100);
+  border-bottom: 2px solid var(--pf-t--global--color--nonstatus--blue--300);
+  padding: 4px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--nonstatus--on-blue--default);
+}
+
+/* ── SyncBadge (its colour depends on the status and stays inline) ── */
+.cmn-sync-badge {
+  font-size: 0.78rem;
+  cursor: default;
+  white-space: nowrap;
+}
+
+/* ── PriceBadges ── */
+.pf-v6-c-label.cmn-manual-price-badge {
+  gap: 0.25rem;
+}
+
+.cmn-pointer {
+  cursor: pointer;
+}
+
+.pf-v6-c-label.cmn-stale-price-badge {
+  margin-left: 0.25rem;
+  vertical-align: middle;
+}
+
+/* ── EtfCompositionModal ── */
+.pf-v6-c-content.cmn-modal-section {
+  margin-top: 1rem;
+}
+
+/* ── App chrome: masthead ── */
+.pf-v6-c-masthead.cmn-masthead {
+  background-color: var(--pf-t--global--text--color--regular);
+}
+
+.pf-v6-c-masthead__logo.cmn-masthead-logo {
+  color: var(--pf-t--global--text--color--on-brand--default);
+  font-weight: bold;
+  font-size: 1.2rem;
+}
+
+.pf-v6-c-masthead__logo.cmn-masthead-logo--global {
+  font-size: 1.1rem;
+  flex-shrink: 0;
+}
+
+.cmn-app-version {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 0.78rem;
+  font-family: monospace;
+  margin-left: 0.5rem;
+}
+
+.cmn-masthead-end {
+  margin-left: auto;
+}
+
+.cmn-global-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+}
+
+.cmn-back-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: var(--pf-t--global--text--color--on-brand--default);
+  border-radius: 4px;
+  padding: 4px 12px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+
+.cmn-global-title {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+.cmn-spacer {
+  flex: 1;
+}
+
+/* ── App chrome: sidebar ── */
+.cmn-switcher {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.cmn-switcher-label {
+  font-size: 0.7rem;
+  color: rgba(255, 255, 255, 0.5);
+  margin-bottom: 0.35rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.cmn-switcher-option {
+  background: var(--pf-t--global--text--color--regular);
+  color: var(--pf-t--global--text--color--on-brand--default);
+}
+
+.pf-v6-c-button.cmn-manage-portfolios-btn {
+  color: rgba(255, 255, 255, 0.6);
+  padding: 0.25rem 0;
+  font-size: 0.75rem;
+}
+
+.cmn-nav-separator {
+  margin: 0.5rem 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+  list-style: none;
+}
+
+.cmn-nav-separator-label {
+  display: block;
+  text-align: center;
+  font-size: 0.65rem;
+  color: rgba(255, 255, 255, 0.35);
+  letter-spacing: 0.08em;
+  padding: 0.2rem 0;
+  user-select: none;
+}
+
+.cmn-update-badge {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pf-t--global--text--color--status--danger--default);
+  margin-left: 6px;
+  vertical-align: middle;
+}

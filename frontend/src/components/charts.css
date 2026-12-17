@@ -1,0 +1,338 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Chart components (IndexChart, PatrimoineChart, RatioIndicatorChart, PerformanceBarChart,
+   ChartCrosshair, ChartZoomParts, PoolAllocationSection, SnapshotsTable) and the Performance
+   page. Interface colours are PatternFly tokens (see .claude/rules/ui-colors.md); data colours
+   stay inline, from theme/chartPalette.ts. A rule overriding a PatternFly component's own
+   property is compounded with that component's class: Vite doesn't guarantee this file loads
+   after PatternFly's, so equal specificity isn't enough (same convention as index.css). */
+
+/* ── Chart cards ── */
+.pf-v6-c-card.chart-card {
+  margin-bottom: 1.5rem;
+}
+
+.pf-v6-c-card__body.chart-card-body {
+  padding: 1rem 1rem 0.5rem;
+}
+
+.chart-title-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.chart-title-row-nowrap {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.chart-ratio-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.chart-spinner-row {
+  display: flex;
+  justify-content: center;
+  padding: 2rem;
+}
+
+/* ── Plot areas ── */
+.chart-plot {
+  width: 100%;
+  height: 340px;
+  position: relative;
+  user-select: none;
+}
+
+.chart-fill {
+  width: 100%;
+  height: 100%;
+}
+
+.chart-noselect {
+  user-select: none;
+}
+
+.chart-ratio-container {
+  width: 100%;
+  height: 320px;
+  position: relative;
+}
+
+.chart-bar-container {
+  width: 100%;
+  height: 360px;
+}
+
+/* ── Series legend (IndexChart) ── */
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.chart-legend-btn {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 2px 8px;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 1;
+  text-decoration: none;
+}
+
+.chart-legend-btn--hidden {
+  opacity: 0.35;
+  text-decoration: line-through;
+}
+
+.chart-legend-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.chart-show-all-btn {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  cursor: pointer;
+  border: 1px solid var(--pf-t--global--border--color--brand--default);
+  border-radius: 3px;
+  background: var(--pf-t--global--color--nonstatus--blue--100);
+  color: var(--pf-t--global--text--color--link--default);
+}
+
+.chart-footnote {
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 0.25rem;
+}
+
+.chart-interpretation {
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 0.5rem;
+  text-align: center;
+}
+
+/* ── Preset period buttons (RatioIndicatorChart, Performance page time scale) ── */
+.chart-period-row {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.chart-period-btn {
+  padding: 3px 10px;
+  cursor: pointer;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  background: var(--pf-t--global--background--color--secondary--default);
+  font-weight: normal;
+  color: inherit;
+}
+
+.chart-period-btn--active {
+  border: 2px solid var(--pf-t--global--border--color--brand--default);
+  background: var(--pf-t--global--color--nonstatus--blue--100);
+  font-weight: bold;
+  color: var(--pf-t--global--text--color--link--default);
+}
+
+/* ── Zoom brush and reset button (ChartZoomParts) ── */
+.chart-zoom-brush {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: rgba(0, 102, 204, 0.15);
+  border: 2px solid rgba(0, 102, 204, 0.6);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.chart-reset-zoom-btn {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  cursor: pointer;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 3px;
+  background: var(--pf-t--global--background--color--secondary--default);
+}
+
+/* ── Hover crosshair (ChartCrosshair, PatrimoineChart) ── */
+.chart-crosshair-line {
+  position: absolute;
+  top: 10px;
+  width: 1px;
+  height: calc(100% - 80px);
+  border-left: 1px dashed rgba(60, 63, 66, 0.5);
+  pointer-events: none;
+  z-index: 11;
+}
+
+.chart-crosshair-tooltip {
+  position: absolute;
+  top: 16px;
+  background: rgba(21, 21, 21, 0.85);
+  color: var(--pf-t--global--text--color--on-brand--default);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  pointer-events: none;
+  z-index: 12;
+  white-space: nowrap;
+}
+
+.chart-crosshair-date {
+  margin-bottom: 2px;
+  font-size: 0.75rem;
+  color: var(--pf-t--global--border--color--default);
+}
+
+.chart-crosshair-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chart-crosshair-bullet {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.chart-bold {
+  font-weight: bold;
+}
+
+/* ── Look-through allocation (PoolAllocationSection) ── */
+.chart-pool-alloc {
+  margin-top: 1rem;
+}
+
+.chart-donut-row {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0;
+}
+
+.pf-v6-c-table__td.chart-unclassified-cell {
+  color: var(--pf-t--global--text--color--subtle);
+  font-style: italic;
+}
+
+/* ── Snapshots table ── */
+.pf-v6-c-table__tr.chart-snapshot-row {
+  cursor: pointer;
+}
+
+.pf-v6-c-pagination.chart-snapshots-pagination {
+  margin-top: 0.5rem;
+}
+
+/* ── Performance page ── */
+.pf-v6-c-title.chart-page-title {
+  margin-bottom: 1.5rem;
+}
+
+.pf-v6-l-grid.chart-summary-grid {
+  margin-bottom: 1.5rem;
+}
+
+.chart-big-value {
+  font-size: 1.6rem;
+  font-weight: bold;
+  margin-bottom: 0.5rem;
+}
+
+.pf-v6-c-content--p.chart-no-data {
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.chart-twrr-note {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--status--success--default);
+}
+
+.chart-pct-empty {
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.chart-period-grid {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.chart-period-cell {
+  text-align: center;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+}
+
+.chart-period-cell--active {
+  background: var(--pf-t--global--color--nonstatus--blue--100);
+  border: 1px solid var(--pf-t--global--border--color--brand--default);
+}
+
+.chart-period-label {
+  font-size: 0.65rem;
+  color: var(--pf-t--global--text--color--subtle);
+  font-weight: 600;
+  margin-bottom: 1px;
+  text-transform: uppercase;
+}
+
+.chart-period-abs {
+  font-size: 0.75rem;
+}
+
+.chart-period-pct {
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.chart-period-pct--active {
+  font-weight: 700;
+}
+
+.chart-modal-spinner {
+  text-align: center;
+  padding: 2rem;
+}
+
+.chart-pool-group {
+  margin-bottom: 1.5rem;
+}
+
+.chart-pool-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.chart-pool-pct {
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--subtle);
+}

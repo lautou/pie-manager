@@ -197,7 +197,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     await user.click(screen.getAllByText('MAX')[0]);
     await user.click(screen.getByTestId('toggle-Positions'));
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     await act(async () => {
       fireEvent.mouseDown(chartDivs[0] as HTMLElement, { clientX: 100, clientY: 50 });
     });
@@ -226,8 +226,8 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     // Patrimoine chart renders, VictoryZoomContainer callback captured
     expect(capturedZoomCallbacks.length).toBeGreaterThan(0);
 
-    // Activate brush on the patrimoine chart div (it's the only [style*="user-select: none"] div here)
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    // Activate brush on the patrimoine chart div (it's the only .chart-plot div here)
+    const chartDivs = document.querySelectorAll('.chart-plot');
     await act(async () => {
       fireEvent.mouseDown(chartDivs[chartDivs.length - 1] as HTMLElement, { clientX: 100, clientY: 50 });
     });
@@ -490,7 +490,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const div = chartDivs[0] as HTMLElement;
       // Mock getBoundingClientRect on this specific element to return null
@@ -508,7 +508,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const div = chartDivs[0] as HTMLElement;
       // Step 1: normal mouseDown → brush becomes active
@@ -528,7 +528,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const div = chartDivs[0] as HTMLElement;
       // Step 1: mouseDown → brush becomes active

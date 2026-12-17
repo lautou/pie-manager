@@ -15,6 +15,7 @@ import '@testing-library/jest-dom/vitest';
 import '../../src/i18n';
 import type { SyncStatus } from '../hooks/useSyncStatus';
 import SyncBadge from './SyncBadge';
+import { ui } from '../theme/uiColors';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -139,7 +140,7 @@ describe('SyncBadge', () => {
     });
     render(<SyncBadge />);
     const span = screen.getByText(/🟢/).closest('span');
-    expect(span!.style.cursor).toBe('default');
+    expect(span).toHaveClass('cmn-sync-badge');
   });
 
   it('includes the background-sync note in the tooltip when status is "success" (issue #83)', () => {
@@ -177,7 +178,7 @@ describe('SyncBadge', () => {
   });
 
   it('uses the fallback color and icon for an unrecognized sync status', () => {
-    // An unknown status value triggers STATUS_COLOR[sync.status] ?? '#6A6E73'
+    // An unknown status value triggers STATUS_COLOR[sync.status] ?? ui.text.subtle
     // and STATUS_ICON[sync.status] ?? '⚪'
     const unknownSync = makeSync({ status: 'unknown' as any });
     mockUseSyncStatus.mockReturnValue({ data: unknownSync });
@@ -186,6 +187,6 @@ describe('SyncBadge', () => {
     expect(screen.getByText(/⚪/)).toBeInTheDocument();
     // The span should have the fallback color
     const span = screen.getByText(/⚪/).closest('span');
-    expect(span!.style.color).toBe('rgb(106, 110, 115)'); // #6A6E73 parsed by jsdom
+    expect(span!.style.color).toBe(ui.text.subtle);
   });
 });

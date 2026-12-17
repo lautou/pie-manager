@@ -9,6 +9,7 @@ import { computeAllocationByCategory } from '../utils/portfolioAllocation';
 import { QUADRANT_FAVORABILITY, QUADRANT_ORDER, CATEGORY_ORDER } from '../utils/quadrantContent';
 import type { MacroQuadrant } from '../types';
 import type { AllocationCategory } from '../utils/portfolioAllocation';
+import './indicators.css';
 
 /**
  * Growth/inflation quadrant classifier — see docs/ROADMAP.md's "Quadrant macro-économique"
@@ -35,7 +36,7 @@ export default function QuadrantCard({ region, regionLabel, portfolioId }: {
 
   if (isLoading) {
     return (
-      <Card style={{ marginBottom: '1.5rem' }}>
+      <Card className="ind-card">
         <CardBody><Spinner size="md" /></CardBody>
       </Card>
     );
@@ -44,19 +45,19 @@ export default function QuadrantCard({ region, regionLabel, portfolioId }: {
   const activeQuadrant = quadrant?.quadrant ?? null;
 
   return (
-    <Card style={{ marginBottom: '1.5rem' }}>
+    <Card className="ind-card">
       <CardTitle>{t('indicators.quadrantTitle', { region: regionLabel })}</CardTitle>
       <CardBody>
         {activeQuadrant === null ? (
           <p>{t('indicators.quadrantNoData')}</p>
         ) : (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
-              <Label color="blue" style={{ fontSize: '1rem', padding: '0.4rem 0.8rem' }}>
+            <div className="ind-quadrant-row">
+              <Label color="blue" className="ind-quadrant-label">
                 {t(`indicators.quadrant.${activeQuadrant}`)}
               </Label>
               {quadrant?.overall_confidence != null && (
-                <span style={{ fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+                <span className="ind-hint">
                   {t('indicators.quadrantConfidence', { value: quadrant.overall_confidence.toFixed(2) })}
                 </span>
               )}

@@ -1,0 +1,71 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Macro indicator sections (Bond, EquityPremium, GrowthInflation, Market, Sector), QuadrantCard
+   and the Indicators / Macro context pages. Interface colours are PatternFly tokens (see
+   .claude/rules/ui-colors.md). A rule overriding a PatternFly component's own property is
+   compounded with that component's class: Vite doesn't guarantee this file loads after
+   PatternFly's, so equal specificity isn't enough (same convention as index.css). */
+
+.pf-v6-c-title.ind-page-title {
+  margin-bottom: 1rem;
+}
+
+.ind-region-picker {
+  width: 220px;
+  margin-bottom: 1rem;
+}
+
+/* "Last sync" line above a section's chart */
+.ind-sync-line {
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.ind-hint {
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.ind-premium-note {
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: -1rem;
+  margin-bottom: 1.5rem;
+}
+
+.ind-bond-caveat {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 0.75rem;
+}
+
+/* GrowthInflationSection: region selector + sync line */
+.ind-controls {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.ind-region-select {
+  width: 220px;
+}
+
+/* QuadrantCard */
+.pf-v6-c-card.ind-card {
+  margin-bottom: 1.5rem;
+}
+
+.ind-quadrant-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+
+.pf-v6-c-label.ind-quadrant-label {
+  font-size: 1rem;
+  padding: 0.4rem 0.8rem;
+}

@@ -22,9 +22,11 @@ import { ResetZoomButton, ZoomBrushOverlay } from './ChartZoomParts';
 import {
   nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange, type ZoomBrush,
 } from '../hooks/useChartZoom';
+import { RATIO_COLORS } from '../theme/chartPalette';
+import './charts.css';
 
-const RATIO_COLOR = '#0066CC';
-const MA_COLOR = '#F0AB00';
+const RATIO_COLOR = RATIO_COLORS.ratio;
+const MA_COLOR = RATIO_COLORS.movingAverage;
 const CHART_PADDING_LEFT = 60;
 const CHART_PADDING_RIGHT = 20;
 const MIN_ZOOM_MS = 30 * 86_400_000; // 30 days — a macro ratio chart doesn't need finer zoom
@@ -175,9 +177,9 @@ export default function RatioIndicatorChart({
   const axisStyle = timeAxisStyle(zoomDomain);
 
   return (
-    <Card style={{ marginBottom: '1.5rem' }}>
+    <Card className="chart-card">
       <CardTitle>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <div className="chart-ratio-title-row">
           <span>{title}</span>
           {statusLabel && <Label color={statusColor}>{statusLabel}</Label>}
           {activePeriod === null && <ResetZoomButton onClick={() => applyPeriod('MAX')} />}
@@ -185,7 +187,7 @@ export default function RatioIndicatorChart({
       </CardTitle>
       <CardBody>
         {isLoading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem' }}>
+          <div className="chart-spinner-row">
             <Spinner size="md" aria-label={t('common.loading')} />
           </div>
         ) : !hasData ? (
@@ -194,28 +196,22 @@ export default function RatioIndicatorChart({
           </EmptyState>
         ) : (
           <>
-            <div style={{ display: 'flex', gap: '0.4rem', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+            <div className="chart-period-row">
               {PERIODS.map((p) => (
                 <button
                   key={p}
                   onClick={() => applyPeriod(p)}
                   aria-pressed={activePeriod === p}
-                  style={{
-                    padding: '3px 10px', cursor: 'pointer', borderRadius: 4, fontSize: '0.8rem',
-                    border: activePeriod === p ? '2px solid #0066CC' : '1px solid #ccc',
-                    background: activePeriod === p ? '#e8f0fe' : '#f5f5f5',
-                    fontWeight: activePeriod === p ? 'bold' : 'normal',
-                    color: activePeriod === p ? '#0066CC' : 'inherit',
-                  }}
+                  className={activePeriod === p ? 'chart-period-btn chart-period-btn--active' : 'chart-period-btn'}
                 >
                   {p}
                 </button>
               ))}
             </div>
-            <div ref={containerRef} style={{ width: '100%', height: 320, position: 'relative' }}>
+            <div ref={containerRef} className="chart-ratio-container">
               <div
                 ref={chartRef}
-                style={{ width: '100%', height: '100%', userSelect: 'none' }}
+                className="chart-fill chart-noselect"
                 onMouseDown={startBrush}
                 onMouseMove={moveBrush}
                 onMouseUp={endBrush}
@@ -252,7 +248,7 @@ export default function RatioIndicatorChart({
               </div>
             </div>
             {interpretation && (
-              <div style={{ fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)', marginTop: '0.5rem', textAlign: 'center' }}>
+              <div className="chart-interpretation">
                 {interpretation}
               </div>
             )}

@@ -6,6 +6,7 @@ import { useEquityPremiumSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
 import PerformanceBarChart from './PerformanceBarChart';
+import './indicators.css';
 
 /**
  * Equity risk premium bar chart tab (Fed Model/Damodaran: earnings yield minus the 10-year
@@ -29,7 +30,7 @@ export default function EquityPremiumSection() {
   return (
     <div>
       {syncStatus && syncStatus.status !== 'never' && (
-        <div style={{ marginBottom: '1rem', fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+        <div className="ind-sync-line">
           {t('indicators.lastSync', { time: formatSyncDateTime(syncStatus) })}
         </div>
       )}
@@ -39,7 +40,7 @@ export default function EquityPremiumSection() {
         isLoading={isLoading}
         colorBySign
       />
-      <p style={{ fontSize: '0.8rem', color: '#6A6E73', marginTop: '-1rem', marginBottom: '1.5rem' }}>
+      <p className="ind-premium-note">
         {t('equityPremium.legend')}
       </p>
     </div>

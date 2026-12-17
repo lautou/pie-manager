@@ -4,14 +4,12 @@
 import pytest
 from datetime import date
 
-from app.models.portfolio import Portfolio
-from app.models.broker import Broker
 from app.models.product import Product
 from app.models.pool import Pool, PoolProduct
 from app.models.price import AssetPrice
 from app.models.transaction import Transaction
-from app.models.portfolio_account import PortfolioAccount
 
+from tests.factories import add_broker_account, add_portfolio
 from tests.helpers import create_portfolio as async_create_portfolio, full_dashboard_setup as _full_setup
 
 
@@ -35,11 +33,12 @@ async def test_holdings_returns_held_assets(client, db_session):
     r = await client.get("/api/dashboard/holdings", params={"portfolio_id": uid})
     assert r.status_code == 200
     data = r.json()
-    # Filter to non-zero value positions (LIQUIDITE.EURO has no price → value 0)
-    valued = [p for p in data if p["value_eur"] > 0]
-    tickers = [p["ticker"] for p in valued]
-    assert setup["ticker_off"] in tickers
-    assert setup["ticker_def"] in tickers
+    # Non-zero value positions only (LIQUIDITE.EURO has no price → value 0): 10 units at 110
+    valued = {p["ticker"]: (p["quantity"], p["value_eur"]) for p in data if p["value_eur"] > 0}
+    assert valued == {
+        setup["ticker_off"]: (10.0, pytest.approx(1100.0)),
+        setup["ticker_def"]: (10.0, pytest.approx(1100.0)),
+    }
 
 
 @pytest.mark.asyncio
@@ -66,16 +65,8 @@ async def test_holdings_or_physique_instrument_type_exposed(client, db_session):
     frontend can hide Quantity and Last Price for assets like physical gold.
     """
     suffix = f"manuel-pos-{id(db_session)}"
-    portfolio = Portfolio(name=f"ManPos-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Coffre", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"ManPos-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Coffre")
 
     pool = Pool(portfolio_id=uid, name="Or", strategy="Defensive",
                 target_pct=1.0, is_active=True)
@@ -111,16 +102,8 @@ async def test_holdings_or_physique_instrument_type_exposed(client, db_session):
 async def test_holdings_sorted_by_name_asc(client, db_session):
     """Positions are sorted alphabetically by product_name ascending (case-insensitive)."""
     suffix = f"possorted-{id(db_session)}"
-    portfolio = Portfolio(name=f"PosSorted-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"PosSorted-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     # Insert in reverse alphabetical order (by name) to prove sorting is applied
     for ticker, name, price_val in [
@@ -175,16 +158,8 @@ async def test_holdings_history_no_transactions(client, db_session):
 @pytest.mark.asyncio
 async def test_holdings_history_excludes_future_transactions(client, db_session):
     suffix = f"poshist-excl-{id(db_session)}"
-    portfolio = Portfolio(name=f"PosHistExcl-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"PosHistExcl-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     ticker = f"HIST.{suffix}"
     db_session.add(Product(ticker=ticker, name="HIST ETF", category="Actif", currency="EUR"))
@@ -219,16 +194,8 @@ async def test_holdings_includes_cash_product(client, db_session):
     A Cash product (positive qty = held) should appear in /positions.
     """
     suffix = f"cash74-{id(db_session)}"
-    portfolio = Portfolio(name=f"DashCash74-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="BNP", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"DashCash74-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "BNP")
 
     cash_ticker = f"CASHEUR.{suffix}"
     db_session.add(Product(ticker=cash_ticker, name="EUR Cash",
@@ -251,8 +218,9 @@ async def test_holdings_includes_cash_product(client, db_session):
 
     r = await client.get("/api/dashboard/holdings", params={"portfolio_id": uid})
     assert r.status_code == 200
-    tickers = [p["ticker"] for p in r.json()]
-    assert cash_ticker in tickers
+    (pos,) = [p for p in r.json() if p["ticker"] == cash_ticker]
+    # A positive Cash quantity is what is held (not negated like a buy)
+    assert (pos["quantity"], pos["value_eur"]) == (2000.0, pytest.approx(2000.0))
 
 
 # ---------------------------------------------------------------------------
@@ -267,16 +235,8 @@ async def test_holdings_history_cash_category(client, db_session):
     A Cash product with positive net qty should appear in the history endpoint.
     """
     suffix = f"histcash-{id(db_session)}"
-    portfolio = Portfolio(name=f"HistCash-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"HistCash-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     cash_ticker = f"CASHEUR2.{suffix}"
     db_session.add(Product(ticker=cash_ticker, name="EUR Cash", category="Actif", instrument_type="Cash", currency="EUR"))
@@ -299,8 +259,8 @@ async def test_holdings_history_cash_category(client, db_session):
     r = await client.get("/api/dashboard/holdings/history",
                          params={"portfolio_id": uid, "snap_date": snap_date.isoformat()})
     assert r.status_code == 200
-    tickers_in_response = [p["ticker"] for p in r.json()]
-    assert cash_ticker in tickers_in_response
+    (pos,) = [p for p in r.json() if p["ticker"] == cash_ticker]
+    assert (pos["quantity"], pos["value_eur"]) == (3000.0, pytest.approx(3000.0))
 
 
 @pytest.mark.asyncio
@@ -311,16 +271,8 @@ async def test_holdings_history_zero_held_noncash_skipped(client, db_session):
     Non-cash ticker where net qty is positive (more sold than bought) → held = 0.
     """
     suffix = f"histzeroheld-{id(db_session)}"
-    portfolio = Portfolio(name=f"HistZero-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"HistZero-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     ticker = f"NETHELD.{suffix}"
     db_session.add(Product(ticker=ticker, name="Net Sold ETF", category="Actif", currency="EUR"))
@@ -351,16 +303,8 @@ async def test_holdings_history_zero_value_eur_skipped(client, db_session):
     Non-cash position with held > 0 but no price (price=0) → value_eur=0 → skipped.
     """
     suffix = f"histzeroval-{id(db_session)}"
-    portfolio = Portfolio(name=f"HistZeroVal-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"HistZeroVal-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     ticker = f"NOPRICE2.{suffix}"
     db_session.add(Product(ticker=ticker, name="Unpriced ETF", category="Actif", currency="EUR"))
@@ -395,16 +339,8 @@ async def test_holdings_no_pool_membership(client, db_session):
     pool_id=None, pool_name=None in response.
     """
     suffix = f"nopool-pos-{id(db_session)}"
-    portfolio = Portfolio(name=f"PosNoPool-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"PosNoPool-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     ticker = f"FREE.{suffix}"
     db_session.add(Product(ticker=ticker, name="Free ETF", category="Actif", currency="EUR"))
@@ -439,16 +375,8 @@ async def test_holdings_ticker_no_price(client, db_session):
     Position exists but has no AssetPrice entry → appears with value 0.
     """
     suffix = f"noprice-pos-{id(db_session)}"
-    portfolio = Portfolio(name=f"PosNoPrice-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"PosNoPrice-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     ticker = f"NOPRICE4.{suffix}"
     db_session.add(Product(ticker=ticker, name="Unpriced ETF", category="Actif", currency="EUR"))
@@ -479,16 +407,8 @@ async def test_holdings_manuel_category_uses_price_as_total(client, db_session):
     Category == "Manuel" → value_eur = price_eur_unit (not qty × price).
     """
     suffix = f"pos-manuel-{id(db_session)}"
-    portfolio = Portfolio(name=f"PosManuel-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"PosManuel-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     ticker = f"GOLD.{suffix}"
     db_session.add(Product(ticker=ticker, name="Gold", category="Actif", instrument_type="Or physique", currency="EUR"))
@@ -526,16 +446,8 @@ async def test_holdings_history_manuel_category(client, db_session):
     value_eur = round(price_eur, 2) not qty × price.
     """
     suffix = f"histmanuel2-{id(db_session)}"
-    portfolio = Portfolio(name=f"HistManuel2-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Test", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"HistManuel2-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "Test")
 
     ticker = f"GOLD2.{suffix}"
     db_session.add(Product(ticker=ticker, name="Gold2", category="Actif", instrument_type="Or physique", currency="EUR"))
@@ -571,16 +483,8 @@ async def test_holdings_history_fx_spot_rate(client, db_session):
     USD position at historical date uses spot rate at or before snap_date.
     """
     suffix = f"histfx-{id(db_session)}"
-    portfolio = Portfolio(name=f"HistFX-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="IBKR", currency="USD")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"HistFX-{suffix}")).id
+    account = await add_broker_account(db_session, uid, "IBKR", "USD")
 
     ticker = f"MSFT.{suffix}"
     db_session.add(Product(ticker=ticker, name="Microsoft", category="Actif", currency="USD"))
@@ -635,16 +539,8 @@ async def test_holdings_forex_deducts_foreign_currency_fees(client, db_session):
     must be summed and subtracted from the matching forex position.
     """
     suffix = f"jpyfee-{id(db_session)}"
-    portfolio = Portfolio(name=f"JPYFee-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name=f"Revolut-{suffix}", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"JPYFee-{suffix}")).id
+    account = await add_broker_account(db_session, uid, f"Revolut-{suffix}")
 
     # Products
     jpyeur_ticker = f"JPYEUR=X.{suffix}"
@@ -699,16 +595,8 @@ async def test_holdings_history_forex_deducts_foreign_currency_fees(client, db_s
     JPYEUR=X quantity was missing the fee deduction the live endpoint already applied.
     """
     suffix = f"histjpyfee-{id(db_session)}"
-    portfolio = Portfolio(name=f"HistJPYFee-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name=f"Revolut-{suffix}", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"HistJPYFee-{suffix}")).id
+    account = await add_broker_account(db_session, uid, f"Revolut-{suffix}")
 
     jpyeur_ticker = f"JPYEUR=X.{suffix}"
     fee_ticker = f"FRAIS.COURTAGE.JPY.{suffix}"
@@ -756,16 +644,8 @@ async def test_holdings_foreign_equity_not_confused_with_forex_position(client, 
     count* instead of leaving it untouched.
     """
     suffix = f"usdequity-{id(db_session)}"
-    portfolio = Portfolio(name=f"USDEquity-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name=f"IBKR-{suffix}", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"USDEquity-{suffix}")).id
+    account = await add_broker_account(db_session, uid, f"IBKR-{suffix}")
 
     stock_ticker = f"AAPL.{suffix}"
     fee_ticker = f"FRAIS.COURTAGE.USD.{suffix}"
@@ -811,16 +691,8 @@ async def test_holdings_forex_position_with_no_matching_fee_is_unadjusted(client
     entirely.
     """
     suffix = f"gbpnofee-{id(db_session)}"
-    portfolio = Portfolio(name=f"GBPNoFee-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name=f"Revolut-{suffix}", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"GBPNoFee-{suffix}")).id
+    account = await add_broker_account(db_session, uid, f"Revolut-{suffix}")
 
     gbpeur_ticker = f"GBPEUR=X.{suffix}"
     db_session.add(Product(ticker=gbpeur_ticker, name="GBP/EUR", category="Actif", instrument_type="Cash", currency="EUR"))

@@ -10,6 +10,8 @@ for the full split rationale and why each split file duplicates its own header.
 """
 from tests.helpers import eur_wallet, eur_cash
 import pytest
+
+from tests.factories import add_broker_account, add_portfolio
 from datetime import date
 
 from app.models.portfolio_account import PortfolioAccount
@@ -209,22 +211,12 @@ async def test_delete_sibling_leaves_parent(client, db_session):
 @pytest.mark.asyncio
 async def test_fractional_with_courtage_links_to_parent(client, db_session):
     """Courtage Frais is linked to parent execution only; siblings have no linked Frais."""
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from sqlalchemy import select
 
-    portfolio = Portfolio(name=f"FractionalCourtage-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Degiro", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"FractionalCourtage-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
     db_session.add(Product(ticker="IS0D.FRAC", name="IS0D Frac Test", category="Actif", currency="EUR"))
@@ -271,22 +263,12 @@ async def test_fractional_with_courtage_links_to_parent(client, db_session):
 @pytest.mark.asyncio
 async def test_fractional_siblings_get_balance_eur(client, db_session):
     """Fractional sibling executions get balance_eur calculated."""
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from sqlalchemy import select
 
-    portfolio = Portfolio(name=f"FracBalance-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Degiro", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"FracBalance-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
     db_session.add(Product(ticker="DBX5.FRAC2", name="DBX5 Frac Balance", category="Actif", currency="EUR"))
@@ -330,22 +312,12 @@ async def test_fractional_siblings_get_balance_eur(client, db_session):
 @pytest.mark.asyncio
 async def test_fractional_sibling_non_eur_no_balance_currency(client, db_session):
     """Non-EUR sibling: balance_eur set but balance_currency stays None."""
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from sqlalchemy import select
 
-    portfolio = Portfolio(name=f"FracNonEUR-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="IBKR", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"FracNonEUR-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "IBKR")
     aid = account.id
 
     db_session.add(Product(ticker="XJSE.FRACTEST", name="XJSE Test", category="Actif", currency="JPY"))
@@ -385,22 +357,12 @@ async def test_fractional_sibling_non_eur_no_balance_currency(client, db_session
 @pytest.mark.asyncio
 async def test_auto_frais_get_balance_eur(client, db_session):
     """Auto-created Frais (courtage) get balance_eur calculated."""
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from sqlalchemy import select
 
-    portfolio = Portfolio(name=f"FraisBalance-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Degiro", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"FraisBalance-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
     db_session.add(Product(ticker="QDVF.BTEST", name="QDVF Balance Test", category="Actif", currency="EUR"))

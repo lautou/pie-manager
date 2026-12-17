@@ -86,7 +86,7 @@ async def test_a_usd_row_leaving_the_usd_chain_loses_its_usd_balance(client, db_
     """Turning a USD purchase into a share grant takes it out of every chain."""
     pid, aid = await _account(db_session, id(db_session))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
-    buy = await _post(client, _body(pid, aid, "IBM.START", -2, 100, d="2026-03-02", operation="Achat"))
+    buy = await _post(client, _body(pid, aid, "STKU.START", -2, 100, d="2026-03-02", operation="Achat"))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 100, 1, d="2026-03-05"))
     edited = await _put(client, buy["id"], {"operation": "Attribution"})
     assert edited["balance_currency"] is None
@@ -111,7 +111,7 @@ async def test_deleting_earlier_rows_shifts_both_chains_back(client, db_session)
 async def test_deleting_a_trade_takes_its_fees_and_executions_out_of_the_chains(client, db_session):
     pid, aid = await _account(db_session, id(db_session))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
-    buy = await _post(client, _body(pid, aid, "IBM.START", -2, 100, d="2026-03-02", operation="Achat",
+    buy = await _post(client, _body(pid, aid, "STKU.START", -2, 100, d="2026-03-02", operation="Achat",
                                     fees=[{"ticker": "FRAIS.COURTAGE.USD", "amount": 1}],
                                     additional_executions=[{"date": "2026-03-03", "quantity": -1, "unit_price": 101,
                                                             "exchange_rate": 0.9}]))
@@ -124,7 +124,7 @@ async def test_deleting_a_trade_takes_its_fees_and_executions_out_of_the_chains(
 async def test_deleting_a_share_grant_shifts_no_chain(client, db_session):
     pid, aid = await _account(db_session, id(db_session))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
-    grant = await _post(client, _body(pid, aid, "IBM.START", -3, 50, d="2026-03-02", operation="Attribution"))
+    grant = await _post(client, _body(pid, aid, "STKU.START", -3, 50, d="2026-03-02", operation="Attribution"))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 100, 1, d="2026-03-05"))
     assert (await client.delete(f"/api/transactions/{grant['id']}")).status_code == 204
     assert _balances(await _rows(db_session, aid)) == [(900, 1000), (990, 1100)]

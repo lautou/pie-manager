@@ -66,9 +66,9 @@ def test_broker_wallets_main_first_without_duplicates():
     ("EUR", "JPY", "Actif", "JPYEUR=X", "Achat", None),        # forex position: no cash
     ("EUR", "JPY", "Revenu", "JPYEUR=X", None, None),          # income on it: no cash either
     ("EUR", "JPY", "Frais", "JPYEUR=X", None, "EUR"),          # a fee on it is real cash
-    ("EUR", "USD", "Actif", "IBM", "Attribution", None),       # share grant
-    ("USD", "USD", "Actif", "IBM", "Vente", "USD"),            # own wallet
-    ("EUR", "USD", "Actif", "IBM", "Vente", "EUR"),            # EUR broker converts
+    ("EUR", "USD", "Actif", "STKU", "Attribution", None),       # share grant
+    ("USD", "USD", "Actif", "STKU", "Vente", "USD"),            # own wallet
+    ("EUR", "USD", "Actif", "STKU", "Vente", "EUR"),            # EUR broker converts
 ])
 def test_settlement_currency(currency, tx_currency, tx_type, ticker, operation, expected):
     assert settlement_currency(_broker(currency), tx_currency, tx_type, ticker, operation) == expected
@@ -89,7 +89,7 @@ def test_wallet_amount():
 
 def test_check_forex_position_allowed():
     check_forex_position_allowed(_broker(cash_currencies=["JPY"]), "JPYEUR=X", "Frais")
-    check_forex_position_allowed(_broker(cash_currencies=["JPY"]), "IBM", "Actif")
+    check_forex_position_allowed(_broker(cash_currencies=["JPY"]), "STKU", "Actif")
     check_forex_position_allowed(_broker(), "JPYEUR=X", "Actif")
     with pytest.raises(HTTPException) as exc:
         check_forex_position_allowed(_broker(cash_currencies=["JPY"]), "JPYEUR=X", "Actif")
@@ -173,8 +173,8 @@ async def test_check_wallets_change_refuses_removing_a_wallet_holding_cash(db_se
 @pytest.mark.asyncio
 async def test_check_wallets_change_refuses_removing_a_wallet_transactions_use(db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
-    await _products(db_session, ("IBM.T", "USD", "Action"))
-    db_session.add(Transaction(portfolio_id=pid, account_id=broker.id, date=date(2026, 1, 2), ticker="IBM.T", type="Actif",
+    await _products(db_session, ("STKU.T", "USD", "Action"))
+    db_session.add(Transaction(portfolio_id=pid, account_id=broker.id, date=date(2026, 1, 2), ticker="STKU.T", type="Actif",
                                currency="USD", cash_currency="USD", quantity=0, unit_price=0, unit_price_eur=0,
                                total_amount=0, total_amount_eur=0))
     await db_session.flush()
@@ -212,11 +212,11 @@ async def test_check_wallets_change_refuses_a_wallet_in_a_forex_position_currenc
 @pytest.mark.asyncio
 async def test_usd_deposit_trade_and_delete_move_the_usd_wallet(client, db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"], eur=100.0)
-    await _products(db_session, ("LIQUIDITE.USD", "USD", "Cash"), ("IBM.T", "USD", "Action"))
+    await _products(db_session, ("LIQUIDITE.USD", "USD", "Cash"), ("STKU.T", "USD", "Action"))
     r = await client.post("/api/transactions/", json=_body(pid, broker, "LIQUIDITE.USD", 500, 1, "USD", USD_RATE))
     assert r.status_code == 201, r.text
     assert r.json()["cash_currency"] == "USD"
-    buy = await client.post("/api/transactions/", json=_body(pid, broker, "IBM.T", -2, 100, "USD", USD_RATE, operation="Achat"))
+    buy = await client.post("/api/transactions/", json=_body(pid, broker, "STKU.T", -2, 100, "USD", USD_RATE, operation="Achat"))
     assert buy.status_code == 201, buy.text
     assert await wallet_balance(db_session, pid, broker.id, "USD") == 300
     assert await wallet_balance(db_session, pid, broker.id, "EUR") == 100
@@ -227,8 +227,8 @@ async def test_usd_deposit_trade_and_delete_move_the_usd_wallet(client, db_sessi
 @pytest.mark.asyncio
 async def test_usd_trade_on_eur_broker_without_usd_wallet_has_no_usd_running_balance(client, db_session):
     pid, broker = await _account(db_session, id(db_session), eur=1000.0)
-    await _products(db_session, ("IBM.T", "USD", "Action"))
-    r = await client.post("/api/transactions/", json=_body(pid, broker, "IBM.T", -2, 100, "USD", USD_RATE, operation="Achat"))
+    await _products(db_session, ("STKU.T", "USD", "Action"))
+    r = await client.post("/api/transactions/", json=_body(pid, broker, "STKU.T", -2, 100, "USD", USD_RATE, operation="Achat"))
     assert r.status_code == 201
     assert r.json()["balance_currency"] is None
     assert await wallet_balance(db_session, pid, broker.id, "EUR") == 820
@@ -254,8 +254,8 @@ async def test_forex_position_refused_where_the_currency_is_held_in_cash(client,
 @pytest.mark.asyncio
 async def test_edit_keeps_the_recorded_wallet_and_moves_only_the_difference(client, db_session):
     pid, broker = await _account(db_session, id(db_session), eur=1000.0)
-    await _products(db_session, ("IBM.T", "USD", "Action"))
-    r = await client.post("/api/transactions/", json=_body(pid, broker, "IBM.T", -2, 100, "USD", USD_RATE, operation="Achat"))
+    await _products(db_session, ("STKU.T", "USD", "Action"))
+    r = await client.post("/api/transactions/", json=_body(pid, broker, "STKU.T", -2, 100, "USD", USD_RATE, operation="Achat"))
     tx_id = r.json()["id"]
     # The broker starts holding USD afterwards: the old row stays settled in EUR.
     broker.cash_currencies = ["USD"]
@@ -265,7 +265,7 @@ async def test_edit_keeps_the_recorded_wallet_and_moves_only_the_difference(clie
     assert await wallet_balance(db_session, pid, broker.id, "EUR") == 730
     assert await wallet_balance(db_session, pid, broker.id, "USD") == 0
     # Changing its currency re-decides the wallet: EUR gets its 270 back, USD pays 300.
-    r = await client.put(f"/api/transactions/{tx_id}", json={"currency": "USD", "ticker": "IBM.T", "date": "2026-03-03"})
+    r = await client.put(f"/api/transactions/{tx_id}", json={"currency": "USD", "ticker": "STKU.T", "date": "2026-03-03"})
     assert r.status_code == 200
     r = await client.put(f"/api/transactions/{tx_id}", json={"operation": "Vente"})
     assert r.status_code == 200
@@ -425,7 +425,7 @@ async def test_first_usd_rows_of_a_usd_wallet_start_the_usd_running_balance(clie
     the EUR chain already has a balance: the sale, then its fractional execution, then its
     tracked USD fee, in id order on the same day."""
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
-    await _products(db_session, ("LIQUIDITE.EURO", "EUR", "Cash"), ("IBM.T", "USD", "Action"))
+    await _products(db_session, ("LIQUIDITE.EURO", "EUR", "Cash"), ("STKU.T", "USD", "Action"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.USD", name="c", category="Frais", fee_type="Courtage", currency="USD"))
     db_session.add(Transaction(portfolio_id=pid, account_id=broker.id, date=date(2026, 1, 1), ticker="LIQUIDITE.EURO",
                                type="Actif", currency="EUR", exchange_rate=1, quantity=100, unit_price=1, unit_price_eur=1,
@@ -433,7 +433,7 @@ async def test_first_usd_rows_of_a_usd_wallet_start_the_usd_running_balance(clie
                                cash_currency="EUR"))
     await db_session.flush()
     r = await client.post("/api/transactions/", json=_body(
-        pid, broker, "IBM.T", 2, 100, "USD", USD_RATE, operation="Vente",
+        pid, broker, "STKU.T", 2, 100, "USD", USD_RATE, operation="Vente",
         fees=[{"ticker": "FRAIS.COURTAGE.USD", "amount": 1}],
         additional_executions=[{"date": "2026-03-02", "quantity": 1, "unit_price": 101}],
     ))

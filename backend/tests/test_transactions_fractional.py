@@ -415,7 +415,7 @@ async def test_backdated_fractional_order_shifts_later_balances_by_every_executi
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 100, 1, d="2026-03-10"))
     # Entered afterwards, dated before the 100 USD deposit: 2 × 50 USD, then 1 × 50 USD
-    await _post(client, _body(pid, aid, "IBM.START", -2, 50, d="2026-03-02", additional_executions=[
+    await _post(client, _body(pid, aid, "STKU.START", -2, 50, d="2026-03-02", additional_executions=[
         {"date": "2026-03-03", "quantity": -1, "unit_price": 50, "exchange_rate": USD_RATE},
     ]))
 

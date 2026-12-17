@@ -111,7 +111,7 @@ describe('TransactionsPage — deposits and withdrawals per wallet', () => {
   it('counts a withdrawal from another wallet this month and proposes the EUR fee', async () => {
     mockUseTransactions.mockImplementation((_pid: string, filters?: { date_from?: string }) => queryResult(filters?.date_from ? [
       { id: 7, account_id: 1, type: 'Actif', ticker: 'LIQUIDITE.USD', quantity: -20 },
-      { id: 8, account_id: 1, type: 'Actif', ticker: 'IBM', quantity: 1 },
+      { id: 8, account_id: 1, type: 'Actif', ticker: 'STKU', quantity: 1 },
     ] : []));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);

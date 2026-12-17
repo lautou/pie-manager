@@ -21,10 +21,10 @@ async def _portfolio(db, suffix, wallets, cash_currencies=None):
     broker = await add_broker_account(db, portfolio.id, f"SnapCashBroker-{suffix}", wallets=wallets,
                                       cash_currencies=cash_currencies)
     for ticker, currency in (("LIQUIDITE.EURO", "EUR"), ("LIQUIDITE.USD", "USD"), ("FRAIS.COURTAGE.EUR", "EUR"),
-                             ("JPYEUR=X", "EUR"), ("USDEUR=X", "EUR"), ("IBM", "USD")):
+                             ("JPYEUR=X", "EUR"), ("USDEUR=X", "EUR"), ("STKU", "USD")):
         is_fee = ticker.startswith("FRAIS")
         await ensure_product(db, ticker, category="Frais" if is_fee else "Actif", currency=currency,
-                             instrument_type=None if is_fee else ("Action" if ticker == "IBM" else "Cash"))
+                             instrument_type=None if is_fee else ("Action" if ticker == "STKU" else "Cash"))
     return portfolio.id, broker.id
 
 
@@ -46,8 +46,8 @@ async def _seed_movements(db, pid, bid):
         _tx(pid, bid, date(2026, 2, 11), "FRAIS.COURTAGE.EUR", -5.0, cash="EUR", tx_type="Frais"),
         _tx(pid, bid, date(2026, 2, 12), "JPYEUR=X", -100.0, cash=None, currency="JPY"),  # forex: no cash
         _tx(pid, bid, date(2026, 2, 13), "LIQUIDITE.EURO", 100.0, cash=None),             # legacy: no recorded wallet
-        _tx(pid, bid, date(2026, 2, 14), "IBM", -50.0, -45.0, cash=None, currency="USD", operation="Attribution"),
-        _tx(pid, bid, date(2026, 2, 15), "IBM", 40.0, 36.0, cash="GBP", currency="USD"),  # no GBP wallet: never applied
+        _tx(pid, bid, date(2026, 2, 14), "STKU", -50.0, -45.0, cash=None, currency="USD", operation="Attribution"),
+        _tx(pid, bid, date(2026, 2, 15), "STKU", 40.0, 36.0, cash="GBP", currency="USD"),  # no GBP wallet: never applied
     ])
     db.add_all([
         AssetPrice(ticker="USDEUR=X", date=date(2026, 1, 30), price=0.9, currency="EUR"),
@@ -251,7 +251,7 @@ async def test_a_share_grant_is_a_contribution_not_a_gain(db_session):
     pid, bid = await _portfolio(db_session, "grant", {"EUR": 1_000.0})
     db_session.add_all([
         _tx(pid, bid, date(2025, 1, 2), "LIQUIDITE.EURO", 1_000.0, cash="EUR"),
-        _tx(pid, bid, date(2025, 1, 3), "IBM", -500.0, cash=None, operation="Attribution"),
+        _tx(pid, bid, date(2025, 1, 3), "STKU", -500.0, cash=None, operation="Attribution"),
         DailySnapshot(portfolio_id=pid, date=date(2025, 1, 2), total_eur=0.0, offensive_eur=0, defensive_eur=0, cash_eur=1_000.0),
         DailySnapshot(portfolio_id=pid, date=date(2025, 1, 3), total_eur=500.0, offensive_eur=500.0, defensive_eur=0, cash_eur=1_000.0),
         DailySnapshot(portfolio_id=pid, date=date(2026, 1, 2), total_eur=500.0, offensive_eur=500.0, defensive_eur=0, cash_eur=1_000.0),

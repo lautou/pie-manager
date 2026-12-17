@@ -25,7 +25,7 @@ async def _account(db, suffix, currency="USD", cash_currencies=None):
     for ticker, cur, kind, category in (
         ("LIQUIDITE.USD", "USD", "Cash", "Actif"),
         ("LIQUIDITE.EURO", "EUR", "Cash", "Actif"),
-        ("IBM.START", "USD", "Action", "Actif"),
+        ("STKU.START", "USD", "Action", "Actif"),
         ("FRAIS.COURTAGE.USD", "USD", None, "Frais"),
     ):
         await ensure_product(db, ticker, category=category, currency=cur, instrument_type=kind,
@@ -78,7 +78,7 @@ async def test_a_new_account_starts_both_running_balances(client, db_session):
     """Deposit, buy and its linked fee on a fresh USD account all get balances."""
     pid, aid = await _account(db_session, id(db_session))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
-    await _post(client, _body(pid, aid, "IBM.START", -2, 100, operation="Achat",
+    await _post(client, _body(pid, aid, "STKU.START", -2, 100, operation="Achat",
                               fees=[{"ticker": "FRAIS.COURTAGE.USD", "amount": 1}]))
     assert _balances(await _rows(db_session, aid)) == [(900, 1000), (720, 800), (719.1, 799)]
 
@@ -95,7 +95,7 @@ async def test_a_backfill_before_the_first_row_starts_the_chain_and_shifts_later
 async def test_an_earlier_share_grant_does_not_hold_the_chain_back(client, db_session):
     """An Attribution never carries a balance, so it is no reason to keep the next row null."""
     pid, aid = await _account(db_session, id(db_session))
-    db_session.add(_row(pid, aid, date(2026, 1, 5), "IBM.START", "USD", -3, operation="Attribution",
+    db_session.add(_row(pid, aid, date(2026, 1, 5), "STKU.START", "USD", -3, operation="Attribution",
                         cash_currency="USD"))
     await db_session.flush()
     created = await _post(client, _body(pid, aid, "LIQUIDITE.USD", 200, 1))
@@ -107,7 +107,7 @@ async def test_a_usd_trade_settled_in_eur_does_not_hold_a_new_usd_chain_back(cli
     """A USD row whose money moved in EUR is outside the USD chain (issue #186): the first USD
     deposit after the broker gets a USD wallet starts that chain from zero."""
     pid, aid = await _account(db_session, id(db_session), currency="EUR", cash_currencies=["USD"])
-    db_session.add(_row(pid, aid, date(2026, 1, 5), "IBM.START", "USD", -100, rate=USD_RATE,
+    db_session.add(_row(pid, aid, date(2026, 1, 5), "STKU.START", "USD", -100, rate=USD_RATE,
                         balance_eur=-90, cash_currency="EUR"))
     await db_session.flush()
     created = await _post(client, _body(pid, aid, "LIQUIDITE.USD", 200, 1))
@@ -122,7 +122,7 @@ async def test_rows_after_a_legacy_row_without_balance_stay_null(client, db_sess
     pid, aid = await _account(db_session, id(db_session))
     db_session.add(_row(pid, aid, date(2025, 1, 1), "LIQUIDITE.USD", "USD", 1000, rate=USD_RATE))
     await db_session.flush()
-    await _post(client, _body(pid, aid, "IBM.START", -2, 100, operation="Achat",
+    await _post(client, _body(pid, aid, "STKU.START", -2, 100, operation="Achat",
                               fees=[{"ticker": "FRAIS.COURTAGE.USD", "amount": 1}],
                               additional_executions=[{"date": "2026-03-02", "quantity": -1, "unit_price": 101,
                                                       "exchange_rate": USD_RATE}]))
@@ -136,7 +136,7 @@ async def test_usd_rows_after_a_legacy_usd_row_keep_a_null_usd_balance(client, d
     pid, aid = await _account(db_session, id(db_session))
     db_session.add(_row(pid, aid, date(2025, 1, 1), "LIQUIDITE.USD", "USD", 1000, rate=USD_RATE, balance_eur=900))
     await db_session.flush()
-    await _post(client, _body(pid, aid, "IBM.START", -2, 100, operation="Achat",
+    await _post(client, _body(pid, aid, "STKU.START", -2, 100, operation="Achat",
                               fees=[{"ticker": "FRAIS.COURTAGE.USD", "amount": 1}],
                               additional_executions=[{"date": "2026-03-02", "quantity": -1, "unit_price": 101,
                                                       "exchange_rate": USD_RATE}]))

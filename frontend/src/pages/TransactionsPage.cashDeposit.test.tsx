@@ -129,9 +129,9 @@ describe('TransactionsPage — editing a cash withdrawal', () => {
 describe('TransactionsPage — ECB rate button', () => {
   it('fills the exchange rate of a USD trade on request', async () => {
     mockUseProducts.mockReturnValue({ data: [cashProduct,
-      makeProduct({ ticker: 'IBM', name: 'IBM', category: 'Actif', instrument_type: 'Action', currency: 'USD' })] });
+      makeProduct({ ticker: 'STKU', name: 'STKU', category: 'Actif', instrument_type: 'Action', currency: 'USD' })] });
     const { user, modal } = await renderAddModal();
-    await selectInModal(user, modal, 'Ticker', 'IBM');
+    await selectInModal(user, modal, 'Ticker', 'STKU');
     await user.click(within(modal).getByRole('button', { name: 'Taux BCE du jour' }));
     expect(await screen.findByText(/1 EUR = 1.25$/)).toBeInTheDocument();
     expect(modalInput(modal, 'tx-exchange')).toHaveValue(0.8);

@@ -901,7 +901,7 @@ describe('TaxPage — sale price in the realized disposals detail (#174)', () =>
       year: 2026,
       net_realized_pv: 300,
       details: [
-        { date: '2026-06-15', ticker: 'IBM', product_name: 'IBM', qty_sold: 12.5, realized_pv: 410.25, account_id: 1,
+        { date: '2026-06-15', ticker: 'STKU', product_name: 'STKU', qty_sold: 12.5, realized_pv: 410.25, account_id: 1,
           sell_price: 187.345, sell_currency: 'USD', sell_price_eur: 171.1452 },
         { date: '2026-04-22', ticker: 'EXB4.PA', product_name: 'Energy ETF', qty_sold: 6, realized_pv: -96.40, account_id: 1,
           sell_price: 284.15, sell_currency: 'EUR', sell_price_eur: 284.15 },
@@ -912,9 +912,9 @@ describe('TaxPage — sale price in the realized disposals detail (#174)', () =>
     fireEvent.click(screen.getByText('Voir le détail'));
 
     expect(screen.getAllByText('Prix de cession')).toHaveLength(2); // gains table + losses table
-    const ibmRow = screen.getByText('IBM', { selector: 'strong' }).closest('tr')!;
-    expect(within(ibmRow).getByText(/187,345\sUSD/)).toBeInTheDocument();
-    expect(within(ibmRow).getByText(/\(171,1452\s€\)/)).toBeInTheDocument();
+    const stkuRow = screen.getByText('STKU', { selector: 'strong' }).closest('tr')!;
+    expect(within(stkuRow).getByText(/187,345\sUSD/)).toBeInTheDocument();
+    expect(within(stkuRow).getByText(/\(171,1452\s€\)/)).toBeInTheDocument();
     const stnRow = screen.getByText('EXB4.PA').closest('tr')!;
     expect(within(stnRow).getByText(/^284,15\s€$/)).toBeInTheDocument();
     // An EUR sale shows no separate EUR price.

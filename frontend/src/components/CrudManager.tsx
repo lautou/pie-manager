@@ -91,16 +91,17 @@ export default function CrudManager<T extends { code: string; label: string }>({
       const trimmed = (form[field.key] as unknown as string).trim();
       return field.transform ? field.transform(trimmed) : trimmed;
     };
+    // Every non-code key of T is one of `fields` (all string-valued), so this record holds
+    // exactly T's non-code properties; the casts below assert that at the API boundary.
+    const fieldValues: Record<string, string> = Object.fromEntries(
+      fields.map((field) => [field.key, buildValue(field)]),
+    );
     try {
       if (modalMode === 'add') {
-        const body = { code: form.code.trim().toLowerCase() } as T;
-        for (const field of fields) (body as any)[field.key] = buildValue(field);
-        await onCreate(body);
+        await onCreate({ code: form.code.trim().toLowerCase(), ...fieldValues } as unknown as T);
       } else {
         // Edit mode: openEdit always sets editingItem together with modalMode.
-        const body = {} as Omit<T, 'code'>;
-        for (const field of fields) (body as any)[field.key] = buildValue(field);
-        await onUpdate(editingItem!.code, body);
+        await onUpdate(editingItem!.code, fieldValues as unknown as Omit<T, 'code'>);
       }
       closeModal(); onMutated();
     } catch (e) {

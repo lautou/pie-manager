@@ -331,7 +331,7 @@ already-populated live table/route for a purely cosmetic change.
 **Both the country and sector charts render through the same generic component,
 `PerformanceBarChart.tsx`** (renamed from `CountryPerformanceChart.tsx` when this tab was
 added — the component's own internals were always fully generic, only its name implied
-country-specific data). `types/index.ts`'s `PerformanceEntry` is the single shared shape both
+country-specific data). `types/indicators.ts`'s `PerformanceEntry` is the single shared shape both
 `CountryPerformanceEntry` and `SectorPerformanceEntry` alias.
 
 **Original migration seed (`ww66xx77yy88`) — deliberately 4 commodity-ish rows, chosen to be

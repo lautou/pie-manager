@@ -543,13 +543,22 @@ raises `ApiError` for a business-rule refusal, never `HTTPException`, and never 
 
 ## Performance measures the whole portfolio, cash included — critical business rule
 
-IRR (`tri_service`) and the whole-portfolio TWRR (`twrr_service.portfolio_twrr`, also the
-monthly `performance_pct`) use one boundary:
+IRR (`tri_service`), the whole-portfolio TWRR (`twrr_service.portfolio_twrr`) and the monthly
+`performance_pct`/`contributions_eur` (`snapshot_service.compute_monthly_snapshot`) use one
+boundary:
 - value = invested + cash, `snapshot_service.portfolio_value` (`total_eur + cash_eur`);
-- external flows = what crossed the boundary each day, `twrr_service.load_external_flows`:
-  LIQUIDITE.* deposits/withdrawals, net of the forex-position rows (XXXEUR=X) they fund. A
-  wallet-to-JPYEUR=X conversion (a LIQUIDITE withdrawal + a forex buy) is internal and cancels
-  out; trades, income, fees and taxes are never flows.
+- external flows = what crossed the boundary each day, `flow_service.load_external_flows` (the
+  only definition, never re-derive it):
+  - LIQUIDITE.* deposits/withdrawals, net of the forex-position rows (XXXEUR=X) they fund. A
+    wallet-to-JPYEUR=X conversion (a LIQUIDITE withdrawal + a forex buy) is internal and cancels
+    out;
+  - share grants (Attribution, e.g. vested RSUs) are contributions worth their recorded amount,
+    not gains (a user decision, issue #205). A grant recorded at a zero price contributes
+    nothing, so its value reads as a gain;
+  - trades, income, fees and taxes are never flows.
+
+The monthly contributions once summed the LIQUIDITE.* rows alone, so a conversion read as a
+gain or a loss there while the TWRR and IRR cancelled it.
 
 Mixing boundaries (flows = deposits, value = pools only) once counted every uninvested deposit
 as a loss and every conversion as a gain. Pool, strategy and position TWRRs keep their own

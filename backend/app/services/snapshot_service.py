@@ -2,15 +2,15 @@
 from datetime import date
 from typing import Optional, Sequence
 
-from sqlalchemy import and_, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models.pool import Pool
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot, MonthlySnapshot, MonthlyPoolSnapshot
-from app.models.transaction import Transaction
-from app.services.cash_service import cash_eur_at, cash_ticker_clause
+from app.services.cash_service import cash_eur_at
+from app.services.flow_service import load_external_flows
 from app.services.valuation_service import load_pool_values
 
 
@@ -171,25 +171,6 @@ async def _previous_month_state(
     return prev_date, prev_index, prev_value
 
 
-async def _period_contributions(
-    db: AsyncSession, portfolio_id: int, prev_date: date, snap_date: date
-) -> float:
-    """Sum of LIQUIDITE.* "Actif" transactions in (prev_date, snap_date], in EUR."""
-    contrib_result = await db.execute(
-        select(Transaction)
-        .where(
-            and_(
-                Transaction.portfolio_id == portfolio_id,
-                cash_ticker_clause(Transaction.ticker),
-                Transaction.type == "Actif",
-                Transaction.date > prev_date,
-                Transaction.date <= snap_date,
-            )
-        )
-    )
-    return sum(t.total_amount_eur for t in contrib_result.scalars().all())
-
-
 async def _upsert_monthly_snapshot(
     db: AsyncSession,
     portfolio_id: int,
@@ -257,7 +238,8 @@ async def _copy_pool_snapshots(db: AsyncSession, daily_snap: DailySnapshot, mont
 async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_date: date) -> MonthlySnapshot:
     """
     Computes monthly performance snapshot.
-    Contributions = LIQUIDITE.* "Actif" transactions (every currency) since last snapshot.
+    Contributions = the external flows since the last snapshot (flow_service.load_external_flows):
+    deposits and withdrawals net of conversions into forex positions, plus share grants.
     """
     prev_date, prev_index, prev_value = await _previous_month_state(db, portfolio_id, snap_date)
 
@@ -272,7 +254,7 @@ async def compute_monthly_snapshot(db: AsyncSession, portfolio_id: int, snap_dat
         raise ValueError(f"No daily snapshot for user {portfolio_id} on {snap_date}")
 
     value = portfolio_value(daily_snap)
-    contributions = await _period_contributions(db, portfolio_id, prev_date, snap_date)
+    contributions = sum((await load_external_flows(db, portfolio_id, prev_date, snap_date)).values())
 
     # Performance% = ((value - contributions) / prev_value - 1) * 100, value = pools + cash:
     # contributions are deposits into the portfolio, so the value must include the cash.

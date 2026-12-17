@@ -214,11 +214,8 @@ def test_full_liquidation_last_point_zero():
 def test_output_contains_date_and_index_keys():
     series = [(d("2024-06-01"), 5_000.0), (d("2024-06-02"), 5_250.0)]
     result = compute_twrr(series, {})
-    for point in result:
-        assert "date" in point
-        assert "index" in point
-        assert isinstance(point["date"], str)
-        assert isinstance(point["index"], float)
+    assert result == [{"date": "2024-06-01", "index": 100.0}, {"date": "2024-06-02", "index": 105.0}]
+    assert all(isinstance(point["index"], float) for point in result)
 
 
 def test_dates_are_iso_format():

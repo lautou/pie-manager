@@ -307,6 +307,8 @@ def test_fee_zero_when_no_commission():
         ("B", "Defensive", 0.50, 20_000),
     ])
     results = compute_rebalancing(pools, 0.0, 1_000.0, commission_pct=0.0, commission_min=0.0)
+    assert len(results) == 2
+    assert sum(r.injection_amount for r in results) == pytest.approx(1_000.0)
     for r in results:
         assert r.injection_fee == 0.0
         assert r.rebalance_fee == 0.0
@@ -376,6 +378,7 @@ def test_fee_zero_amount_gives_zero_fee():
     ])
     # All pools at exact target → all amounts = 0 → fees = 0
     results = compute_rebalancing(pools, 0.0, 0.0, commission_pct=0.5, commission_min=1.0)
+    assert len(results) == 4
     for r in results:
         assert r.injection_fee == 0.0
         assert r.rebalance_fee == 0.0
@@ -400,6 +403,7 @@ def test_fee_four_pool_with_injection():
         pools, 0.0, 20_000.0, commission_pct=0.5, commission_min=1.0
     )
     by_name = {r.name: r for r in results}
+    assert set(by_name) == {"Asie", "Energie", "Or", "Yen"}
 
     for r in results:
         # Fees are always non-negative
@@ -670,7 +674,8 @@ def test_injection_total_needed_finite_when_untargeted_pool_holds_negligible_val
         ("B", "Defensive", 0.5, 50_000.0),
         ("Dust", "Offensive", 0.0, 0.005),
     ])
-    assert compute_injection_total_needed(pools) is not None
+    # B (50k) must end at 50%: (90k + x) / 2 = 50k → x = 10k
+    assert compute_injection_total_needed(pools) == pytest.approx(10_000.0, abs=0.1)
 
 
 # ---------------------------------------------------------------------------

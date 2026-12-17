@@ -9,6 +9,8 @@ for the full split rationale and why each split file duplicates its own header.
 """
 from tests.helpers import eur_wallet, eur_cash
 import pytest
+
+from tests.factories import add_broker_account, add_portfolio
 from datetime import date
 
 from app.models.portfolio_account import PortfolioAccount
@@ -139,22 +141,12 @@ async def test_create_actif_with_courtage_propagates_fee_to_subsequent_transacti
     Backfill yesterday: Achat -50€ + courtage -1€ → T_existing must become 100-50-1 = 49€,
     on BOTH balance_eur and balance_currency (EUR account).
     """
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from datetime import timedelta
 
-    portfolio = Portfolio(name=f"CourtagePropagate-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Degiro", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"CourtagePropagate-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
     db_session.add(Product(ticker="TTE.CTST", name="TTE Test", category="Actif", currency="EUR"))
@@ -254,22 +246,12 @@ async def test_delete_actif_also_deletes_linked_frais(client, db_session):
 async def test_create_non_actif_with_fee_lines_is_rejected(client, db_session):
     """Only an Actif transaction carries linked fees (issue #173): a fee line on a Frais row is a
     400, never silently dropped (the old courtage_eur field was silently ignored there)."""
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from sqlalchemy import select
 
-    portfolio = Portfolio(name=f"CourtageFraisIgnore-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="Degiro", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"CourtageFraisIgnore-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
     db_session.add(Product(ticker="FRAIS.CTST", name="Frais Test", category="Frais", currency="EUR"))
@@ -365,22 +347,12 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     since they get the highest id for that day, mask the parent's correct
     balance in the UI (only the highest id per date+currency displays a balance).
     """
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from sqlalchemy import select
 
-    portfolio = Portfolio(name=f"UpdateFraisBal-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="BourseDirect", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"UpdateFraisBal-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "BourseDirect")
     aid = account.id
 
     db_session.add(Product(ticker="TTE.BALFIX", name="TotalEnergies", category="Actif", currency="EUR"))
@@ -426,8 +398,6 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     )
     frais = res.scalars().all()
     assert len(frais) == 2
-    for f in frais:
-        assert f.balance_eur is not None, f"Frais {f.ticker} ({f.total_amount_eur}€) has no balance_eur"
     # courtage (0.80) applied first: 3.27 - 0.80 = 2.47; then ttf (0.99): 2.47 - 0.99 = 1.48
     assert frais[0].balance_eur == pytest.approx(2.47, abs=0.01)
     assert frais[1].balance_eur == pytest.approx(1.48, abs=0.01)
@@ -436,22 +406,12 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
 @pytest.mark.asyncio
 async def test_update_without_frais_fields_leaves_linked_frais_unchanged(client, db_session):
     """PUT without a fees list leaves linked Frais untouched."""
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
     from sqlalchemy import select
 
-    portfolio = Portfolio(name=f"UpdateNoFrais-{id(db_session)}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    account = Broker(name="PEA2", currency="EUR")
-    db_session.add(account)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"UpdateNoFrais-{id(db_session)}")).id
+    account = await add_broker_account(db_session, uid, "PEA2")
     aid = account.id
 
     db_session.add(Product(ticker="SU.UPDATE", name="SE Update", category="Actif", currency="EUR"))

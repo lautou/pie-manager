@@ -241,7 +241,7 @@ async def test_summary_multiple_accounts(client, db_session):
 @pytest.mark.asyncio
 async def test_summary_position_with_zero_held_is_skipped(client, db_session):
     """
-    Line 161: `continue` when held == 0.
+    `continue` when held == 0.
 
     For a non-cash product, held = max(0, -raw_qty).  If the net qty is
     positive (more units sold than bought), held becomes 0 and the position
@@ -249,7 +249,7 @@ async def test_summary_position_with_zero_held_is_skipped(client, db_session):
 
     The HAVING clause in the query already filters sum(qty)==0, so we need
     a ticker whose summed qty is POSITIVE (e.g. sold without prior buy),
-    which yields held = max(0, -positive) = 0 → continue on line 161.
+    which yields held = max(0, -positive) = 0 → continue.
     """
     suffix = id(db_session)
     uid = await create_portfolio(client, f"AccSum-ZeroHeld-{suffix}")
@@ -260,7 +260,7 @@ async def test_summary_position_with_zero_held_is_skipped(client, db_session):
     db_session.add(Product(ticker=ticker, name="Net-Sold ETF", category="Actif", currency="EUR"))
     await db_session.flush()
 
-    # Positive net qty for a non-cash ticker → held = max(0, -5.0) = 0 → line 161 continue
+    # Positive net qty for a non-cash ticker → held = max(0, -5.0) = 0
     db_session.add(Transaction(
         portfolio_id=uid, account_id=acc.id,
         date=date(2025, 5, 1), type="Actif", ticker=ticker,
@@ -313,17 +313,16 @@ async def test_r2_rounding_in_summary(client, db_session):
     r = await client.get("/api/brokers/summary", params={"portfolio_id": uid})
     assert r.status_code == 200
     s = r.json()[0]
-    # Just verify it's a valid float with 2 decimal places
-    assert isinstance(s["positions_value_eur"], float)
-    assert isinstance(s["total_eur"], float)
+    # 3 x 20857.425 is 62572.274999999994 as a float product: kept to 2 decimals
+    assert s["positions_value_eur"] == 62572.27
+    assert s["total_eur"] == 62572.27
 
 
 @pytest.mark.asyncio
 async def test_summary_no_positions_all_tickers_empty(client, db_session):
     """
-    Lines 87-89: accounts exist but ALL have zero non-LIQUIDITE transactions.
-    raw_positions is empty for all accounts → all_tickers == set() → price_meta = {}
-    (takes the `else: price_meta = {}` branch at lines 139-140).
+    Accounts exist but ALL have zero non-LIQUIDITE transactions.
+    raw_positions is empty for all accounts → all_tickers == set() → price_meta = {}.
     """
     suffix = id(db_session)
     uid = await create_portfolio(client, f"AccSum-AllEmpty-{suffix}")

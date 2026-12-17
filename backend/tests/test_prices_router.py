@@ -34,7 +34,7 @@ async def _upsert(client, ticker: str, price_date: date, price: float,
 
 
 # ---------------------------------------------------------------------------
-# GET /api/prices/ — list with filters (lines 42-51)
+# GET /api/prices/ — list with filters
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -159,7 +159,7 @@ async def test_list_prices_ordered_by_date_desc(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# POST /api/prices/ — upsert (lines 56-67)
+# POST /api/prices/ — upsert
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -234,7 +234,7 @@ async def test_list_prices_empty_returns_list(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# POST /api/prices/fetch — trigger via PgQueuer (lines 70-74)
+# POST /api/prices/fetch — trigger via PgQueuer
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio

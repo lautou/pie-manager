@@ -59,7 +59,7 @@ to the generic `insufficientImpossible` message.
 deleted) used a single-pass closed form completely decoupled from the actual allocation
 algorithm and from the pool set it was fed (a filtered subset whose current values didn't sum
 to the `totalCurrent` argument it was given) — it under-estimated the true needed amount in
-exactly the flip-underweight scenario above, producing a "manque : 4 737€" banner alongside
+exactly the flip-underweight scenario above, producing a "manque : 3 950€" banner alongside
 "Acheter 5€/8€/8€" suggestions that looked contradictory to the user. Moving the computation
 into the same service module as the real allocation algorithm removes the possibility of the
 two drifting apart.

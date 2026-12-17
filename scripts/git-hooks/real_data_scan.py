@@ -44,7 +44,7 @@ HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 
 def norm(value: float) -> str | None:
-    """Canonical text of |value| (66.6200 -> "66.62"), None for a trivial round number."""
+    """Canonical text of |value| (12.3400 -> "12.34"), None for a trivial round number."""
     value = abs(value)
     if round(value, 6) in TRIVIAL:
         return None

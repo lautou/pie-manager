@@ -1,204 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import {
   Card, CardBody, CardTitle,
-  Grid, GridItem,
   PageSection, PageSectionVariants,
-  Content, ContentVariants, Title,
+  Title,
 } from '@patternfly/react-core';
-import { Table, Thead, Tbody, Tr, Th, Td, type SortByDirection } from '@patternfly/react-table';
-import { formatEUR, formatPct2, formatUnitPrice, formatNativeCurrency, formatCashBreakdown, formatNumber } from '../utils/format';
-import { pvColor } from '../utils/pv';
-import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
-import { useAccountsSummary, useCapitalGains } from '../api/queries';
-import { useSortState, applyColumnSort, type SortDir } from '../hooks/useColumnSort';
+import { useAccountsSummary } from '../api/queries';
+import { useSortState, applyColumnSort } from '../hooks/useColumnSort';
 import SyncBadge from '../components/SyncBadge';
-import TickerLink from '../components/TickerLink';
-import EtfCompositionModal from '../components/EtfCompositionModal';
-import { PriceSourceBadge, StalePriceBadge } from '../components/PriceBadges';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
-import type { AccountPosition, AccountSummary } from '../types';
-import { compareText } from '../utils/compare';
-import { ACCOUNT_COLORS, DEFAULT_SERIES_COLOR } from '../theme/chartPalette';
-import { ui } from '../theme/uiColors';
+import { ACC_COL, SUMM_COL, accountsTotals, makeSummaryCompare } from './accounts/accounts.utils';
+import AccountsKpiCards from './accounts/AccountsKpiCards';
+import AccountsSummaryTable from './accounts/AccountsSummaryTable';
+import AccountDetailCard from './accounts/AccountDetailCard';
 import './portfolio.css';
-
-// Fallback colors by account name (used when account.color is not set in DB)
-const getAccountColor = (account: { name: string; color?: string | null }): string =>
-  account.color ?? ACCOUNT_COLORS[account.name] ?? DEFAULT_SERIES_COLOR;
-
-// Column indices for summary table
-const SUMM_COL = { name: 0, cash: 1, positions: 2, total: 3, pct: 4 } as const;
-type SummColIndex = typeof SUMM_COL[keyof typeof SUMM_COL];
-
-// Column indices for per-account detail table
-const ACC_COL = { ticker: 0, name: 1, qty: 2, price: 3, native: 4, totalEur: 5, pvEur: 6, pvPct: 7, source: 8 } as const;
-type AccColIndex = typeof ACC_COL[keyof typeof ACC_COL];
-
-function computePV(pos: AccountPosition, cump: number | undefined): { pvEur: number; pvPct: number } | null {
-  if (!cump || cump === 0 || pos.category === 'Frais') return null;
-  const costBasis = Math.abs(pos.quantity) * cump;
-  if (costBasis === 0) return null;
-  const pvEur = pos.value_eur - costBasis;
-  return { pvEur, pvPct: (pvEur / costBasis) * 100 };
-}
-
-// ── Per-account card with its own CUMP (per account_id) ───────────────────────
-
-function AccountDetailCard({
-  account, portfolioId, accSortCol, accSortDir, accSortBy, onAccSort,
-}: {
-  account: AccountSummary;
-  portfolioId: string;
-  accSortCol: number;
-  accSortDir: SortDir;
-  accSortBy: { index: number; direction: SortByDirection };
-  onAccSort: (event: React.MouseEvent, index: number, direction: SortByDirection) => void;
-}) {
-  const { t } = useTranslation();
-  const [compositionTicker, setCompositionTicker] = useState<string | null>(null);
-  // Per-account capital gains → per-account CUMP (not the global one)
-  const { data: perAccountGains } = useCapitalGains(portfolioId, account.id);
-
-  const cumpMap: Record<string, number> = {};
-  for (const t of perAccountGains?.tickers ?? []) {
-    cumpMap[t.ticker] = t.cump;
-  }
-
-  const accountPV = account.positions.reduce((sum, pos) => {
-    const pv = computePV(pos, cumpMap[pos.ticker]);
-    return sum + (pv?.pvEur ?? 0);
-  }, 0);
-  const hasPV = account.positions.some((pos) => computePV(pos, cumpMap[pos.ticker]) !== null);
-
-  return (
-    <Card
-      className="pt-mb-15"
-      style={{ borderLeft: `4px solid ${getAccountColor(account)}` }}
-    >
-      <CardTitle>
-        <div className="pt-account-title">
-          <span className="pt-bold">{account.name}</span>
-          <span className="pt-account-meta">
-            {t('accountsSummary.cashLabel')} : {formatEUR(account.cash_balance_eur)}
-            {formatCashBreakdown(account.cash_balances) && ` (${formatCashBreakdown(account.cash_balances)})`}
-            &nbsp;·&nbsp;
-            {t('accountsSummary.securitiesLabel')} : {formatEUR(account.positions_value_eur)}
-            &nbsp;·&nbsp;
-            <strong className="pt-regular">
-              {t('accountsSummary.totalLabel')} : {formatEUR(account.total_eur)}
-            </strong>
-            {hasPV && (
-              <>
-                &nbsp;·&nbsp;
-                <span className="pt-fw-600" style={{ color: pvColor(accountPV) }}>
-                  {t('accountsSummary.pvLabel')} : {accountPV > 0 ? '+' : ''}{formatEUR(accountPV)}
-                </span>
-              </>
-            )}
-          </span>
-        </div>
-      </CardTitle>
-      <CardBody>
-        {account.positions.length === 0 ? (
-          <Content>
-            <Content component={ContentVariants.p} className="pt-no-positions">
-              {t('accountsSummary.noPositions')}
-            </Content>
-          </Content>
-        ) : (
-          <Table aria-label={`${t('holdings.table')} ${account.name}`} variant="compact">
-            <Thead>
-              <Tr>
-                <Th sort={{ sortBy: accSortBy, onSort: onAccSort, columnIndex: ACC_COL.ticker }}>{t('common.ticker')}</Th>
-                <Th sort={{ sortBy: accSortBy, onSort: onAccSort, columnIndex: ACC_COL.name }}>{t('positions.productName')}</Th>
-                <Th modifier="nowrap">{t('common.quantity')}</Th>
-                <Th modifier="nowrap">{t('positions.lastPrice')}</Th>
-                <Th modifier="nowrap">{t('positions.valueNative')}</Th>
-                <Th modifier="nowrap" sort={{ sortBy: accSortBy, onSort: onAccSort, columnIndex: ACC_COL.totalEur }}>{t('positions.valueEur')}</Th>
-                <Th modifier="nowrap" sort={{ sortBy: accSortBy, onSort: onAccSort, columnIndex: ACC_COL.pvEur }}>{t('dashboard.unrealizedPV')}</Th>
-                <Th modifier="nowrap" sort={{ sortBy: accSortBy, onSort: onAccSort, columnIndex: ACC_COL.pvPct }}>{t('accountsSummary.pvPct')}</Th>
-                <Th modifier="nowrap">{t('accountsSummary.source')}</Th>
-              </Tr>
-            </Thead>
-            <Tbody>
-              {applyColumnSort(account.positions, (a, b, index) => {
-                const pvA = computePV(a, cumpMap[a.ticker])?.pvEur ?? -Infinity;
-                const pvB = computePV(b, cumpMap[b.ticker])?.pvEur ?? -Infinity;
-                const pctA = computePV(a, cumpMap[a.ticker])?.pvPct ?? -Infinity;
-                const pctB = computePV(b, cumpMap[b.ticker])?.pvPct ?? -Infinity;
-                switch (index as AccColIndex) {
-                  case ACC_COL.ticker:   return compareText(a.ticker, b.ticker);
-                  case ACC_COL.name:     return compareText(a.product_name, b.product_name);
-                  case ACC_COL.totalEur: return a.value_eur - b.value_eur;
-                  case ACC_COL.pvEur:    return pvA - pvB;
-                  case ACC_COL.pvPct:    return pctA - pctB;
-                  default: return 0;
-                }
-              }, accSortCol, accSortDir).map((pos, idx) => {
-                const pv = computePV(pos, cumpMap[pos.ticker]);
-                return (
-                  <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
-                    <Td className="pt-cell-ticker">
-                      <strong>
-                        <TickerLink ticker={pos.ticker} instrumentType={pos.instrument_type} onClick={setCompositionTicker} />
-                      </strong>
-                      <StalePriceBadge lastPriceDate={pos.last_price_date} source={pos.last_price_source} />
-                    </Td>
-                    <Td>{pos.product_name}</Td>
-                    <Td>
-                      {pos.instrument_type === INSTRUMENT_TYPE_GOLD
-                        ? '—'
-                        : formatNumber(pos.quantity, { maximumFractionDigits: 4 })}
-                    </Td>
-                    <Td>
-                      {pos.instrument_type === INSTRUMENT_TYPE_GOLD ? '—' : (
-                        formatUnitPrice(pos.last_price, pos.currency || 'EUR')
-                      )}
-                    </Td>
-                    <Td>
-                      {pos.currency !== 'EUR' && pos.last_price > 0 && pos.instrument_type !== INSTRUMENT_TYPE_GOLD
-                        ? formatNativeCurrency(pos.value_eur / pos.last_price, pos.currency, 0)
-                        : '—'}
-                    </Td>
-                    <Td>
-                      {formatEUR(pos.value_eur)}
-                      {pos.instrument_type === INSTRUMENT_TYPE_GOLD && pos.last_price_date && (
-                        <div className="pt-small-note">
-                          {pos.last_price_date}
-                        </div>
-                      )}
-                    </Td>
-                    <Td>
-                      {pv !== null ? (
-                        <span className="pt-fw-500" style={{ color: pvColor(pv.pvEur) }}>
-                          {pv.pvEur > 0 ? '+' : ''}{formatEUR(pv.pvEur)}
-                        </span>
-                      ) : <span className="pt-subtle">—</span>}
-                    </Td>
-                    <Td>
-                      {pv !== null ? (
-                        <span style={{ color: pvColor(pv.pvPct) }}>
-                          {formatPct2(pv.pvPct, true)}
-                        </span>
-                      ) : <span className="pt-subtle">—</span>}
-                    </Td>
-                    <Td>
-                      <PriceSourceBadge source={pos.last_price_source} />
-                    </Td>
-                  </Tr>
-                );
-              })}
-            </Tbody>
-          </Table>
-        )}
-      </CardBody>
-      <EtfCompositionModal ticker={compositionTicker} onClose={() => setCompositionTicker(null)} />
-    </Card>
-  );
-}
 
 export default function AccountsSummaryPage() {
   const { t } = useTranslation();
@@ -216,26 +32,10 @@ export default function AccountsSummaryPage() {
   if (isLoading) return renderLoadingState(t('common.loading'));
   if (isError || !summaries) return renderErrorState(t('accountsSummary.loadError'));
 
-  const grandTotalCash = summaries.reduce((s, a) => s + a.cash_balance_eur, 0);
-  const grandTotalPositions = summaries.reduce((s, a) => s + a.positions_value_eur, 0);
-  const grandTotal = summaries.reduce((s, a) => s + a.total_eur, 0);
+  const { grandTotalCash, grandTotalPositions, grandTotal } = accountsTotals(summaries);
 
   // Sort summaries for the summary table
-  const compareSummaries = (a: AccountSummary, b: AccountSummary, index: number): number => {
-    switch (index as SummColIndex) {
-      case SUMM_COL.name:      return compareText(a.name, b.name);
-      case SUMM_COL.cash:      return a.cash_balance_eur - b.cash_balance_eur;
-      case SUMM_COL.positions: return a.positions_value_eur - b.positions_value_eur;
-      case SUMM_COL.total:     return a.total_eur - b.total_eur;
-      case SUMM_COL.pct: {
-        const pA = grandTotal > 0 ? a.total_eur / grandTotal : 0;
-        const pB = grandTotal > 0 ? b.total_eur / grandTotal : 0;
-        return pA - pB;
-      }
-      default: return 0; // TypeScript exhaustive switch — unreachable
-    }
-  };
-  const sortedSummaries = applyColumnSort(summaries, compareSummaries, summSortCol, summSortDir);
+  const sortedSummaries = applyColumnSort(summaries, makeSummaryCompare(grandTotal), summSortCol, summSortDir);
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
@@ -245,79 +45,13 @@ export default function AccountsSummaryPage() {
       </div>
 
       {/* ── KPI globaux ── */}
-      <Grid hasGutter className="pt-mb-15">
-        <GridItem span={4}>
-          <Card>
-            <CardTitle>{t('dashboard.totalPortfolio')}</CardTitle>
-            <CardBody>
-              <span className="pt-kpi-total">{formatEUR(grandTotal)}</span>
-            </CardBody>
-          </Card>
-        </GridItem>
-        <GridItem span={4}>
-          <Card>
-            <CardTitle>{t('accountsSummary.totalCash')}</CardTitle>
-            <CardBody>
-              <span className="pt-kpi-value">{formatEUR(grandTotalCash)}</span>
-            </CardBody>
-          </Card>
-        </GridItem>
-        <GridItem span={4}>
-          <Card>
-            <CardTitle>{t('accountsSummary.totalSecurities')}</CardTitle>
-            <CardBody>
-              <span className="pt-kpi-value">{formatEUR(grandTotalPositions)}</span>
-            </CardBody>
-          </Card>
-        </GridItem>
-      </Grid>
+      <AccountsKpiCards grandTotal={grandTotal} grandTotalCash={grandTotalCash} grandTotalPositions={grandTotalPositions} />
 
       {/* ── Tableau récapitulatif ── */}
       <Card className="pt-mb-15">
         <CardTitle>{t('accountsSummary.summaryByAccount')}</CardTitle>
         <CardBody>
-          <Table aria-label={t('accountsSummary.summaryByAccount')} variant="compact">
-            <Thead>
-              <Tr>
-                <Th sort={{ sortBy: summSortBy, onSort: onSummSort, columnIndex: SUMM_COL.name }}>{t('common.account')}</Th>
-                <Th modifier="nowrap" sort={{ sortBy: summSortBy, onSort: onSummSort, columnIndex: SUMM_COL.cash }}>{t('accountsSummary.cash')}</Th>
-                <Th modifier="nowrap" sort={{ sortBy: summSortBy, onSort: onSummSort, columnIndex: SUMM_COL.positions }}>{t('accountsSummary.securities')}</Th>
-                <Th modifier="nowrap" sort={{ sortBy: summSortBy, onSort: onSummSort, columnIndex: SUMM_COL.total }}>{t('accountsSummary.total')}</Th>
-                <Th modifier="nowrap" sort={{ sortBy: summSortBy, onSort: onSummSort, columnIndex: SUMM_COL.pct }}>{t('accountsSummary.pctOfTotal')}</Th>
-              </Tr>
-            </Thead>
-            <Tbody>
-              {sortedSummaries.map((account) => (
-                <Tr key={account.id}>
-                  <Td>
-                    <span
-                      className="pt-swatch"
-                      style={{ backgroundColor: getAccountColor(account) }}
-                    />
-                    <strong>{account.name}</strong>
-                  </Td>
-                  <Td>
-                    {formatEUR(account.cash_balance_eur)}
-                    {formatCashBreakdown(account.cash_balances) && (
-                      <div title={t('accountsSummary.walletsDetail')} className="pt-small-note">
-                        {formatCashBreakdown(account.cash_balances)}
-                      </div>
-                    )}
-                  </Td>
-                  <Td>{formatEUR(account.positions_value_eur)}</Td>
-                  <Td className="pt-cell-bold">{formatEUR(account.total_eur)}</Td>
-                  <Td className="pt-cell-subtle">
-                    {grandTotal > 0
-                      ? formatNumber((account.total_eur / grandTotal * 100), {
-                          minimumFractionDigits: 1,
-                          maximumFractionDigits: 1,
-                        }) + ' %'
-                      : '—'}
-                  </Td>
-                </Tr>
-              ))}
-            </Tbody>
-          </Table>
+          <AccountsSummaryTable accounts={sortedSummaries} grandTotal={grandTotal} sortBy={summSortBy} onSort={onSummSort} />
         </CardBody>
       </Card>
 

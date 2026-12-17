@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Holding, PoolDashboard } from '../types'
-import { compareText } from '../utils/compare'
+import type { Holding, PoolDashboard } from '../../types'
+import { compareText } from '../../utils/compare'
 
 // Sentinel value for holdings that belong to no pool.
 // The actual UI label is translated at the render site via t('holdings.unassigned').

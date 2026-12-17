@@ -80,7 +80,7 @@ vi.mock('../hooks/useSyncStatus', () => ({
   useSyncStatus: () => mockUseSyncStatus(),
 }));
 
-vi.mock('./holdings.utils', () => ({
+vi.mock('./holdings/holdings.utils', () => ({
   UNASSIGNED_POOL_KEY: '__unassigned__',
   groupAndSort: (positions: any[], pools: any[]) =>
     pools.map((pool: any) => ({

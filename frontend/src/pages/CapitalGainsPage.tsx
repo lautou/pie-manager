@@ -3,261 +3,16 @@ import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Card, CardBody, CardTitle,
-  Gallery, GalleryItem,
   PageSection, PageSectionVariants,
   Title,
 } from '@patternfly/react-core';
-import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
-import { formatEUR, formatPct1, formatDate, formatNumber } from '../utils/format';
-import { pvColor } from '../utils/pv';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 import { useCapitalGains } from '../api/queries';
-import { useColumnSort } from '../hooks/useColumnSort';
-import type { TickerCapitalGains, CapitalGainsEvent } from '../types';
-import { compareText } from '../utils/compare';
-import { ui } from '../theme/uiColors';
+import { summarizeCapitalGains } from './capitalGains/capitalGains.utils';
+import CapitalGainsKpiCards from './capitalGains/CapitalGainsKpiCards';
+import CapitalGainsSummaryTable from './capitalGains/CapitalGainsSummaryTable';
+import DisposalHistoryTable from './capitalGains/DisposalHistoryTable';
 import './portfolio.css';
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-function PvCell({ val }: { val: number }) {
-  return (
-    <span className="pt-fw-500" style={{ color: pvColor(val) }}>
-      {val > 0 ? '+' : ''}{formatEUR(val)}
-    </span>
-  );
-}
-
-// ── Section A — Summary table ─────────────────────────────────────────────────
-
-type SummarySortCol = 'ticker' | 'cump' | 'current_value_eur' | 'cost_basis_eur' | 'unrealized_pv' | 'unrealized_pv_pct' | 'realized_pv_total' | 'net_pv';
-
-// Column labels come from i18n (summaryColLabels); this only maps a column to its sort key.
-const SUMMARY_COLS: { key: SummarySortCol; index: number }[] = [
-  { key: 'ticker',            index: 0 },
-  { key: 'ticker',            index: 1 },  // name column, sorts like the ticker
-  { key: 'cump',              index: 2 },
-  { key: 'current_value_eur', index: 3 },
-  { key: 'cost_basis_eur',    index: 4 },
-  { key: 'unrealized_pv',     index: 5 },
-  { key: 'unrealized_pv_pct', index: 6 },
-  { key: 'realized_pv_total', index: 7 },
-  { key: 'net_pv',            index: 8 },
-];
-
-// Sort key for column index (the table only passes the indexes of SUMMARY_COLS)
-function summaryColKey(index: number): SummarySortCol {
-  return SUMMARY_COLS[index].key;
-}
-
-/** Unrealized gain as a ratio of the cost basis, 0 when there is no cost basis. */
-function unrealizedRatio(t: TickerCapitalGains): number {
-  return t.cost_basis_eur !== 0 ? t.unrealized_pv / t.cost_basis_eur : 0;
-}
-
-function compareTickers(a: TickerCapitalGains, b: TickerCapitalGains, col: SummarySortCol): number {
-  switch (col) {
-    case 'ticker':            return compareText(a.ticker, b.ticker);
-    case 'cump':              return a.cump - b.cump;
-    case 'current_value_eur': return a.current_value_eur - b.current_value_eur;
-    case 'cost_basis_eur':    return a.cost_basis_eur - b.cost_basis_eur;
-    case 'unrealized_pv':     return a.unrealized_pv - b.unrealized_pv;
-    case 'unrealized_pv_pct': return unrealizedRatio(a) - unrealizedRatio(b);
-    case 'realized_pv_total': return a.realized_pv_total - b.realized_pv_total;
-    case 'net_pv':            return (a.unrealized_pv + a.realized_pv_total) - (b.unrealized_pv + b.realized_pv_total);
-  }
-}
-
-function SummaryTable({ tickers }: { tickers: TickerCapitalGains[] }) {
-  const { t } = useTranslation();
-  const { sorted, sortBy, onSort } = useColumnSort(
-    tickers,
-    (a, b, index) => compareTickers(a, b, summaryColKey(index)),
-    0, // default: Ticker ASC
-  );
-
-  const summaryColLabels = [
-    t('capitalGains.ticker'),
-    t('capitalGains.productName'),
-    t('capitalGains.cump'),
-    t('capitalGains.currentValue'),
-    t('capitalGains.costBasis'),
-    t('capitalGains.unrealizedPV'),
-    t('capitalGains.unrealizedPVPct'),
-    t('capitalGains.realizedPV'),
-    t('capitalGains.netPV'),
-  ];
-
-  return (
-    <Table aria-label={t('capitalGains.summaryByTicker')} variant="compact">
-      <Thead>
-        <Tr>
-          {SUMMARY_COLS.map((col) => (
-            <Th key={col.index} modifier="nowrap" sort={{ sortBy, onSort, columnIndex: col.index }}>
-              {summaryColLabels[col.index]}
-            </Th>
-          ))}
-        </Tr>
-      </Thead>
-      <Tbody>
-        {sorted.map((t, idx) => {
-          const netPv = t.unrealized_pv + t.realized_pv_total;
-          const pvPct = t.cost_basis_eur !== 0 ? (t.unrealized_pv / t.cost_basis_eur) * 100 : undefined;
-          return (
-            <Tr key={t.ticker} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
-              <Td><strong>{t.ticker}</strong></Td>
-              <Td>{t.product_name}</Td>
-              <Td className="pt-cell-subtle">{formatEUR(t.cump)}</Td>
-              <Td>{formatEUR(t.current_value_eur)}</Td>
-              <Td>{formatEUR(t.cost_basis_eur)}</Td>
-              <Td><PvCell val={t.unrealized_pv} /></Td>
-              <Td>
-                {pvPct !== undefined
-                  ? <span style={{ color: pvColor(pvPct) }}>{formatPct1(pvPct, true)}</span>
-                  : <span className="pt-subtle">—</span>}
-              </Td>
-              <Td><PvCell val={t.realized_pv_total} /></Td>
-              <Td><PvCell val={netPv} /></Td>
-            </Tr>
-          );
-        })}
-      </Tbody>
-    </Table>
-  );
-}
-
-// ── Section B — KPI cards ─────────────────────────────────────────────────────
-
-function KpiCards({ totalUnrealized, totalRealized, totalCost, earliestEventDate }: {
-  totalUnrealized: number;
-  totalRealized: number;
-  totalCost: number;
-  earliestEventDate: string | null;
-}) {
-  const { t } = useTranslation();
-  const pct = totalCost !== 0 ? (totalUnrealized / totalCost) * 100 : undefined;
-  return (
-    <Gallery hasGutter minWidths={{ default: '220px' }} className="pt-kpis">
-      <GalleryItem>
-        <Card className="pt-cg-card--unrealized">
-          <CardTitle>{t('capitalGains.totalUnrealizedPV')}</CardTitle>
-          <CardBody>
-            <div className="pt-kpi-large" style={{ color: pvColor(totalUnrealized) }}>
-              {totalUnrealized > 0 ? '+' : ''}{formatEUR(totalUnrealized)}
-            </div>
-            {pct !== undefined && (
-              <div className="pt-cg-kpi-sub" style={{ color: pvColor(pct) }}>
-                {formatPct1(pct, true)} {t('capitalGains.onCostBasis')}
-              </div>
-            )}
-          </CardBody>
-        </Card>
-      </GalleryItem>
-      <GalleryItem>
-        <Card className="pt-cg-card--realized">
-          <CardTitle>{t('capitalGains.totalRealizedPV')}</CardTitle>
-          <CardBody>
-            <div className="pt-kpi-large" style={{ color: pvColor(totalRealized) }}>
-              {totalRealized > 0 ? '+' : ''}{formatEUR(totalRealized)}
-            </div>
-            {earliestEventDate && (
-              <div className="pt-cg-since">
-                {t('capitalGains.sinceDate', { date: formatDate(earliestEventDate) })}
-              </div>
-            )}
-          </CardBody>
-        </Card>
-      </GalleryItem>
-    </Gallery>
-  );
-}
-
-// ── Section C — Historique des cessions ───────────────────────────────────────
-
-type EventSortCol = 'date' | 'ticker' | 'qty_sold' | 'cump_at_sell' | 'sell_price_eur' | 'realized_pv';
-
-// Column labels come from i18n (eventColLabels); this only maps a column to its sort key.
-const EVENT_COLS: { key: EventSortCol }[] = [
-  { key: 'date' },
-  { key: 'ticker' },
-  { key: 'ticker' },
-  { key: 'qty_sold' },
-  { key: 'cump_at_sell' },
-  { key: 'sell_price_eur' },
-  { key: 'realized_pv' },
-];
-
-function compareEvents(a: CapitalGainsEvent, b: CapitalGainsEvent, col: EventSortCol): number {
-  switch (col) {
-    case 'date':           return a.date.localeCompare(b.date);
-    case 'ticker':         return compareText(a.ticker, b.ticker);
-    case 'qty_sold':       return a.qty_sold - b.qty_sold;
-    case 'cump_at_sell':   return a.cump_at_sell - b.cump_at_sell;
-    case 'sell_price_eur': return a.sell_price_eur - b.sell_price_eur;
-    case 'realized_pv':    return a.realized_pv - b.realized_pv;
-  }
-}
-
-function HistoryTable({ events }: { events: CapitalGainsEvent[] }) {
-  const { t } = useTranslation();
-
-  // The table only passes the indexes of EVENT_COLS.
-  const colKey = (index: number): EventSortCol => EVENT_COLS[index].key;
-
-  const { sorted, sortBy, onSort } = useColumnSort(
-    events,
-    (a, b, index) => compareEvents(a, b, colKey(index)),
-    0, // default: date
-    'desc',
-  );
-
-  const eventColLabels = [
-    t('capitalGains.eventDate'),
-    t('capitalGains.ticker'),
-    t('capitalGains.productNameHistory'),
-    t('capitalGains.eventQtySold'),
-    t('capitalGains.eventCumpAtSell'),
-    t('capitalGains.eventSellPrice'),
-    t('capitalGains.realizedPV'),
-  ];
-
-  if (events.length === 0) {
-    return (
-      <div className="pt-empty">
-        {t('capitalGains.noDisposals')}
-      </div>
-    );
-  }
-
-  return (
-    <Table aria-label={t('capitalGains.historyTitle')} variant="compact">
-      <Thead>
-        <Tr>
-          {EVENT_COLS.map((_col, idx) => (
-            <Th key={idx} modifier="nowrap" sort={{ sortBy, onSort, columnIndex: idx }}>
-              {eventColLabels[idx]}
-            </Th>
-          ))}
-        </Tr>
-      </Thead>
-      <Tbody>
-        {sorted.map((ev, idx) => (
-          <Tr key={`${ev.date}-${ev.ticker}-${idx}`} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
-            <Td>{formatDate(ev.date)}</Td>
-            <Td><strong>{ev.ticker}</strong></Td>
-            <Td>{ev.product_name}</Td>
-            <Td>
-              {formatNumber(ev.qty_sold, { maximumFractionDigits: 4 })}
-            </Td>
-            <Td className="pt-cell-subtle">{formatEUR(ev.cump_at_sell)}</Td>
-            <Td>{formatEUR(ev.sell_price_eur)}</Td>
-            <Td><PvCell val={ev.realized_pv} /></Td>
-          </Tr>
-        ))}
-      </Tbody>
-    </Table>
-  );
-}
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
@@ -270,21 +25,7 @@ export default function CapitalGainsPage() {
 
   if (isError || !data) return renderErrorState(t('error.loadingCapitalGains'));
 
-  // Filter: show tickers with open position or with realized events
-  const visibleTickers = data.tickers.filter(
-    (t) => t.qty_held > 0 || t.realized_pv_total !== 0,
-  );
-
-  // Flatten all sell events, sorted by date DESC by default
-  const allEvents: CapitalGainsEvent[] = data.tickers.flatMap((t) => t.events);
-
-  // Earliest realized event date — shown as "depuis" on the KPI card
-  const earliestEventDate = allEvents.length > 0
-    ? allEvents.map((e) => e.date).sort()[0]
-    : null;
-
-  // Total cost basis for percentage on unrealized card
-  const totalCost = visibleTickers.reduce((sum, t) => sum + t.cost_basis_eur, 0);
+  const { visibleTickers, allEvents, earliestEventDate, totalCost } = summarizeCapitalGains(data);
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
@@ -293,7 +34,7 @@ export default function CapitalGainsPage() {
       </Title>
 
       {/* Section B — KPI cards (above table for quick overview) */}
-      <KpiCards
+      <CapitalGainsKpiCards
         totalUnrealized={data.total_unrealized_pv}
         totalRealized={data.total_realized_pv}
         totalCost={totalCost}
@@ -309,7 +50,7 @@ export default function CapitalGainsPage() {
               {t('capitalGains.noPositionsOrDisposals')}
             </div>
           ) : (
-            <SummaryTable tickers={visibleTickers} />
+            <CapitalGainsSummaryTable tickers={visibleTickers} />
           )}
         </CardBody>
       </Card>
@@ -318,7 +59,7 @@ export default function CapitalGainsPage() {
       <Card>
         <CardTitle>{t('capitalGains.historyTitle')}</CardTitle>
         <CardBody>
-          <HistoryTable events={allEvents} />
+          <DisposalHistoryTable events={allEvents} />
         </CardBody>
       </Card>
     </PageSection>

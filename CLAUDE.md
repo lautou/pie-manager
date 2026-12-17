@@ -724,7 +724,7 @@ const handleFresh = useCallback((name: string) => {
 
 ## React Query cache invalidation — scope to every affected screen, not just the triggering page
 
-**Witnessed bug:** assigning/removing a ticker from a pool (`AdminPage.tsx`'s `PoolManager`)
+**Witnessed bug:** assigning/removing a ticker from a pool (`pages/admin/PoolManager.tsx`)
 only refetched that page's own pool-products list. Holdings/Dashboard/Rebalancing
 (`useHoldings`/`useDashboard`) kept serving React Query's cached pre-assignment result (5-minute
 global `staleTime`, `main.tsx`), showing the ticker as "Non assigné" and Offensive+Defensive

@@ -5,7 +5,7 @@ default fee products.
 `app/api/routers/brokers.py` keeps parameter parsing, fetch-or-404, the transaction boundary
 (commit/refresh) and the response schema; everything that reads or writes the database lives
 here. The request schemas BrokerCreate/BrokerUpdate live here too, since the create and update
-logic consume them (same reason as transaction_service.py's TransactionCreate)."""
+logic consume them (same reason as TransactionCreate in transaction_schemas.py)."""
 from __future__ import annotations
 
 from typing import Optional

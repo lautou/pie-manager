@@ -149,8 +149,8 @@ the validation rules in `resolve_row`.
 - A non-`.xlsx` upload (wrong file, corrupted file) raises `zipfile.BadZipFile`/
   `openpyxl.utils.exceptions.InvalidFileException` — neither is a `ValueError` subclass, so a
   bare `except ValueError` around the parse call let it escape as a raw 500.
-  `parse_uploaded_workbook` now catches these explicitly and re-raises `ValueError` with a
-  clean message.
+  `parse_uploaded_workbook` now catches these explicitly and raises `ApiError(400,
+  "import.unreadable_file")` with a clean message.
 - A blank Portefeuille/Compte/Devise cell reads as Python `None`; interpolating it directly
   into an error message produced the literal text `Portefeuille 'None' introuvable`. Fixed
   with a `_display()` helper rendering `(vide)` instead.

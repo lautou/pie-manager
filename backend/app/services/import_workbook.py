@@ -29,7 +29,7 @@ def parse_uploaded_workbook(file_bytes: bytes) -> list[dict]:
     sheet's own header row (not TRANSACTION_COLUMNS) — a renamed header degrades to "value
     missing" errors per row rather than crashing, since resolve_row only ever does raw.get(...).
 
-    Raises ValueError (never a raw openpyxl/zipfile exception) for any file the router should
+    Raises ApiError(400) (never a raw openpyxl/zipfile exception) for any file the router should
     report as a clean 400 — a non-.xlsx upload (wrong file type, corrupted file, plain text)
     fails inside openpyxl with zipfile.BadZipFile or InvalidFileException, neither of which is
     a ValueError subclass; both are normalized here into one user-facing error message.

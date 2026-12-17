@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Current-year realized PV for the tax return (CTO accounts only), and the loss-harvesting
-candidates: held CTO positions sitting at an unrealized loss right now.
+"""Current-year realized PV for the tax return (CTO accounts only), the loss-harvesting
+candidates (held CTO positions sitting at an unrealized loss right now), and the CRUD of the
+carry-forward losses (moins-values reportables) behind the fiscal router.
 
 Forex positions (any XXXEUR=X ticker, see cash_service.is_forex_ticker) are excluded:
 movable property, a different tax regime.
@@ -13,10 +14,49 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.broker import Broker
+from app.models.fiscal import FiscalCarryForward
 from app.models.portfolio_account import PortfolioAccount
 from app.services.cash_service import is_forex_ticker
 from app.services.price_service import get_latest_price_rows, get_spot_rates, to_eur, r2
 from app.services.pv_service import PortfolioCapitalGains, compute_capital_gains_by_account
+
+
+# ── Carry-forward losses (moins-values reportables) ───────────────────────────
+
+
+async def list_carry_forwards(db: AsyncSession, portfolio_id: int) -> list[FiscalCarryForward]:
+    """A portfolio's carry-forward entries, most recent tax year first."""
+    result = await db.execute(
+        select(FiscalCarryForward)
+        .where(FiscalCarryForward.portfolio_id == portfolio_id)
+        .order_by(FiscalCarryForward.tax_year.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def get_carry_forward(db: AsyncSession, entry_id: int) -> FiscalCarryForward | None:
+    return await db.get(FiscalCarryForward, entry_id)
+
+
+def create_carry_forward(
+    db: AsyncSession, portfolio_id: int, tax_year: int, amount_eur: float,
+) -> FiscalCarryForward:
+    """Add an entry without flushing: the one-entry-per-portfolio-and-year constraint fires at
+    the caller's commit, where the router turns its IntegrityError into a 400."""
+    entry = FiscalCarryForward(portfolio_id=portfolio_id, tax_year=tax_year, amount_eur=amount_eur)
+    db.add(entry)
+    return entry
+
+
+def update_carry_forward(entry: FiscalCarryForward, amount_eur: float) -> None:
+    entry.amount_eur = amount_eur
+
+
+async def delete_carry_forward(db: AsyncSession, entry: FiscalCarryForward) -> None:
+    await db.delete(entry)
+
+
+# ── Current-year realized PV and loss harvesting ──────────────────────────────
 
 
 async def get_loss_harvesting_candidates(

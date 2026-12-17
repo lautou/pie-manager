@@ -2,15 +2,14 @@
 from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import datetime
 
 from app.core.database import get_db
-from app.models import Pool, PoolProduct
+from app.models import Pool
+from app.services import pool_service
 from app.services.etf_holdings_service import compute_pool_lookthrough
-from app.api.deps import get_or_404
 from app.core.errors import api_error
 
 router = APIRouter(tags=["pools"])
@@ -74,19 +73,24 @@ class PoolAllocationOut(BaseModel):
     holdings_updated_at: Optional[datetime] = None
 
 
+async def _get_pool_or_404(db: AsyncSession, pool_id: int) -> Pool:
+    pool = await pool_service.get_pool(db, pool_id)
+    if pool is None:
+        raise api_error(404, "pool.not_found", "Pool not found")
+    return pool
+
+
 @router.get("/", response_model=list[PoolOut])
 async def list_pools(
     portfolio_id: int = Query(...),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(select(Pool).where(Pool.portfolio_id == portfolio_id))
-    return result.scalars().all()
+    return await pool_service.list_pools(db, portfolio_id)
 
 
 @router.post("/", response_model=PoolOut, status_code=201)
 async def create_pool(body: PoolCreate, db: AsyncSession = Depends(get_db)):
-    pool = Pool(**body.model_dump())
-    db.add(pool)
+    pool = pool_service.create_pool(db, body.model_dump())
     await db.commit()
     await db.refresh(pool)
     return pool
@@ -98,9 +102,8 @@ async def update_pool(
     body: PoolUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    pool = await get_or_404(db, Pool.id, pool_id, "pool.not_found", "Pool not found")
-    for field, value in body.model_dump(exclude_unset=True).items():
-        setattr(pool, field, value)
+    pool = await _get_pool_or_404(db, pool_id)
+    pool_service.update_pool(pool, body.model_dump(exclude_unset=True))
     await db.commit()
     await db.refresh(pool)
     return pool
@@ -108,17 +111,14 @@ async def update_pool(
 
 @router.delete("/{pool_id}", status_code=204)
 async def delete_pool(pool_id: int, db: AsyncSession = Depends(get_db)):
-    pool = await get_or_404(db, Pool.id, pool_id, "pool.not_found", "Pool not found")
-    await db.delete(pool)
+    pool = await _get_pool_or_404(db, pool_id)
+    await pool_service.delete_pool(db, pool)
     await db.commit()
 
 
 @router.get("/{pool_id}/products", response_model=list[PoolProductOut])
 async def list_pool_products(pool_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(PoolProduct).where(PoolProduct.pool_id == pool_id)
-    )
-    return result.scalars().all()
+    return await pool_service.list_pool_products(db, pool_id)
 
 
 @router.get("/{pool_id}/allocation", response_model=PoolAllocationOut)
@@ -144,22 +144,8 @@ async def add_product_to_pool(
     body: PoolProductAdd,
     db: AsyncSession = Depends(get_db),
 ):
-    pool = await get_or_404(db, Pool.id, pool_id, "pool.not_found", "Pool not found")
-
-    # Rule: a ticker can belong to at most one pool (per portfolio)
-    any_pool = await db.execute(
-        select(PoolProduct)
-        .join(Pool, Pool.id == PoolProduct.pool_id)
-        .where(PoolProduct.ticker == body.ticker, Pool.portfolio_id == pool.portfolio_id)
-    )
-    if any_pool.scalar_one_or_none():
-        raise api_error(
-            409, "pool.ticker_taken",
-            "Ticker '{ticker}' is already assigned to another pool in this portfolio", ticker=body.ticker,
-        )
-
-    pp = PoolProduct(pool_id=pool_id, ticker=body.ticker)
-    db.add(pp)
+    pool = await _get_pool_or_404(db, pool_id)
+    pp = await pool_service.add_ticker_to_pool(db, pool, body.ticker)
     await db.commit()
     await db.refresh(pp)
     return pp
@@ -171,13 +157,8 @@ async def remove_product_from_pool(
     ticker: str,
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(PoolProduct).where(
-            PoolProduct.pool_id == pool_id, PoolProduct.ticker == ticker
-        )
-    )
-    pp = result.scalar_one_or_none()
+    pp = await pool_service.get_pool_product(db, pool_id, ticker)
     if not pp:
         raise api_error(404, "pool.ticker_not_in_pool", "Ticker not found in pool")
-    await db.delete(pp)
+    await pool_service.remove_pool_product(db, pp)
     await db.commit()

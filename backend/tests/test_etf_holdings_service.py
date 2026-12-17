@@ -436,8 +436,8 @@ async def test_compute_pool_lookthrough_merges_direct_stock_with_etf_holding(db_
     assert result["by_company"][-1]["key"] == OTHER_KEY
 
     by_sector = {e["key"]: e["value_eur"] for e in result["by_sector"]}
-    assert by_sector["energy"] == pytest.approx(800.0 * 0.9946 * (500 / 800) + 300.0, abs=1.0) \
-        or by_sector["energy"] > 700  # sanity: energy dominates regardless of exact float path
+    # 500 * 0.9946 (via STN.PA) + 300 * 1.0 (direct) = 497.30 + 300
+    assert by_sector["energy"] == pytest.approx(797.30, abs=0.01)
 
 
 @pytest.mark.asyncio

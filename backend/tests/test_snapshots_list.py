@@ -52,7 +52,7 @@ async def test_daily_with_pools_date_from_filter(client, db_session):
 async def test_daily_with_pools_deduplicates_pool_snapshots(client, db_session):
     """
     If two DailyPoolSnapshot rows exist for the same pool on the same day,
-    only the first is kept (line 140: continue branch).
+    only the first is kept.
     """
     uid, _, _, pool_id = await snapshot_setup(db_session)
     snap = DailySnapshot(portfolio_id=uid, date=date(2025, 7, 1), total_eur=12_000,
@@ -98,7 +98,7 @@ async def test_daily_with_pools_date_from_no_results(client, db_session):
 @pytest.mark.asyncio
 async def test_daily_with_pools_inactive_pool_not_in_dict(client, db_session):
     """
-    Lines 140-148: `if pool:` check — pool_snapshot for a pool that is inactive
+    `if pool:` check — pool_snapshot for a pool that is inactive
     (not in the active pools dict from the query) should be skipped gracefully.
     An inactive pool exists in DB but is not fetched → pool lookup returns None.
     """
@@ -134,7 +134,7 @@ async def test_daily_with_pools_inactive_pool_not_in_dict(client, db_session):
 @pytest.mark.asyncio
 async def test_daily_with_pools_multiple_dates_ordered(client, db_session):
     """
-    Lines 125-127: results are sorted ascending by date after dedup.
+    Results are sorted ascending by date after dedup.
     Multiple snapshots on different dates → returned in ascending order.
     """
     uid, _, _, pool_id = await snapshot_setup(db_session)
@@ -157,9 +157,9 @@ async def test_daily_with_pools_multiple_dates_ordered(client, db_session):
 @pytest.mark.asyncio
 async def test_daily_with_pools_dedup_keeps_higher_id_snapshot(client, db_session):
     """
-    Branch 125->124: `if snap.date not in seen or snap.id > seen[snap.date].id`
+    `if snap.date not in seen or snap.id > seen[snap.date].id`
     The FALSE branch fires when a date already has a higher-id entry and the new
-    snapshot has a lower id — the new snapshot is skipped (branch 125->124).
+    snapshot has a lower id — the new snapshot is skipped.
 
     We return [snap_high, snap_low]: snap_high is stored first, then snap_low is
     encountered with the same date but lower id → condition is False → skip.
@@ -179,7 +179,7 @@ async def test_daily_with_pools_dedup_keeps_higher_id_snapshot(client, db_sessio
     snap_high.pool_snapshots = []
 
     # Return snap_high FIRST then snap_low: snap_high is stored, then snap_low is
-    # skipped because 1001 < 1002 (False branch 125->124)
+    # skipped because 1001 < 1002
     mock_result = MagicMock()
     mock_result.scalars.return_value.all.return_value = [snap_high, snap_low]
 
@@ -218,7 +218,8 @@ async def test_list_daily_snapshots_basic(client, db_session):
 
     r = await client.get("/api/snapshots/daily", params={"portfolio_id": uid})
     assert r.status_code == 200
-    assert len(r.json()) >= 1
+    (snap,) = r.json()
+    assert (snap["date"], snap["total_eur"]) == ("2025-03-03", pytest.approx(9_000))
 
 
 @pytest.mark.asyncio
@@ -250,7 +251,7 @@ async def test_list_daily_snapshots_date_to(client, db_session):
 @pytest.mark.asyncio
 async def test_list_daily_snapshots_both_filters(client, db_session):
     """
-    Both date_from and date_to together filter correctly (lines 167-171).
+    Both date_from and date_to together filter correctly.
     """
     uid, _, _, pool_id = await snapshot_setup(db_session)
     await add_daily(db_session, uid, pool_id, date(2024, 1, 2), 5_000)
@@ -272,7 +273,7 @@ async def test_list_daily_snapshots_both_filters(client, db_session):
 @pytest.mark.asyncio
 async def test_list_daily_snapshots_no_filters(client, db_session):
     """
-    GET /api/snapshots/daily without date filters returns all rows for portfolio (line 166).
+    GET /api/snapshots/daily without date filters returns all rows for portfolio.
     """
     uid, _, _, pool_id = await snapshot_setup(db_session)
     await add_daily(db_session, uid, pool_id, date(2023, 1, 2), 4_000)
@@ -321,8 +322,7 @@ async def test_list_monthly_snapshots_empty(client, db_session):
 @pytest.mark.asyncio
 async def test_list_monthly_snapshots_ordered_desc(client, db_session):
     """
-    Monthly snapshots returned newest first (line 183: order_by desc).
-    Tests line 186 return path.
+    Monthly snapshots returned newest first.
     """
     uid, _, _, _ = await snapshot_setup(db_session)
     await add_monthly_snapshot(db_session, uid, date(2024, 12, 31), 9_000, 95.0)
@@ -387,7 +387,7 @@ async def test_create_monthly_snapshot_no_daily_returns_422(client, db_session):
 @pytest.mark.asyncio
 async def test_create_monthly_snapshot_wrong_portfolio(client, db_session):
     """
-    Lines 472-476: POST /api/snapshots/monthly with a portfolio_id that has
+    POST /api/snapshots/monthly with a portfolio_id that has
     a snapshot from a later date than provided date → 422 (compute raises ValueError).
     """
     uid, _, _, pool_id = await snapshot_setup(db_session)

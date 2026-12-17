@@ -139,7 +139,7 @@ async def test_delete_portfolio_not_found(client):
 
 
 # ---------------------------------------------------------------------------
-# Additional coverage: DELETE with cascading data (lines 82-95)
+# DELETE with cascading data
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -147,7 +147,6 @@ async def test_delete_portfolio_cascades_all_relations(client, db_session):
     """
     DELETE /{portfolio_id} runs cascade-delete text() statements for:
       daily_snapshots, monthly_snapshots, transactions, pool_products, pools, accounts.
-    Lines 82-95.
     """
     from datetime import date as date_cls
     from app.models.portfolio import Portfolio
@@ -212,7 +211,7 @@ async def test_delete_portfolio_cascades_all_relations(client, db_session):
 
 @pytest.mark.asyncio
 async def test_rename_portfolio_strips_whitespace(client):
-    """PUT name with spaces → stripped (line 69)."""
+    """PUT name with spaces → stripped."""
     pid = (await client.post("/api/portfolios/", json={"name": "OldWithSpaces"})).json()["id"]
     r = await client.put(f"/api/portfolios/{pid}", json={"name": "  NewName  "})
     assert r.status_code == 200

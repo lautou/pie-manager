@@ -314,19 +314,17 @@ async def test_fractional_siblings_get_balance_eur(client, db_session):
     assert r.status_code == 201
     parent_id = r.json()["id"]
 
-    # Parent should have balance_eur (because a prior transaction exists)
+    # Parent has a balance_eur (a prior transaction exists): 5000 - 28 x 127.90
     parent = (await db_session.execute(select(TxModel).where(TxModel.id == parent_id))).scalar_one()
-    assert parent.balance_eur is not None
+    assert parent.balance_eur == pytest.approx(1418.80, abs=0.01)
 
     # Sibling should also have balance_eur calculated
     siblings = (await db_session.execute(
         select(TxModel).where(TxModel.fractional_parent_id == parent_id)
     )).scalars().all()
     assert len(siblings) == 1
-    assert siblings[0].balance_eur is not None
-    # Sibling balance = parent balance + sibling total_amount_eur
-    expected_sibling_balance = round(parent.balance_eur + siblings[0].total_amount_eur, 2)
-    assert siblings[0].balance_eur == expected_sibling_balance
+    # Sibling balance = parent balance + sibling total_amount_eur: 1418.80 - 22 x 128.18
+    assert siblings[0].balance_eur == pytest.approx(-1401.16, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -378,8 +376,9 @@ async def test_fractional_sibling_non_eur_no_balance_currency(client, db_session
         select(TxModel).where(TxModel.fractional_parent_id == parent_id)
     )).scalars().all()
     assert len(siblings) == 1
-    # Non-EUR: balance_eur set, balance_currency = None
-    assert siblings[0].balance_eur is not None
+    # Non-EUR: balance_eur chained in EUR (10000 - 9000 parent - 500 x 1510 x 0.006),
+    # balance_currency = None
+    assert siblings[0].balance_eur == pytest.approx(-3530.0, abs=0.01)
     assert siblings[0].balance_currency is None
 
 
@@ -429,7 +428,7 @@ async def test_auto_frais_get_balance_eur(client, db_session):
 
     # Parent should have balance_eur
     parent = (await db_session.execute(select(TxModel).where(TxModel.id == parent_id))).scalar_one()
-    assert parent.balance_eur is not None  # 5000 - 1000 = 4000
+    assert parent.balance_eur == pytest.approx(4000.0)  # 5000 - 1000
 
     # Auto-created Frais should also have balance_eur
     frais_list = (await db_session.execute(
@@ -437,9 +436,8 @@ async def test_auto_frais_get_balance_eur(client, db_session):
     )).scalars().all()
     assert len(frais_list) == 1
     frais = frais_list[0]
-    assert frais.balance_eur is not None
     # balance = parent.balance_eur - 3
-    assert frais.balance_eur == pytest.approx(parent.balance_eur - 3.0, abs=0.01)
+    assert frais.balance_eur == pytest.approx(3997.0, abs=0.01)
     assert frais.balance_currency == frais.balance_eur
 
 

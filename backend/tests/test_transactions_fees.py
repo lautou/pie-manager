@@ -426,8 +426,6 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     )
     frais = res.scalars().all()
     assert len(frais) == 2
-    for f in frais:
-        assert f.balance_eur is not None, f"Frais {f.ticker} ({f.total_amount_eur}€) has no balance_eur"
     # courtage (0.80) applied first: 3.27 - 0.80 = 2.47; then ttf (0.99): 2.47 - 0.99 = 1.48
     assert frais[0].balance_eur == pytest.approx(2.47, abs=0.01)
     assert frais[1].balance_eur == pytest.approx(1.48, abs=0.01)

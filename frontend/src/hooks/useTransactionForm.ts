@@ -31,6 +31,11 @@ import {
 export type { ExecutionRow, FormState } from '../utils/transactionFormRules';
 export { emptyForm, defaultExecRow } from '../utils/transactionFormRules';
 
+// One shared empty list while this month's transactions load. A `= []` default would be a new
+// array on every render, re-triggering the withdrawal and FX fee auto-fills each time and
+// overwriting a fee the user types before the data arrives.
+const NOT_LOADED: Transaction[] = [];
+
 // All non-JSX state, effects, and handlers backing TransactionModal
 // (frontend/src/pages/transactions/TransactionModal.tsx) — extracted so the modal's own
 // function only deals with markup, not the form logic driving it. The business rules each
@@ -168,7 +173,7 @@ export function useTransactionForm(
   // (the broker counts withdrawals, whatever their currency; decision 21 of issue #186).
   const currentMonthStart = localDateStr().slice(0, 7) + '-01';
   const isRetrait = form.type === DEPOSIT_WITHDRAWAL_TYPE && direction === 'withdrawal';
-  const { data: monthAccountTxs = [] } = useTransactions(
+  const { data: monthAccountTxs = NOT_LOADED } = useTransactions(
     portfolioId,
     { account_id: form.account_id ? Number(form.account_id) : undefined, date_from: currentMonthStart },
     { enabled: isRetrait && !!form.account_id }
@@ -178,8 +183,8 @@ export function useTransactionForm(
   // Auto-fill retrait fee when conditions change
   // Never in edit mode: a recorded fee is what the broker charged, and this month's
   // withdrawal count says nothing about an older withdrawal.
-  // Triggers: the withdrawal flag, the account id, this month's withdrawals (async data; a
-  // fresh [] on every render until they load) and the selected account object (a new object
+  // Triggers: the withdrawal flag, the account id, this month's withdrawals (async data; the
+  // shared NOT_LOADED list until they load) and the selected account object (a new object
   // whenever the accounts refetch). Reads edit mode and the wallets as they are then.
   const fillWithdrawalFee = useEffectEvent((
     isWithdrawal: boolean, accountId: string, monthCashMovements: Transaction[], broker: typeof selectedAccount,
@@ -203,7 +208,7 @@ export function useTransactionForm(
 
   // Generic monthly-limit FX: any account with monthly_free_eur set + forex ticker
   const isRevolutFX = isMonthlyLimitFx(selectedAccount, form.ticker);
-  const { data: monthFXTxs = [] } = useTransactions(
+  const { data: monthFXTxs = NOT_LOADED } = useTransactions(
     portfolioId,
     { account_id: form.account_id ? Number(form.account_id) : undefined,
       ticker: MONTHLY_LIMIT_FX_TICKER, date_from: currentMonthStart },
@@ -214,7 +219,7 @@ export function useTransactionForm(
   // Never in edit mode: re-saving must keep the recorded fee, and this month's FX volume
   // says nothing about an older conversion.
   // Triggers: the monthly-limit FX flag, the amount fields and this month's FX rows (async
-  // data; a fresh [] on every render until they load). Reads edit mode and the selected
+  // data; the shared NOT_LOADED list until they load). Reads edit mode and the selected
   // account as they are then: an accounts refetch alone never re-fills it.
   const fillMonthlyLimitFxFee = useEffectEvent((
     isMonthlyLimitFx: boolean, qty: number, unitPrice: number, exchangeRate: number, monthFxTxs: Transaction[],

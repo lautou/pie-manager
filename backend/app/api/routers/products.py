@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
@@ -46,7 +47,12 @@ async def list_products(
 @router.post("/", response_model=ProductOut, status_code=201)
 async def create_product(body: ProductCreate, db: AsyncSession = Depends(get_db)):
     product = product_service.create_product(db, body)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # The ticker is the primary key: a second product with it fails at commit.
+        await db.rollback()
+        raise api_error(409, "product.ticker_exists", "A product with ticker {ticker} already exists", ticker=body.ticker)
     await db.refresh(product)
     return product
 

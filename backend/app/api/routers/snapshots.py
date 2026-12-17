@@ -78,11 +78,7 @@ async def list_daily_with_pools(
 
     out = []
     for snap in snapshots:
-        # Deduplicate pool snapshots: keep latest value per pool
-        pool_latest: dict[int, float] = {}
-        for ps in snap.pool_snapshots:
-            if ps.pool_id not in pool_latest:
-                pool_latest[ps.pool_id] = ps.value_eur
+        # Deduplicate pool snapshots: keep the first (latest) value per pool
         pool_values = []
         seen_pools: set[int] = set()
         for ps in snap.pool_snapshots:

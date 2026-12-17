@@ -15,65 +15,35 @@ from app.core.errors import ApiError, api_error_handler
 from app.frontend import mount_frontend
 
 
+# PgQueuer entrypoints enqueued once at startup, in this order, so the UI doesn't wait for
+# each one's next scheduled run.
+STARTUP_JOBS = (
+    "fill_missing_snapshots",       # fill any missing daily snapshots
+    "refresh_prices_live",          # next scheduled run: up to 15 min away
+    "refresh_etf_holdings",         # up to a week away
+    "refresh_macro_indicators",     # up to a day away
+    "refresh_country_performance",  # up to a day away
+    "refresh_sector_performance",   # up to a day away
+    "refresh_equity_premium",       # up to a day away
+    "refresh_bond_performance",     # up to a day away
+)
+
+
+async def _enqueue_startup_job(get_pgq_queries, entrypoint: str) -> None:
+    """Enqueues one non-blocking startup job; a failure never blocks startup nor the others."""
+    try:
+        await get_pgq_queries().enqueue(entrypoint, payload=b"startup")
+    except Exception:
+        pass  # Don't block startup if the job queue is unavailable
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from app.core.pgq import close_pgq_pool, get_pgq_queries, init_pgq_pool
     await init_pgq_pool()  # never raises — see app/core/pgq.py
 
-    # On startup: fill any missing daily snapshots (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("fill_missing_snapshots", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
-
-    # On startup: refresh live prices immediately so the UI doesn't wait up
-    # to 15 min for the next scheduled PgQueuer run (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("refresh_prices_live", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
-
-    # On startup: refresh ETF holdings too, rather than waiting up to a week for
-    # the next scheduled PgQueuer run (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("refresh_etf_holdings", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
-
-    # On startup: refresh macro indicators too, rather than waiting up to a day for
-    # the next scheduled PgQueuer run (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("refresh_macro_indicators", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
-
-    # On startup: refresh the country performance leaderboard too, rather than waiting up
-    # to a day for the next scheduled PgQueuer run (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("refresh_country_performance", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
-
-    # On startup: refresh the sector performance chart too, rather than waiting up to a day
-    # for the next scheduled PgQueuer run (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("refresh_sector_performance", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
-
-    # On startup: refresh the equity risk premium chart too, rather than waiting up to a day
-    # for the next scheduled PgQueuer run (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("refresh_equity_premium", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
-
-    # On startup: refresh the sovereign bond performance chart too, rather than waiting up
-    # to a day for the next scheduled PgQueuer run (non-blocking task).
-    try:
-        await get_pgq_queries().enqueue("refresh_bond_performance", payload=b"startup")
-    except Exception:
-        pass  # Don't block startup if the job queue is unavailable
+    for entrypoint in STARTUP_JOBS:
+        await _enqueue_startup_job(get_pgq_queries, entrypoint)
 
     yield
     await close_pgq_pool()

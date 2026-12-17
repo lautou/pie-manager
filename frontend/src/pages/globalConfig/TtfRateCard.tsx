@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Card, CardBody, CardTitle } from '@patternfly/react-core';
 import { useSystemSetting, useSetSystemSetting } from '../../api/queries';
 import { extractApiErrorMessage } from '../../utils/errors';
+import './globalConfig.css';
 
 export default function TtfRateCard() {
   const { t } = useTranslation();
@@ -33,34 +34,33 @@ export default function TtfRateCard() {
   };
 
   return (
-    <Card style={{ maxWidth: 600, marginBottom: '1.5rem' }}>
+    <Card className="gc-ttf-card">
       <CardTitle>📊 {t('configGenerale.ttfCard.title')}</CardTitle>
       <CardBody>
-        <p style={{ fontSize: '0.85rem', color: '#6A6E73', marginBottom: '1rem' }}>
+        <p className="gc-section-desc">
           {t('configGenerale.ttfCard.description')}
         </p>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <div className="gc-ttf-row">
+          <div className="gc-ttf-field">
             <input
               type="number" min={0} max={5} step={0.01}
               value={ttfRate}
               onFocus={(e) => e.target.select()}
               onChange={(e) => setTtfRate(e.target.value)}
-              style={{ width: 80, padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
+              className="gc-ttf-input"
             />
-            <span style={{ fontSize: '0.9rem', color: '#6A6E73' }}>%</span>
+            <span className="gc-ttf-unit">%</span>
           </div>
           <button
             onClick={saveTTF}
             disabled={setSettingMutation.isPending}
-            style={{ padding: '6px 16px', background: '#0066CC', color: 'white', border: 'none',
-              borderRadius: 4, cursor: 'pointer', fontSize: '0.9rem' }}
+            className="gc-primary-btn gc-ttf-save"
           >
             {setSettingMutation.isPending ? `${t('common.save')}…` : ttfSaved ? `✓ ${t('common.save')}` : t('common.save')}
           </button>
         </div>
-        {ttfError && <Alert variant="danger" isInline title={t('error.saveFailed')} style={{ marginTop: '0.75rem' }}>{ttfError}</Alert>}
-        <p style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.5rem' }}>
+        {ttfError && <Alert variant="danger" isInline title={t('error.saveFailed')} className="gc-alert-above">{ttfError}</Alert>}
+        <p className="gc-ttf-note">
           {t('configGenerale.ttfCard.current')}
         </p>
       </CardBody>

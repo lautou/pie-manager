@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardBody, CardTitle, Content, ContentVariants } from '@patternfly/react-core';
 import { ChartDonut, ChartThemeColor } from '@patternfly/react-charts/victory';
-import { Treemap, ResponsiveContainer } from 'recharts';
+import { Treemap, ResponsiveContainer, type TreemapNode as RechartsTreemapNode } from 'recharts';
 import { formatEUR } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
 import { buildDonutData, getPoolColor, poolNameFromDonutLabel, type TreemapNode } from './dashboard.utils';
 import TreemapContent from './TreemapContent';
+import './dashboard.css';
 
 /** Donut of the active pools' allocation; clicking a slice selects its pool. */
 export function StrategyDonutCard({
@@ -20,9 +22,9 @@ export function StrategyDonutCard({
   const donutData = buildDonutData(activePools);
   const donutColors = activePools.map((p) => getPoolColor(p.name, activePools));
   return (
-    <Card style={{ height: 320 }}>
+    <Card className="dash-chart-card">
       <CardTitle>{t('dashboard.allocationByStrategy')}</CardTitle>
-      <CardBody style={{ display: 'flex', justifyContent: 'center' }}>
+      <CardBody className="dash-donut-body">
         <ChartDonut
           data={donutData}
           colorScale={donutColors}
@@ -58,6 +60,14 @@ export function StrategyDonutCard({
   );
 }
 
+/**
+ * recharts types a cell's extra data fields (pool, poolColor, pct, see TreemapNode's index
+ * signature) as `unknown`; our treemap data always carries them with TreemapContent's types.
+ */
+function renderTreemapCell(node: RechartsTreemapNode) {
+  return <TreemapContent {...(node as ComponentProps<typeof TreemapContent>)} />;
+}
+
 /** Treemap of asset weights grouped by pool; clicking an asset selects its ticker. */
 export function AssetTreemapCard({
   treemapData,
@@ -68,9 +78,9 @@ export function AssetTreemapCard({
 }) {
   const { t } = useTranslation();
   return (
-    <Card style={{ height: 320 }}>
+    <Card className="dash-chart-card">
       <CardTitle>{t('dashboard.assetWeightByPool')}</CardTitle>
-      <CardBody style={{ paddingTop: 4 }}>
+      <CardBody className="dash-treemap-body">
         {treemapData.length === 0 ? (
           <Content>
             <Content component={ContentVariants.p}>{t('common.loading')}</Content>
@@ -81,9 +91,8 @@ export function AssetTreemapCard({
               data={treemapData}
               dataKey="value"
               aspectRatio={4 / 3}
-              content={TreemapContent as any}
+              content={renderTreemapCell}
               onClick={(data: { depth?: number; name?: string }) => {
-                /* v8 ignore next -- @preserve */
                 if (data.depth === 2 && data.name) onSelectTicker(data.name);
               }}
             />

@@ -35,10 +35,11 @@ vi.mock('react-router-dom', () => ({
   Outlet: () => null,
 }));
 
+// Portfolios returned by usePortfolios; a test may list several to check the switcher.
+let mockPortfolioList = [makePortfolio({ name: 'Portfolio 1' })];
+
 // Capture FormSelect onChange to test portfolio switching
 let capturedFormSelectOnChange: ((e: any, val: string) => void) | null = null;
-// Capture "Gérer les portefeuilles" button onClick
-let capturedGererPortefeuilles: (() => void) | null = null;
 
 /** Temporarily overrides window.innerWidth for a narrow/wide-viewport test, restoring it after. */
 function withWindowWidth(px: number, run: () => void) {
@@ -58,11 +59,7 @@ const SIDEBAR_OPEN_TRANSFORM = /^translateX\(0(px)?\)$/;
 // Mock PatternFly — use shared stubs, override Button and FormSelect to capture callbacks
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
-  // Capture "Gérer les portefeuilles" (link) button's onClick handler
-  Button: ({ children, onClick, variant }: any) => {
-    if (variant === 'link') capturedGererPortefeuilles = onClick;
-    return <button onClick={onClick}>{children}</button>;
-  },
+  Button: ({ children, onClick }: any) => <button onClick={onClick}>{children}</button>,
   // Capture FormSelect onChange to test portfolio switching. Every portfolio-scoped
   // page renders at once under this test's flattened Routes/Route mocks (no path
   // matching), so more than one FormSelect can mount simultaneously (e.g.
@@ -71,7 +68,7 @@ vi.mock('@patternfly/react-core', () => ({
   // happens to mount last.
   FormSelect: ({ children, onChange, value, className }: any) => {
     if (className === 'portfolio-switcher-select') capturedFormSelectOnChange = onChange;
-    return <select value={value} onChange={(e: any) => onChange?.(e, e.target.value)}>{children}</select>;
+    return <select className={className} value={value} onChange={(e: any) => onChange?.(e, e.target.value)}>{children}</select>;
   },
   FormSelectOption: ({ value, label }: any) => <option value={value}>{label}</option>,
 }));
@@ -81,7 +78,7 @@ vi.mock('@patternfly/react-icons', () => pfIconStubs);
 // Mock API queries
 vi.mock('./api/queries', async () => (await import('../tests/utils/queries-mock')).withMutationHooks({
   useAppVersion: () => mockUseQuery(),
-  usePortfolios: () => queryResult([makePortfolio({ name: 'Portfolio 1' })]),
+  usePortfolios: () => queryResult(mockPortfolioList),
   useCreatePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useRenamePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeletePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -249,79 +246,87 @@ describe('App', () => {
     vi.clearAllMocks();
     shouldThrow = false;
     capturedFormSelectOnChange = null;
-    capturedGererPortefeuilles = null;
+    mockPortfolioList = [makePortfolio({ name: 'Portfolio 1' })];
     mockNavigate.mockReset();
     mockUseQuery.mockReturnValue(queryResult(undefined));
     mockUseGitHubUpdateStatus.mockReturnValue({ data: { status: 'up_to_date', current_version: '0.1.0', latest_version: '0.1.0', release_url: null, checked_at: null, error: null } });
     mockUseSearchParams.mockReturnValue([new URLSearchParams(), () => {}]);
   });
 
-  it('renders without crashing', () => {
-    const { container } = render(<App />);
-    expect(container).toBeInTheDocument();
+  it('renders every page element and redirects / and unknown portfolio paths', () => {
+    const { getByTestId, getAllByTestId } = render(<App />);
+    for (const id of [
+      'portfolio-select-page', 'dashboard-page', 'positions-page', 'rebalancing-page',
+      'transactions-page', 'performance-page', 'manual-price-page', 'synthese-page',
+      'pv-page', 'fiscalite-page', 'admin-page', 'indicators-page', 'system-admin-page',
+    ]) {
+      expect(getByTestId(id)).toBeInTheDocument();
+    }
+    expect(getAllByTestId('navigate').map(n => n.getAttribute('data-to')))
+      .toEqual(['/portfolios', '/portfolio/1/dashboard']);
   });
 
-  it('AppVersion renders version span when useAppVersion returns version data', () => {
+  it('shows the backend version in every masthead once it is known', () => {
     mockUseQuery.mockReturnValue(queryResult({ version: '0.4.0' }));
     render(<App />);
-    // The AppVersion component should render "v0.4.0" in the header
-    expect(document.body.textContent).toContain('v0.4.0');
+    const versions = Array.from(document.querySelectorAll('.cmn-app-version'), el => el.textContent);
+    // Root, portfolio and the three global layouts all render under the flattened route mock.
+    expect(versions).toEqual(['v0.4.0', 'v0.4.0', 'v0.4.0', 'v0.4.0', 'v0.4.0']);
   });
 
-  it('renders portfolio selector with Portfolio 1 option', () => {
+  it('shows no version before the backend reports one', () => {
     render(<App />);
-    // The FormSelectOption for Portfolio 1 should appear (from the usePortfolios mock)
-    expect(document.body.textContent).toContain('Portfolio 1');
+    expect(document.querySelector('.cmn-app-version')).toBeNull();
   });
 
-  it('FormSelect onChange navigates when value changes', () => {
+  it('lists the portfolios in the switcher with the current one selected', () => {
+    mockPortfolioList = [makePortfolio({ id: 2, name: 'Portfolio 2' }), makePortfolio({ id: 1, name: 'Portfolio 1' })];
     render(<App />);
-    // Fire the FormSelect onChange with a different portfolio ID
-    if (capturedFormSelectOnChange) {
-      capturedFormSelectOnChange({} as any, '2');
-      // Navigation to portfolio 2 should have been called
-      expect(mockNavigate).toHaveBeenCalledWith('/portfolio/2/dashboard');
-    }
+    const switcher = document.querySelector('select.portfolio-switcher-select') as HTMLSelectElement;
+    expect(Array.from(switcher.options, o => [o.value, o.textContent])).toEqual([['2', 'Portfolio 2'], ['1', 'Portfolio 1']]);
+    expect(switcher.value).toBe('1');
   });
 
-  it('FormSelect onChange does NOT navigate when value is same as current portfolioId (branch)', () => {
+  it('switching to another portfolio navigates to its dashboard', () => {
     render(<App />);
-    // portfolioId from useParams is '1' — same value should be a no-op
-    if (capturedFormSelectOnChange) {
-      capturedFormSelectOnChange({} as any, '1');
-      expect(mockNavigate).not.toHaveBeenCalled();
-    }
+    expect(capturedFormSelectOnChange).not.toBeNull();
+    capturedFormSelectOnChange!({} as any, '2');
+    expect(mockNavigate).toHaveBeenCalledWith('/portfolio/2/dashboard');
+  });
+
+  it('picking the current portfolio again does not navigate', () => {
+    render(<App />);
+    expect(capturedFormSelectOnChange).not.toBeNull();
+    capturedFormSelectOnChange!({} as any, '1');
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it('Gérer les portefeuilles button navigates to /portfolios', () => {
-    render(<App />);
-    if (capturedGererPortefeuilles) {
-      capturedGererPortefeuilles();
-      expect(mockNavigate).toHaveBeenCalledWith('/portfolios');
-    }
+    const { getByRole } = render(<App />);
+    fireEvent.click(getByRole('button', { name: 'Gérer les portefeuilles' }));
+    expect(mockNavigate).toHaveBeenCalledWith('/portfolios');
   });
 
-  it('AppNav renders nav links for all sections', () => {
-    render(<App />);
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('Dashboard');
-    expect(body).toContain('Positions');
-    expect(body).toContain('Transactions');
-    expect(body).toContain('Performance');
-    expect(body).toContain('Plus-values');
-    expect(body).toContain('Fiscalité');
-  });
-
-  it('renders Administration système nav link', () => {
-    render(<App />);
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('Administration système');
-  });
-
-  it('renders Indicateurs macro nav link', () => {
-    render(<App />);
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('Indicateurs macro');
+  it('the sidebar links every portfolio page and the global pages with ?from=', () => {
+    const { getByTestId } = render(<App />);
+    const links = Array.from(getByTestId('sidebar').querySelectorAll('a'), a => [a.textContent, a.getAttribute('href')]);
+    expect(links).toEqual([
+      ['Dashboard', '/portfolio/1/dashboard'],
+      ['Positions', '/portfolio/1/positions'],
+      ['Rééquilibrage', '/portfolio/1/rebalancing'],
+      ['Comptes', '/portfolio/1/synthese'],
+      ['Transactions', '/portfolio/1/transactions'],
+      ['Import Excel', '/portfolio/1/import'],
+      ['Performance', '/portfolio/1/performance'],
+      ['Prix manuels', '/portfolio/1/prices'],
+      ['Plus-values', '/portfolio/1/pv'],
+      ['Fiscalité', '/portfolio/1/fiscalite'],
+      ['Contexte macro', '/portfolio/1/macro-context'],
+      ['Configuration portefeuille', '/portfolio/1/admin'],
+      ['Configuration générale', '/config?from=1'],
+      ['Indicateurs macro', '/indicators?from=1'],
+      ['Administration système', '/system?from=1'],
+    ]);
   });
 
   it('sidebar toggle shows/hides the sidebar via a direct inline style at narrow widths (issue #118)', async () => {
@@ -400,120 +405,66 @@ describe('App', () => {
     spy.mockRestore();
   });
 
-  it('ErrorBoundary Réessayer button resets error state', () => {
+  it('ErrorBoundary Réessayer button renders the page again once it stops crashing', () => {
     shouldThrow = true;
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { getByText } = render(<App />);
-    // Error UI is shown
-    expect(getByText('Réessayer')).toBeInTheDocument();
-    // Stop throwing so next render succeeds
+    const { getByText, queryByText, queryByTestId } = render(<App />);
+    expect(queryByTestId('rebalancing-page')).toBeNull();
     shouldThrow = false;
     fireEvent.click(getByText('Réessayer'));
-    // Error UI should be replaced by normal content
-    expect(document.body.textContent).not.toContain('Une erreur est survenue');
+    expect(queryByText('Une erreur est survenue')).toBeNull();
+    expect(queryByTestId('rebalancing-page')).toBeInTheDocument();
     spy.mockRestore();
-  });
-
-  it('shows update badge when status is update_available', () => {
-    // Re-mock useGitHubUpdateStatus to return update_available
-    vi.doMock('./api/queries', () => ({
-      usePortfolios: () => queryResult([makePortfolio({ name: 'Portfolio 1' })]),
-      useCreatePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useRenamePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useDeletePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useDashboard: () => queryResult(undefined),
-      useHoldings: () => queryResult(undefined),
-      useTransactions: () => queryResult([]),
-      useBrokers: () => queryResult([]),
-      useProducts: () => queryResult([]),
-      useCreateTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useUpdateTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useDeleteTransaction: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useAccountsSummary: () => queryResult(undefined),
-      useDailySnapshots: () => queryResult([]),
-      useMonthlySnapshots: () => queryResult([]),
-      useDailyWithPools: () => queryResult([]),
-      useTRI: () => queryResult(undefined),
-      useTWRR: () => queryResult(undefined),
-      useHoldingsAtDate: () => queryResult(undefined),
-      usePools: () => ({ data: [], refetch: vi.fn() }),
-      usePoolProducts: () => ({ data: [], refetch: vi.fn() }),
-      useCreatePrice: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false }),
-      usePrices: () => queryResult([]),
-      useCapitalGains: () => queryResult(undefined),
-      useFiscalCarryForwards: () => queryResult([]),
-      useCreateCarryForward: () => ({ mutateAsync: vi.fn(), isPending: false }),
-      useUpdateCarryForward: () => ({ mutate: vi.fn(), isPending: false }),
-      useDeleteCarryForward: () => ({ mutate: vi.fn(), isPending: false }),
-      useGitHubUpdateStatus: () => ({ data: { status: 'update_available', current_version: '0.1.0', latest_version: '0.2.0', release_url: 'https://github.com', checked_at: null, error: null } }),
-    }));
-
-    const { container } = render(<App />);
-    // Note: because vi.doMock doesn't re-run the module factory in the same render cycle,
-    // we at minimum verify the component renders without crashing.
-    expect(container).toBeInTheDocument();
-    // The badge is visible if the module mock is applied; just verify container renders
-    expect(document.body.textContent).toContain('Administration système');
   });
 });
 
-// ── App branch coverage: PortfolioLayout button handlers ─────────────────────
+// ── Global layout back button and update badge ──────────────────────────────
 
-describe('App — PortfolioLayout branch coverage', () => {
+describe('App — global back button and update badge', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     shouldThrow = false;
     capturedFormSelectOnChange = null;
-    capturedGererPortefeuilles = null;
+    mockPortfolioList = [makePortfolio({ name: 'Portfolio 1' })];
     mockNavigate.mockReset();
     mockUseQuery.mockReturnValue(queryResult(undefined));
     mockUseGitHubUpdateStatus.mockReturnValue({ data: { status: 'up_to_date', current_version: '0.1.0', latest_version: '0.1.0', release_url: null, checked_at: null, error: null } });
     mockUseSearchParams.mockReturnValue([new URLSearchParams(), () => {}]);
   });
 
-  it('Back button (← Retour) fires onMouseEnter/onMouseLeave and click handlers when no fromPortfolioId is set', () => {
-    // GlobalLayout renders the "← Retour" button for /config and /system routes
-    // Route mock renders ALL route elements, so GlobalLayout IS rendered
-    render(<App />);
-    // Find the Back button — text is '← Retour' (from t('app.back'))
-    const allButtons = document.body.querySelectorAll('button');
-    const retourBtn = Array.from(allButtons).find(b => b.textContent?.includes('← Retour'));
-    if (retourBtn) {
-      fireEvent.mouseEnter(retourBtn); // line 271
-      fireEvent.mouseLeave(retourBtn); // line 272
-      // Also click to test the onClick (line 262-264 - fromPortfolioId=null branch)
-      fireEvent.click(retourBtn);
-      expect(document.body.textContent).toContain('PIE Manager');
-    } else {
-      // Fallback: just verify the app renders
-      expect(document.body.textContent).toContain('PIE Manager');
-    }
+  it.each([
+    ['without ?from=, goes home', '', "Retour à l'accueil", '/'],
+    ['with ?from=1, goes back to that portfolio', 'from=1', 'Retour au portefeuille', '/portfolio/1/dashboard'],
+  ])('the global back button, %s', (_label, query, title, target) => {
+    mockUseSearchParams.mockReturnValue([new URLSearchParams(query), () => {}]);
+    const { getAllByRole } = render(<App />);
+    // Configuration, indicators and system pages each render their own GlobalLayout.
+    const backButtons = getAllByRole('button', { name: '← Retour' });
+    expect(backButtons).toHaveLength(3);
+    const back = backButtons[0];
+    expect(back).toHaveAttribute('title', title);
+    fireEvent.click(back);
+    expect(mockNavigate).toHaveBeenCalledWith(target);
   });
 
-  it('Back button navigates to the origin portfolio when fromPortfolioId is present', () => {
-    // useSearchParams returns URLSearchParams with 'from=1' → fromPortfolioId = '1'
-    mockUseSearchParams.mockReturnValue([new URLSearchParams('from=1'), () => {}]);
-    render(<App />);
-    // GlobalLayout renders with fromPortfolioId='1' → title attr and onClick use the true branch
-    const allButtons = document.body.querySelectorAll('button');
-    const retourBtn = Array.from(allButtons).find(b => b.textContent?.includes('← Retour'));
-    if (retourBtn) {
-      // Click navigates to /portfolio/1/dashboard (true branch of fromPortfolioId ?)
-      fireEvent.click(retourBtn);
-      expect(mockNavigate).toHaveBeenCalledWith('/portfolio/1/dashboard');
-    } else {
-      expect(document.body.textContent).toContain('PIE Manager');
-    }
+  it('the global back button highlights on hover and clears on leave', () => {
+    const { getAllByRole } = render(<App />);
+    const back = getAllByRole('button', { name: '← Retour' })[0];
+    fireEvent.mouseEnter(back);
+    expect(back.style.backgroundColor).toBe('rgba(255, 255, 255, 0.12)');
+    fireEvent.mouseLeave(back);
+    expect(back.style.backgroundColor).toBe('transparent');
   });
 
-  it('renders the update badge when a GitHub update is available', () => {
-    // Override useGitHubUpdateStatus to return update_available
+  it.each([
+    ['update_available', true],
+    ['up_to_date', false],
+  ])('the system admin link shows the update badge only when an update is available (%s)', (status, shown) => {
     mockUseGitHubUpdateStatus.mockReturnValue({
-      data: { status: 'update_available', current_version: '0.1.0', latest_version: '0.2.0', release_url: 'https://github.com', checked_at: null, error: null },
+      data: { status, current_version: '0.1.0', latest_version: '0.2.0', release_url: 'https://github.com', checked_at: null, error: null },
     });
-    render(<App />);
-    // hasUpdate = true → renders the red dot badge in AppNav
-    const badge = document.body.querySelector('[data-testid="update-badge"]');
-    expect(badge).toBeInTheDocument();
+    const { getByRole } = render(<App />);
+    const badge = getByRole('link', { name: 'Administration système' }).querySelector('[data-testid="update-badge"]');
+    expect(badge !== null).toBe(shown);
   });
 });

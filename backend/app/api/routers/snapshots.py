@@ -2,16 +2,19 @@
 from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import date
 
 from app.core.errors import api_error
 from app.core.database import get_db
-from app.models import DailySnapshot, MonthlySnapshot, Pool
 from app.services.price_service import r2
-from app.services.snapshot_service import dedupe_snapshots_by_date
+from app.services.snapshot_service import (
+    compute_monthly_snapshot,
+    list_daily_snapshots as load_daily_snapshots,
+    list_monthly_snapshots as load_monthly_snapshots,
+    load_daily_snapshots_with_pools,
+)
 from app.services.twrr_service import compute_twrr_report
 
 router = APIRouter(tags=["snapshots"])
@@ -71,36 +74,11 @@ async def list_daily_with_pools(
     db: AsyncSession = Depends(get_db),
 ):
     """Returns daily snapshots with per-pool breakdown, ordered ascending for charts."""
-    from sqlalchemy.orm import selectinload
-
-    # Fetch pools for this portfolio (name + strategy)
-    pools_result = await db.execute(
-        select(Pool).where(Pool.portfolio_id == portfolio_id, Pool.is_active == True)  # noqa: E712
-    )
-    pools = {p.id: p for p in pools_result.scalars().all()}
-
-    # Fetch daily snapshots + pool breakdown
-    stmt = (
-        select(DailySnapshot)
-        .where(DailySnapshot.portfolio_id == portfolio_id, DailySnapshot.total_eur > 0)
-        .options(selectinload(DailySnapshot.pool_snapshots))
-        .order_by(DailySnapshot.date.asc())
-    )
-    if date_from:
-        stmt = stmt.where(DailySnapshot.date >= date_from)
-
-    result = await db.execute(stmt)
-    all_snaps = result.scalars().all()
-
-    snapshots = dedupe_snapshots_by_date(all_snaps)
+    pools, snapshots = await load_daily_snapshots_with_pools(db, portfolio_id, date_from)
 
     out = []
     for snap in snapshots:
-        # Deduplicate pool snapshots: keep latest value per pool
-        pool_latest: dict[int, float] = {}
-        for ps in snap.pool_snapshots:
-            if ps.pool_id not in pool_latest:
-                pool_latest[ps.pool_id] = ps.value_eur
+        # Deduplicate pool snapshots: keep the first (latest) value per pool
         pool_values = []
         seen_pools: set[int] = set()
         for ps in snap.pool_snapshots:
@@ -132,14 +110,7 @@ async def list_daily_snapshots(
     date_to: Optional[date] = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(DailySnapshot).where(DailySnapshot.portfolio_id == portfolio_id)
-    if date_from:
-        stmt = stmt.where(DailySnapshot.date >= date_from)
-    if date_to:
-        stmt = stmt.where(DailySnapshot.date <= date_to)
-    stmt = stmt.order_by(DailySnapshot.date.desc())
-    result = await db.execute(stmt)
-    return result.scalars().all()
+    return await load_daily_snapshots(db, portfolio_id, date_from, date_to)
 
 
 @router.get("/monthly", response_model=list[MonthlySnapshotOut])
@@ -147,12 +118,7 @@ async def list_monthly_snapshots(
     portfolio_id: int = Query(...),
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(MonthlySnapshot)
-        .where(MonthlySnapshot.portfolio_id == portfolio_id)
-        .order_by(MonthlySnapshot.date.desc())
-    )
-    return result.scalars().all()
+    return await load_monthly_snapshots(db, portfolio_id)
 
 
 @router.get("/twrr")
@@ -170,8 +136,6 @@ async def create_monthly_snapshot(
     body: MonthlySnapshotCreate,
     db: AsyncSession = Depends(get_db),
 ):
-    from app.services.snapshot_service import compute_monthly_snapshot
-
     try:
         snapshot = await compute_monthly_snapshot(db, body.portfolio_id, body.date)
     except ValueError:

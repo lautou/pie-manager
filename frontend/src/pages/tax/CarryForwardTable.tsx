@@ -7,6 +7,7 @@ import type { FiscalCarryForward } from '../../types';
 import CarryForwardRow from './CarryForwardRow';
 import NewCarryForwardRow from './NewCarryForwardRow';
 import { buildAvailableYears } from './tax.utils';
+import './tax.css';
 
 /** The carry-forward losses table, with its "add a year" button and create row. */
 export default function CarryForwardTable({
@@ -63,7 +64,7 @@ export default function CarryForwardTable({
         <Button
           variant="secondary"
           onClick={() => setAddingNew(true)}
-          style={{ marginTop: '1rem' }}
+          className="tax-mt-1"
         >
           {t('taxation.addYear')}
         </Button>

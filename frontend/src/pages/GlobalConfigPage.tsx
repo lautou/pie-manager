@@ -14,6 +14,7 @@ import TtfRateCard from './globalConfig/TtfRateCard';
 import {
   BondCountryManager, EquityPremiumManager, MarketCountryManager, RegionManager, SectorManager,
 } from './globalConfig/UniverseManagers';
+import './globalConfig/globalConfig.css';
 
 export default function GlobalConfigPage() {
   const { t } = useTranslation();
@@ -39,13 +40,13 @@ export default function GlobalConfigPage() {
       {/* ── Indicateurs macro (régions + tickers communs) ── */}
       <ConfigSectionCard title={t('indicators.macroSectionTitle')} description={t('indicators.macroSectionDescription')}>
         <RegionManager />
-        <div style={{ fontWeight: 600, margin: '1.25rem 0 0.5rem' }}>{t('indicators.sharedTickersLabel')}</div>
+        <div className="gc-subheading">{t('indicators.sharedTickersLabel')}</div>
         <SettingField settingKey="macro.ticker.oil" label={t('indicators.tickerOil')} defaultValue="CL=F" />
         <SettingField settingKey="macro.ticker.oil.label" label={t('indicators.tickerOilLabel')} defaultValue={t('configGenerale.defaults.oilLabel')} />
         <SettingField settingKey="macro.ticker.gold" label={t('indicators.tickerGold')} defaultValue="GC=F" />
         <SettingField settingKey="macro.ticker.gold.label" label={t('indicators.tickerGoldLabel')} defaultValue={t('configGenerale.defaults.goldLabel')} />
         <SettingField settingKey="macro.ma_years" label={t('indicators.maYearsLabel')} defaultValue="7" type="number" />
-        <div style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: '0.5rem' }}>
+        <div className="gc-hint">
           {t('indicators.settingsHint')}
         </div>
       </ConfigSectionCard>
@@ -59,7 +60,7 @@ export default function GlobalConfigPage() {
       {/* ── Performance des actions (univers de pays) ── */}
       <ConfigSectionCard title={t('marketPerformance.sectionTitle')} description={t('marketPerformance.sectionDescription', { topN })}>
         <MarketCountryManager />
-        <div style={{ marginTop: '1.25rem' }}>
+        <div className="gc-setting-block">
           <SettingField settingKey="country_perf.top_n" label={t('marketPerformance.topNLabel')} defaultValue="15" type="number" />
         </div>
       </ConfigSectionCard>

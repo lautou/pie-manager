@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Direct tests of holdings_service and accounts_summary_service (the routers only map their
-output to response schemas; see test_dashboard_holdings.py and test_accounts_router.py)."""
+output to response schemas; see test_dashboard_holdings.py and test_accounts_summary.py)."""
 from datetime import date
 from types import SimpleNamespace
 
@@ -108,3 +108,45 @@ async def test_accounts_summary_skips_sold_out_positions(db_session):
     await db_session.flush()
     [summary] = await build_accounts_summary(db_session, s.pid)
     assert [p["ticker"] for p in summary["positions"]] == [s.etf]
+
+
+# ── Pure steps of build_accounts_summary ────────────────────────────────────
+
+def test_cash_balances_lists_every_declared_wallet():
+    from app.services.accounts_summary_service import _cash_balances
+    broker = SimpleNamespace(currency="EUR", cash_currencies=["USD"])
+    rows = _cash_balances(broker, {"EUR": 10.0}, {"USDEUR=X": 0.5})
+    assert rows == [
+        {"currency": "EUR", "balance": 10.0, "balance_eur": 10.0},
+        {"currency": "USD", "balance": 0.0, "balance_eur": 0.0},
+    ]
+
+
+def test_position_rows_skips_unheld_sorts_by_name_and_sums_values():
+    from app.services.accounts_summary_service import _position_rows
+    price = SimpleNamespace(price=2.0, currency="USD", date=date(2025, 1, 2), source="manual")
+    rows, total = _position_rows(
+        {"B": -3.0, "A": -1.0, "Z": 0.0},
+        {"B": ("beta", "Actif", "ETF"), "Z": ("zero", "Actif", "ETF")},
+        {"B": price},
+        {"USDEUR=X": 0.5},
+    )
+    assert [r["ticker"] for r in rows] == ["A", "B"]
+    assert rows[0] == {
+        "ticker": "A", "product_name": "A", "category": None, "instrument_type": None,
+        "quantity": 1.0, "last_price": 0.0, "last_price_date": None,
+        "last_price_source": "unknown", "value_eur": 0.0, "currency": "EUR",
+    }
+    assert rows[1]["value_eur"] == 3.0
+    assert total == 3.0
+
+
+def test_account_entry_totals():
+    from app.services.accounts_summary_service import _account_entry
+    broker = SimpleNamespace(id=7, name="B", currency="EUR")
+    cash = [{"currency": "EUR", "balance": 1.0, "balance_eur": 1.0}, {"currency": "USD", "balance": 2.0, "balance_eur": 1.0}]
+    entry = _account_entry(broker, cash, [], 2.004)
+    assert entry == {
+        "id": 7, "name": "B", "currency": "EUR", "cash_balance_eur": 2.0,
+        "cash_balances": cash, "positions": [], "positions_value_eur": 2.0, "total_eur": 4.0,
+    }

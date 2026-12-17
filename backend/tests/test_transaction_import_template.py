@@ -5,7 +5,7 @@ Tests for GET /api/transactions/import/template — Excel template generation.
 The single highest-value test here is the self-consistency round-trip: every example row the
 template generates must independently pass validation (status="ok") when fed back through
 /validate. This is a structural guard against the template ever drifting out of sync with the
-validation rules in import_service.py.
+validation rules in import_rows.py/import_service.py.
 """
 import io
 
@@ -13,7 +13,7 @@ import pytest
 from openpyxl import load_workbook
 
 from app.models import Broker, Portfolio, PortfolioAccount, Product
-from app.services.import_service import TRANSACTION_COLUMNS
+from app.services.import_workbook import TRANSACTION_COLUMNS
 from tests.factories import add_broker_account, add_portfolio
 
 

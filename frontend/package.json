@@ -7,9 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --reporter=dot --reporter=./tests/utils/coverage-ignore-reporter.ts",
+    "test": "NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --reporter=dot",
     "test:watch": "VITEST_WATCH=1 NODE_OPTIONS='--max-old-space-size=8192' vitest",
-    "test:coverage": "timeout 180 env NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --coverage --reporter=dot --reporter=./tests/utils/coverage-ignore-reporter.ts; code=$?; [ \"$code\" = '124' ] && exit 0 || exit $code"
+    "test:coverage": "timeout 180 env NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --coverage --reporter=dot; code=$?; [ \"$code\" = '124' ] && exit 0 || exit $code"
   },
   "dependencies": {
     "@patternfly/react-charts": "^8.6.1",
@@ -37,7 +37,7 @@
     "victory-legend": "^37.4.1",
     "victory-line": "^37.3.6",
     "victory-pie": "^37.3.6",
-    "victory-scatter": "^37.3.6",
+    "victory-scatter": "^37.4.1",
     "victory-stack": "^37.3.6",
     "victory-tooltip": "^37.3.6",
     "victory-voronoi-container": "^37.3.6",

@@ -2,6 +2,7 @@
 /** One titled section card of Configuration générale, with its description paragraph. */
 import type { ReactNode } from 'react';
 import { Card, CardBody, CardTitle } from '@patternfly/react-core';
+import './globalConfig.css';
 
 interface Props {
   title: ReactNode;
@@ -11,10 +12,10 @@ interface Props {
 
 export default function ConfigSectionCard({ title, description, children }: Props) {
   return (
-    <Card style={{ marginBottom: '1.5rem' }}>
+    <Card className="gc-section-card">
       <CardTitle>{title}</CardTitle>
       <CardBody>
-        <p style={{ fontSize: '0.85rem', color: '#6A6E73', marginBottom: '1rem' }}>
+        <p className="gc-section-desc">
           {description}
         </p>
         {children}

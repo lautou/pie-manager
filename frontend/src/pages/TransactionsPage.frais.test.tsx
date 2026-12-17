@@ -1,197 +1,136 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Coverage test for TransactionsPage line 97:
- *   if (editingTx?.type === 'Frais') return editingTx.quantity === -1;
- *
- * This useState lazy initializer runs when the TransactionModal is first rendered
- * with an editingTx whose type is 'Frais'. We open the edit modal for two Frais
- * transactions: one with quantity=-1 (forfait → true) and one with quantity=-5
- * (par unité → false), covering both branches of `editingTx.quantity === -1`.
- *
- * This test must live in its own file to get an isolated vi.mock() context.
+ * Tests for TransactionsPage's Frais (fee) transaction form: its forfait / par unité toggle, and
+ * how the edit form initialises it from an existing row (quantity -1 = forfait, any other
+ * quantity = par unité). Shared setup: tests/utils/transactions-page-mocks.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
-import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
+import {
+  fillField,
+  formSelect,
+  frDatePickerMock,
+  mockTransactionsPage,
+  openEditForm,
+  openNewTransactionForm,
+  submitForm,
+  transactionsFormatOverrides,
+  transactionsPfCoreMock,
+  transactionsQueriesMock,
+  transactionsRouterMock,
+} from '../../tests/utils/transactions-page-mocks';
 
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-}));
-
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal" role="dialog">
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div>{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalFooter: ({ children }: any) => <div>{children}</div>,
-  Alert: ({ title, children }: any) => (
-    <div data-testid="alert" role="alert">
-      <span>{title}</span>
-      {children}
-    </div>
-  ),
-  Pagination: ({ onSetPage, onPerPageSelect }: any) => (
-    <div data-testid="pagination">
-      <button onClick={() => onSetPage(null, 2)}>Page 2</button>
-      <button onClick={() => onPerPageSelect?.(null, 20)}>Per Page 20</button>
-    </div>
-  ),
-  NumberInput: ({ value, onMinus, onPlus, onChange, min, isDisabled, inputProps }: any) => (
-    <div>
-      <button onClick={onMinus} disabled={isDisabled}>-</button>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        onChange={onChange}
-        disabled={isDisabled}
-        onFocus={inputProps?.onFocus}
-      />
-      <button onClick={onPlus} disabled={isDisabled}>+</button>
-    </div>
-  ),
-}));
-
+vi.mock('react-router-dom', () => transactionsRouterMock);
+vi.mock('@patternfly/react-core', () => transactionsPfCoreMock);
 vi.mock('@patternfly/react-table', () => pfTableStubs);
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
-
-vi.mock('../components/FrDatePicker', () => ({
-  default: ({ value, onChange, id }: any) => (
-    <input
-      id={id}
-      type="date"
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
-}));
-
+vi.mock('../components/FrDatePicker', () => frDatePickerMock);
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
-  localDateStr: (_offset?: number) => '2026-01-01',
-  dateToLocalStr: (_d?: Date) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatEUR3: (val: number) => `${val.toFixed(3)} €`,
-  formatQty: (val: number) => val.toString(),
-  formatNativeCurrency: (val: number) => val.toString(),
+  ...transactionsFormatOverrides,
 }));
+vi.mock('../api/queries', () => transactionsQueriesMock());
 
-const mockUseTransactions = vi.fn();
-// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
-const mockSystemSettings: Record<string, string> = {};
-const mockUseAccounts = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseCreateTransaction = vi.fn();
-const mockUseUpdateTransaction = vi.fn();
-const mockUseDeleteTransaction = vi.fn();
-
-vi.mock('../api/queries', () => ({
-  useTransactions: (...args: any[]) => mockUseTransactions(...args),
-  // The edited transaction's fees come from the same mocked list, as the API would return them
-  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
-  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
-    ? { data: undefined, isPending: true }
-    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  useCreateTransaction: () => mockUseCreateTransaction(),
-  useUpdateTransaction: () => mockUseUpdateTransaction(),
-  useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => queryResult(undefined),
-}));
-
-const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'COURTAGE', name: 'Frais de courtage', category: 'Frais', currency: 'EUR' });
 
-// Frais transaction with quantity=-1 → forfait=true (line 97 returns true)
-const fraisForfaitTx = makeTransaction({
-  id: 10,
-  date: '2024-01-15',
-  type: 'Frais',
-  ticker: 'COURTAGE',
-  currency: 'EUR',
-  exchange_rate: 1.0,
-  quantity: -1,
-  unit_price: 9.99,
-  unit_price_eur: 9.99,
-  total_amount: -9.99,
-  total_amount_eur: -9.99,
+const fraisTx = (quantity: number, unit_price: number) => makeTransaction({
+  id: 10, date: '2024-01-15', type: 'Frais', ticker: 'COURTAGE', currency: 'EUR', exchange_rate: 1.0,
+  quantity, unit_price, unit_price_eur: unit_price, total_amount: quantity * unit_price, total_amount_eur: quantity * unit_price,
 });
 
-// Frais transaction with quantity=-5 → forfait=false (line 97 returns false)
-const fraisParUniteTx = makeTransaction({
-  id: 11,
-  date: '2024-01-20',
-  type: 'Frais',
-  ticker: 'COURTAGE',
-  currency: 'EUR',
-  exchange_rate: 1.0,
-  quantity: -5,
-  unit_price: 2.0,
-  unit_price_eur: 2.0,
-  total_amount: -10.0,
-  total_amount_eur: -10.0,
-});
+const FLAT_DESC = 'Montant total fixe (taxe, frais de garde…)';
+const PER_UNIT_DESC = "Frais proportionnel — saisir le nombre d'unités et le tarif unitaire";
 
 import TransactionsPage from './TransactionsPage';
 
-describe('TransactionsPage — line 97: Frais editingTx useState initializer', () => {
+describe('TransactionsPage — the edit form starts a Frais row in its recorded fee mode', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
   });
 
-  it('line 97 true branch: editing Frais tx with quantity=-1 → forfait=true', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([fraisForfaitTx]));
-
+  it('a Frais row with quantity -1 opens in forfait mode: a total, no quantity', async () => {
+    mockTransactionsPage({ transactions: [fraisTx(-1, 9.99)], brokers: [mockAccount], products: [mockProduct] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    // Click the edit button for the Frais transaction
-    const editBtns = screen.getAllByRole('button').filter(b => b.textContent?.includes('edit'));
-    expect(editBtns.length).toBeGreaterThan(0);
-    await user.click(editBtns[0]);
-
-    // Modal opens — the useState lazy initializer at line 97 runs:
-    //   editingTx.type === 'Frais' → true → returns editingTx.quantity === -1 → true
-    const modal = screen.getByTestId('modal');
-    expect(modal).toBeInTheDocument();
-    // When forfait=true, the 'Forfait' button shows as active
-    // We just verify no crash and page is stable
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    const modal = await openEditForm(user);
+    expect(modal.getByText(FLAT_DESC)).toBeInTheDocument();
+    expect(modal.getByText('Total')).toBeInTheDocument();
+    expect(document.getElementById('tx-quantity')).toBeNull();
+    expect(document.getElementById('tx-unit-price')).toHaveValue(9.99);
   }, 10000);
 
-  it('line 97 false branch: editing Frais tx with quantity=-5 → forfait=false', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([fraisParUniteTx]));
-
+  it('a Frais row with quantity -5 opens in par unité mode: its quantity and unit price', async () => {
+    mockTransactionsPage({ transactions: [fraisTx(-5, 2)], brokers: [mockAccount], products: [mockProduct] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    // Click the edit button for the Frais transaction
-    const editBtns = screen.getAllByRole('button').filter(b => b.textContent?.includes('edit'));
-    expect(editBtns.length).toBeGreaterThan(0);
-    await user.click(editBtns[0]);
+    const modal = await openEditForm(user);
+    expect(modal.getByText(PER_UNIT_DESC)).toBeInTheDocument();
+    expect(modal.getByText('Prix unitaire')).toBeInTheDocument();
+    expect(document.getElementById('tx-quantity')).toHaveValue(5);
+  }, 10000);
+});
 
-    // Modal opens — the useState lazy initializer at line 97 runs:
-    //   editingTx.type === 'Frais' → true → returns editingTx.quantity === -1 → false
-    const modal = screen.getByTestId('modal');
-    expect(modal).toBeInTheDocument();
-    // When forfait=false, the quantity input for "par unité" shows
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+describe('TransactionsPage — Frais forfait / par unité toggle', () => {
+  let create: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ({ create } = mockTransactionsPage({ brokers: [mockAccount], products: [mockProduct] }));
+  });
+
+  async function openNewFrais(user: ReturnType<typeof userEvent.setup>) {
+    const modal = await openNewTransactionForm(user);
+    await user.selectOptions(formSelect('Type'), 'Frais');
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Ticker'), 'COURTAGE');
+    return modal;
+  }
+
+  it('a new Frais row starts in forfait mode and is sent with quantity -1', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    const modal = await openNewFrais(user);
+    expect(modal.getByText(FLAT_DESC)).toBeInTheDocument();
+    expect(document.getElementById('tx-quantity')).toBeNull();
+
+    fillField('tx-unit-price', '12');
+    await submitForm(user);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: 'Frais', quantity: -1, unit_price: 12 }));
+  }, 10000);
+
+  it('par unité shows the fee quantity note and sends the typed quantity, negative', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    const modal = await openNewFrais(user);
+
+    await user.click(modal.getByRole('button', { name: '✖️ Par unité' }));
+    expect(modal.getByText(PER_UNIT_DESC)).toBeInTheDocument();
+    expect(modal.getByText("⚠️ Nombre d'unités (le signe négatif est appliqué automatiquement)")).toBeInTheDocument();
+    fillField('tx-quantity', '4');
+    fillField('tx-unit-price', '2');
+    await submitForm(user);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: 'Frais', quantity: -4, unit_price: 2 }));
+  }, 10000);
+
+  it('clicking Forfait goes back to forfait mode and resets the quantity to 1', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    const modal = await openNewFrais(user);
+
+    await user.click(modal.getByRole('button', { name: '✖️ Par unité' }));
+    fillField('tx-quantity', '4');
+    await user.click(modal.getByRole('button', { name: '💶 Forfait' }));
+    expect(modal.getByText(FLAT_DESC)).toBeInTheDocument();
+    expect(document.getElementById('tx-quantity')).toBeNull();
+
+    await user.click(modal.getByRole('button', { name: '✖️ Par unité' }));
+    expect(document.getElementById('tx-quantity')).toHaveValue(1);
   }, 10000);
 });

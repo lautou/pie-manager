@@ -15,8 +15,8 @@ from app.core.errors import ApiError, api_error, api_error_handler, error_detail
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
 LOCALES_DIR = Path(__file__).resolve().parents[2] / "frontend" / "src" / "i18n" / "locales"
 CODE_RE = re.compile(r"^[a-z]+\.[a-z_]+$")
-# Callables taking an error code; get_or_404 takes it as its 4th argument.
-CODED_CALLS = {"api_error", "ApiError", "error_detail", "PydanticCustomError", "get_or_404"}
+# Callables taking an error code.
+CODED_CALLS = {"api_error", "ApiError", "error_detail", "PydanticCustomError"}
 
 
 def _call_name(node: ast.Call) -> str | None:

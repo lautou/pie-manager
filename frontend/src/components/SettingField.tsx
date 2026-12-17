@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSetSystemSetting, useSystemSetting } from '../api/queries';
+import '../pages/globalConfig/globalConfig.css';
 
 /** A single SystemSetting-backed labeled input + save button. Seeds its initial value from
  * `defaultValue` until a saved override exists, matching the pattern already established by
@@ -26,23 +27,20 @@ export default function SettingField({ settingKey, label, defaultValue, type = '
   };
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
-      <label style={{ minWidth: 220, fontSize: '0.9rem' }}>{label}</label>
+    <div className="gc-setting-row">
+      <label className="gc-setting-label">{label}</label>
       <input
         type={type}
         value={value}
         aria-label={label}
         onFocus={(e) => e.target.select()}
         onChange={(e) => setValue(e.target.value)}
-        style={{ width: 140, padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.9rem' }}
+        className="gc-setting-input"
       />
       <button
         onClick={save}
         disabled={setSetting.isPending}
-        style={{
-          padding: '6px 16px', background: '#0066CC', color: 'white', border: 'none',
-          borderRadius: 4, cursor: 'pointer', fontSize: '0.85rem',
-        }}
+        className="gc-primary-btn gc-setting-save"
       >
         {setSetting.isPending ? `${t('common.save')}…` : saved ? `✓ ${t('common.save')}` : t('common.save')}
       </button>

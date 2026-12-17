@@ -9,6 +9,7 @@ import type { Product } from '../types';
 import { type FeeLine, feeLineEur } from '../utils/feeLines';
 import { formatEUR } from '../utils/format';
 import { parseNumericInput } from '../utils/numericInput';
+import '../pages/transactions/transactions.css';
 
 interface Props {
   lines: FeeLine[];
@@ -21,8 +22,6 @@ interface Props {
   disabled?: boolean;
 }
 
-const inputStyle = { padding: '4px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.9rem' };
-
 export default function FeeLinesEditor({ lines, onChange, feeProducts, products, exchangeRate, disabled = false }: Props) {
   const { t } = useTranslation();
 
@@ -31,9 +30,9 @@ export default function FeeLinesEditor({ lines, onChange, feeProducts, products,
 
   return (
     <div>
-      <div style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.4rem' }}>{t('transactions.feeLines.title')}</div>
+      <div className="tx-fee-title">{t('transactions.feeLines.title')}</div>
       {lines.length === 0 && (
-        <div style={{ fontSize: '0.85rem', color: '#6A6E73', marginBottom: '0.4rem' }}>{t('transactions.feeLines.empty')}</div>
+        <div className="tx-fee-empty">{t('transactions.feeLines.empty')}</div>
       )}
       {lines.map((line, index) => {
         const currency = products.find((p) => p.ticker === line.ticker)?.currency ?? '';
@@ -43,13 +42,13 @@ export default function FeeLinesEditor({ lines, onChange, feeProducts, products,
           ? [{ ticker: line.ticker, name: '' }, ...feeProducts]
           : feeProducts;
         return (
-          <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
+          <div key={index} className="tx-fee-row">
             <select
               aria-label={t('transactions.feeLines.product')}
               value={line.ticker}
               disabled={disabled}
               onChange={(e) => update(index, { ticker: e.target.value })}
-              style={{ ...inputStyle, minWidth: 220 }}
+              className="tx-fee-input tx-fee-ticker"
             >
               <option value="">{t('transactions.feeLines.selectProduct')}</option>
               {options.map((p) => (
@@ -63,11 +62,11 @@ export default function FeeLinesEditor({ lines, onChange, feeProducts, products,
               disabled={disabled}
               onFocus={(e) => e.target.select()}
               onChange={(e) => update(index, { amount: parseNumericInput(e.target.value) })}
-              style={{ ...inputStyle, width: 100 }}
+              className="tx-fee-input tx-w-100"
             />
-            <span style={{ fontSize: '0.85rem', color: '#6A6E73', minWidth: 32 }}>{currency}</span>
+            <span className="tx-fee-currency">{currency}</span>
             {currency !== '' && currency !== 'EUR' && (
-              <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>
+              <span className="tx-hint">
                 {t('transactions.feeLines.eurEquivalent', { amount: formatEUR(feeLineEur(line, products, exchangeRate)) })}
               </span>
             )}

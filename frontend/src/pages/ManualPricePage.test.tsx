@@ -2,24 +2,25 @@
 /**
  * Tests for ManualPricePage
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeProduct } from '../../tests/utils/factories';
+import { formatPrice, localDateStr } from '../utils/format';
 
-// Mock react-router-dom (ManualPricePage doesn't use it but ProductCard may use hooks)
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
   useNavigate: () => vi.fn(),
 }));
 
-// Mock PatternFly core — override Badge, Label, Spinner and NumberInput for assertions
+// Mock PatternFly core — override Badge, Label, Spinner and DatePicker for assertions
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
-  // FrDatePicker uses DatePicker from PatternFly
+  // FrDatePicker wraps DatePicker: this stub shows the dd/mm/yyyy value and hands a parsed date
+  // back, the way the real picker does for a complete date.
   DatePicker: ({ value, onChange, id, placeholder, isDisabled }: any) => (
     <input
       data-testid="date-picker"
@@ -28,40 +29,23 @@ vi.mock('@patternfly/react-core', () => ({
       value={value ?? ''}
       placeholder={placeholder}
       disabled={isDisabled}
-      onChange={(e) => onChange?.(e, e.target.value)}
+      onChange={(e) => {
+        const v = e.target.value;
+        onChange?.(e, v, v ? new Date(`${v.split('/').reverse().join('-')}T12:00:00`) : undefined);
+      }}
     />
   ),
-  // ManualPricePage tests assert on data-testid="badge"
   Badge: ({ children }: any) => <span data-testid="badge">{children}</span>,
-  // Label needs data-color so tests can assert badge colour
   Label: ({ children, color }: any) => (
     <span data-testid="label" data-color={color}>{children}</span>
   ),
-  // Override Spinner to accept size prop for spinner-sm / spinner-xl assertions
   Spinner: ({ size, 'aria-label': ariaLabel }: any) => (
     <div data-testid={`spinner-${size || 'xl'}`} aria-label={ariaLabel} />
   ),
-  // CardHeader is used in ManualPricePage but not in pfCoreStubs by default
   CardHeader: ({ children }: any) => <>{children}</>,
-  // Override NumberInput to also bind inputProps.onFocus to the actual <input> so
-  // the anonymous fn at line 171 (e => e.currentTarget.select()) can be invoked.
-  NumberInput: ({ value, onMinus, onPlus, onChange, min, isDisabled, inputProps }: any) => (
-    <div>
-      <button onClick={onMinus} disabled={isDisabled}>-</button>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        onChange={onChange}
-        disabled={isDisabled}
-        onFocus={inputProps?.onFocus}
-      />
-      <button onClick={onPlus} disabled={isDisabled}>+</button>
-    </div>
-  ),
+  Card: ({ children }: any) => <div data-testid="price-card">{children}</div>,
 }));
 
-// Mock API queries
 const mockUseProducts = vi.fn();
 const mockUsePrices = vi.fn();
 const mockUseCreatePrice = vi.fn();
@@ -74,408 +58,238 @@ vi.mock('../api/queries', () => ({
   useHoldings: (...args: any[]) => mockUseHoldings(...args),
 }));
 
-const mockManualProduct = {
-  ticker: 'GOLD',
-  name: 'Or physique',
-  category: 'Actif',
-  instrument_type: 'Or physique',
-  currency: 'EUR',
-};
+const goldProduct = makeProduct({
+  ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR',
+});
+const silverProduct = makeProduct({
+  ticker: 'SILV', name: 'Argent physique', category: 'Actif', instrument_type: 'Or physique', currency: 'USD',
+});
+const shareProduct = makeProduct({
+  ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD',
+});
 
-const mockNonManualProduct = {
-  ticker: 'AAPL',
-  name: 'Apple',
-  category: 'Actif',
-  instrument_type: 'Action',
-  currency: 'USD',
-};
-
-const mockPrice = {
-  id: 1,
-  ticker: 'GOLD',
-  date: '2024-01-01',
-  price: 1800,
-  currency: 'EUR',
-  source: 'manual',
-};
+const goldPrice = { id: 1, ticker: 'GOLD', date: '2024-01-01', price: 1800, currency: 'EUR', source: 'manual' };
 
 import ManualPricePage from './ManualPricePage';
+
+const mockMutate = vi.fn();
+
+function setup({ products = [goldProduct], prices = [] as unknown[], createPrice = {} } = {}) {
+  mockUseProducts.mockReturnValue(queryResult(products));
+  mockUsePrices.mockReturnValue(queryResult(prices));
+  mockUseCreatePrice.mockReturnValue({ mutateAsync: mockMutate, isPending: false, isError: false, ...createPrice });
+  const user = userEvent.setup({ delay: null });
+  render(<ManualPricePage />);
+  return user;
+}
+
+const priceInput = () => screen.getByRole('spinbutton') as HTMLInputElement;
+const dateInput = () => screen.getByTestId('date-picker') as HTMLInputElement;
+const saveButton = () => screen.getByText('Enregistrer').closest('button')!;
+const ageLabel = () => screen.getByTestId('label');
 
 describe('ManualPricePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUsePrices.mockReturnValue(queryResult([]));
-    mockUseCreatePrice.mockReturnValue({ mutateAsync: vi.fn(), isPending: false, isError: false });
-    // Default: this portfolio holds both tickers used across the fixtures below (GOLD, SILV) —
-    // individual tests override this when specifically testing portfolio-scoping (issue #75).
-    mockUseHoldings.mockReturnValue(queryResult([{ ticker: 'GOLD' }, { ticker: 'SILV' }]));
+    mockMutate.mockReset().mockResolvedValue({});
+    // This portfolio holds every ticker used below unless a test says otherwise (issue #75).
+    mockUseHoldings.mockReturnValue(queryResult([{ ticker: 'GOLD' }, { ticker: 'SILV' }, { ticker: 'AAPL' }]));
   });
 
-  it('shows spinner when loading', () => {
-    mockUseProducts.mockReturnValue({ data: undefined, isLoading: true, isError: false });
-    render(<ManualPricePage />);
-    expect(screen.getByTestId('spinner-xl')).toBeInTheDocument();
-  });
-
-  it('shows error alert when isError', () => {
-    mockUseProducts.mockReturnValue({ data: undefined, isLoading: false, isError: true });
-    render(<ManualPricePage />);
-    expect(screen.getByTestId('alert-danger')).toBeInTheDocument();
-  });
-
-  it('shows empty state when no manual products', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockNonManualProduct]));
-    render(<ManualPricePage />);
-    expect(screen.getByText(/Aucun produit à cotation manuelle trouvé/i)).toBeInTheDocument();
-  });
-
-  it('renders page title', () => {
-    mockUseProducts.mockReturnValue(queryResult([]));
-    render(<ManualPricePage />);
-    expect(screen.getByText(/Saisie des prix manuels/i)).toBeInTheDocument();
-  });
-
-  it('excludes an Or physique product this portfolio never held (issue #75)', () => {
-    // GOLD exists in the global product catalog but this portfolio's holdings don't include
-    // it — the global catalog has exactly one OR.PHYSIQUE row shared across every portfolio,
-    // so this portfolio must never see the manual-entry card for gold it never held.
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUseHoldings.mockReturnValue(queryResult([]));
-    render(<ManualPricePage />);
-    expect(screen.getByText(/Aucun produit à cotation manuelle trouvé/i)).toBeInTheDocument();
-  });
-
-  it('shows spinner while holdings are still loading, even once products has loaded', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUseHoldings.mockReturnValue({ data: undefined, isLoading: true });
-    render(<ManualPricePage />);
-    expect(screen.getByTestId('spinner-xl')).toBeInTheDocument();
-  });
-
-  it('renders manual product card', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    render(<ManualPricePage />);
-    expect(screen.getByText('Or physique')).toBeInTheDocument();
-    expect(screen.getByTestId('badge')).toBeInTheDocument();
-  });
-
-  it('shows latest price when available', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    render(<ManualPricePage />);
-    expect(screen.getByText(/Dernier prix connu/i)).toBeInTheDocument();
-  });
-
-  it('shows "Aucun prix enregistré" when no prices', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-    render(<ManualPricePage />);
-    // Both the paragraph text and the badge label contain the phrase — use getAllByText
-    expect(screen.getAllByText(/Aucun prix enregistré/i).length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('shows spinner in product card when prices loading', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue({ data: undefined, isLoading: true });
-    render(<ManualPricePage />);
-    expect(screen.getByTestId('spinner-sm')).toBeInTheDocument();
-  });
-
-  it('shows error alert in product card on mutation error', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-    mockUseCreatePrice.mockReturnValue({ mutateAsync: vi.fn(), isPending: false, isError: true });
-    render(<ManualPricePage />);
-    expect(screen.getByTestId('alert-danger')).toBeInTheDocument();
-  });
-
-  it('renders Enregistrer button', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    render(<ManualPricePage />);
-    expect(screen.getByText('Enregistrer')).toBeInTheDocument();
-  });
-
-  it('renders multiple manual products', () => {
-    const secondProduct = makeProduct({ ticker: 'SILV', name: 'Argent physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct, secondProduct]));
-    render(<ManualPricePage />);
-    expect(screen.getByText('Or physique')).toBeInTheDocument();
-    expect(screen.getByText('Argent physique')).toBeInTheDocument();
-  });
-
-  it('clicking Enregistrer saves the price via createPrice.mutateAsync', async () => {
-    const mockMutate = vi.fn().mockResolvedValue({});
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    // Provide a price so the button is enabled
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    mockUseCreatePrice.mockReturnValue({ mutateAsync: mockMutate, isPending: false, isError: false });
-
-    const user = userEvent.setup({ delay: null });
-    render(<ManualPricePage />);
-
-    // The price is pre-filled from mockPrice (1800), button should be enabled
-    const enregistrerBtn = screen.getByText('Enregistrer');
-    // The button should not be disabled since price=1800 > 0
-    await user.click(enregistrerBtn);
-    expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({
-      ticker: 'GOLD',
-      source: 'manual',
-    }));
-  });
-
-  it('clicking minus button decreases price', async () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-
-    const user = userEvent.setup({ delay: null });
-    render(<ManualPricePage />);
-
-    const minusBtn = screen.getAllByRole('button').find(b => b.textContent === '-');
-    if (minusBtn) {
-      await user.click(minusBtn);
-      expect(screen.getByText('Or physique')).toBeInTheDocument();
-    }
-  });
-
-  it('clicking plus button increases price', async () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-
-    const user = userEvent.setup({ delay: null });
-    render(<ManualPricePage />);
-
-    const plusBtn = screen.getAllByRole('button').find(b => b.textContent === '+');
-    if (plusBtn) {
-      await user.click(plusBtn);
-      expect(screen.getByText('Or physique')).toBeInTheDocument();
-    }
-  });
-
-  it('typing in price input updates price', async () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-
-    const user = userEvent.setup({ delay: null });
-    render(<ManualPricePage />);
-
-    const numberInput = screen.getByRole('spinbutton');
-    await user.clear(numberInput);
-    await user.type(numberInput, '2000');
-    expect(screen.getByText('Or physique')).toBeInTheDocument();
-  });
-
-  it('renders the price date field using FrDatePicker', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-
-    render(<ManualPricePage />);
-
-    // FrDatePicker is rendered via the DatePicker mock with data-testid="date-picker"
-    expect(screen.getByTestId('date-picker')).toBeInTheDocument();
-    expect(screen.getByText('Or physique')).toBeInTheDocument();
-  });
-
-  it('clearing the date picker input resets the selected date to empty', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-
-    render(<ManualPricePage />);
-
-    // Clearing the date input triggers FrDatePicker's else-if(!_strVal) branch → setDate('')
-    const dateInput = screen.getByTestId('date-picker');
-    fireEvent.change(dateInput, { target: { value: '' } });
-    expect(screen.getByText('Or physique')).toBeInTheDocument();
-  });
-
-  it('falls back to EUR when the product has no currency set', () => {
-    // When product.currency is empty/falsy, currency = product.currency || 'EUR' = 'EUR'
-    const productNoCurrency = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: '' });
-    mockUseProducts.mockReturnValue(queryResult([productNoCurrency]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-    render(<ManualPricePage />);
-    // Should render without crash and show the label with EUR
-    expect(screen.getByText(/Prix \(EUR\)/i)).toBeInTheDocument();
-  });
-
-  it('hides the success alert automatically a few seconds after a successful save', async () => {
-    // The setTimeout(() => setSuccessVisible(false), 3000) callback at line 65
-    // is the uncovered function. Use fake timers to advance time.
-    vi.useFakeTimers();
-
-    const mockMutate = vi.fn().mockResolvedValue({});
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    mockUseCreatePrice.mockReturnValue({ mutateAsync: mockMutate, isPending: false, isError: false });
-
-    const { act } = await import('@testing-library/react');
-    render(<ManualPricePage />);
-
-    // Click save → mutateAsync resolves → setSuccessVisible(true) → setTimeout starts
-    await act(async () => {
-      fireEvent.click(screen.getByText('Enregistrer'));
-      await Promise.resolve(); // let mutateAsync resolve
-    });
-
-    // Advance timers by 3s to fire the setTimeout callback
-    await act(async () => {
-      vi.advanceTimersByTime(3001);
-    });
-
+  afterEach(() => {
     vi.useRealTimers();
-    expect(screen.getByText('Or physique')).toBeInTheDocument();
   });
 
-  it('silently handles a save failure when createPrice.mutateAsync rejects', async () => {
-    // The catch block in handleSave is empty (swallows error), but it's still a statement
-    const mockMutate = vi.fn().mockRejectedValueOnce(new Error('Price save failed'));
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    mockUseCreatePrice.mockReturnValue({ mutateAsync: mockMutate, isPending: false, isError: false });
+  describe('page states', () => {
+    it.each([
+      ['products', () => mockUseProducts.mockReturnValue({ data: undefined, isLoading: true, isError: false })],
+      ['holdings', () => {
+        mockUseProducts.mockReturnValue(queryResult([goldProduct]));
+        mockUseHoldings.mockReturnValue({ data: undefined, isLoading: true });
+      }],
+    ])('shows only a spinner while the %s are loading', (_label, arrange) => {
+      arrange();
+      render(<ManualPricePage />);
+      expect(screen.getByTestId('spinner-xl')).toHaveAttribute('aria-label', 'Chargement…');
+      expect(screen.queryByText('Saisie des prix manuels')).toBeNull();
+    });
 
-    const user = userEvent.setup({ delay: null });
-    render(<ManualPricePage />);
+    it('shows the price loading error instead of the page when products fail to load', () => {
+      mockUseProducts.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+      render(<ManualPricePage />);
+      expect(screen.getByTestId('alert-danger')).toHaveTextContent('Erreur lors du chargement des prix.');
+      expect(screen.queryByText('Saisie des prix manuels')).toBeNull();
+    });
 
-    // Price is pre-filled from mockPrice (1800), so button is enabled
-    const enregistrerBtn = screen.getByText('Enregistrer');
-    await user.click(enregistrerBtn);
-    // Error is caught silently; page should still render
-    expect(screen.getByText('Or physique')).toBeInTheDocument();
+    it('reads the holdings of the portfolio in the URL', () => {
+      setup();
+      expect(mockUseHoldings).toHaveBeenCalledWith('1');
+    });
+
+    it.each([
+      ['a held product that is not physical gold', [shareProduct], [{ ticker: 'AAPL' }]],
+      // The catalog has one OR.PHYSIQUE row shared by every portfolio (issue #75).
+      ['a physical gold product this portfolio never held', [goldProduct], [{ ticker: 'AAPL' }]],
+    ])('shows the empty note and no card for %s', (_label, products, holdings) => {
+      mockUseHoldings.mockReturnValue(queryResult(holdings));
+      setup({ products });
+      expect(screen.getByText('Saisie des prix manuels')).toBeInTheDocument();
+      expect(screen.getByText('Aucun produit à cotation manuelle trouvé')).toBeInTheDocument();
+      expect(screen.queryByTestId('price-card')).toBeNull();
+    });
+
+    it('shows one card per held manual product, with its name and ticker, and no empty note', () => {
+      setup({ products: [goldProduct, shareProduct, silverProduct] });
+      const cards = screen.getAllByTestId('price-card');
+      expect(cards).toHaveLength(2);
+      expect(within(cards[0]).getByText('Or physique')).toBeInTheDocument();
+      expect(within(cards[0]).getByTestId('badge')).toHaveTextContent('GOLD');
+      expect(within(cards[1]).getByText('Argent physique')).toBeInTheDocument();
+      expect(within(cards[1]).getByTestId('badge')).toHaveTextContent('SILV');
+      expect(mockUsePrices.mock.calls.map(([ticker]) => ticker)).toEqual(['GOLD', 'SILV']);
+      expect(screen.queryByText('Aucun produit à cotation manuelle trouvé')).toBeNull();
+    });
   });
 
-  it('shows the "Enregistrement…" pending state with a spinner while saving', () => {
-    // When isPending is true, the button shows spinner + "Enregistrement…"
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    mockUseCreatePrice.mockReturnValue({ mutateAsync: vi.fn(), isPending: true, isError: false });
-    render(<ManualPricePage />);
-    // The "Enregistrement…" text should appear (from the isPending branch)
-    expect(screen.getByText(/Enregistrement/i)).toBeInTheDocument();
-    // The spinner inside the button should appear
-    expect(screen.getByTestId('spinner-sm')).toBeInTheDocument();
+  describe('last known price', () => {
+    it('shows the latest price in its own currency with its date, and pre-fills the form with it', () => {
+      setup({ prices: [{ ...goldPrice, currency: 'USD' }, { ...goldPrice, date: '2023-12-01', price: 1700 }] });
+      const line = screen.getByText('Dernier prix connu :').parentElement!;
+      expect(line).toHaveTextContent(formatPrice(1800, 'USD').replace(/\s/g, ' '));
+      expect(line).toHaveTextContent('(2024-01-01)');
+      expect(priceInput()).toHaveValue(1800);
+      expect(saveButton()).not.toBeDisabled();
+    });
+
+    it('says no price is recorded, with a red warning, and leaves the form empty', () => {
+      setup();
+      expect(screen.getByText(/^Aucun prix enregistré/)).toBeInTheDocument();
+      expect(ageLabel()).toHaveAttribute('data-color', 'red');
+      expect(ageLabel()).toHaveTextContent('⚠ Aucun prix enregistré');
+      expect(screen.queryByText('Dernier prix connu :')).toBeNull();
+      expect(priceInput()).toHaveValue(null);
+      expect(saveButton()).toBeDisabled();
+    });
+
+    it('shows a small spinner instead of the price while the prices are loading', () => {
+      mockUseProducts.mockReturnValue(queryResult([goldProduct]));
+      mockUsePrices.mockReturnValue({ data: undefined, isLoading: true });
+      mockUseCreatePrice.mockReturnValue({ mutateAsync: mockMutate, isPending: false, isError: false });
+      render(<ManualPricePage />);
+      expect(screen.getByTestId('spinner-sm')).toHaveAttribute('aria-label', 'Chargement…');
+      expect(screen.queryByText(/Aucun prix enregistré/)).toBeNull();
+      expect(screen.queryByText('Dernier prix connu :')).toBeNull();
+    });
+
+    it.each([
+      [0, 'green', 'Mis à jour il y a 0 j'],
+      [7, 'green', 'Mis à jour il y a 7 j'],
+      [8, 'orange', 'Mis à jour il y a 8 j'],
+      [30, 'orange', 'Mis à jour il y a 30 j'],
+      [31, 'red', '⚠ 31 j sans mise à jour'],
+    ])('a price %i days old gets a %s "%s" badge', (days, color, text) => {
+      setup({ prices: [{ ...goldPrice, date: localDateStr(-days) }] });
+      expect(ageLabel()).toHaveAttribute('data-color', color);
+      expect(ageLabel()).toHaveTextContent(text);
+    });
   });
 
-  // ── PriceAgeBadge colour tests ─────────────────────────────────────────────
+  describe('price form', () => {
+    it.each([
+      ['its currency', silverProduct, 'Prix (USD)'],
+      ['EUR when it has no currency', makeProduct({ ...goldProduct, currency: '' }), 'Prix (EUR)'],
+    ])('labels the price field with %s', (_label, product, label) => {
+      mockUseHoldings.mockReturnValue(queryResult([{ ticker: product.ticker }]));
+      setup({ products: [product] });
+      expect(screen.getByText(label)).toBeInTheDocument();
+    });
 
-  it('badge is green when price is ≤ 7 days old', () => {
-    // Use a price dated today (0 days ago → green)
-    const today = new Date().toISOString().slice(0, 10);
-    const freshPrice = { ...mockPrice, date: today };
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([freshPrice]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('green');
-    expect(label.textContent).toMatch(/Mis à jour il y a \d+ j/);
-  });
+    it('defaults the date to today', () => {
+      setup();
+      const [y, m, d] = localDateStr().split('-');
+      expect(dateInput()).toHaveValue(`${d}/${m}/${y}`);
+    });
 
-  it('badge is orange when price is 8–30 days old', () => {
-    // Build a date 15 days ago
-    const d = new Date();
-    d.setDate(d.getDate() - 15);
-    const warningDate = d.toISOString().slice(0, 10);
-    const warningPrice = { ...mockPrice, date: warningDate };
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([warningPrice]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('orange');
-    expect(label.textContent).toMatch(/Mis à jour il y a \d+ j/);
-  });
+    it('saves the pre-filled price for today as a manual price in the product currency', async () => {
+      const user = setup({ products: [makeProduct({ ...goldProduct, currency: '' })], prices: [goldPrice] });
+      await user.click(saveButton());
+      expect(mockMutate).toHaveBeenCalledWith({
+        ticker: 'GOLD', date: localDateStr(), price: 1800, currency: 'EUR', source: 'manual',
+      });
+    });
 
-  it('badge is red when price is > 30 days old', () => {
-    // mockPrice.date = '2024-01-01' is well over 30 days ago → red
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('red');
-    expect(label.textContent).toMatch(/j sans mise à jour/);
-  });
+    it('saves the price and date typed by the user', async () => {
+      const user = setup({ prices: [goldPrice] });
+      await user.clear(priceInput());
+      await user.type(priceInput(), '2000.5');
+      fireEvent.change(dateInput(), { target: { value: '03/02/2024' } });
+      expect(dateInput()).toHaveValue('03/02/2024');
+      await user.click(saveButton());
+      expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ date: '2024-02-03', price: 2000.5 }));
+    });
 
-  it('badge is red with "Aucun prix enregistré" when no prices at all', () => {
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('red');
-    expect(label.textContent).toContain('Aucun prix enregistré');
-  });
+    it.each([
+      ['the price is cleared', () => fireEvent.change(priceInput(), { target: { value: '' } })],
+      ['the price is 0', () => fireEvent.change(priceInput(), { target: { value: '0' } })],
+      ['the date is cleared', () => fireEvent.change(dateInput(), { target: { value: '' } })],
+    ])('cannot save once %s', (_label, change) => {
+      setup({ prices: [goldPrice] });
+      expect(saveButton()).not.toBeDisabled();
+      change();
+      expect(saveButton()).toBeDisabled();
+    });
 
-  it('priceDaysAgo: price exactly 7 days ago → green badge', () => {
-    // Use local date to avoid UTC timezone mismatch in priceDaysAgo calculation
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    const sevenDaysAgo = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const price7 = { ...mockPrice, date: sevenDaysAgo };
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([price7]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('green');
-  });
+    it('a cleared price leaves the field empty', () => {
+      setup({ prices: [goldPrice] });
+      fireEvent.change(priceInput(), { target: { value: '' } });
+      expect(priceInput()).toHaveValue(null);
+    });
 
-  it('priceDaysAgo: price exactly 8 days ago → orange badge', () => {
-    const d = new Date();
-    d.setDate(d.getDate() - 8);
-    const eightDaysAgo = d.toISOString().slice(0, 10);
-    const price8 = { ...mockPrice, date: eightDaysAgo };
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([price8]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('orange');
-  });
+    it('selects the price text when the field receives focus', () => {
+      setup({ prices: [goldPrice] });
+      const selectSpy = vi.spyOn(priceInput(), 'select');
+      fireEvent.focus(priceInput());
+      expect(selectSpy).toHaveBeenCalled();
+    });
 
-  it('priceDaysAgo: price exactly 30 days ago → orange badge', () => {
-    const d = new Date();
-    d.setDate(d.getDate() - 30);
-    const thirtyDaysAgo = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const price30 = { ...mockPrice, date: thirtyDaysAgo };
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([price30]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('orange');
-  });
+    it('shows a success message after saving and hides it 3 seconds later', async () => {
+      vi.useFakeTimers();
+      setup({ prices: [goldPrice] });
 
-  it('priceDaysAgo: price exactly 31 days ago → red badge', () => {
-    const d = new Date();
-    d.setDate(d.getDate() - 31);
-    const thirtyOneDaysAgo = d.toISOString().slice(0, 10);
-    const price31 = { ...mockPrice, date: thirtyOneDaysAgo };
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([price31]));
-    render(<ManualPricePage />);
-    const label = screen.getByTestId('label');
-    expect(label.getAttribute('data-color')).toBe('red');
-  });
+      await act(async () => {
+        fireEvent.click(saveButton());
+      });
+      expect(screen.getByTestId('alert-success')).toHaveTextContent('Prix enregistré avec succès.');
 
-  it('resets the price to 0 when the price input is cleared to a non-numeric value', () => {
-    // Line 179: onChange → if (!isNaN(val)) setPrice(val); else setPrice(0)
-    // Trigger the else branch by entering a non-numeric string
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    render(<ManualPricePage />);
+      await act(async () => {
+        vi.advanceTimersByTime(2999);
+      });
+      expect(screen.getByTestId('alert-success')).toBeInTheDocument();
+      await act(async () => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.queryByTestId('alert-success')).toBeNull();
+    });
 
-    const numberInput = screen.getByRole('spinbutton') as HTMLInputElement;
-    // Enter an empty string → parseFloat('') = NaN → isNaN(NaN) = true → else setPrice(0)
-    fireEvent.change(numberInput, { target: { value: '' } });
-    expect(screen.getByText(/Or physique/i)).toBeInTheDocument(); // page still renders
-  });
+    it('shows no success message when the save fails', async () => {
+      mockMutate.mockRejectedValueOnce(new Error('Price save failed'));
+      const user = setup({ prices: [goldPrice] });
+      await user.click(saveButton());
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('alert-success')).toBeNull();
+    });
 
-  it('selects the price input text when the price field receives focus', () => {
-    // The local NumberInput override passes inputProps.onFocus to the actual <input> element.
-    // Firing focus on the <input> calls (e) => e.currentTarget.select() (line 171).
-    mockUseProducts.mockReturnValue(queryResult([mockManualProduct]));
-    mockUsePrices.mockReturnValue(queryResult([mockPrice]));
-    render(<ManualPricePage />);
+    it('shows the save error reported by the mutation', () => {
+      setup({ createPrice: { isError: true } });
+      expect(screen.getByTestId('alert-danger')).toHaveTextContent('Erreur');
+    });
 
-    const numberInput = screen.getByRole('spinbutton') as HTMLInputElement;
-    // Spy on select() so we can assert it was called by the onFocus handler
-    const selectSpy = vi.fn();
-    numberInput.select = selectSpy;
-
-    fireEvent.focus(numberInput);
-    expect(selectSpy).toHaveBeenCalled();
+    it('disables the button and shows "Enregistrement…" with a spinner while saving', () => {
+      setup({ prices: [goldPrice], createPrice: { isPending: true } });
+      const button = screen.getByText(/Enregistrement…/).closest('button')!;
+      expect(button).toBeDisabled();
+      expect(within(button).getByTestId('spinner-sm')).toHaveAttribute('aria-label', 'Enregistrement…');
+      expect(screen.queryByText('Enregistrer')).toBeNull();
+    });
   });
 });

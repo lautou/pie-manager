@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Additional sort-coverage tests for PositionsPage:
- * - Line 92: case POS_COL.totalEur — numeric comparator
- * - Line 110: default: return 0 — unhandled column indices (qty, price, etc.)
- *
- * These must live in a separate file from PositionsPage.sort.test.tsx so each
- * file gets its own vi.mock() hoisting context.
+ * HoldingsPage pool table: sorting by product name and EUR value, and the unsortable columns.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -76,7 +71,7 @@ vi.mock('../hooks/useSyncStatus', () => ({
   useSyncStatus: () => ({ data: { failed_tickers: [] } }),
 }));
 
-vi.mock('./holdings.utils', () => ({
+vi.mock('./holdings/holdings.utils', () => ({
   UNASSIGNED_POOL_KEY: '__unassigned__',
   groupAndSort: (positions: any[], pools: any[]) =>
     pools.map((pool: any) => ({
@@ -114,8 +109,9 @@ const positionAAP = makeHolding({
   quantity: 10, last_price: 150, last_price_source: 'yahoo', value_eur: 1500, currency: 'USD',
 });
 
+// Its product name sorts before AAPL's, the opposite of the ticker and value orders.
 const positionTSLA = makeHolding({
-  ticker: 'TSLA', product_name: 'Tesla', pool_id: 1, pool_name: 'Asie',
+  ticker: 'TSLA', product_name: 'Alpha Tesla', pool_id: 1, pool_name: 'Asie',
   quantity: 5, last_price: 200, last_price_source: 'yahoo', value_eur: 3000, currency: 'USD',
 });
 
@@ -135,7 +131,7 @@ function renderedTickers(): string[] {
   );
 }
 
-describe('PoolPositionsTable sorting — additional coverage (lines 92, 110)', () => {
+describe('PoolPositionsTable sorting by value and product name', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
@@ -143,109 +139,40 @@ describe('PoolPositionsTable sorting — additional coverage (lines 92, 110)', (
     mockUseCapitalGains.mockReturnValue(queryResult(capitalGains));
   });
 
-  // ── Line 92: POS_COL.totalEur (col 4) — numeric comparator ──────────────────
-  // POS_COL = { ticker:0, name:1, qty:2, price:3, totalEur:4, ... }
-  // AAPL value_eur=1500, TSLA value_eur=3000
+  // POS_COL = { ticker:0, name:1, qty:2, price:3, totalEur:4, totalNative:5, pctPool:6, source:7, ... }
 
-  it('sort by Total EUR (col 4) ASC — AAPL (1500) before TSLA (3000) — line 92', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('lists positions by product name ascending by default', () => {
     render(<HoldingsPage />);
-
-    const totalHeader = screen.getByTestId('sort-col-4');
-    await user.click(totalHeader); // → asc by totalEur
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('AAPL')).toBeLessThan(tickers.indexOf('TSLA'));
+    expect(renderedTickers()).toEqual(['TSLA', 'AAPL']);
   });
 
-  it('sort by Total EUR (col 4) DESC — TSLA (3000) before AAPL (1500) — line 92 desc dir', async () => {
+  it('sorts by product name descending, then ascending again, on successive clicks', async () => {
     const user = userEvent.setup({ delay: null });
     render(<HoldingsPage />);
-
-    const totalHeader = screen.getByTestId('sort-col-4');
-    await user.click(totalHeader); // → asc
-    await user.click(totalHeader); // → desc
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('TSLA')).toBeLessThan(tickers.indexOf('AAPL'));
+    await user.click(screen.getByTestId('sort-col-1'));
+    expect(renderedTickers()).toEqual(['AAPL', 'TSLA']);
+    await user.click(screen.getByTestId('sort-col-1'));
+    expect(renderedTickers()).toEqual(['TSLA', 'AAPL']);
   });
 
-  // ── Line 110: default: return 0 — unhandled column index ────────────────────
-  // POS_COL.qty=2, POS_COL.price=3, POS_COL.totalNative=5, POS_COL.source=7
-  // Clicking sort-col-2 (qty), sort-col-3 (price), sort-col-5, sort-col-7
-  // sends those indices to the switch, falling through to default: return 0
-
-  it('sort by qty (col 2) — hits default: return 0 — line 110', async () => {
+  it('sorts by EUR value ascending (AAPL 1500 first), then descending', async () => {
     const user = userEvent.setup({ delay: null });
     render(<HoldingsPage />);
-
-    const qtyHeader = screen.queryByTestId('sort-col-2');
-    if (qtyHeader) {
-      await user.click(qtyHeader);
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    } else {
-      // Column 2 may not have a sort handler — verify page is stable
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    }
+    await user.click(screen.getByTestId('sort-col-4'));
+    expect(renderedTickers()).toEqual(['AAPL', 'TSLA']);
+    await user.click(screen.getByTestId('sort-col-4'));
+    expect(renderedTickers()).toEqual(['TSLA', 'AAPL']);
   });
 
-  it('sort by price (col 3) — hits default: return 0 — line 110', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<HoldingsPage />);
-
-    const priceHeader = screen.queryByTestId('sort-col-3');
-    if (priceHeader) {
-      await user.click(priceHeader);
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    } else {
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    }
-  });
-
-  it('sort by totalNative (col 5) — hits default: return 0 — line 110', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<HoldingsPage />);
-
-    const nativeHeader = screen.queryByTestId('sort-col-5');
-    if (nativeHeader) {
-      await user.click(nativeHeader);
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    } else {
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    }
-  });
-
-  it('sort by source (col 7) — hits default: return 0 — line 110', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<HoldingsPage />);
-
-    const sourceHeader = screen.queryByTestId('sort-col-7');
-    if (sourceHeader) {
-      await user.click(sourceHeader);
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    } else {
-      expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    }
-  });
-
-  // ── Line 91: POS_COL.name (col 1) — already default sort, verify comparator runs ──
-  // Default sort is POS_COL.name (index 1). The comparator runs on initial render
-  // when positions array has 2 items. Clicking col 1 again to force explicit sort.
-
-  it('sort by Nom (col 1) — line 91: localeCompare branch', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<HoldingsPage />);
-
-    const nameHeader = screen.queryByTestId('sort-col-1');
-    if (nameHeader) {
-      // Click once (switches from default asc to desc), then again (back to asc)
-      await user.click(nameHeader);
-      await user.click(nameHeader);
-    }
-    // Verify tickers are rendered in some order
-    const tickers = renderedTickers();
-    expect(tickers).toContain('AAPL');
-    expect(tickers).toContain('TSLA');
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-  });
+  it.each(['Quantité', 'Dernier prix', 'Valeur devise', 'Source prix'])(
+    'the %s column is not sortable: clicking it keeps the order',
+    async (label) => {
+      const user = userEvent.setup({ delay: null });
+      render(<HoldingsPage />);
+      const header = screen.getByText(label).closest('th') as HTMLElement;
+      expect(header).not.toHaveAttribute('data-testid');
+      await user.click(header);
+      expect(renderedTickers()).toEqual(['TSLA', 'AAPL']);
+    },
+  );
 });

@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Non-regression tests for the country performance refresh task
-(app/tasks/country_performance.py).
-
-Tested without real network calls — Yahoo Finance responses are mocked, mirroring the
-pattern in test_macro_indicators_task.py. Key invariants:
+(app/tasks/country_performance.py), end to end through its thin wrapper over the generic
+app/tasks/performance_universe_refresh.py (whose own logic is tested with a synthetic
+universe in test_performance_universe.py).
+Tested without real network calls — Yahoo Finance responses are mocked. Key invariants:
   1. _run_country_performance_refresh fetches each country's index series plus one shared
      FX-to-EUR series per distinct non-EUR currency (deduped).
   2. EUR countries contribute no FX ticker at all.
-
 fetch_yahoo_history's own retry/backoff/parsing mechanics are tested once, generically, in
-test_yahoo_fetch.py. This module's PgQueuer entrypoint/schedule wrappers (issue #66 step 3)
-are tested in test_pgq_app.py — refresh_country_performance no longer exists as a separate
-Celery task function here.
+test_yahoo_fetch.py. This module's PgQueuer entrypoint/schedule wrappers are tested in
+test_pgq_app.py.
 """
 
 import pytest

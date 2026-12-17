@@ -2,15 +2,13 @@
 """
 Tests for app/core/database.py.
 
-Target: 100% coverage (lines 15-16 — the get_db async generator body).
-
 The get_db() function is an async generator:
 
     async def get_db() -> AsyncSession:
-        async with AsyncSessionLocal() as session:   # line 15
-            yield session                             # line 16
+        async with AsyncSessionLocal() as session:
+            yield session
 
-Lines 15-16 are the body of get_db().  They are not exercised by the
+The body of get_db() is not exercised by the
 conftest override (which short-circuits the dependency), so we call the
 generator directly here.
 """
@@ -24,9 +22,9 @@ from app.core.database import get_db, Base  # noqa: F401 — registers models
 @pytest.mark.asyncio
 async def test_get_db_yields_async_session():
     """
-    Calling get_db() directly exercises lines 15-16:
-      - async with AsyncSessionLocal() as session:   → line 15
-      - yield session                                → line 16
+    Calling get_db() directly exercises its body:
+      - async with AsyncSessionLocal() as session:
+      - yield session
 
     We iterate the generator, verify we get an AsyncSession, then close it.
     """
@@ -38,10 +36,7 @@ async def test_get_db_yields_async_session():
         )
     finally:
         # Close the generator (triggers the finally / context-manager cleanup).
-        try:
-            await gen.aclose()
-        except Exception:
-            pass
+        await gen.aclose()
 
 
 @pytest.mark.asyncio
@@ -56,6 +51,6 @@ async def test_get_db_session_is_usable():
     session = await gen.__anext__()
     try:
         result = await session.execute(text("SELECT 1"))
-        assert result is not None
+        assert result.scalar_one() == 1
     finally:
         await gen.aclose()

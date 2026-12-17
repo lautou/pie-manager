@@ -4,6 +4,7 @@ paths:
   - "frontend/src/utils/chartZoom.ts"
   - "frontend/src/hooks/useChartZoom.ts"
   - "frontend/src/pages/PerformancePage.tsx"
+  - "frontend/src/pages/performance/**"
   - "frontend/src/pages/RatioIndicatorChart.tsx"
 ---
 
@@ -83,7 +84,7 @@ Zoom state, crosshair content and what "reset" means stay in each chart.
    in `chartZoom.ts` only ever has two tiers — day-level (`yyyy-mm-dd`, zoomed to < 90 days) or
    month-level (`yyyy-mm`, everything else, including fully unzoomed) — plus `tickCount: 16`,
    `fixLabelOverlap: true`, and 45°-angled right-anchored labels, matching
-   `PerformancePage.tsx`'s `makeAxisStyle` exactly. Use it for any new time-series chart
+   `pages/performance/performance.utils.ts`'s `makeAxisStyle` exactly. Use it for any new time-series chart
    instead of writing a fresh `tickFormat`.
 
 4. **Preset-period buttons and the manual "↺ Réinitialiser zoom" button are both required, and

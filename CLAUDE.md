@@ -195,8 +195,8 @@ one real code fix** during that same React 19 bump: `useRef<T>(null)`'s type cha
 (e.g. `IndexChart`'s `chartContainerRef`) must be typed `React.RefObject<HTMLDivElement | null>`
 instead.
 
-**`App.tsx`'s `PortfolioLayout` drives the sidebar's narrow-viewport visibility itself
-(`useNarrowViewport` + a direct inline `style` override on `<PageSidebar>`) — never go back to
+**`app/PortfolioLayout.tsx`'s `PortfolioLayout` drives the sidebar's narrow-viewport visibility itself
+(`app/useNarrowViewport.ts` + a direct inline `style` override on `<PageSidebar>`) — never go back to
 PatternFly's own `isManagedSidebar`/`onPageResize` mobile detection for this.** Below PatternFly
 v6's `xl` breakpoint (1200px), `.pf-v6-c-page__sidebar` only becomes visible via PatternFly's own
 CSS when its `Page`-level `isMobile` context flag is true — a flag computed once via a
@@ -239,7 +239,7 @@ breakpoint.
 
 ## UI language (French/English)
 
-The masthead's FR/EN switcher (`components/LanguageSwitcher.tsx`, on every layout in `App.tsx`)
+The masthead's FR/EN switcher (`components/LanguageSwitcher.tsx`, on every layout in `app/`)
 changes the language; `i18n/language.ts` keeps the choice in localStorage (`pie-language`,
 French by default) and tags `<html lang>`. `App` remounts its tree on a change, so memoised
 labels and charts rebuild in the new language. Rules:

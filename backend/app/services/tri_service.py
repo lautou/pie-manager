@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """IRR (XIRR) of the whole portfolio: what the investor's own money earned, timing included.
 
-Flows are what crossed the portfolio's boundary each day (twrr_service.load_external_flows),
-from the investor's side: a net deposit is money paid in (negative), a net withdrawal money
-received (positive). The terminal value is the whole portfolio on the latest snapshot, pools
+Flows are what crossed the portfolio's boundary each day (flow_service.load_external_flows,
+share grants included), from the investor's side: a net deposit is money paid in (negative), a
+net withdrawal money received (positive). The terminal value is the whole portfolio on the latest snapshot, pools
 plus cash: the flows bring cash in, so the value they're measured against must count it too.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError
 from app.models import DailySnapshot
 from app.services.cash_service import cash_eur_at
-from app.services.twrr_service import load_external_flows
+from app.services.flow_service import load_external_flows
 
 
 def xirr(cash_flows: list[tuple[date, float]]) -> float:

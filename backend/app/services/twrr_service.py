@@ -2,7 +2,7 @@
 from __future__ import annotations
 from bisect import bisect_left
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import func, select, or_, text
+from sqlalchemy import select, or_, text
 from datetime import date
 from collections import defaultdict
 
@@ -10,9 +10,10 @@ from app.models import Pool, AssetPrice
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot
 from app.models.transaction import Transaction
 from app.models.product import Product
-from app.services.cash_service import cash_ticker_clause, forex_ticker_clause
+from app.services.cash_service import cash_ticker_clause
 from app.services.price_service import to_eur, held_quantity, position_value_eur, get_spot_rates
 from app.services.snapshot_service import dedupe_snapshots_by_date, portfolio_value
+from app.services.flow_service import load_external_flows
 
 
 
@@ -303,28 +304,6 @@ def remap_flows(flows: dict[date, float], snapshot_dates: list[date]) -> dict[da
     return remapped
 
 
-async def load_external_flows(db: AsyncSession, portfolio_id: int) -> dict[date, float]:
-    """{date: net EUR flow into the portfolio}, positive in: the money that crossed the
-    portfolio's boundary that day. Trades, income, fees and taxes stay inside it.
-
-    Summed per day over the LIQUIDITE.* rows (deposits +, withdrawals -, every currency) and
-    the forex-position rows (XXXEUR=X Actif, a buy +). A conversion from a wallet into a forex
-    position is recorded as a LIQUIDITE withdrawal plus a forex buy of the same EUR amount: both
-    sides are inside the portfolio (the position sits in a pool), so they cancel out instead of
-    reading as money withdrawn. A forex move with no LIQUIDITE side does change the value
-    tracked here, so it counts as a flow."""
-    result = await db.execute(
-        select(Transaction.date, func.sum(Transaction.total_amount_eur))
-        .where(
-            Transaction.portfolio_id == portfolio_id,
-            or_(cash_ticker_clause(Transaction.ticker), forex_ticker_clause(Transaction.ticker)),
-            Transaction.type == "Actif",
-        )
-        .group_by(Transaction.date)
-    )
-    return {dt: float(amount or 0.0) for dt, amount in result.all()}
-
-
 async def load_daily_snapshots(db: AsyncSession, portfolio_id: int) -> list[DailySnapshot]:
     """Every daily snapshot of the portfolio, one per date, ascending."""
     result = await db.execute(
@@ -336,7 +315,7 @@ async def load_daily_snapshots(db: AsyncSession, portfolio_id: int) -> list[Dail
 
 async def portfolio_twrr(db: AsyncSession, portfolio_id: int, snapshots: list[DailySnapshot]) -> list[dict]:
     """TWRR index of the whole portfolio: value = pools + cash (portfolio_value), flows =
-    deposits and withdrawals (load_external_flows). Idle cash is part of the portfolio, so a
+    deposits, withdrawals and share grants (load_external_flows). Idle cash is part of the portfolio, so a
     deposit not yet invested is neither a gain nor a loss."""
     series = [(s.date, portfolio_value(s)) for s in snapshots if portfolio_value(s) > 0]
     dates = [dt for dt, _ in series]

@@ -12,7 +12,7 @@ import { makeBroker, makeProduct, makeTransaction } from '../../tests/utils/fact
 const state = vi.hoisted(() => ({
   brokers: [] as Broker[],
   products: [] as Product[],
-  // undefined = not loaded yet (the hook then defaults to a fresh [] on every render)
+  // undefined = not loaded yet (the hook then uses one shared empty list)
   monthCashTxs: undefined as Transaction[] | undefined,
   monthFxTxs: undefined as Transaction[] | undefined,
   ttfSetting: undefined as { value: string } | undefined,
@@ -318,15 +318,15 @@ describe('withdrawal fee effect — triggers: isRetrait, account, this month\'s 
     expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 2 }]);
   });
 
-  it('re-fills on every render while this month\'s withdrawals have not loaded', () => {
+  it('keeps a typed fee across renders while this month\'s withdrawals have not loaded', () => {
     state.brokers = [makeBroker({ id: 1, withdrawal_fee_eur: 2, withdrawal_first_free: false })];
     const { result, rerender } = setup();
     newWithdrawal(result);
     expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 2 }]);
     act(() => { result.current.setFees([{ ticker: COURTAGE, amount: 7 }]); });
-    expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 2 }]);
+    expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 7 }]);
     rerender({ isOpen: true, editingTx: null, linkedFees: [] });
-    expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 2 }]);
+    expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 7 }]);
   });
 
   it('never fills in edit mode', () => {
@@ -413,11 +413,13 @@ describe('monthly-limit FX fee effect — triggers: isRevolutFX, quantity, unit_
     expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 0.6 }]);
   });
 
-  it('re-fills on every render while this month\'s FX rows have not loaded', () => {
-    const { result } = setup();
+  it('keeps a typed fee across renders while this month\'s FX rows have not loaded', () => {
+    const { result, rerender } = setup();
     newConversion(result);
     act(() => { result.current.setFees([{ ticker: COURTAGE, amount: 4 }]); });
-    expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 0.6 }]);
+    expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 4 }]);
+    rerender({ isOpen: true, editingTx: null, linkedFees: [] });
+    expect(result.current.form.fees).toEqual([{ ticker: COURTAGE, amount: 4 }]);
   });
 
   it('never fills in edit mode', () => {

@@ -11,14 +11,8 @@ import { extractApiErrorMessage } from '../../utils/errors';
 import ConfirmModal from '../../components/ConfirmModal';
 import type { FiscalCarryForward } from '../../types';
 import { currentYear, isCurrent, isExpired, isExpiring } from './tax.utils';
-
-const BADGE_STYLE: React.CSSProperties = {
-  marginLeft: '0.5rem',
-  borderRadius: 4,
-  padding: '2px 6px',
-  fontSize: '0.75rem',
-  fontWeight: 600,
-};
+import { ui } from '../../theme/uiColors';
+import './tax.css';
 
 /** One recorded carry-forward year, with inline amount editing and deletion. */
 export default function CarryForwardRow({
@@ -41,12 +35,12 @@ export default function CarryForwardRow({
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const rowStyle: React.CSSProperties = expired
-    ? { backgroundColor: '#f5f5f5', color: '#888' }
+    ? { backgroundColor: ui.background.secondary, color: ui.text.subtle }
     : expiring
-    ? { backgroundColor: '#fffde7' }
+    ? { backgroundColor: ui.background.warning }
     : {};
 
-  const cellStyle: React.CSSProperties = expired ? { color: '#aaa' } : {};
+  const cellStyle: React.CSSProperties = expired ? { color: ui.text.subtle } : {};
 
   async function confirmDelete() {
     setDeleteError(null);
@@ -91,7 +85,7 @@ export default function CarryForwardRow({
         {current && (
           <span
             data-testid="current-year-badge"
-            style={{ ...BADGE_STYLE, background: '#0066CC', color: 'white' }}
+            className="tax-badge tax-badge--current"
           >
             {t('taxation.currentYearBadge')}
           </span>
@@ -99,7 +93,7 @@ export default function CarryForwardRow({
         {expiring && (
           <span
             data-testid="expiry-warning"
-            style={{ ...BADGE_STYLE, background: '#ffc107', color: '#333' }}
+            className="tax-badge tax-badge--expiring"
           >
             {t('taxation.expiringBadge', { year: currentYear() })}
           </span>
@@ -119,14 +113,14 @@ export default function CarryForwardRow({
             onChange={(e) => setEditValue(Math.abs(parseNumericInput(e.target.value)))}
             onBlur={saveEdit}
             onKeyDown={handleKeyDown}
-            style={{ width: '120px', padding: '4px 6px', border: '1px solid #0066CC', borderRadius: 4, fontSize: '0.9rem' }}
+            className="tax-amount-input"
           />
         ) : (
           <span
             data-testid="amount-display"
             onClick={expired ? undefined : startEdit}
             title={expired ? undefined : t('taxation.clickToEdit')}
-            style={{ cursor: expired ? 'default' : 'pointer', borderBottom: expired ? undefined : '1px dashed #aaa' }}
+            style={{ cursor: expired ? 'default' : 'pointer', borderBottom: expired ? undefined : `1px dashed ${ui.border.default}` }}
           >
             {displayAmount}
           </span>
@@ -136,7 +130,7 @@ export default function CarryForwardRow({
       {/* Reste à imputer */}
       <Td style={cellStyle}>
         {expired ? (
-          <em style={{ color: '#aaa' }}>
+          <em className="tax-subtle">
             {t('taxation.expiredNote')}
           </em>
         ) : (
@@ -152,7 +146,7 @@ export default function CarryForwardRow({
             aria-label={t('common.edit')}
             onClick={startEdit}
             isDisabled={updateMutation.isPending}
-            style={{ marginRight: '0.25rem' }}
+            className="tax-edit-button"
            />
         )}
         <Button icon={<TrashIcon />}

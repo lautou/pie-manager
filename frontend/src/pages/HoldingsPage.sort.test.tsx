@@ -162,7 +162,7 @@ const capitalGainsBothPositive = makeCapitalGains({
       qty_held: 5,
       cost_basis_eur: 1250,
       current_value_eur: 1000,
-      unrealized_pv: -250,    // negative → red (#D93025)
+      unrealized_pv: -250,    // negative → red (ui.text.danger)
       realized_pv_total: 0,
     }),
   ],
@@ -172,6 +172,7 @@ const capitalGainsBothPositive = makeCapitalGains({
 });
 
 import HoldingsPage from './HoldingsPage';
+import { ui } from '../theme/uiColors';
 
 // ── Helper: returns text of all ticker cells in rendered order ────────────────
 function renderedTickers(): string[] {
@@ -202,14 +203,13 @@ describe('PoolPositionsTable sorting — branch coverage', () => {
 
   // ── pvColor branches ──────────────────────────────────────────────────────
 
-  it('pvColor: negative unrealized_pv renders red (#D93025 → rgb(217, 48, 37)) span', () => {
+  it('pvColor: negative unrealized_pv renders red (danger token) span', () => {
     setup();
     render(<HoldingsPage />);
-    // TSLA has unrealized_pv = -250 → pvColor(-250) → '#D93025'
-    // jsdom normalises hex colours to rgb(...) in element.style.color
+    // TSLA has unrealized_pv = -250 → pvColor(-250) → ui.text.danger
     const redSpans = Array.from(
       document.querySelectorAll('span[style]'),
-    ).filter((el) => (el as HTMLElement).style.color === 'rgb(217, 48, 37)');
+    ).filter((el) => (el as HTMLElement).style.color === ui.text.danger);
     expect(redSpans.length).toBeGreaterThan(0);
   });
 

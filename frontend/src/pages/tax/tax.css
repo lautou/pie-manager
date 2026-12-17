@@ -1,0 +1,221 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Tax page (pages/TaxPage.tsx and pages/tax/*). Colours are PatternFly 6 tokens, see
+   .claude/rules/ui-colors.md. */
+
+.tax-title {
+  margin-bottom: 1rem;
+}
+
+.tax-intro {
+  margin-bottom: 1rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+/* Shared text colours */
+.tax-subtle {
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.tax-danger {
+  color: var(--pf-t--global--text--color--status--danger--default);
+}
+
+.tax-success {
+  color: var(--pf-t--global--text--color--status--success--default);
+}
+
+.tax-fw-500 {
+  font-weight: 500;
+}
+
+.tax-loss-cell {
+  color: var(--pf-t--global--text--color--status--danger--default);
+  font-weight: 500;
+}
+
+.tax-mt-quarter {
+  margin-top: 0.25rem;
+}
+
+.tax-mt-half {
+  margin-top: 0.5rem;
+}
+
+.tax-mt-1 {
+  margin-top: 1rem;
+}
+
+/* Carry-forward table */
+.tax-badge {
+  margin-left: 0.5rem;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.tax-badge--current {
+  background: var(--pf-t--global--color--brand--default);
+  color: var(--pf-t--global--text--color--on-brand--default);
+}
+
+.tax-badge--expiring {
+  background: var(--pf-t--global--color--nonstatus--orange--100);
+  color: var(--pf-t--global--text--color--regular);
+}
+
+.tax-amount-input {
+  width: 120px;
+  padding: 4px 6px;
+  border: 1px solid var(--pf-t--global--border--color--brand--default);
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+.tax-new-amount-input {
+  width: 120px;
+}
+
+.tax-edit-button {
+  margin-right: 0.25rem;
+}
+
+.tax-totals {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: var(--pf-t--global--background--color--secondary--default);
+  border-radius: 6px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+
+.tax-totals-title {
+  margin-bottom: 0.5rem;
+}
+
+.tax-totals-row {
+  display: flex;
+  gap: 2rem;
+}
+
+.tax-total-amount {
+  color: var(--pf-t--global--text--color--status--danger--default);
+  font-weight: 600;
+}
+
+/* Fiscal simulation */
+.tax-simulation {
+  margin-top: 1.5rem;
+  padding: 1rem;
+  background: var(--pf-t--global--color--nonstatus--blue--100);
+  border-radius: 6px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+
+.tax-simulation-title {
+  margin-bottom: 0.75rem;
+}
+
+.tax-simulation-lines {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.95rem;
+}
+
+.tax-line {
+  display: flex;
+  justify-content: space-between;
+  max-width: 420px;
+}
+
+.tax-line--gross {
+  font-size: 0.82rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.tax-line--stock {
+  border-top: 1px solid var(--pf-t--global--border--color--default);
+  padding-top: 0.4rem;
+  margin-top: 0.2rem;
+}
+
+.tax-stock-amount {
+  font-size: 1.05rem;
+}
+
+.tax-alert {
+  margin-top: 0.75rem;
+  padding: 0.5rem;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.tax-alert--taxable {
+  background: var(--pf-t--global--color--nonstatus--orange--100);
+  color: var(--pf-t--global--text--color--status--warning--default);
+}
+
+.tax-alert--loss-stock {
+  background: var(--pf-t--global--color--nonstatus--green--100);
+  color: var(--pf-t--global--text--color--status--success--default);
+}
+
+.tax-disclaimer {
+  margin-top: 0.75rem;
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+/* Loss harvesting sections */
+.tax-section-title {
+  margin-bottom: 0.4rem;
+}
+
+.tax-empty {
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin: 0;
+}
+
+.tax-fractionable {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  margin-bottom: 0.5rem;
+}
+
+.tax-plan-covered {
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.tax-plan-shortfall {
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--status--danger--default);
+}
+
+.tax-plan-disclaimers {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  padding-left: 1.1rem;
+  margin: 0.5rem 0 0;
+}
+
+.tax-quote-date {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.tax-quote-date--stale {
+  color: var(--pf-t--global--text--color--status--warning--default);
+  font-weight: 600;
+}
+
+/* Realized disposals detail */
+.tax-detail-toggle {
+  font-size: 0.82rem;
+}
+
+.tax-group-label {
+  font-size: 0.85rem;
+}

@@ -14,6 +14,7 @@ import {
 	ChartTooltip,
 	ChartVoronoiContainer
 } from '@patternfly/react-charts/victory';
+import type { StringOrNumberOrCallback } from 'victory-core';
 import { BAR_COLORS, BAR_GRID_STROKE } from '../theme/chartPalette';
 import './charts.css';
 
@@ -86,12 +87,12 @@ export default function PerformanceBarChart({ title, data, isLoading, colorBySig
     : [];
 
   // Victory's own callback type declares `datum` optional (CallbackArgs), but it is always
-  // present for a real ChartBar render — `any` avoids a structural mismatch without adding an
-  // untestable defensive branch for a case that never happens in practice.
+  // present for a real ChartBar render — the non-null assertion avoids an untestable defensive
+  // branch for a case that never happens in practice.
   // Gains/losses use the same red/green convention as the other signed values (PerformancePage.tsx,
   // AccountsSummaryPage.tsx), from BAR_COLORS.
-  const barFill: any = colorBySign
-    ? ({ datum }: { datum: { y: number } }) => (datum.y >= 0 ? BAR_COLORS.positive : BAR_COLORS.negative)
+  const barFill: StringOrNumberOrCallback = colorBySign
+    ? ({ datum }: { datum?: { y: number } }) => (datum!.y >= 0 ? BAR_COLORS.positive : BAR_COLORS.negative)
     : BAR_COLORS.neutral;
 
   return (

@@ -109,7 +109,7 @@ function AccountDetailCard({
             </Content>
           </Content>
         ) : (
-          <Table aria-label={`Positions ${account.name}`} variant="compact">
+          <Table aria-label={`${t('holdings.table')} ${account.name}`} variant="compact">
             <Thead>
               <Tr>
                 <Th sort={{ sortBy: accSortBy, onSort: onAccSort, columnIndex: ACC_COL.ticker }}>{t('common.ticker')}</Th>

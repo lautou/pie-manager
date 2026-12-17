@@ -466,7 +466,8 @@
       "ariaTotal": "Indice de performance base 100",
       "ariaStrategies": "Indice offensif/défensif base 100",
       "ariaPools": "Indice pools base 100",
-      "ariaPositions": "Indice de performance positions base 100"
+      "ariaPositions": "Indice de performance positions base 100",
+      "footnote": "* TWRR (Time-Weighted Rate of Return) — indice normalisé à 100 au début de la période, insensible aux flux externes"
     },
     "wealthChart": {
       "title": "Évolution du patrimoine (€)",

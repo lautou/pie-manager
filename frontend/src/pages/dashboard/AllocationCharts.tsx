@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardBody, CardTitle, Content, ContentVariants } from '@patternfly/react-core';
 import { ChartDonut, ChartThemeColor } from '@patternfly/react-charts/victory';
-import { Treemap, ResponsiveContainer } from 'recharts';
+import { Treemap, ResponsiveContainer, type TreemapNode as RechartsTreemapNode } from 'recharts';
 import { formatEUR } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
 import { buildDonutData, getPoolColor, poolNameFromDonutLabel, type TreemapNode } from './dashboard.utils';
@@ -59,6 +60,14 @@ export function StrategyDonutCard({
   );
 }
 
+/**
+ * recharts types a cell's extra data fields (pool, poolColor, pct, see TreemapNode's index
+ * signature) as `unknown`; our treemap data always carries them with TreemapContent's types.
+ */
+function renderTreemapCell(node: RechartsTreemapNode) {
+  return <TreemapContent {...(node as ComponentProps<typeof TreemapContent>)} />;
+}
+
 /** Treemap of asset weights grouped by pool; clicking an asset selects its ticker. */
 export function AssetTreemapCard({
   treemapData,
@@ -82,7 +91,7 @@ export function AssetTreemapCard({
               data={treemapData}
               dataKey="value"
               aspectRatio={4 / 3}
-              content={TreemapContent as any}
+              content={renderTreemapCell}
               onClick={(data: { depth?: number; name?: string }) => {
                 if (data.depth === 2 && data.name) onSelectTicker(data.name);
               }}

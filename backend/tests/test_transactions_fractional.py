@@ -103,16 +103,16 @@ async def test_delete_parent_deletes_siblings(client, db_session):
     await db_session.flush()
     aid = account.id
 
-    db_session.add(Product(ticker="QDVF.FRAC", name="QDVF Frac Test", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="ETF.FRAC3", name="Frac Test ETF 3", category="Actif", currency="EUR"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "QDVF.FRAC",
+        "date": _TODAY, "type": "Actif", "ticker": "ETF.FRAC3",
         "currency": "EUR", "exchange_rate": 1.0,
-        "quantity": -550.0, "unit_price": 10.74,
+        "quantity": -480.0, "unit_price": 11.35,
         "additional_executions": [
-            {"date": _TODAY, "quantity": -276.0, "unit_price": 10.74},
+            {"date": _TODAY, "quantity": -215.0, "unit_price": 11.35},
         ],
     })
     assert r.status_code == 201
@@ -219,18 +219,18 @@ async def test_fractional_with_courtage_links_to_parent(client, db_session):
     account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
-    db_session.add(Product(ticker="IS0D.FRAC", name="IS0D Frac Test", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="ETF.FRAC4", name="Frac Test ETF 4", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "IS0D.FRAC",
+        "date": _TODAY, "type": "Actif", "ticker": "ETF.FRAC4",
         "currency": "EUR", "exchange_rate": 1.0,
-        "quantity": -79.0, "unit_price": 20.28,
+        "quantity": -85.0, "unit_price": 19.62,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.0}],
         "additional_executions": [
-            {"date": _TODAY, "quantity": -246.0, "unit_price": 20.31},
+            {"date": _TODAY, "quantity": -230.0, "unit_price": 19.66},
         ],
     })
     assert r.status_code == 201
@@ -365,7 +365,7 @@ async def test_auto_frais_get_balance_eur(client, db_session):
     account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
-    db_session.add(Product(ticker="QDVF.BTEST", name="QDVF Balance Test", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="ETF.BTEST", name="Balance Test ETF", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="LIQUIDITE.BTEST", name="Cash BTest", category="Actif", instrument_type="Cash", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     await db_session.flush()
@@ -380,7 +380,7 @@ async def test_auto_frais_get_balance_eur(client, db_session):
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "QDVF.BTEST",
+        "date": _TODAY, "type": "Actif", "ticker": "ETF.BTEST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -100.0, "unit_price": 10.0,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 3.0}],

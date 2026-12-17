@@ -57,14 +57,14 @@ describe('formatEUR', () => {
 // ---------------------------------------------------------------------------
 describe('formatEUR3', () => {
   it('formats normal values with 3 decimal places', () => {
-    const result = formatEUR3(48.824)
-    expect(result).toContain('48')
-    // Should show 3 decimals: 48,824
-    expect(result).toMatch(/824/)
+    const result = formatEUR3(52.317)
+    expect(result).toContain('52')
+    // Should show 3 decimals: 52,317
+    expect(result).toMatch(/317/)
   })
 
   it('switches to 6 decimals for values below 0.01 (e.g. JPY rate)', () => {
-    const result = formatEUR3(0.005796)
+    const result = formatEUR3(0.005842)
     // fr-FR decimal separator is comma
     expect(result).toMatch(/0,005/)
     expect(result).toContain('€')
@@ -190,9 +190,9 @@ describe('formatNativeCurrency', () => {
 // ---------------------------------------------------------------------------
 describe('formatInt', () => {
   it('formats large integers without decimals', () => {
-    const result = formatInt(5716538)
-    expect(result).toMatch(/5/)
-    expect(result).toMatch(/716/)
+    const result = formatInt(4830216)
+    expect(result).toMatch(/4/)
+    expect(result).toMatch(/830/)
     expect(result).not.toContain(',')  // no decimal comma
   })
 

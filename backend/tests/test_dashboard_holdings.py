@@ -87,7 +87,7 @@ async def test_holdings_or_physique_instrument_type_exposed(client, db_session):
         total_amount=-30000.0, total_amount_eur=-30000.0,
     ))
     db_session.add(AssetPrice(ticker=ticker, date=date(2025, 1, 1),
-                              price=32336.34, currency="EUR", source="manual"))
+                              price=25480.50, currency="EUR", source="manual"))
     await db_session.flush()
 
     r = await client.get("/api/dashboard/holdings", params={"portfolio_id": uid})
@@ -95,7 +95,7 @@ async def test_holdings_or_physique_instrument_type_exposed(client, db_session):
     positions = r.json()
     or_pos = next(p for p in positions if p["ticker"] == ticker)
     assert or_pos["instrument_type"] == "Or physique"
-    assert or_pos["value_eur"] == pytest.approx(32336.34, abs=0.01)
+    assert or_pos["value_eur"] == pytest.approx(25480.50, abs=0.01)
 
 
 @pytest.mark.asyncio

@@ -20,7 +20,7 @@ _LAST_WEEK = (date.today() - timedelta(days=7)).isoformat()
 @pytest.mark.asyncio
 async def test_create_transaction_non_eur_balance_currency_follows_its_own_chain(client, db_session):
     """
-    A USD row after an EUR balance (507.83€): balance_eur continues the account's chain, while
+    A USD row after an EUR balance (418.36€): balance_eur continues the account's chain, while
     balance_currency is never copied from it and starts the USD chain instead (issue #209).
     """
     from app.models.product import Product
@@ -36,9 +36,9 @@ async def test_create_transaction_non_eur_balance_currency_follows_its_own_chain
     prev_tx = TxModel(
         portfolio_id=uid, account_id=aid, date=date(2025, 1, 1), type="Actif",
         ticker="PREV.NONEUR", currency="EUR", exchange_rate=1.0,
-        quantity=-1.0, unit_price=507.83, unit_price_eur=507.83,
-        total_amount=-507.83, total_amount_eur=-507.83,
-        balance_eur=507.83, balance_currency=507.83,
+        quantity=-1.0, unit_price=418.36, unit_price_eur=418.36,
+        total_amount=-418.36, total_amount_eur=-418.36,
+        balance_eur=418.36, balance_currency=418.36,
     )
     db_session.add(prev_tx)
     await db_session.flush()
@@ -52,8 +52,8 @@ async def test_create_transaction_non_eur_balance_currency_follows_its_own_chain
     })
     assert r.status_code == 201
     data = r.json()
-    # balance_eur was auto-calculated (prev + amount): 507.83 + (-5 x 150 x 0.92)
-    assert data["balance_eur"] == pytest.approx(-182.17, abs=0.01)
+    # balance_eur was auto-calculated (prev + amount): 418.36 + (-5 x 150 x 0.92)
+    assert data["balance_eur"] == pytest.approx(-271.64, abs=0.01)
     # balance_currency is NOT copied from balance_eur (non-EUR currency): it starts the USD
     # chain from zero (issue #209), in USD: -5 x 150
     assert data["balance_currency"] == pytest.approx(-750.0)
@@ -66,8 +66,8 @@ async def test_create_non_eur_transaction_auto_calculates_balance_currency(clien
     the same currency with a known balance_currency, balance_currency is computed
     as prev_balance_currency + total_amount (in native currency).
 
-    Scenario: JPYEUR=X — first purchase of 117333 JPY recorded with balance_currency
-    (total JPY held = 5716779). Adding a withdrawal of 10145 JPY yields 5706634 JPY.
+    Scenario: JPYEUR=X — first purchase of 98400 JPY recorded with balance_currency
+    (total JPY held = 4823150). Adding a withdrawal of 8760 JPY yields 4814390 JPY.
     """
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
@@ -77,13 +77,13 @@ async def test_create_non_eur_transaction_auto_calculates_balance_currency(clien
     db_session.add(Product(ticker="JPYEUR=X", name="JPY/EUR", category="Actif", instrument_type="Cash", currency="JPY"))
     await db_session.flush()
 
-    # Previous JPY purchase with a known balance_currency (5716779 JPY held)
+    # Previous JPY purchase with a known balance_currency (4823150 JPY held)
     prev_tx = TxModel(
-        portfolio_id=uid, account_id=aid, date=date(2025, 5, 14), type="Actif",
-        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006102,
-        quantity=117333.0, unit_price=1.0, unit_price_eur=0.006102,
-        total_amount=117333.0, total_amount_eur=716.0,
-        balance_currency=5716779.0, balance_eur=34885.44,
+        portfolio_id=uid, account_id=aid, date=date(2025, 5, 21), type="Actif",
+        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006215,
+        quantity=98400.0, unit_price=1.0, unit_price_eur=0.006215,
+        total_amount=98400.0, total_amount_eur=611.56,
+        balance_currency=4823150.0, balance_eur=29760.18,
     )
     db_session.add(prev_tx)
     await db_session.flush()
@@ -91,17 +91,17 @@ async def test_create_non_eur_transaction_auto_calculates_balance_currency(clien
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.005387,
-        "quantity": -10145.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.005463,
+        "quantity": -8760.0, "unit_price": 1.0,
     })
     assert r.status_code == 201
     data = r.json()
 
-    # total_amount = -10145 × 1 = -10145 JPY
-    # balance_currency = 5716779 + (-10145) = 5706634 JPY
-    assert data["balance_currency"] == pytest.approx(5706634.0, abs=0.01)
-    # balance_eur is also computed: 34885.44 + (-10145 x 0.005387 = -54.65)
-    assert data["balance_eur"] == pytest.approx(34830.79, abs=0.01)
+    # total_amount = -8760 × 1 = -8760 JPY
+    # balance_currency = 4823150 + (-8760) = 4814390 JPY
+    assert data["balance_currency"] == pytest.approx(4814390.0, abs=0.01)
+    # balance_eur is also computed: 29760.18 + (-8760 x 0.005463 = -47.86)
+    assert data["balance_eur"] == pytest.approx(29712.32, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -127,8 +127,8 @@ async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(c
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.006102,
-        "quantity": 117333.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.006215,
+        "quantity": 98400.0, "unit_price": 1.0,
     })
     assert r.status_code == 201
     # Only a legacy JPY row without balance before it → balance_currency stays null
@@ -154,11 +154,11 @@ async def test_create_non_eur_with_explicit_balance_currency_skips_elif(client, 
 
     # Previous transaction with known balance_eur (so prev_balance is not None)
     prev_tx = TxModel(
-        portfolio_id=uid, account_id=aid, date=date(2025, 5, 14), type="Actif",
-        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006102,
-        quantity=117333.0, unit_price=1.0, unit_price_eur=0.006102,
-        total_amount=117333.0, total_amount_eur=716.0,
-        balance_currency=5716779.0, balance_eur=34885.44,
+        portfolio_id=uid, account_id=aid, date=date(2025, 5, 21), type="Actif",
+        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006215,
+        quantity=98400.0, unit_price=1.0, unit_price_eur=0.006215,
+        total_amount=98400.0, total_amount_eur=611.56,
+        balance_currency=4823150.0, balance_eur=29760.18,
     )
     db_session.add(prev_tx)
     await db_session.flush()
@@ -166,17 +166,17 @@ async def test_create_non_eur_with_explicit_balance_currency_skips_elif(client, 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.005387,
-        "quantity": -10145.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.005463,
+        "quantity": -8760.0, "unit_price": 1.0,
         # Caller explicitly provides balance_currency → elif is skipped
-        "balance_currency": 5706634.0,
+        "balance_currency": 4814390.0,
     })
     assert r.status_code == 201
     data = r.json()
     # balance_currency is the explicit value, not auto-computed
-    assert data["balance_currency"] == pytest.approx(5706634.0, abs=0.01)
-    # balance_eur was still auto-computed from prev: 34885.44 - 54.65
-    assert data["balance_eur"] == pytest.approx(34830.79, abs=0.01)
+    assert data["balance_currency"] == pytest.approx(4814390.0, abs=0.01)
+    # balance_eur was still auto-computed from prev: 29760.18 - 47.86
+    assert data["balance_eur"] == pytest.approx(29712.32, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -186,8 +186,8 @@ async def test_create_non_eur_fractional_sibling_auto_calculates_balance_currenc
     previous same-currency balance (prev_sib_curr_balance is not None path).
 
     Scenario: JPYEUR=X fractional order — parent + 1 sibling execution.
-    A prior JPY transaction has balance_currency=5716779. The parent gets -10000 JPY
-    (balance_currency=5706779), the sibling gets -1000 JPY (balance_currency=5705779).
+    A prior JPY transaction has balance_currency=4823150. The parent gets -10000 JPY
+    (balance_currency=4813150), the sibling gets -1000 JPY (balance_currency=4812150).
     """
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
@@ -199,11 +199,11 @@ async def test_create_non_eur_fractional_sibling_auto_calculates_balance_currenc
 
     # Prior JPY transaction providing the currency balance anchor
     anchor_tx = TxModel(
-        portfolio_id=uid, account_id=aid, date=date(2025, 5, 14), type="Actif",
-        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006102,
-        quantity=117333.0, unit_price=1.0, unit_price_eur=0.006102,
-        total_amount=117333.0, total_amount_eur=716.0,
-        balance_currency=5716779.0, balance_eur=34885.44,
+        portfolio_id=uid, account_id=aid, date=date(2025, 5, 21), type="Actif",
+        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006215,
+        quantity=98400.0, unit_price=1.0, unit_price_eur=0.006215,
+        total_amount=98400.0, total_amount_eur=611.56,
+        balance_currency=4823150.0, balance_eur=29760.18,
     )
     db_session.add(anchor_tx)
     await db_session.flush()
@@ -211,24 +211,24 @@ async def test_create_non_eur_fractional_sibling_auto_calculates_balance_currenc
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.005387,
+        "currency": "JPY", "exchange_rate": 0.005463,
         "quantity": -10000.0, "unit_price": 1.0,
         "additional_executions": [
-            {"date": _TODAY, "quantity": -1000.0, "unit_price": 1.0, "exchange_rate": 0.005387},
+            {"date": _TODAY, "quantity": -1000.0, "unit_price": 1.0, "exchange_rate": 0.005463},
         ],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
-    # Parent: balance_currency = 5716779 + (-10000) = 5706779
-    assert r.json()["balance_currency"] == pytest.approx(5706779.0, abs=0.01)
+    # Parent: balance_currency = 4823150 + (-10000) = 4813150
+    assert r.json()["balance_currency"] == pytest.approx(4813150.0, abs=0.01)
 
-    # Sibling: balance_currency = 5706779 + (-1000) = 5705779
+    # Sibling: balance_currency = 4813150 + (-1000) = 4812150
     from sqlalchemy import select
     sib_res = await db_session.execute(
         select(TxModel).where(TxModel.fractional_parent_id == parent_id)
     )
     sibling = sib_res.scalar_one()
-    assert sibling.balance_currency == pytest.approx(5705779.0, abs=0.01)
+    assert sibling.balance_currency == pytest.approx(4812150.0, abs=0.01)
 
 
 
@@ -242,9 +242,9 @@ async def test_create_non_eur_retroactive_balance_currency_propagation(client, d
     Inserting a non-EUR transaction in the past retroactively updates balance_currency
     for all subsequent same-currency transactions.
 
-    Scenario: later withdrawal of 10145 JPY already has balance_currency=5706634.
+    Scenario: later withdrawal of 8760 JPY already has balance_currency=4814390.
     Inserting an earlier withdrawal of 1000 JPY (total_amount=-1000) must shift the
-    later balance by -1000 → 5705634.
+    later balance by -1000 → 4813390.
     """
     from app.models.product import Product
     from app.models.transaction import Transaction as TxModel
@@ -257,10 +257,10 @@ async def test_create_non_eur_retroactive_balance_currency_propagation(client, d
     # Later withdrawal already has a computed balance_currency
     later_tx = TxModel(
         portfolio_id=uid, account_id=aid, date=date.today(), type="Actif",
-        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.005387,
-        quantity=-10145.0, unit_price=1.0, unit_price_eur=0.005387,
-        total_amount=-10145.0, total_amount_eur=-54.65,
-        balance_currency=5706634.0, balance_eur=34830.79,
+        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.005463,
+        quantity=-8760.0, unit_price=1.0, unit_price_eur=0.005463,
+        total_amount=-8760.0, total_amount_eur=-47.86,
+        balance_currency=4814390.0, balance_eur=29712.32,
     )
     db_session.add(later_tx)
     await db_session.flush()
@@ -273,7 +273,7 @@ async def test_create_non_eur_retroactive_balance_currency_propagation(client, d
         "currency": "JPY", "exchange_rate": 0.005400,
         "quantity": -1000.0, "unit_price": 1.0,
         # Provide balance_currency explicitly so retroactive propagation is triggered
-        "balance_currency": 5707634.0,
+        "balance_currency": 4815390.0,
     })
     assert r.status_code == 201
 
@@ -282,7 +282,7 @@ async def test_create_non_eur_retroactive_balance_currency_propagation(client, d
     refreshed = await db_session.get(TxModel2, later_id)
     assert refreshed is not None
     await db_session.refresh(refreshed)
-    assert refreshed.balance_currency == pytest.approx(5705634.0, abs=0.01)
+    assert refreshed.balance_currency == pytest.approx(4813390.0, abs=0.01)
 
 
 @pytest.mark.asyncio

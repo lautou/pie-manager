@@ -363,34 +363,34 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
 
     # Anchor transaction with a known balance_eur (prior cash position)
     anchor = TxModel(
-        portfolio_id=uid, account_id=aid, date=date(2026, 7, 5), type="Actif",
+        portfolio_id=uid, account_id=aid, date=date(2026, 7, 8), type="Actif",
         ticker="LIQUIDITE.EURO", currency="EUR", exchange_rate=1.0,
         quantity=30.0, unit_price=1.0, unit_price_eur=1.0,
         total_amount=30.0, total_amount_eur=30.0,
-        balance_eur=206.25, balance_currency=206.25,
+        balance_eur=184.40, balance_currency=184.40,
     )
     db_session.add(anchor)
     await db_session.flush()
 
-    # Create with a wrong unit_price (typo: 66.67 instead of 67.66)
+    # Create with a wrong unit_price (typo: 60.17 instead of 61.07)
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "TTE.BALFIX",
         "currency": "EUR", "exchange_rate": 1.0,
-        "quantity": -3.0, "unit_price": 66.67,
-        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.80}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.99}],
+        "quantity": -3.0, "unit_price": 60.17,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.75}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.73}],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
 
     # Correct the unit_price, leaving courtage/ttf unchanged (frontend always sends them)
     r2 = await client.put(f"/api/transactions/{parent_id}", json={
-        "unit_price": 67.66,
-        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.80}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.99}],
+        "unit_price": 61.07,
+        "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.75}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.73}],
     })
     assert r2.status_code == 200
-    # Parent balance_eur = 206.25 - 3*67.66 = 3.27
-    assert r2.json()["balance_eur"] == pytest.approx(3.27, abs=0.01)
+    # Parent balance_eur = 184.40 - 3*61.07 = 1.19
+    assert r2.json()["balance_eur"] == pytest.approx(1.19, abs=0.01)
 
     # Recreated Frais must each have a computed balance_eur, chained from the parent
     res = await db_session.execute(
@@ -398,9 +398,9 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     )
     frais = res.scalars().all()
     assert len(frais) == 2
-    # courtage (0.80) applied first: 3.27 - 0.80 = 2.47; then ttf (0.99): 2.47 - 0.99 = 1.48
-    assert frais[0].balance_eur == pytest.approx(2.47, abs=0.01)
-    assert frais[1].balance_eur == pytest.approx(1.48, abs=0.01)
+    # courtage (0.75) applied first: 1.19 - 0.75 = 0.44; then ttf (0.73): 0.44 - 0.73 = -0.29
+    assert frais[0].balance_eur == pytest.approx(0.44, abs=0.01)
+    assert frais[1].balance_eur == pytest.approx(-0.29, abs=0.01)
 
 
 @pytest.mark.asyncio

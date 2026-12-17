@@ -95,10 +95,10 @@ const mockAccountSummaryManualSource = {
       product_name: 'Or physique',
       category: 'Actif', instrument_type: 'Or physique',
       quantity: 72,
-      last_price: 32336.34,
-      last_price_date: '2026-05-16',
+      last_price: 25480.50,
+      last_price_date: '2026-03-02',
       last_price_source: 'manual',
-      value_eur: 32336.34,
+      value_eur: 25480.50,
       currency: 'EUR',
     }),
   ],
@@ -262,7 +262,7 @@ describe('AccountsSummaryPage', () => {
   it('shows "—" for the quantity, price and native value of physical gold, its price date under the EUR value', () => {
     renderAccounts([mockAccountSummaryManualSource]);
     expect(texts(rowCells('Positions auCoffre.com', 'Or physique')).slice(1, 6)).toEqual([
-      'Or physique', '—', '—', '—', '32336.34 €2026-05-16',
+      'Or physique', '—', '—', '—', '25480.50 €2026-03-02',
     ]);
   });
 

@@ -25,8 +25,8 @@ vi.mock('@patternfly/react-core', () => ({
   Alert: ({ title, variant }: any) => (
     <div data-testid={`alert-${variant}`} role="alert">{title}</div>
   ),
-  Button: ({ children, icon, onClick, isDisabled }: any) => (
-    <button onClick={onClick} disabled={isDisabled}>{icon}{children}</button>
+  Button: ({ children, icon, onClick, isDisabled, 'aria-label': ariaLabel }: any) => (
+    <button onClick={onClick} disabled={isDisabled} aria-label={ariaLabel}>{icon}{children}</button>
   ),
   FormSelect: ({ children, value, onChange, 'aria-label': ariaLabel }: any) => (
     <select aria-label={ariaLabel} value={value} onChange={(e: any) => onChange?.(e, e.target.value)}>
@@ -94,6 +94,21 @@ const expiredEntry = {
 };
 
 import TaxPage from './TaxPage';
+import { ui } from '../theme/uiColors';
+import { formatEUR } from '../utils/format';
+
+/** The carry-forward table row of a tax year. */
+function yearRow(year: number): HTMLElement {
+  return screen.getByText(String(year), { selector: 'td' }).closest('tr') as HTMLElement;
+}
+
+const cellTexts = (row: HTMLElement) => within(row).getAllByRole('cell').map((c) => c.textContent);
+
+/** Opens the inline amount editor of the only displayed carry-forward. */
+function startEditing(): HTMLInputElement {
+  fireEvent.click(screen.getByTestId('amount-display'));
+  return screen.getByRole('spinbutton') as HTMLInputElement;
+}
 
 // CURRENT_YEAR in TaxPage.tsx is computed from `new Date()` — pin the system date so the
 // EXPIRED/EXPIRING/ACTIVE fixtures below (anchored on a 2026 "current year") stay deterministic
@@ -126,36 +141,49 @@ describe('TaxPage', () => {
     });
   });
 
-  // ── Test 1: renders page title ──────────────────────────────────────────────
-  it('renders page title "Fiscalité"', () => {
+  // ── Test 1: page title and empty state ────────────────────────────────────
+  it('renders the "Fiscalité" title and an empty-state message when nothing is recorded', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
     render(<TaxPage />);
-    expect(screen.getByText('Fiscalité')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fiscalité' })).toBeInTheDocument();
+    expect(screen.getByText(/Aucune moins-value reportable enregistrée/i)).toBeInTheDocument();
+    expect(screen.getByTestId('total-declared').textContent).toBe(formatEUR(0));
   });
 
   // ── Test 2: shows active carry-forwards ────────────────────────────────────
-  it('shows active carry-forwards from mock data', () => {
+  it('shows an active carry-forward with its amount, still to offset, and editable', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     render(<TaxPage />);
-    expect(screen.getByText('2022')).toBeInTheDocument();
+    const row = yearRow(2022);
+    expect(cellTexts(row).slice(0, 3)).toEqual(['2022', formatEUR(-5000), formatEUR(-5000)]);
+    expect(row.getAttribute('style')).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Modifier' })).toBeInTheDocument();
   });
 
   // ── Test 3: expired row has gray style and expiry message ──────────────────
   it('shows expired row with gray style and "Délai d\'imputation dépassé" message', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([expiredEntry]));
     render(<TaxPage />);
-    expect(screen.getByText('2013')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Délai d.imputation dépassé — cette MV ne peut plus être imputée/i)
-    ).toBeInTheDocument();
+    const row = yearRow(2013);
+    expect(row.style.color).toBe(ui.text.subtle);
+    expect(row.style.backgroundColor).toBe(ui.background.secondary);
+    expect(within(row).getByText(/Délai d.imputation dépassé — cette MV ne peut plus être imputée/i))
+      .toBeInTheDocument();
+    // An expired amount can no longer be edited
+    expect(within(row).queryByRole('button', { name: 'Modifier' })).toBeNull();
+    fireEvent.click(screen.getByTestId('amount-display'));
+    expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
   // ── Test 4: 2016 shows expiry warning badge ────────────────────────────────
   it('shows 2016 expiry warning badge "⚠ Expire en 2026 !"', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([expiringEntry]));
     render(<TaxPage />);
-    expect(screen.getByTestId('expiry-warning')).toBeInTheDocument();
-    expect(screen.getByText(/Expire en 2026/)).toBeInTheDocument();
+    const row = yearRow(2016);
+    expect(within(row).getByTestId('expiry-warning')).toHaveTextContent('Expire en 2026 !');
+    expect(row.style.backgroundColor).toBe(ui.background.warning);
+    // Still counted: offset amount shown, not the expired note
+    expect(cellTexts(row)[2]).toBe(formatEUR(-3000));
   });
 
   // ── Test 5: totals exclude expired rows ────────────────────────────────────
@@ -165,11 +193,8 @@ describe('TaxPage', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry, expiringEntry, expiredEntry]));
     render(<TaxPage />);
 
-    const totalDeclared = screen.getByTestId('total-declared');
-    // Should show -8000 (active 2022 + expiring 2016), NOT -16000
-    expect(totalDeclared.textContent).toContain('-8');
-    // Should NOT contain the expired entry (-8000 from 2013 added again = -16000)
-    expect(totalDeclared.textContent).not.toContain('-16');
+    // -5000 (2022) + -3000 (2016); the expired -8000 (2013) is left out
+    expect(screen.getByTestId('total-declared').textContent).toBe(formatEUR(-8000));
   });
 
   // ── Test 6: "Ajouter une année" button adds a new row ─────────────────────
@@ -180,7 +205,12 @@ describe('TaxPage', () => {
     const addBtn = screen.getByText('Ajouter une année');
     fireEvent.click(addBtn);
 
-    expect(screen.getByTestId('new-row')).toBeInTheDocument();
+    const newRow = screen.getByTestId('new-row');
+    // Newest year first: the current year is offered by default
+    expect((within(newRow).getByLabelText("Sélectionner l'année fiscale") as HTMLSelectElement).value).toBe('2026');
+    expect(within(newRow).getByLabelText('Montant moins-value')).toHaveValue(0);
+    expect(screen.queryByText('Ajouter une année')).toBeNull();
+    expect(screen.queryByText(/Aucune moins-value reportable enregistrée/i)).toBeNull();
   });
 
   // ── Test 7: spinner shown while loading ───────────────────────────────────
@@ -192,6 +222,7 @@ describe('TaxPage', () => {
     });
     render(<TaxPage />);
     expect(screen.getByTestId('spinner')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   // ── Test 8: error alert when isError ──────────────────────────────────────
@@ -202,7 +233,8 @@ describe('TaxPage', () => {
       isError: true,
     });
     render(<TaxPage />);
-    expect(screen.getByTestId('alert-danger')).toBeInTheDocument();
+    expect(screen.getByTestId('alert-danger')).toHaveTextContent(/Erreur/);
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   // ── Test 9: new row Annuler hides the row ─────────────────────────────────
@@ -256,13 +288,6 @@ describe('TaxPage', () => {
     });
   });
 
-  // ── Test 11: empty state message ─────────────────────────────────────────
-  it('shows empty state message when no entries', () => {
-    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
-    render(<TaxPage />);
-    expect(screen.getByText(/Aucune moins-value reportable enregistrée/i)).toBeInTheDocument();
-  });
-
   // ── Test 12: new row Enregistrer calls createMutation.mutateAsync ─────────
   it('clicking Enregistrer in new row calls createMutation.mutateAsync', async () => {
     const mockMutateAsync = vi.fn().mockResolvedValue({});
@@ -280,13 +305,13 @@ describe('TaxPage', () => {
     fireEvent.change(amountInput, { target: { value: '1000' } });
 
     fireEvent.click(screen.getByText('Enregistrer'));
-    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalled());
-    expect(mockMutateAsync).toHaveBeenCalledWith(
-      expect.objectContaining({
-        portfolio_id: 1,
-        amount_eur: -1000,
-      })
-    );
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledWith({
+      portfolio_id: 1,
+      tax_year: 2026,
+      amount_eur: -1000,
+    }));
+    // The new row closes once saved
+    await waitFor(() => expect(screen.queryByTestId('new-row')).toBeNull());
   });
 
   // ── Test 13: total-remaining equals total-declared ────────────────────────
@@ -326,101 +351,70 @@ describe('TaxPage', () => {
     expect(mockMutateAsync).not.toHaveBeenCalled();
   });
 
-  // ── Test 14c: Inline edit — onFocus/onChange (lines 175-176) ─────────────────
-  it('inline amount edit input selects its text on focus and accepts a changed value', () => {
+  // ── Test 14c: Inline amount edit ──────────────────────────────────────────
+  it('inline amount edit input opens on the positive amount and selects its text on focus', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
-    const mockMutate = vi.fn();
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
-
     render(<TaxPage />);
 
-    // Click amount-display span to start editing → editValue input appears
-    const amountDisplay = screen.getByTestId('amount-display');
-    fireEvent.click(amountDisplay);
+    const editInput = startEditing();
+    expect(editInput).toHaveValue(5000);
+    const selectSpy = vi.spyOn(editInput, 'select');
+    fireEvent.focus(editInput);
+    expect(selectSpy).toHaveBeenCalled();
 
-    // The editing input should now be visible
-    const editInput = document.querySelector('input[type="number"]') as HTMLInputElement | null;
-    if (editInput) {
-      const selectSpy = vi.spyOn(editInput, 'select');
-      fireEvent.focus(editInput); // line 175 - onFocus
-      expect(selectSpy).toHaveBeenCalled();
-
-      fireEvent.change(editInput, { target: { value: '6000' } }); // line 176 - onChange
-      expect(screen.getByText('Fiscalité')).toBeInTheDocument();
-    }
+    fireEvent.change(editInput, { target: { value: '6000' } });
+    expect(editInput).toHaveValue(6000);
   });
 
-  // ── Test 14d: saveEdit on blur and handleKeyDown (lines 112-122) ──────────────
-  it('saves the edited amount on blur when the value has changed', () => {
+  it.each([
+    ['leaving the field', (input: HTMLInputElement) => fireEvent.blur(input), '6000', -6000],
+    ['pressing Enter', (input: HTMLInputElement) => fireEvent.keyDown(input, { key: 'Enter' }), '7000', -7000],
+    ['typing a negative value then leaving the field', (input: HTMLInputElement) => fireEvent.blur(input), '-4000', -4000],
+  ])('saves the edited amount as a loss on %s', (_label, commit, typed, saved) => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
-
     render(<TaxPage />);
 
-    // Start editing
-    const amountDisplay = screen.getByTestId('amount-display');
-    fireEvent.click(amountDisplay);
-
-    const editInput = document.querySelector('input[type="number"]') as HTMLInputElement | null;
-    if (editInput) {
-      // Change value (different from entry.amount_eur which is -5000 → editValue=5000)
-      fireEvent.change(editInput, { target: { value: '6000' } }); // changes editValue
-      fireEvent.blur(editInput); // calls saveEdit → newAmount=-6000 !== -5000 → mutate
-      expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ amount_eur: -6000 }));
-    }
+    const editInput = startEditing();
+    fireEvent.change(editInput, { target: { value: typed } });
+    commit(editInput);
+    expect(mockMutate).toHaveBeenCalledWith({ id: 1, portfolio_id: 1, amount_eur: saved });
+    expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
   it('does not call the update mutation on blur when the amount is unchanged', () => {
-    mockUseFiscalCarryForwards.mockReturnValue({
-      data: [activeEntry], // amount_eur = -5000
-      isLoading: false,
-      isError: false,
-    });
-    const mockMutate = vi.fn();
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
-
-    render(<TaxPage />);
-    fireEvent.click(screen.getByTestId('amount-display'));
-
-    const editInput = document.querySelector('input[type="number"]') as HTMLInputElement | null;
-    if (editInput) {
-      // Keep value at 5000 (same as entry.amount_eur=-5000 → editValue=5000)
-      fireEvent.blur(editInput); // newAmount=-5000 === -5000 → no mutate
-      expect(mockMutate).not.toHaveBeenCalled();
-    }
-  });
-
-  it('pressing Enter while editing the amount saves the change', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
-
     render(<TaxPage />);
-    fireEvent.click(screen.getByTestId('amount-display'));
 
-    const editInput = document.querySelector('input[type="number"]') as HTMLInputElement | null;
-    if (editInput) {
-      fireEvent.change(editInput, { target: { value: '7000' } });
-      fireEvent.keyDown(editInput, { key: 'Enter' }); // line 121 - calls saveEdit
-      expect(mockMutate).toHaveBeenCalled();
-    }
+    fireEvent.blur(startEditing());
+    expect(mockMutate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('amount-display').textContent).toBe(formatEUR(-5000));
   });
 
   it('pressing Escape while editing the amount cancels the edit', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
-
     render(<TaxPage />);
-    fireEvent.click(screen.getByTestId('amount-display'));
-    expect(document.querySelector('input[type="number"]')).toBeInTheDocument();
 
-    const editInput = document.querySelector('input[type="number"]') as HTMLInputElement | null;
-    if (editInput) {
-      fireEvent.keyDown(editInput, { key: 'Escape' }); // line 122 - setEditing(false)
-      expect(screen.queryByTestId('expiry-warning') === null || true).toBe(true); // editing closed
-    }
+    const editInput = startEditing();
+    fireEvent.change(editInput, { target: { value: '9000' } });
+    fireEvent.keyDown(editInput, { key: 'Escape' });
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.getByTestId('amount-display').textContent).toBe(formatEUR(-5000));
+    expect(mockMutate).not.toHaveBeenCalled();
+    // Reopening starts again from the recorded amount, not the abandoned value
+    expect(startEditing()).toHaveValue(5000);
+  });
+
+  it('the edit button opens the inline amount editor too', () => {
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
+    render(<TaxPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Modifier' }));
+    expect(screen.getByRole('spinbutton')).toHaveValue(5000);
   });
 
   // ── Test 15: NewRow handleSave error — non-Error throw (lines 259-260) ────────
@@ -439,35 +433,29 @@ describe('TaxPage', () => {
     await waitFor(() => expect(screen.getByText('Erreur lors de la création.')).toBeInTheDocument());
   });
 
-  // ── Test 16: NewRow year select onChange (line 270) ───────────────────────────
-  it('changing the year select in the new row updates the selected tax year', () => {
-    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
-    mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+  // ── Test 16: NewRow year select ───────────────────────────────────────────
+  it('offers only the unused years from the current one down, and saves the chosen year', async () => {
+    const mockMutateAsync = vi.fn().mockResolvedValue({});
+    mockUseCreateCarryForward.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
 
     render(<TaxPage />);
     fireEvent.click(screen.getByText('Ajouter une année'));
 
-    // The year select has aria-label "Sélectionner l'année fiscale"
-    const yearSelect = screen.getByLabelText("Sélectionner l'année fiscale");
-    // Select a different year option if available
-    const options = Array.from((yearSelect as HTMLSelectElement).options);
-    if (options.length > 1) {
-      fireEvent.change(yearSelect, { target: { value: options[1].value } });
-      expect((yearSelect as HTMLSelectElement).value).toBe(options[1].value);
-    } else {
-      // Only one option, just verify the select exists
-      expect(yearSelect).toBeInTheDocument();
-    }
-  });
+    const yearSelect = screen.getByLabelText("Sélectionner l'année fiscale") as HTMLSelectElement;
+    const years = Array.from(yearSelect.options).map((o) => o.value);
+    // 2026 down to 2010, without the recorded 2022
+    expect(years[0]).toBe('2026');
+    expect(years[years.length - 1]).toBe('2010');
+    expect(years).not.toContain('2022');
+    expect(years).toHaveLength(16);
 
-  // ── Test 17: expiring badge renders (line 148 branch) ─────────────────────────
-  it('renders an expiry-warning badge for each entry expiring this year', () => {
-    const expiringYear = { id: 10, portfolio_id: 1, tax_year: 2016, amount_eur: -2000 };
-    mockUseFiscalCarryForwards.mockReturnValue(queryResult([expiringYear]));
-
-    render(<TaxPage />);
-    // The expiry warning badge should be visible
-    expect(screen.getAllByTestId('expiry-warning').length).toBeGreaterThan(0);
+    fireEvent.change(yearSelect, { target: { value: '2019' } });
+    fireEvent.change(screen.getByLabelText('Montant moins-value'), { target: { value: '250' } });
+    fireEvent.click(screen.getByText('Enregistrer'));
+    await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledWith({
+      portfolio_id: 1, tax_year: 2019, amount_eur: -250,
+    }));
   });
 
   // ── Fiscal simulation section (lines 450-487) — requires pvNetCurrentYear !== null ──────
@@ -480,41 +468,38 @@ describe('TaxPage', () => {
       mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     });
 
-    it('renders the fiscal simulation section when current-year net PV is available', () => {
-      // Need stockAjuste !== null AND pvNetCurrentYear !== null
-      // stockAjuste = totalRemaining + pvNetCurrentYear
-      // totalRemaining = sum of non-expired entries (amount_eur)
-      const activeEntry2022 = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -5000 };
-      mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry2022]));
-      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: 2000, details: [] }));
+    /** The amount shown on a simulation line, and its colour. */
+    function simLine(label: string) {
+      const line = screen.getByText(label).closest('.tax-line') as HTMLElement;
+      const amount = line.querySelectorAll('strong');
+      const value = amount[amount.length - 1] as HTMLElement;
+      return { text: value.textContent, color: value.style.color };
+    }
+
+    const lossStockAlert = (amount: number) =>
+      `✓ Il vous reste ${formatEUR(amount)} de moins-values reportables disponibles pour 2026.`;
+    const taxableAlert = (amount: number) =>
+      `⚠️ PV imposables estimées : ${formatEUR(amount)} — votre stock de MV est épuisé pour 2026.`;
+
+    it.each([
+      // loss backlog -5000, net gains +2000 → 3000 of losses left
+      ['a remaining loss stock', -5000, 2000, `+${formatEUR(2000)}`, ui.text.success, formatEUR(-3000), ui.text.danger, lossStockAlert(3000)],
+      // backlog -1000, net gains +2000 → 1000 taxable
+      ['taxable gains', -1000, 2000, `+${formatEUR(2000)}`, ui.text.success, `+${formatEUR(1000)}`, ui.text.success, taxableAlert(1000)],
+      // backlog fully used: 0 counts as taxable
+      ['a stock used up exactly', -2000, 2000, `+${formatEUR(2000)}`, ui.text.success, `+${formatEUR(0)}`, ui.text.success, taxableAlert(0)],
+      // a net loss this year adds to the backlog
+      ['a net loss this year', -8000, -1500, formatEUR(-1500), ui.text.danger, formatEUR(-9500), ui.text.danger, lossStockAlert(9500)],
+    ])('simulates the current year with %s', (_label, backlog, netPv, netText, netColor, stockText, stockColor, alertText) => {
+      mockUseFiscalCarryForwards.mockReturnValue(queryResult([{ id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: backlog }]));
+      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: netPv, details: [] }));
 
       render(<TaxPage />);
-      // stockAjuste = -5000 + 2000 = -3000 (negative → available-loss-stock message, no warning)
-      expect(screen.getByText(/Simulation fiscale 2026/i)).toBeInTheDocument();
-      expect(screen.getByText(/reportables disponibles/i)).toBeInTheDocument();
-      expect(screen.queryByText(/PV imposables estimées/i)).toBeNull();
-    });
-
-    it('shows the taxable-gains warning when the adjusted loss stock is non-negative', () => {
-      // stockAjuste >= 0 → shows PV imposables warning
-      const smallEntry = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -1000 };
-      mockUseFiscalCarryForwards.mockReturnValue(queryResult([smallEntry]));
-      // pvNetCurrentYear = 2000 → stockAjuste = -1000 + 2000 = 1000 >= 0
-      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: 2000, details: [] }));
-
-      render(<TaxPage />);
-      // Should show the warning about PV imposables
-      expect(screen.getByText(/PV imposables estimées/i)).toBeInTheDocument();
-    });
-
-    it('renders the fiscal simulation with a negative net realized gain for the current year', () => {
-      const activeEntry2022 = { id: 1, portfolio_id: 1, tax_year: 2022, amount_eur: -8000 };
-      mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry2022]));
-      mockUseFiscalCurrentYearPv.mockReturnValue(queryResult({ year: 2026, net_realized_pv: -1500, details: [] }));
-
-      render(<TaxPage />);
-      // pvNetCurrentYear = -1500 < 0 → shows with '-' prefix (no '+')
-      expect(screen.getByText(/Simulation fiscale 2026/i)).toBeInTheDocument();
+      expect(screen.getByText('Simulation fiscale 2026')).toBeInTheDocument();
+      expect(simLine('Total MV reportable').text).toBe(formatEUR(backlog));
+      expect(simLine('PV nettes réalisées 2026 (CTO)')).toEqual({ text: netText, color: netColor });
+      expect(simLine('Total PV/MV à déclarer')).toEqual({ text: stockText, color: stockColor });
+      expect(document.querySelector('.tax-alert')?.textContent).toBe(alertText);
     });
 
     it('hides the fiscal simulation section when current-year PV data is unavailable', () => {
@@ -542,10 +527,8 @@ describe('TaxPage', () => {
       render(<TaxPage />);
 
       // Gross gains/losses subtotal, always visible once there are disposals
-      expect(screen.getByText(/Plus-values/)).toBeInTheDocument();
-      expect(screen.getByText(/Moins-values/)).toBeInTheDocument();
-      expect(screen.getByText(/500,00/)).toBeInTheDocument(); // sum of positive realized_pv
-      expect(screen.getByText(/-200,00/)).toBeInTheDocument(); // sum of negative realized_pv
+      expect(document.querySelector('.tax-line--gross')?.textContent)
+        .toBe(`Plus-values: +${formatEUR(500)}Moins-values: ${formatEUR(-200)}`);
 
       // Detail table hidden by default
       expect(screen.queryByText('AAA')).toBeNull();
@@ -777,55 +760,30 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
     const currentEntry = { id: 10, portfolio_id: 1, tax_year: 2026, amount_eur: -2000 };
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([currentEntry]));
     render(<TaxPage />);
-    expect(screen.getByTestId('current-year-badge')).toBeInTheDocument();
+    expect(within(yearRow(2026)).getByTestId('current-year-badge')).toHaveTextContent('Année en cours');
+    // The current year is no longer offered for a new row
+    fireEvent.click(screen.getByText('Ajouter une année'));
+    const years = Array.from((screen.getByLabelText("Sélectionner l'année fiscale") as HTMLSelectElement).options).map((o) => o.value);
+    expect(years[0]).toBe('2025');
   });
 
   it('shows "0" (not blank) in the amount input when editing a zero-amount entry', () => {
-    // entry.amount_eur=0 → editValue=Math.abs(0)=0, displayed as-is (value={editValue})
-    const zeroEntry = { id: 11, portfolio_id: 1, tax_year: 2022, amount_eur: 0 };
-    mockUseFiscalCarryForwards.mockReturnValue(queryResult([zeroEntry]));
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
-
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([{ id: 11, portfolio_id: 1, tax_year: 2022, amount_eur: 0 }]));
     render(<TaxPage />);
-    // Start editing — click the amount display span
-    const amountDisplay = screen.getByTestId('amount-display');
-    fireEvent.click(amountDisplay);
-
-    const editInput = document.querySelector('input[type="number"]') as HTMLInputElement | null;
-    if (editInput) {
-      expect(editInput.value).toBe('0');
-    }
+    expect(startEditing().value).toBe('0');
   });
 
   it('falls back to zero when the inline edit input is cleared to a non-numeric value', () => {
-    const activeEntry2 = { id: 12, portfolio_id: 1, tax_year: 2022, amount_eur: -3000 };
-    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry2]));
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([{ id: 12, portfolio_id: 1, tax_year: 2022, amount_eur: -3000 }]));
     const mockMutate = vi.fn();
     mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
 
     render(<TaxPage />);
-    fireEvent.click(screen.getByTestId('amount-display'));
-
-    const editInput = document.querySelector('input[type="number"]') as HTMLInputElement | null;
-    if (editInput) {
-      // Clearing the field → parseNumericInput('') falls back to 0 → editValue = Math.abs(0) = 0
-      fireEvent.change(editInput, { target: { value: '' } });
-      expect(screen.getByText('Fiscalité')).toBeInTheDocument();
-    }
-  });
-
-  it('shows the new-row form when adding an entry with no existing carry-forwards', () => {
-    // When data is empty, availableYears=[] → availableYears[0] is undefined → ?? 2025
-    mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
-    mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-
-    render(<TaxPage />);
-    fireEvent.click(screen.getByText('Ajouter une année'));
-
-    // With empty data, availableYears=[] → taxYear defaults to 2025
-    // The select should show 2025 as the only/default option
-    const newRow = screen.getByTestId('new-row');
-    expect(newRow).toBeInTheDocument();
+    const editInput = startEditing();
+    fireEvent.change(editInput, { target: { value: '' } });
+    expect(editInput.value).toBe('0');
+    fireEvent.blur(editInput);
+    expect(mockMutate).toHaveBeenCalledWith({ id: 12, portfolio_id: 1, amount_eur: -0 });
   });
 
   it("shows the backend's error detail when creating a carry-forward fails", async () => {
@@ -836,7 +794,6 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([]));
 
-    const { waitFor: rtlWaitFor2 } = await import('@testing-library/react');
     render(<TaxPage />);
     fireEvent.click(screen.getByText('Ajouter une année'));
 
@@ -844,7 +801,9 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
     fireEvent.change(amountInput, { target: { value: '500' } });
     fireEvent.click(screen.getByText('Enregistrer'));
 
-    await rtlWaitFor2(() => expect(screen.getByText('Duplicate entry')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Duplicate entry')).toBeInTheDocument());
+    // The form stays open for a retry
+    expect(screen.getByTestId('new-row')).toBeInTheDocument();
   });
 });
 

@@ -4,19 +4,20 @@
  * and the PV KPI cards.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
+import { ui } from '../theme/uiColors';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makePoolDashboard } from '../../tests/utils/factories';
 import {
   mockNavigate, mockUseDashboard, mockUseCapitalGains, mockDashboard, mockCapitalGains,
-  resetDashboardMocks,
+  resetDashboardMocks, poolRow,
 } from '../../tests/utils/dashboard-page-mocks';
 
 vi.mock('react-router-dom', async () => (await import('../../tests/utils/dashboard-page-mocks')).routerMock());
 vi.mock('@patternfly/react-core', async () => (await import('../../tests/utils/dashboard-page-mocks')).coreMock());
-vi.mock('@patternfly/react-table', async () => (await import('../../tests/utils/dashboard-page-mocks')).tableMock());
+vi.mock('@patternfly/react-table', async () => (await import('../../tests/utils/dashboard-page-mocks')).tableMockWithStyles());
 vi.mock('@patternfly/react-charts/victory', async () => (await import('../../tests/utils/dashboard-page-mocks')).chartsMock());
 vi.mock('recharts', async () => (await import('../../tests/utils/dashboard-page-mocks')).rechartsMock());
 vi.mock('../components/SyncBadge', async () => (await import('../../tests/utils/dashboard-page-mocks')).syncBadgeMock());
@@ -25,6 +26,18 @@ vi.mock('../utils/format', async (importOriginal) =>
 vi.mock('../api/queries', async () => (await import('../../tests/utils/dashboard-page-mocks')).queriesMock());
 
 import DashboardPage from './DashboardPage';
+
+/** The KPI card titled `label`. */
+const kpiCard = (label: string) => screen.getByText(label).parentElement as HTMLElement;
+
+/** Renders the dashboard with `mockDashboard` overridden by `overrides`. */
+function renderDashboard(overrides: Record<string, unknown> = {}) {
+  mockUseDashboard.mockReturnValue(queryResult({ ...mockDashboard, ...overrides }));
+  render(<DashboardPage />);
+}
+
+/** The gap cell (last cell) of the pool table row of `poolName`. */
+const gapCell = (poolName: string) => within(poolRow(poolName)).getAllByRole('cell').at(-1) as HTMLElement;
 
 describe('DashboardPage', () => {
   beforeEach(resetDashboardMocks);
@@ -60,188 +73,103 @@ describe('DashboardPage', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/portfolio/1/import');
   });
 
-  it('renders dashboard with data', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    render(<DashboardPage />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
-    expect(screen.getByText('Total portefeuille')).toBeInTheDocument();
+  it('shows the total, offensive, defensive and cash KPI cards, strategy shares relative to invested assets', () => {
+    renderDashboard();
+    expect(within(kpiCard('Total portefeuille')).getByText('100000.00 €')).toBeInTheDocument();
+    // 50000 / 99000 invested = 50.5 %
+    expect(kpiCard('Offensif')).toHaveTextContent('50000.00 €50.5 %');
+    expect(kpiCard('Défensif')).toHaveTextContent('50000.00 €50.5 %');
+    expect(within(kpiCard('Liquidités disponibles')).getByText('1000.00 €')).toBeInTheDocument();
   });
 
-  it('shows snapshot date when last_updated is set', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    render(<DashboardPage />);
-    expect(screen.getByText(/Snapshot/i)).toBeInTheDocument();
+  it('shows 0.0 % strategy shares when nothing is invested', () => {
+    renderDashboard({ total_eur: 0, invested_eur: 0, offensive_eur: 0, defensive_eur: 0 });
+    expect(kpiCard('Offensif')).toHaveTextContent('0.00 €0.0 %');
+    expect(kpiCard('Défensif')).toHaveTextContent('0.00 €0.0 %');
   });
 
-  it('shows last_updated when it is null (no snapshot date shown)', () => {
-    mockUseDashboard.mockReturnValue(queryResult({ ...mockDashboard, last_updated: null }));
-    render(<DashboardPage />);
-    // Snapshot section should not crash
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  it('shows the snapshot date when last_updated is set', () => {
+    renderDashboard();
+    expect(screen.getByText('Snapshot : 2024-01-01')).toBeInTheDocument();
+  });
+
+  it('shows no snapshot date when last_updated is null', () => {
+    renderDashboard({ last_updated: null });
+    expect(screen.queryByText(/Snapshot :/)).toBeNull();
   });
 
   it('shows sync badge', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    render(<DashboardPage />);
+    renderDashboard();
     expect(screen.getByTestId('sync-badge')).toBeInTheDocument();
-  });
-
-  it('renders total_eur value on dashboard', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    render(<DashboardPage />);
-    // 100000 formatted should appear somewhere
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('100000');
   });
 });
 
 describe('DashboardPage — pool table', () => {
   beforeEach(resetDashboardMocks);
 
-  it('renders pool table rows', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    render(<DashboardPage />);
-    expect(screen.getByText('Asie')).toBeInTheDocument();
-    expect(screen.getByText('Or')).toBeInTheDocument();
+  it('lists each pool with its strategy, value, current and target share and gap', () => {
+    renderDashboard();
+    const cells = within(poolRow('Asie')).getAllByRole('cell').map((c) => c.textContent);
+    expect(cells).toEqual(['Asie', 'Offensive', '25000.00 €', '25.0 %', '25.0 %', '0.0 %']);
+    expect(poolRow('Or')).toBeInTheDocument();
   });
 
-  it('filters out Legacy pool when current_value_eur is 0', () => {
-    const dashboardWithLegacy = {
-      ...mockDashboard,
+  it.each([
+    ['hides a Legacy pool worth nothing', 0, false],
+    ['shows a Legacy pool that still holds value', 5000, true],
+  ])('%s', (_name, value, shown) => {
+    renderDashboard({
       pools: [
         ...mockDashboard.pools,
-        makePoolDashboard({ id: 3, name: 'Legacy', strategy: 'Defensive', target_pct: 0, current_value_eur: 0, current_pct: 0, gap_pct: 0 }),
+        makePoolDashboard({ id: 3, name: 'Legacy', strategy: 'Defensive', target_pct: 0, current_value_eur: value, current_pct: 5, gap_pct: -5 }),
       ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashboardWithLegacy));
-    render(<DashboardPage />);
-    // Legacy should not appear in the table when current_value_eur is 0
-    // They might not appear in the rows since it's filtered
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Legacy') !== null).toBe(shown);
+    expect(poolRow('Asie')).toBeInTheDocument();
   });
 
-  it('shows pool with non-zero gap_pct', () => {
-    const dashWithGap = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: -5 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashWithGap));
-    render(<DashboardPage />);
-    expect(screen.getByText('Asie')).toBeInTheDocument();
-  });
-
-  it('shows pool with zero total_eur (total_eur = 0 branch)', () => {
-    const dashZeroTotal = {
-      ...mockDashboard,
-      total_eur: 0,
-      invested_eur: 0,
-      offensive_eur: 0,
-      defensive_eur: 0,
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashZeroTotal));
-    render(<DashboardPage />);
-    // offPct / defPct fall to the zero branch
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
-  });
-
-  it('shows Legacy pool with positive value (not filtered)', () => {
-    const dashWithLegacyActive = {
-      ...mockDashboard,
-      pools: [
-        ...mockDashboard.pools,
-        makePoolDashboard({ id: 3, name: 'Legacy', strategy: 'Defensive', target_pct: 0, current_value_eur: 5000, current_pct: 5, gap_pct: -5 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashWithLegacyActive));
-    render(<DashboardPage />);
-    // Legacy appears because current_value_eur > 0
-    expect(screen.getByText('Legacy')).toBeInTheDocument();
-  });
-
-  it('pool row with gap_pct > 0 shows + prefix in gap column', () => {
-    const dashWithPositiveGap = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 30000, current_pct: 30, gap_pct: 5 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashWithPositiveGap));
-    render(<DashboardPage />);
-    // gap_pct > 0 shows '+' prefix
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('+5.0 %');
-  });
-
-  it('pool row with large gap_pct applies bold fontWeight', () => {
-    const dashWithLargeGap = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 10000, current_pct: 10, gap_pct: -15 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashWithLargeGap));
-    render(<DashboardPage />);
-    expect(screen.getByText('Asie')).toBeInTheDocument();
+  it.each([
+    ['a small gap is neutral and not bold', -2, '-2.0 %', 'inherit', 'normal'],
+    ['a positive gap shows a + prefix in the success colour', 5, '+5.0 %', ui.text.success, 'normal'],
+    ['a large negative gap is bold in the danger colour', -15, '-15.0 %', ui.text.danger, 'bold'],
+  ])('pool gap column: %s', (_name, gap, text, color, weight) => {
+    renderDashboard({
+      pools: [makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: gap })],
+    });
+    const cell = gapCell('Asie');
+    expect(cell).toHaveTextContent(text);
+    expect(cell.style.color).toBe(color);
+    expect(cell.style.fontWeight).toBe(weight);
   });
 });
 
 describe('DashboardPage — PV KPI cards', () => {
   beforeEach(resetDashboardMocks);
 
-  it('shows spinner for PV KPI cards while capital gains are loading', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+  it('shows a spinner in both PV KPI cards while capital gains are loading', () => {
     mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: true });
-    render(<DashboardPage />);
-    // Two spinners: one from PV latente, one from PV réalisée
-    const spinners = screen.getAllByTestId('spinner');
-    // At least 2 spinners visible for the two PV KPI card loading states
-    expect(spinners.length).toBeGreaterThanOrEqual(2);
+    renderDashboard();
+    expect(within(kpiCard('PV latente')).getByTestId('spinner')).toBeInTheDocument();
+    expect(within(kpiCard('PV réalisée')).getByTestId('spinner')).toBeInTheDocument();
   });
 
-  it('shows PV latente card with positive value (green)', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
-    render(<DashboardPage />);
-    expect(screen.getByText('PV latente')).toBeInTheDocument();
-    // 1234.56 formatted → "+1234.56 €"
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('+1234.56 €');
-  });
-
-  it('shows PV réalisée card with positive value (green)', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGains));
-    render(<DashboardPage />);
-    expect(screen.getByText('PV réalisée')).toBeInTheDocument();
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('+500.00 €');
-  });
-
-  it('shows PV latente card with negative value (no + prefix)', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseCapitalGains.mockReturnValue(queryResult({ ...mockCapitalGains, total_unrealized_pv: -300.00, total_realized_pv: -50.00 }));
-    render(<DashboardPage />);
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('-300.00 €');
-    expect(body).toContain('-50.00 €');
+  it.each([
+    ['positive values with a + prefix in the success colour', 1234.56, 500, '+1234.56 €', '+500.00 €', ui.text.success],
+    ['negative values without a prefix in the danger colour', -300, -50, '-300.00 €', '-50.00 €', ui.text.danger],
+    ['zero values without a prefix in the default colour', 0, 0, '0.00 €', '0.00 €', ''],
+  ])('shows the PV KPI cards with %s', (_name, unrealized, realized, unrealizedText, realizedText, color) => {
+    mockUseCapitalGains.mockReturnValue(queryResult({ ...mockCapitalGains, total_unrealized_pv: unrealized, total_realized_pv: realized }));
+    renderDashboard();
+    const unrealizedValue = within(kpiCard('PV latente')).getByText(unrealizedText);
+    const realizedValue = within(kpiCard('PV réalisée')).getByText(realizedText);
+    expect(unrealizedValue.style.color).toBe(color);
+    expect(realizedValue.style.color).toBe(color);
   });
 
   it('does not show PV KPI cards when capitalGains data is undefined and not loading', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseCapitalGains.mockReturnValue(queryResult(undefined));
-    render(<DashboardPage />);
+    renderDashboard();
     expect(screen.queryByText('PV latente')).toBeNull();
     expect(screen.queryByText('PV réalisée')).toBeNull();
-  });
-
-  it('shows PV latente card with zero value (no + prefix, neutral color)', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseCapitalGains.mockReturnValue(queryResult({ ...mockCapitalGains, total_unrealized_pv: 0, total_realized_pv: 0 }));
-    render(<DashboardPage />);
-    const body = document.body.textContent ?? '';
-    // Zero: no + prefix
-    expect(body).toContain('0.00 €');
   });
 });

@@ -7,7 +7,9 @@
 //   vi.mock('react-router-dom', async () => (await import('../../tests/utils/dashboard-page-mocks')).routerMock());
 // The vi.fn instances below are shared by the factories and the tests of one file: a test file
 // and its dynamic import resolve to the same module instance.
-import { vi } from 'vitest';
+import { vi, expect } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { pfCoreStubs, pfTableStubs } from './patternfly-mocks';
 import { queryResult } from './queries-mock';
 import { makeCapitalGains, makeDashboard, makeHolding, makePoolDashboard } from './factories';
@@ -46,6 +48,7 @@ export const mockCapitalGains = makeCapitalGains({
  *  StalePriceWarning renders nothing), no prices, capital gains loaded. */
 export function resetDashboardMocks() {
   vi.clearAllMocks();
+  donutMutationResults.length = 0;
   mockUseHoldings.mockReturnValue({ data: [] });
   mockUseProducts.mockReturnValue({ data: [] });
   mockUsePrices.mockReturnValue({ data: [] });
@@ -83,11 +86,22 @@ export function tableMock() {
   return pfTableStubs;
 }
 
+/** '@patternfly/react-table', with cells keeping their inline style (for colour assertions). */
+export function tableMockWithStyles() {
+  return {
+    ...pfTableStubs,
+    Td: ({ children, colSpan, style }: any) => <td colSpan={colSpan} style={style}>{children}</td>,
+  };
+}
+
+/** What each donut hover handler's mutation returned, in call order (cleared by resetDashboardMocks). */
+export const donutMutationResults: unknown[] = [];
+
 /** Runs the mutation callbacks a donut hover handler returns, so their inner functions run. */
 function runMutations(results: unknown) {
   if (Array.isArray(results)) {
     for (const r of results) {
-      if (r?.mutation) try { r.mutation(); } catch { /* ignore */ }
+      if (r?.mutation) try { donutMutationResults.push(r.mutation()); } catch { /* ignore */ }
     }
   }
 }
@@ -162,18 +176,34 @@ export function rechartsMock() {
   };
 }
 
+/** 'recharts': rechartsMock, plus a "treemap-data" element exposing the data the page passed to
+ *  the Treemap as JSON (each node's name, value, pct and children). */
+export function rechartsMockWithData() {
+  const base = rechartsMock();
+  return {
+    ...base,
+    Treemap: (props: any) => (
+      <>
+        <div data-testid="treemap-data">{JSON.stringify(props.data)}</div>
+        {base.Treemap(props)}
+      </>
+    ),
+  };
+}
+
 /** '../components/SyncBadge'. */
 export function syncBadgeMock() {
   return { default: () => <span data-testid="sync-badge" /> };
 }
 
-/** '../utils/format': the real module with deterministic formatters. */
-export function formatMock(original: Record<string, unknown>) {
+/** '../utils/format': the real module with deterministic formatters. With `showCurrency`, a unit
+ *  price is formatted with the currency it was given (`150 USD`) instead of always `150 €`. */
+export function formatMock(original: Record<string, unknown>, { showCurrency = false } = {}) {
   return {
     ...original,
     formatCashBreakdown: (b?: { currency: string; balance: number }[]) =>
       b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
-    formatUnitPrice: (v: number, _c?: string) => `${v} €`,
+    formatUnitPrice: (v: number, c?: string) => showCurrency ? `${v} ${c}` : `${v} €`,
     dateToLocalStr: (d?: Date) => d ? `${d.getFullYear()}-01-01` : '2026-01-01',
     localDateStr: (_offset?: number) => '2026-01-01',
     formatEUR: (val: number) => `${val.toFixed(2)} €`,
@@ -191,4 +221,17 @@ export function queriesMock() {
     useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
     useEtfComposition: () => queryResult(undefined),
   };
+}
+
+/** The pool table row of `poolName` (matched on its name cell, not a substring of the row). */
+export function poolRow(poolName: string): HTMLElement {
+  const row = screen.getAllByRole('row').find((r) => within(r).queryByText(poolName, { exact: true }));
+  expect(row).toBeInTheDocument();
+  return row!;
+}
+
+/** Clicks the pool table row of `poolName` and returns the pool popup it opens. */
+export async function openPoolPopup(user: ReturnType<typeof userEvent.setup>, poolName: string): Promise<HTMLElement> {
+  await user.click(poolRow(poolName));
+  return screen.getByTestId('modal');
 }

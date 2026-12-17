@@ -123,6 +123,7 @@ describe('types/index', () => {
     const rebalResult: RebalancingResult = {
       total_current: 100000, total_apport: 10000, total_after: 110000,
       liquidity_available: 1000, external_injection: 9000,
+      injection_total_needed: 10000, injection_blocking_pools: [],
       pools: [rebalPool],
     };
     expect(rebalResult.pools.length).toBe(1);

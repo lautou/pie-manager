@@ -98,6 +98,13 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
     expect(within(cell('saleRate')).getByText('(0.5%)')).toBeInTheDocument();
   });
 
+  it('focusing the sale rate selects its text', () => {
+    renderBroker();
+    const selectSpy = vi.spyOn(saleRateInput(), 'select');
+    fireEvent.focus(saleRateInput());
+    expect(selectSpy).toHaveBeenCalled();
+  });
+
   it('a zero sale rate shows "= achat" when the broker has a buy schedule', () => {
     renderBroker({ commission_sale_rate: 0 });
     expect(cell('saleRate')).toHaveTextContent('= achat');
@@ -168,11 +175,14 @@ describe('GlobalConfigPage — CommissionManager inline features', () => {
     expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/include-fees', { include_fees_in_cump: false });
   }, 10000);
 
-  it('editing the sale rate sends the new rate', async () => {
+  it.each([
+    ['the typed rate', '0.006', 0.006],
+    ['0 for a cleared field', '', 0],
+  ])('editing the sale rate sends %s', async (_case, typed, sent) => {
     const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     renderBroker();
-    fireEvent.change(saleRateInput(), { target: { value: '0.006' } });
-    await rtlWaitFor(() => expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/sale-rate', { commission_sale_rate: 0.006 }));
+    fireEvent.change(saleRateInput(), { target: { value: typed } });
+    await rtlWaitFor(() => expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/sale-rate', { commission_sale_rate: sent }));
   }, 10000);
 
   const changeCump = () => fireEvent.click(cumpCheckbox());

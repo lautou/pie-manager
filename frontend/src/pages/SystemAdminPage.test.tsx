@@ -3,7 +3,7 @@
  * Tests for SystemAdminPage
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -207,6 +207,8 @@ describe('SystemAdminPage', () => {
 
     await user.click(screen.getByText('Lancer le recalcul'));
     expect(screen.getByText('Administration système')).toBeInTheDocument();
+    // Wait for the first poll so its queued PROGRESS status is consumed here, not by a later test.
+    expect(await screen.findByText(/Traitement : 2024-01-15 \(5\/10\)/, {}, { timeout: 3000 })).toBeInTheDocument();
   }, 10000);
 
   it('shows error when triggerRecompute throws', async () => {
@@ -384,17 +386,40 @@ describe('SystemAdminPage — additional coverage', () => {
     vi.restoreAllMocks();
   }, 10000);
 
-  it('handleBackup: apiClient.get throws → page stays stable', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.get).mockRejectedValueOnce(new Error('Network error'));
+  it('handleBackup: a failure starting the download shows a danger message', async () => {
+    const realAppend = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node: any) => {
+      if (node instanceof HTMLAnchorElement) throw new Error('download blocked');
+      return realAppend(node);
+    });
 
     const user = userEvent.setup({ delay: null });
     render(<SystemAdminPage />);
+    await user.click(screen.getByText(/Télécharger une sauvegarde/i));
 
-    const backupBtn = screen.getByText(/Télécharger une sauvegarde/i);
-    await user.click(backupBtn);
+    expect(screen.getByText(/Sauvegarde et restauration : Error: download blocked/)).toBeInTheDocument();
+  }, 10000);
 
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
+  it('a restore that finishes after the page unmounted does not fail', async () => {
+    const apiClientMock = (await import('../api/client')).default;
+    let finishRestore!: (v: unknown) => void;
+    vi.mocked(apiClientMock.post).mockReturnValueOnce(new Promise((r) => { finishRestore = r; }) as any);
+
+    const user = userEvent.setup({ delay: null });
+    const { container, unmount } = render(<SystemAdminPage />);
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['-- SQL backup'], 'backup.sql', { type: 'text/plain' });
+    Object.defineProperty(fileInput, 'files', {
+      value: { 0: file, length: 1, item: () => file },
+      configurable: true,
+    });
+    fireEvent.change(fileInput);
+    await user.click(screen.getByText('Confirmer'));
+    expect(apiClientMock.post).toHaveBeenCalledWith('/api/admin/restore', expect.any(FormData), expect.anything());
+
+    // The file input is gone once unmounted; the finally block must skip resetting it.
+    unmount();
+    await act(async () => { finishRestore({ data: {} }); });
   }, 10000);
 
   it('handleRun: triggerRecompute is called when clicking Lancer le recalcul', async () => {

@@ -22,11 +22,9 @@ export default function PoolPositionsModal({
   onOpenComposition: (ticker: string) => void;
 }) {
   const { t } = useTranslation();
-  /* v8 ignore next -- @preserve */
   const poolPositions = poolPositionsSorted(holdings ?? [], poolName);
   const poolInfo = pools.find(p => p.name === poolName);
   const poolTotal = poolPositions.reduce((s, p) => s + p.value_eur, 0);
-  /* v8 ignore next -- @preserve */
   const poolInfoSuffix = poolInfo ? ` — ${poolInfo.strategy} — ${formatEUR(poolInfo.current_value_eur)}` : '';
 
   return (
@@ -65,10 +63,8 @@ export default function PoolPositionsModal({
                     )}
                   </Td>
                   <Td>{formatEUR(pos.value_eur)}</Td>
-                  <Td>{
-                    /* v8 ignore next -- @preserve */
-                    poolTotal > 0 ? `${(pos.value_eur / poolTotal * 100).toFixed(1)} %` : '—'
-                  }</Td>
+                  {/* poolPositionsSorted keeps only value_eur > 0, so poolTotal > 0 here */}
+                  <Td>{`${(pos.value_eur / poolTotal * 100).toFixed(1)} %`}</Td>
                 </Tr>
               ))}
             </Tbody>

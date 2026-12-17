@@ -53,7 +53,6 @@ export default function DashboardPage() {
   }
 
   const activePools = dashboard.pools.filter(isActivePool);
-  /* v8 ignore next -- @preserve */
   const treemapData = buildTreemapData(activePools, holdings ?? [], dashboard.invested_eur);
 
   return (

@@ -5,7 +5,7 @@
  * - Line 170: setRenameTarget updater function `t => t ? { ...t, name: v } : t`
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -18,8 +18,15 @@ vi.mock('react-router-dom', () => ({
   useParams: () => ({}),
 }));
 
+// Every TextInput's latest props, so a test can call a handler left over from a closed modal.
+const textInputs = vi.hoisted(() => ({ props: [] as any[] }));
+
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
+  TextInput: (props: any) => {
+    textInputs.props.push(props);
+    return pfCoreStubs.TextInput(props);
+  },
   // Override Button to NOT apply disabled so that onClick always fires.
   // This lets us test the early-return guard inside handleDelete itself.
   Button: ({ children, onClick, isLoading, isDisabled, variant }: any) => (
@@ -154,5 +161,18 @@ describe('PortfolioSelectPage — line 170: setRenameTarget updater (t => t ? {.
     // Verify the updated name reflects in the input value
     expect((inputs[0] as HTMLInputElement).value).toBe('Portfolio 1b');
     expect(screen.getByText('PIE Manager')).toBeInTheDocument();
+  }, 10000);
+
+  it('a rename keystroke handled after the modal closed leaves it closed', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<PortfolioSelectPage />);
+    await user.click(screen.getByText('Renommer'));
+    const renameInput = textInputs.props.filter((p) => p.value === 'Portfolio 1').pop();
+    await user.click(screen.getByText('Annuler'));
+    expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
+
+    // A stale onChange (e.g. a keystroke racing the close) must not bring the modal back.
+    act(() => renameInput.onChange({}, 'Late'));
+    expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
   }, 10000);
 });

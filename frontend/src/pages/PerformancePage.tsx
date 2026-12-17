@@ -48,7 +48,6 @@ function periodStart(period: Period, refDate: Date): Date | null {
     case 'YTD': return new Date(refDate.getFullYear(), 0, 1);
     case '5Y': d.setFullYear(d.getFullYear() - 5); return d;
     case '10Y': d.setFullYear(d.getFullYear() - 10); return d;
-    /* v8 ignore next -- @preserve */
     case 'MAX': return null;
   }
 }
@@ -158,15 +157,10 @@ export default function PerformancePage() {
     const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     let start: Date;
     switch (scale) {
-      /* v8 ignore next -- @preserve */
       case '1M':  start = new Date(end); start.setMonth(start.getMonth() - 1); break;
-      /* v8 ignore next -- @preserve */
       case '3M':  start = new Date(end); start.setMonth(start.getMonth() - 3); break;
-      /* v8 ignore next -- @preserve */
       case 'YTD': start = new Date(end.getFullYear(), 0, 1); break;
-      /* v8 ignore next -- @preserve */
       case '5Y':  start = new Date(end); start.setFullYear(start.getFullYear() - 5); break;
-      /* v8 ignore next -- @preserve */
       case '10Y': start = new Date(end); start.setFullYear(start.getFullYear() - 10); break;
       case 'MAX': return undefined;
       default:    start = new Date(end); start.setFullYear(start.getFullYear() - 1); // '1Y' + any unknown
@@ -227,9 +221,8 @@ export default function PerformancePage() {
     const refPt = zoomStart
       ? (raw.find((p) => p.x >= zoomStart) ?? raw[0])
       : raw[0];
-    /* v8 ignore next -- @preserve */
-    const ref = refPt?.y ?? 1;
-    /* v8 ignore next -- @preserve */
+    // raw is non-empty here, so refPt (a found point or raw[0]) is always set.
+    const ref = refPt.y;
     if (!ref) return raw;
     return raw.map((p) => ({ ...p, y: Math.round((p.y / ref) * 10000) / 100 }));
   };
@@ -252,12 +245,10 @@ export default function PerformancePage() {
     poolSeriesData[name] = rebased.map((p) => ({ ...p, name }));
   }
 
+  // poolSeriesData has an entry for every name in poolNames (both come from twrr.pools).
   const activePools = poolNames.filter((name) => {
-    /* v8 ignore next -- @preserve */
-    const series = poolSeriesData[name] ?? [];
-    /* v8 ignore next -- @preserve */
+    const series = poolSeriesData[name];
     if (!series.length) return false;
-    /* v8 ignore next -- @preserve */
     if (!zoomIndex?.x) return true;
     const [zS, zE] = zoomIndex.x;
     return series.some((d) => d.x >= zS && d.x <= zE);
@@ -275,12 +266,10 @@ export default function PerformancePage() {
     positionColorMap[name] = HOLDING_COLORS[i % HOLDING_COLORS.length];
   });
 
+  // positionSeriesData has an entry for every name in positionNames (both come from twrr.positions).
   const activePositionTickers = positionNames.filter((name) => {
-    /* v8 ignore next -- @preserve */
-    const series = positionSeriesData[name] ?? [];
-    /* v8 ignore next -- @preserve */
+    const series = positionSeriesData[name];
     if (!series.length) return false;
-    /* v8 ignore next -- @preserve */
     if (!zoomIndex?.x) return true;
     const [zS, zE] = zoomIndex.x;
     return series.some((d) => d.x >= zS && d.x <= zE);

@@ -134,6 +134,7 @@ export default function RatioIndicatorChart({
 
   const moveBrush = (e: React.MouseEvent) => {
     const p = pointer(e);
+    // chartRef is always set while its own div fires this handler; the null check is for TypeScript.
     /* v8 ignore next -- @preserve */
     if (!p) return;
     const { xPx, width } = p;
@@ -143,29 +144,28 @@ export default function RatioIndicatorChart({
 
     // Hover crosshair (only tracked while not dragging a brush) — mirrors IndexChart.tsx's
     // tooltip: nearest data point by date, one colored-bullet row per series.
-    /* v8 ignore next -- @preserve */
-    if (!hasData) { setCrosshair(null); return; }
+    // The chart div carrying this handler only renders when hasData, so data is set here.
+    const indicator = data!;
     const tMs = pointerTime(xPx, width, CHART_PADDING_LEFT, CHART_PADDING_RIGHT, visibleRange!);
     if (tMs === null) {
       setCrosshair(null);
       return;
     }
 
-    const nearestIdx = nearestIndex(data.dates, timeOfDate, tMs);
+    const nearestIdx = nearestIndex(indicator.dates, timeOfDate, tMs);
 
     setCrosshair({
       xPx,
-      date: new Date(data.dates[nearestIdx]),
+      date: new Date(indicator.dates[nearestIdx]),
       series: [
-        { name: ratioShortName, value: data.ratio[nearestIdx], color: RATIO_COLOR },
-        { name: movingAvgShortName, value: data.moving_avg[nearestIdx], color: MA_COLOR },
+        { name: ratioShortName, value: indicator.ratio[nearestIdx], color: RATIO_COLOR },
+        { name: movingAvgShortName, value: indicator.moving_avg[nearestIdx], color: MA_COLOR },
       ],
       containerWidth: width,
     });
   };
 
   const applyPeriod = (period: Period) => {
-    /* v8 ignore next -- @preserve */
     const latest = hasData ? new Date(data!.dates[data!.dates.length - 1]) : new Date();
     const range = periodToDateRange(period, latest);
     setZoomDomain(range && clampZoomRange(range, MIN_ZOOM_MS));

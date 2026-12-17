@@ -88,9 +88,8 @@ export default function TransactionsPage() {
   };
 
   const handleConfirmDelete = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!deleteTarget) return;
-    await deleteMutation.mutateAsync({ id: deleteTarget.id, portfolio_id: Number(portfolioId) });
+    // The confirm modal is only open (and its button only clickable) while deleteTarget is set.
+    await deleteMutation.mutateAsync({ id: deleteTarget!.id, portfolio_id: Number(portfolioId) });
     setDeleteTarget(null);
   };
 

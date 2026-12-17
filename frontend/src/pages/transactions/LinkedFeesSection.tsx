@@ -34,15 +34,13 @@ export default function LinkedFeesSection({
       </div>
       <div style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.5rem' }}>
         {t('transactions.brokerageAutoNote')}
+        {/* isRevolutFX implies a selected account with a monthly_free_eur; above_monthly_rate is never null */}
         {isRevolutFX && (
-          /* v8 ignore next -- @preserve */
           <span style={{ marginLeft: '0.5rem', color: isWeekendNewYork() ? '#C9190B' : '#0066CC' }}>
             {
-              /* v8 ignore start -- @preserve */
               isWeekendNewYork()
-              ? ` ${t('transactions.weekendFXNote', { rate: ((selectedAccount?.weekend_rate ?? selectedAccount?.above_monthly_rate ?? 0.01) * 100).toFixed(1) })}`
-              : ` ${t('transactions.fxVolumeNote', { volume: monthFXTxs.reduce((s, tx) => s + Math.abs(tx.total_amount_eur), 0).toFixed(0), limit: selectedAccount?.monthly_free_eur ?? 1000 })}`
-              /* v8 ignore stop -- @preserve */
+              ? ` ${t('transactions.weekendFXNote', { rate: ((selectedAccount!.weekend_rate ?? selectedAccount!.above_monthly_rate) * 100).toFixed(1) })}`
+              : ` ${t('transactions.fxVolumeNote', { volume: monthFXTxs.reduce((s, tx) => s + Math.abs(tx.total_amount_eur), 0).toFixed(0), limit: selectedAccount!.monthly_free_eur })}`
             }
           </span>
         )}

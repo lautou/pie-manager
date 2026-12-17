@@ -64,19 +64,18 @@ export function useCommissionEditor(allProducts: Product[]) {
   };
 
   const handleSave = async () => {
-    /* v8 ignore next -- @preserve */
-    if (editingId === null) return;
+    // Its Save button only renders in the row being edited (CommissionManager shows the editor
+    // for editingId === acc.id), so editingId is set here.
+    const id = editingId!;
     setError(''); setSaving(true);
     try {
       if (editMode === 'commission') {
-        await putCommissionSchedule(editingId, tiersToSchedule(tiers));
+        await putCommissionSchedule(id, tiersToSchedule(tiers));
       } else if (editMode === 'tickers') {
-        await putAllowedTickers(editingId, selectedTickers.length ? selectedTickers : null);
+        await putAllowedTickers(id, selectedTickers.length ? selectedTickers : null);
       } else {
-        /* v8 ignore next -- @preserve */
         const monthly = fxMonthlyFree.trim() === '' ? null : parseFloat(fxMonthlyFree);
-        /* v8 ignore next -- @preserve */
-        await putFXCommission(editingId, { monthly_free_eur: monthly, above_monthly_rate: parseFloat(fxAboveRate) || 0, weekend_rate: fxWeekendRate.trim() === '' ? null : parseFloat(fxWeekendRate) });
+        await putFXCommission(id, { monthly_free_eur: monthly, above_monthly_rate: parseFloat(fxAboveRate) || 0, weekend_rate: fxWeekendRate.trim() === '' ? null : parseFloat(fxWeekendRate) });
       }
       setEditingId(null);
     } catch (e) {

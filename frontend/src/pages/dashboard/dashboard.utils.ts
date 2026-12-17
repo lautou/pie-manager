@@ -106,11 +106,7 @@ export function buildTreemapData(
               value: pos.value_eur,
               pool: pool.name,
               poolColor: pc,
-              // Unreachable else: pools are filtered on current_value_eur > 0 just above.
-              /* v8 ignore next -- @preserve */
-              pct: pool.current_value_eur > 0
-                ? (pos.value_eur / investedEur) * 100
-                : 0,
+              pct: (pos.value_eur / investedEur) * 100,
             }))
           : [{ name: pool.name, value: pool.current_value_eur, pool: pool.name, poolColor: pc, pct: pool.current_pct }],
       };

@@ -30,14 +30,8 @@ export default function CommissionManager() {
   const { data: portfolios = [] } = usePortfolios();
 
   const { sorted: sortedAccounts, toggle: toggleAcc, indicator: accInd, thStyle: accTh } =
-    useColumnSort<Broker, keyof Broker & string>(
-      accounts,
-      byValue(
-        /* v8 ignore next -- @preserve */
-        (a, col) => String(a[col] ?? ''),
-      ),
-      'name',
-    );
+    // Only the name column is sortable, and Broker.name is always a string.
+    useColumnSort<Broker, 'name'>(accounts, byValue(), 'name');
 
   const brokerCrud = useBrokerCrud(portfolios);
   const {

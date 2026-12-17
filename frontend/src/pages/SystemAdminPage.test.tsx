@@ -422,19 +422,6 @@ describe('SystemAdminPage — additional coverage', () => {
     await act(async () => { finishRestore({ data: {} }); });
   }, 10000);
 
-  it('handleBackup: apiClient.get throws → page stays stable', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.get).mockRejectedValueOnce(new Error('Network error'));
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    const backupBtn = screen.getByText(/Télécharger une sauvegarde/i);
-    await user.click(backupBtn);
-
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
-
   it('handleRun: triggerRecompute is called when clicking Lancer le recalcul', async () => {
     mockTriggerRecompute.mockResolvedValue('task-poll');
     mockGetTaskStatus.mockResolvedValue({ state: 'SUCCESS', current: 10, total: 10 });

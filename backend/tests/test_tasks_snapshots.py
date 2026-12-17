@@ -54,85 +54,50 @@ def _make_engine_mock():
 
 
 # ---------------------------------------------------------------------------
-# _compute_daily_snapshots_all_users
+# _compute_daily_snapshots_all_users / _compute_monthly_snapshots_all_users
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
-async def test_async_compute_daily_iterates_all_portfolios():
-    """
-    _compute_daily_snapshots_all_users must call compute_daily_snapshot
-    for every portfolio returned by get_all_portfolios and commit once.
-    """
-    import app.tasks.snapshots as mod
+_ALL_USERS_TASKS = pytest.mark.parametrize("task, compute", [
+    ("_compute_daily_snapshots_all_users", "compute_daily_snapshot"),
+    ("_compute_monthly_snapshots_all_users", "compute_monthly_snapshot"),
+], ids=["daily", "monthly"])
 
-    portfolios = [_make_portfolio(1), _make_portfolio(2)]
+
+async def _run_all_users_task(task: str, compute: str, portfolio_ids: list[int], target_date_str):
+    """Runs the task against mocked portfolios; returns (compute mock, db mock)."""
+    import app.tasks.snapshots as mod
 
     mock_db = AsyncMock()
     mock_db.commit = AsyncMock()
-    mock_session_class = _make_full_session(mock_db)
-
-    with patch.object(mod, "AsyncSessionLocal", mock_session_class), \
+    portfolios = [_make_portfolio(pid) for pid in portfolio_ids]
+    with patch.object(mod, "AsyncSessionLocal", _make_full_session(mock_db)), \
          patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=portfolios), \
-         patch.object(mod, "compute_daily_snapshot", new_callable=AsyncMock) as mock_snap:
-        await mod._compute_daily_snapshots_all_users("2025-03-10")
-
-    assert mock_snap.call_count == 2
-    calls = mock_snap.call_args_list
-    user_ids_called = {c.kwargs["portfolio_id"] for c in calls}
-    assert user_ids_called == {1, 2}
-    mock_db.commit.assert_called_once()
+         patch.object(mod, compute, new_callable=AsyncMock) as mock_snap:
+        await getattr(mod, task)(target_date_str)
+    return mock_snap, mock_db
 
 
 @pytest.mark.asyncio
-async def test_async_compute_daily_defaults_to_today():
-    """When target_date_str is None, snap_date defaults to date.today()."""
-    import app.tasks.snapshots as mod
+@_ALL_USERS_TASKS
+async def test_all_users_task_computes_every_portfolio_then_commits_once(task, compute):
+    """One snapshot per portfolio from get_all_portfolios, on the given date, then one commit."""
+    mock_snap, mock_db = await _run_all_users_task(task, compute, [1, 2], "2025-03-10")
 
-    mock_db = AsyncMock()
-    mock_db.commit = AsyncMock()
-    mock_session_class = _make_full_session(mock_db)
-
-    with patch.object(mod, "AsyncSessionLocal", mock_session_class), \
-         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=[]), \
-         patch.object(mod, "compute_daily_snapshot", new_callable=AsyncMock):
-        await mod._compute_daily_snapshots_all_users(None)
-
-
-# ---------------------------------------------------------------------------
-# _compute_monthly_snapshots_all_users
-# ---------------------------------------------------------------------------
-
-@pytest.mark.asyncio
-async def test_async_compute_monthly_iterates_all_portfolios():
-    import app.tasks.snapshots as mod
-
-    portfolios = [_make_portfolio(10), _make_portfolio(20)]
-
-    mock_db = AsyncMock()
-    mock_db.commit = AsyncMock()
-    mock_session_class = _make_full_session(mock_db)
-
-    with patch.object(mod, "AsyncSessionLocal", mock_session_class), \
-         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=portfolios), \
-         patch.object(mod, "compute_monthly_snapshot", new_callable=AsyncMock) as mock_snap:
-        await mod._compute_monthly_snapshots_all_users("2025-01-31")
-
-    assert mock_snap.call_count == 2
-    mock_db.commit.assert_called_once()
+    assert [c.kwargs for c in mock_snap.call_args_list] == [
+        {"portfolio_id": 1, "snap_date": date(2025, 3, 10)},
+        {"portfolio_id": 2, "snap_date": date(2025, 3, 10)},
+    ]
+    mock_db.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_async_compute_monthly_defaults_to_today():
-    import app.tasks.snapshots as mod
+@_ALL_USERS_TASKS
+async def test_all_users_task_defaults_to_today(task, compute):
+    """Without a target date, the snapshot is computed for date.today()."""
+    mock_snap, _ = await _run_all_users_task(task, compute, [7], None)
 
-    mock_db = AsyncMock()
-    mock_db.commit = AsyncMock()
-    mock_session_class = _make_full_session(mock_db)
-
-    with patch.object(mod, "AsyncSessionLocal", mock_session_class), \
-         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=[]), \
-         patch.object(mod, "compute_monthly_snapshot", new_callable=AsyncMock):
-        await mod._compute_monthly_snapshots_all_users(None)
+    mock_snap.assert_awaited_once()
+    assert mock_snap.call_args.kwargs == {"portfolio_id": 7, "snap_date": date.today()}
 
 
 # ---------------------------------------------------------------------------

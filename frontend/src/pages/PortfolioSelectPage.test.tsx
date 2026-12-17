@@ -3,12 +3,13 @@
  * Tests for PortfolioSelectPage
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makePortfolio } from '../../tests/utils/factories';
+import type { User } from '../types';
 
 // Mock react-router-dom
 const mockNavigate = vi.fn();
@@ -20,7 +21,7 @@ vi.mock('react-router-dom', () => ({
 // Mock PatternFly core
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
-  // Modal overridden to expose role="dialog" and a footer slot
+  // Modal overridden to expose role="dialog" and a close control
   Modal: ({ children, isOpen, onClose }: any) =>
     isOpen ? (
       <div data-testid="modal" role="dialog">
@@ -52,593 +53,331 @@ vi.mock('../api/queries', () => ({
   useCreateDemoPortfolio: () => ({ mutateAsync: mockCreateDemoPortfolio, isPending: false }),
 }));
 
-const mockPortfolio = makePortfolio({ name: 'Portfolio 1', created_at: '2024-01-01T00:00:00Z' });
-const mockPortfolioNoDate = makePortfolio({ id: 2, name: 'Portfolio 2', created_at: null });
+// id 3 so a test catches a hardcoded or wrong id in a URL or an API call.
+const mockPortfolio = makePortfolio({ id: 3, name: 'Portfolio 1', created_at: '2024-01-01T00:00:00Z' });
 
 import PortfolioSelectPage from './PortfolioSelectPage';
+
+const API_DETAIL_ERROR = { response: { data: { detail: { code: 'x.y', message: 'Boom' } } } };
+const ERROR_CASES = [
+  ['the API error message', API_DETAIL_ERROR, 'Boom'],
+  ['"Erreur" when the error has no detail', new Error('Network error'), 'Erreur'],
+] as const;
+
+function setup(portfolios: User[] | undefined = [mockPortfolio]) {
+  mockUsePortfolios.mockReturnValue(queryResult(portfolios));
+  const user = userEvent.setup({ delay: null });
+  render(<PortfolioSelectPage />);
+  return user;
+}
+
+const dialog = () => screen.getByRole('dialog');
+const inDialog = () => within(dialog());
+const dialogButton = (label: string) => inDialog().getByText(label).closest('button')!;
+const dialogInput = () => inDialog().getByRole('textbox');
+
+/** Opens the create modal from the empty state (no portfolio) or the list footer. */
+async function openCreate(user: ReturnType<typeof setup>, from: 'empty' | 'footer') {
+  await user.click(screen.getByText(from === 'empty' ? 'Créer un portefeuille' : 'Nouveau portefeuille'));
+}
+
+async function openRename(user: ReturnType<typeof setup>) {
+  await user.click(screen.getByText('Renommer'));
+}
+
+async function openDelete(user: ReturnType<typeof setup>) {
+  await user.click(screen.getByText('Supprimer'));
+}
+
+async function openDemo(user: ReturnType<typeof setup>) {
+  await user.click(screen.getByText('Générer un portefeuille de démonstration'));
+}
+
+/** Confirms a modal either with its confirm button or by pressing Enter in its input. */
+async function confirm(user: ReturnType<typeof setup>, how: 'button' | 'Enter', label: string) {
+  if (how === 'button') await user.click(dialogButton(label));
+  else await user.type(dialogInput(), '{Enter}');
+}
+
+/** Closes the open modal with its Annuler button or its close (✕) control. */
+async function dismiss(user: ReturnType<typeof setup>, how: 'Annuler' | 'Close') {
+  await user.click(dialogButton(how));
+}
 
 describe('PortfolioSelectPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockCreatePortfolio.mockResolvedValue({});
-    mockRenamePortfolio.mockResolvedValue({});
-    mockDeletePortfolio.mockResolvedValue({});
+    mockCreatePortfolio.mockReset().mockResolvedValue({});
+    mockRenamePortfolio.mockReset().mockResolvedValue({});
+    mockDeletePortfolio.mockReset().mockResolvedValue({});
+    mockCreateDemoPortfolio.mockReset();
   });
 
-  it('shows spinner when loading', () => {
-    mockUsePortfolios.mockReturnValue({ data: undefined, isLoading: true, isError: false });
-    render(<PortfolioSelectPage />);
-    expect(screen.getByTestId('spinner')).toBeInTheDocument();
-  });
-
-  it('shows error message when isError', () => {
-    mockUsePortfolios.mockReturnValue({ data: undefined, isLoading: false, isError: true });
-    render(<PortfolioSelectPage />);
-    expect(screen.getByText(/Erreur lors du chargement/i)).toBeInTheDocument();
-  });
-
-  it('shows empty state when no portfolios', () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    render(<PortfolioSelectPage />);
-    expect(screen.getByText(/Aucun portefeuille/i)).toBeInTheDocument();
-  });
-
-  it('renders portfolio list', () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    render(<PortfolioSelectPage />);
-    expect(screen.getByText('Portfolio 1')).toBeInTheDocument();
-  });
-
-  it('renders portfolio without date', () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolioNoDate]));
-    render(<PortfolioSelectPage />);
-    expect(screen.getByText('Portfolio 2')).toBeInTheDocument();
-  });
-
-  it('navigates to dashboard on portfolio click', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Portfolio 1'));
-    expect(mockNavigate).toHaveBeenCalledWith('/portfolio/1/dashboard');
-  });
-
-  it('navigates to dashboard on Ouvrir click', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Ouvrir'));
-    expect(mockNavigate).toHaveBeenCalledWith('/portfolio/1/dashboard');
-  });
-
-  it('navigates to import page on Importer click', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Importer'));
-    expect(mockNavigate).toHaveBeenCalledWith('/portfolio/1/import');
-  });
-
-  it('can open create modal from empty state', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Créer un portefeuille'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-  });
-
-  it('can open create modal from portfolio list', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Nouveau portefeuille'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-  });
-
-  it('can close create modal', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Créer un portefeuille'));
-    await user.click(screen.getByText('Close'));
-    expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('can create portfolio', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Créer un portefeuille'));
-    const input = screen.getByPlaceholderText('Nom du portefeuille');
-    await user.type(input, 'Mon Portfolio');
-
-    const createBtns = screen.getAllByText('Créer');
-    await user.click(createBtns[0]);
-    expect(mockCreatePortfolio).toHaveBeenCalledWith({ name: 'Mon Portfolio' });
-  });
-
-  it('can generate a demo portfolio from the empty state and navigates to it', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    mockCreateDemoPortfolio.mockResolvedValue({ id: 42, name: 'Démo' });
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Générer un portefeuille de démonstration'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-    await user.click(screen.getByText('Générer'));
-
-    expect(mockCreateDemoPortfolio).toHaveBeenCalled();
-    expect(mockNavigate).toHaveBeenCalledWith('/portfolio/42/dashboard');
-  });
-
-  it('can generate a demo portfolio from the portfolio-list footer', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    mockCreateDemoPortfolio.mockResolvedValue({ id: 7, name: 'Démo' });
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Générer un portefeuille de démonstration'));
-    await user.click(screen.getByText('Générer'));
-
-    expect(mockNavigate).toHaveBeenCalledWith('/portfolio/7/dashboard');
-  });
-
-  it('can close the demo portfolio modal via its own close control', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Générer un portefeuille de démonstration'));
-    await user.click(screen.getByText('Close'));
-
-    expect(screen.queryByTestId('modal')).toBeNull();
-    expect(mockCreateDemoPortfolio).not.toHaveBeenCalled();
-  });
-
-  it('can cancel the demo portfolio modal without generating anything', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Générer un portefeuille de démonstration'));
-    await user.click(screen.getByText('Annuler'));
-
-    expect(screen.queryByTestId('modal')).toBeNull();
-    expect(mockCreateDemoPortfolio).not.toHaveBeenCalled();
-  });
-
-  it('shows the API error detail message when demo generation fails', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    mockCreateDemoPortfolio.mockRejectedValueOnce({
-      response: { data: { detail: 'Boom' } },
+  describe('loading states', () => {
+    it('shows a spinner and nothing else while loading', () => {
+      mockUsePortfolios.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+      render(<PortfolioSelectPage />);
+      expect(screen.getByTestId('spinner')).toBeInTheDocument();
+      expect(screen.queryByText('Aucun portefeuille')).toBeNull();
+      expect(screen.queryByText('Erreur lors du chargement.')).toBeNull();
     });
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
 
-    await user.click(screen.getByText('Générer un portefeuille de démonstration'));
-    await user.click(screen.getByText('Générer'));
-
-    expect(await screen.findByText('Boom')).toBeInTheDocument();
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
-
-  it('can open rename modal', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-  });
-
-  it('can rename portfolio', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    // Find and click the "Renommer" card button (the one in the portfolio card)
-    const renameBtns = screen.getAllByText('Renommer');
-    // renameBtns[0] is the card button. Click it to open modal.
-    await user.click(renameBtns[0]);
-
-    // Modal should open
-    const modal = screen.getByTestId('modal');
-    expect(modal).toBeInTheDocument();
-
-    // After opening modal, there are now multiple "Renommer" buttons —
-    // the modal action button (inside actions) is also labeled "Renommer"
-    // Click the one inside the modal actions
-    const allRenameBtns = screen.getAllByText('Renommer');
-    // The last one in the list should be the modal action button
-    await user.click(allRenameBtns[allRenameBtns.length - 1]);
-    expect(mockRenamePortfolio).toHaveBeenCalled();
-  });
-
-  it('can open delete modal', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-  });
-
-  it('delete button is disabled until name confirmed', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    const deleteBtn = screen.getByText('Supprimer définitivement');
-    expect(deleteBtn).toBeDisabled();
-  });
-
-  it('can confirm delete by typing name', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    const confirmInput = screen.getByRole('textbox', { name: /Confirmer le nom/i });
-    await user.type(confirmInput, 'Portfolio 1');
-
-    const deleteBtn = screen.getByText('Supprimer définitivement');
-    expect(deleteBtn).not.toBeDisabled();
-    await user.click(deleteBtn);
-    expect(mockDeletePortfolio).toHaveBeenCalledWith(1);
-  });
-
-  it('create modal does not call mutate when name is empty', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Créer un portefeuille'));
-    const createBtns = screen.getAllByText('Créer');
-    await user.click(createBtns[0]);
-    expect(mockCreatePortfolio).not.toHaveBeenCalled();
-  });
-
-  it('shows portfolio creation date', () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    render(<PortfolioSelectPage />);
-    expect(screen.getByText(/Créé le/i)).toBeInTheDocument();
-  });
-
-  it('can cancel create modal by clicking the Annuler button', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Créer un portefeuille'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-    // Find and click the "Annuler" button inside the modal
-    const annulerBtns = screen.getAllByText('Annuler');
-    await user.click(annulerBtns[0]);
-    expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('can cancel rename modal by clicking the Annuler button', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-
-    const annulerBtns = screen.getAllByText('Annuler');
-    await user.click(annulerBtns[0]);
-    expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('can cancel delete modal by clicking the Annuler button', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-
-    const annulerBtns = screen.getAllByText('Annuler');
-    await user.click(annulerBtns[0]);
-    expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('prevents pasting into the delete confirmation input', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    const confirmInput = screen.getByRole('textbox', { name: /Confirmer le nom/i });
-
-    // Create paste event to trigger onPaste handler
-    const pasteEvent = new Event('paste', { bubbles: true });
-    Object.defineProperty(pasteEvent, 'preventDefault', { value: vi.fn() });
-    confirmInput.dispatchEvent(pasteEvent);
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-  });
-
-  it('pressing Enter in create input calls handleCreate', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Créer un portefeuille'));
-    const input = screen.getByPlaceholderText('Nom du portefeuille');
-    await user.type(input, 'Test Portfolio');
-    await user.keyboard('{Enter}');
-    expect(mockCreatePortfolio).toHaveBeenCalledWith({ name: 'Test Portfolio' });
-  });
-
-  it('closing rename modal via Close button clears the rename target and error', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-    // Click the Close button which triggers onClose = () => { setRenameTarget(null); setError(''); }
-    await user.click(screen.getByText('Close'));
-    expect(screen.queryByTestId('modal')).toBeNull();
-  }, 10000);
-
-  it('closing delete modal via Close button clears the delete target and confirmation name', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-    // Click the Close button which triggers onClose = () => { setDeleteTarget(null); setDeleteConfirmName(''); }
-    await user.click(screen.getByText('Close'));
-    expect(screen.queryByTestId('modal')).toBeNull();
-  }, 10000);
-
-  it('pressing Enter in rename input calls handleRename', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    // The modal should be visible; click the rename button inside to test rename
-    const modal = screen.getByTestId('modal');
-    expect(modal).toBeInTheDocument();
-    // Click the primary "Renommer" button inside the modal actions
-    const allRenameBtns = screen.getAllByText('Renommer');
-    await user.click(allRenameBtns[allRenameBtns.length - 1]);
-    expect(mockRenamePortfolio).toHaveBeenCalled();
-  });
-});
-
-// Coverage-boosting tests for PortfolioSelectPage uncovered branches
-describe('PortfolioSelectPage — error handling and edge cases for create/rename/delete', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockCreatePortfolio.mockResolvedValue({});
-    mockRenamePortfolio.mockResolvedValue({});
-    mockDeletePortfolio.mockResolvedValue({});
-  });
-
-  it('handleCreate: shows the API error detail message when creation fails', async () => {
-    mockCreatePortfolio.mockRejectedValueOnce({
-      response: { data: { detail: 'Portfolio already exists' } },
+    it('shows the load error message and no empty state when loading fails', () => {
+      // A failed refetch can keep an earlier empty result: it must not read as "no portfolio".
+      mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: true });
+      render(<PortfolioSelectPage />);
+      expect(screen.getByText('Erreur lors du chargement.')).toBeInTheDocument();
+      expect(screen.queryByTestId('spinner')).toBeNull();
+      expect(screen.queryByText('Aucun portefeuille')).toBeNull();
     });
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
 
-    await user.click(screen.getByText('Créer un portefeuille'));
-    const input = screen.getByPlaceholderText('Nom du portefeuille');
-    await user.type(input, 'ErrorPortfolio');
-    const createBtns = screen.getAllByText('Créer');
-    await user.click(createBtns[0]);
-
-    // Error message should appear
-    expect(screen.getByText(/Portfolio already exists/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('handleCreate: falls back to a generic "Erreur" message when the API error has no detail', async () => {
-    mockCreatePortfolio.mockRejectedValueOnce(new Error('Network error'));
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Créer un portefeuille'));
-    const input = screen.getByPlaceholderText('Nom du portefeuille');
-    await user.type(input, 'TestPortfolio');
-    const createBtns = screen.getAllByText('Créer');
-    await user.click(createBtns[0]);
-
-    expect(screen.getByText(/Erreur/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('handleRename: shows the API error detail message when rename fails', async () => {
-    mockRenamePortfolio.mockRejectedValueOnce({
-      response: { data: { detail: 'Rename failed' } },
+    it('shows the empty state, without the portfolio list footer, when there is no portfolio', () => {
+      setup([]);
+      expect(screen.getByText('Aucun portefeuille')).toBeInTheDocument();
+      expect(screen.getByText('Créer un portefeuille')).toBeInTheDocument();
+      expect(screen.queryByText('Nouveau portefeuille')).toBeNull();
+      expect(screen.queryByTestId('spinner')).toBeNull();
     });
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    const allRenameBtns = screen.getAllByText('Renommer');
-    await user.click(allRenameBtns[allRenameBtns.length - 1]);
-
-    expect(screen.getByText(/Rename failed/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('handleRename: called with empty name does nothing (early return)', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    // Clear the name input to empty
-    const modal = screen.getByTestId('modal');
-    const inputs = modal.querySelectorAll('input[type="text"]');
-    if (inputs.length > 0) {
-      await user.clear(inputs[0] as HTMLElement);
-    }
-    const allRenameBtns = screen.getAllByText('Renommer');
-    await user.click(allRenameBtns[allRenameBtns.length - 1]);
-    // Should not call mutateAsync
-    expect(mockRenamePortfolio).not.toHaveBeenCalled();
-  }, 10000);
-
-  it('handleDelete: delete button stays disabled and no deletion occurs when deleteConfirmName does not match', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    // Type wrong name
-    const confirmInput = screen.getByRole('textbox', { name: /Confirmer le nom/i });
-    await user.type(confirmInput, 'Wrong Name');
-    // Button is disabled but try clicking anyway
-    const deleteBtns = screen.getAllByText('Supprimer définitivement');
-    // Button should be disabled, so click shouldn't trigger
-    expect(deleteBtns[0]).toBeDisabled();
-    expect(mockDeletePortfolio).not.toHaveBeenCalled();
-  }, 10000);
-
-  it('does not render a creation date for a portfolio with a null created_at', () => {
-    // Portfolio with null created_at should not show date
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolioNoDate]));
-    render(<PortfolioSelectPage />);
-    // Should not crash; no "Créé le" text for null date
-    const body = document.body.textContent ?? '';
-    // No date section rendered for null created_at (fmtDate returns '')
-    expect(body).not.toContain('Créé le');
   });
 
-  it('pressing Enter in create modal when name is empty does not call mutate', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
+  describe('portfolio list', () => {
+    it('shows each portfolio with its creation date and no empty state', () => {
+      setup([mockPortfolio, makePortfolio({ id: 4, name: 'Portfolio 2' })]);
+      expect(screen.getByText('Portfolio 1')).toBeInTheDocument();
+      expect(screen.getByText('Portfolio 2')).toBeInTheDocument();
+      expect(screen.getByText('Créé le 01 janvier 2024')).toBeInTheDocument();
+      expect(screen.getAllByText(/^Créé le/)).toHaveLength(1);
+      expect(screen.queryByText('Aucun portefeuille')).toBeNull();
+    });
 
-    await user.click(screen.getByText('Créer un portefeuille'));
-    // Without typing a name, press Enter
-    const input = screen.getByPlaceholderText('Nom du portefeuille');
-    await user.click(input);
-    await user.keyboard('{Enter}');
-    expect(mockCreatePortfolio).not.toHaveBeenCalled();
-  }, 10000);
+    it.each([
+      ['null', null],
+      ['an empty string', ''],
+    ])('shows no creation date when created_at is %s', (_label, createdAt) => {
+      setup([makePortfolio({ id: 5, name: 'TestPort', created_at: createdAt })]);
+      expect(screen.getByText('TestPort')).toBeInTheDocument();
+      expect(screen.queryByText(/Créé le/)).toBeNull();
+    });
 
-  it('pressing Enter in rename input when name is set calls handleRename', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    const modal = screen.getByTestId('modal');
-    const inputs = modal.querySelectorAll('input[type="text"]');
-    if (inputs.length > 0) {
-      await user.click(inputs[0] as HTMLElement);
-      await user.keyboard('{Enter}');
-    }
-    expect(mockRenamePortfolio).toHaveBeenCalled();
-  }, 10000);
-
-  it('handleRename: falls back to a generic "Erreur" message when the API error has no detail', async () => {
-    // Throw an error without response.data.detail — triggers ?? 'Erreur' branch
-    mockRenamePortfolio.mockRejectedValueOnce(new Error('Generic network error'));
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Renommer'));
-    const allRenameBtns = screen.getAllByText('Renommer');
-    await user.click(allRenameBtns[allRenameBtns.length - 1]);
-
-    // The fallback 'Erreur' should show
-    expect(screen.getByText(/Erreur/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('handleDelete: guard clause blocks deletion when deleteConfirmName mismatches, even if the disabled check is bypassed', async () => {
-    // Tests the early return in handleDelete: `if (!deleteTarget || deleteConfirmName !== deleteTarget.name) return;`
-    // We bypass the disabled button by calling the button's onClick prop directly
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<PortfolioSelectPage />);
-
-    await user.click(screen.getByText('Supprimer'));
-    // Type a wrong name so that deleteConfirmName !== deleteTarget.name
-    const confirmInput = screen.getByRole('textbox', { name: /Confirmer le nom/i });
-    await user.type(confirmInput, 'WrongName');
-
-    // Find the delete button and call its onClick directly (bypasses React's disabled check)
-    const modal = container.querySelector('[data-testid="modal"]');
-    if (modal) {
-      const buttons = Array.from(modal.querySelectorAll('button'));
-      const deleteBtn = buttons.find(b => b.textContent?.includes('Supprimer définitivement'));
-      if (deleteBtn) {
-        // Simulate click via the button's onClick React prop — fireEvent on disabled button
-        // React may suppress clicks on disabled buttons, so use the internal React click
-        // dispatch by temporarily making button appear enabled
-        deleteBtn.removeAttribute('disabled');
-        fireEvent.click(deleteBtn);
-      }
-    }
-    // handleDelete runs but returns early (deleteConfirmName !== deleteTarget.name)
-    expect(mockDeletePortfolio).not.toHaveBeenCalled();
-  }, 10000);
-
-  it('does not render a creation date for a portfolio with an empty-string created_at', () => {
-    // fmtDate(null) is the only way to trigger line 19's early return
-    // The JSX guard `portfolio.created_at && fmtDate(...)` prevents null from reaching fmtDate
-    // The closest we can get is a portfolio with a falsy created_at that still calls fmtDate
-    // Since the JSX short-circuits, we test the branch indirectly by noting
-    // mockPortfolioNoDate.created_at = null is tested and the absence of date in output is verified.
-    // This test additionally exercises the empty-string case for created_at.
-    const portfolioEmptyDate = { id: 3, name: 'TestPort', created_at: '' };
-    mockUsePortfolios.mockReturnValue(queryResult([portfolioEmptyDate]));
-    render(<PortfolioSelectPage />);
-    // created_at is '' (falsy) → JSX && short-circuits → fmtDate not called → no date shown
-    const body = document.body.textContent ?? '';
-    expect(body).not.toContain('Créé le');
-    expect(body).toContain('TestPort');
+    it.each([
+      ['the portfolio name', 'Portfolio 1', '/portfolio/3/dashboard'],
+      ['Ouvrir', 'Ouvrir', '/portfolio/3/dashboard'],
+      ['Importer', 'Importer', '/portfolio/3/import'],
+      ['Administration système', '⚙️ Administration système', '/system'],
+    ])('clicking %s navigates to its page', async (_label, text, path) => {
+      const user = setup();
+      await user.click(screen.getByText(text));
+      expect(mockNavigate).toHaveBeenCalledWith(path);
+    });
   });
 
-  it('typing in the rename input updates the rename target name without closing the modal', async () => {
-    // This exercises the `t ? { ...t, name: v } : t` updater when t could be null.
-    // In practice, the modal's TextInput only renders when renameTarget !== null,
-    // so the false branch is unreachable in normal use. We cover it by rendering
-    // the rename modal and verifying the onChange path works normally (t is non-null).
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
+  describe('create modal', () => {
+    it.each(['empty', 'footer'] as const)('opens the empty "Nouveau portefeuille" modal from the %s', async (from) => {
+      const user = setup(from === 'empty' ? [] : [mockPortfolio]);
+      await openCreate(user, from);
+      expect(inDialog().getByText('Nouveau portefeuille')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Nom du portefeuille')).toHaveValue('');
+    });
 
-    // Open rename modal → renameTarget is set
-    await user.click(screen.getByText('Renommer'));
-    const modal = screen.getByTestId('modal');
-    const inputs = modal.querySelectorAll('input[type="text"]');
-    if (inputs.length > 0) {
-      // Type in the rename input → triggers onChange → setRenameTarget(t => t ? {...t, name:v} : t)
-      await user.clear(inputs[0] as HTMLElement);
-      await user.type(inputs[0] as HTMLElement, 'New Name');
-    }
-    // The rename button should now be clickable with the new name
-    expect(modal).toBeInTheDocument();
-  }, 10000);
+    it.each(['button', 'Enter'] as const)('creates the portfolio with its trimmed name and closes (%s)', async (how) => {
+      const user = setup([]);
+      await openCreate(user, 'empty');
+      await user.type(dialogInput(), '  Mon Portfolio  ');
+      await confirm(user, how, 'Créer');
+      expect(mockCreatePortfolio).toHaveBeenCalledWith({ name: 'Mon Portfolio' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
 
-  // ── Test: Administration système button navigates to /system (line 155) ──────
-  it('clicking Administration système button navigates to /system', async () => {
-    mockUsePortfolios.mockReturnValue(queryResult([mockPortfolio]));
-    const user = userEvent.setup({ delay: null });
-    render(<PortfolioSelectPage />);
+    it('starts empty again after a successful creation', async () => {
+      const user = setup([]);
+      await openCreate(user, 'empty');
+      await user.type(dialogInput(), 'Mon Portfolio');
+      await confirm(user, 'button', 'Créer');
+      await openCreate(user, 'empty');
+      expect(dialogInput()).toHaveValue('');
+    });
 
-    const adminBtn = screen.queryByText(/Administration système/i);
-    if (adminBtn) {
-      await user.click(adminBtn);
-      expect(mockNavigate).toHaveBeenCalledWith('/system');
-    }
-  }, 10000);
+    it.each(['button', 'Enter'] as const)('does not create a portfolio with a blank name (%s)', async (how) => {
+      const user = setup([]);
+      await openCreate(user, 'empty');
+      await user.type(dialogInput(), '   ');
+      await confirm(user, how, 'Créer');
+      expect(mockCreatePortfolio).not.toHaveBeenCalled();
+      expect(dialog()).toBeInTheDocument();
+    });
+
+    it.each(ERROR_CASES)('shows %s in the modal when creation fails', async (_label, error, message) => {
+      mockCreatePortfolio.mockRejectedValueOnce(error);
+      const user = setup([]);
+      await openCreate(user, 'empty');
+      await user.type(dialogInput(), 'ErrorPortfolio');
+      await confirm(user, 'button', 'Créer');
+      expect(await inDialog().findByText(message)).toBeInTheDocument();
+    });
+
+    it.each(['Annuler', 'Close'] as const)('%s closes the modal, clears its error and creates nothing', async (how) => {
+      mockCreatePortfolio.mockRejectedValueOnce(API_DETAIL_ERROR);
+      const user = setup([]);
+      await openCreate(user, 'empty');
+      await user.type(dialogInput(), 'X');
+      await confirm(user, 'button', 'Créer');
+      await inDialog().findByText('Boom');
+      await dismiss(user, how);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await openCreate(user, 'empty');
+      expect(inDialog().queryByText('Boom')).toBeNull();
+      expect(mockCreatePortfolio).toHaveBeenCalledTimes(1);
+    });
+
+    it('opening it from the list footer clears a name typed earlier', async () => {
+      const user = setup();
+      await openCreate(user, 'footer');
+      await user.type(dialogInput(), 'Draft');
+      await dismiss(user, 'Annuler');
+      await openCreate(user, 'footer');
+      expect(dialogInput()).toHaveValue('');
+    });
+  });
+
+  describe('rename modal', () => {
+    it('opens "Modifier le portefeuille" prefilled with the portfolio name', async () => {
+      const user = setup();
+      await openRename(user);
+      expect(inDialog().getByText('Modifier le portefeuille')).toBeInTheDocument();
+      expect(dialogInput()).toHaveValue('Portfolio 1');
+    });
+
+    it.each(['button', 'Enter'] as const)('renames the portfolio to the typed name and closes (%s)', async (how) => {
+      const user = setup();
+      await openRename(user);
+      await user.clear(dialogInput());
+      await user.type(dialogInput(), 'New Name');
+      await confirm(user, how, 'Renommer');
+      expect(mockRenamePortfolio).toHaveBeenCalledWith({ id: 3, name: 'New Name' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it.each(['', '   '])('does not rename to a blank name (%j)', async (name) => {
+      const user = setup();
+      await openRename(user);
+      await user.clear(dialogInput());
+      if (name) await user.type(dialogInput(), name);
+      await confirm(user, 'button', 'Renommer');
+      expect(mockRenamePortfolio).not.toHaveBeenCalled();
+      expect(dialog()).toBeInTheDocument();
+    });
+
+    it.each(ERROR_CASES)('shows %s in the modal when the rename fails', async (_label, error, message) => {
+      mockRenamePortfolio.mockRejectedValueOnce(error);
+      const user = setup();
+      await openRename(user);
+      await confirm(user, 'button', 'Renommer');
+      expect(await inDialog().findByText(message)).toBeInTheDocument();
+    });
+
+    it.each(['Annuler', 'Close'] as const)('%s closes the modal, clears its error and renames nothing', async (how) => {
+      mockRenamePortfolio.mockRejectedValueOnce(API_DETAIL_ERROR);
+      const user = setup();
+      await openRename(user);
+      await confirm(user, 'button', 'Renommer');
+      await inDialog().findByText('Boom');
+      await dismiss(user, how);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await openRename(user);
+      expect(inDialog().queryByText('Boom')).toBeNull();
+      expect(mockRenamePortfolio).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('delete modal', () => {
+    it('opens with a warning naming the portfolio and a disabled confirm button', async () => {
+      const user = setup();
+      await openDelete(user);
+      expect(inDialog().getByText('⚠ Supprimer le portefeuille')).toBeInTheDocument();
+      expect(dialog()).toHaveTextContent('Saisissez Portfolio 1 pour confirmer :');
+      expect(screen.getByRole('textbox', { name: 'Confirmer le nom du portefeuille' }))
+        .toHaveAttribute('placeholder', 'Portfolio 1');
+      expect(dialogButton('Supprimer définitivement')).toBeDisabled();
+    });
+
+    it.each([
+      ['nothing', '', 'default', true],
+      ['a wrong name', 'Wrong Name', 'error', true],
+      ['the exact name', 'Portfolio 1', 'success', false],
+    ])('typing %s marks the field %s', async (_label, typed, validated, disabled) => {
+      const user = setup();
+      await openDelete(user);
+      if (typed) await user.type(dialogInput(), typed);
+      expect(dialogInput()).toHaveAttribute('data-validated', validated);
+      expect(dialogButton('Supprimer définitivement').disabled).toBe(disabled);
+      expect(mockDeletePortfolio).not.toHaveBeenCalled();
+    });
+
+    it('deletes the portfolio once its exact name is typed, then closes and resets the field', async () => {
+      const user = setup();
+      await openDelete(user);
+      await user.type(dialogInput(), 'Portfolio 1');
+      await user.click(dialogButton('Supprimer définitivement'));
+      expect(mockDeletePortfolio).toHaveBeenCalledWith(3);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await openDelete(user);
+      expect(dialogInput()).toHaveValue('');
+    });
+
+    it('blocks pasting into the confirmation field', async () => {
+      const user = setup();
+      await openDelete(user);
+      expect(fireEvent.paste(dialogInput())).toBe(false);
+    });
+
+    it.each(['Annuler', 'Close'] as const)('%s closes the modal, resets the field and deletes nothing', async (how) => {
+      const user = setup();
+      await openDelete(user);
+      await user.type(dialogInput(), 'Portfolio');
+      await dismiss(user, how);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await openDelete(user);
+      expect(dialogInput()).toHaveValue('');
+      expect(mockDeletePortfolio).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('demo portfolio modal', () => {
+    it.each([
+      ['empty state', [] as User[]],
+      ['portfolio list footer', [mockPortfolio]],
+    ])('generating from the %s opens the created portfolio', async (_label, portfolios) => {
+      mockCreateDemoPortfolio.mockResolvedValue({ id: 42, name: 'Démo' });
+      const user = setup(portfolios);
+      await openDemo(user);
+      expect(inDialog().getByText('Portefeuille de démonstration')).toBeInTheDocument();
+      await user.click(dialogButton('Générer'));
+      expect(mockCreateDemoPortfolio).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/portfolio/42/dashboard');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it.each(ERROR_CASES)('shows %s and stays on the page when generation fails', async (_label, error, message) => {
+      mockCreateDemoPortfolio.mockRejectedValueOnce(error);
+      const user = setup([]);
+      await openDemo(user);
+      await user.click(dialogButton('Générer'));
+      expect(await inDialog().findByText(message)).toBeInTheDocument();
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it.each(['Annuler', 'Close'] as const)('%s closes the modal, clears its error and generates nothing more', async (how) => {
+      mockCreateDemoPortfolio.mockRejectedValueOnce(API_DETAIL_ERROR);
+      const user = setup([]);
+      await openDemo(user);
+      await user.click(dialogButton('Générer'));
+      await inDialog().findByText('Boom');
+      await dismiss(user, how);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      // The empty state's create button does not reset the error itself: the dismissal must have.
+      await openCreate(user, 'empty');
+      expect(inDialog().queryByText('Boom')).toBeNull();
+      expect(mockCreateDemoPortfolio).toHaveBeenCalledTimes(1);
+    });
+  });
 });

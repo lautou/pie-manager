@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
-import type { Dashboard, DailySnapshot, DailyWithPools, MonthlySnapshot } from '../types';
+import type { Dashboard, DailySnapshot, DailyWithPools, MonthlySnapshot, RebalancingResult } from '../types';
 
 // ── Dashboard ──────────────────────────────────────────────────────────────
 
@@ -98,7 +98,6 @@ export interface RebalancingRequest {
 }
 
 // A what-if simulation, not cached: the page re-runs it on every input change.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function simulateRebalancing(body: RebalancingRequest): Promise<any> {
-  return (await apiClient.post('/api/dashboard/rebalancing', body)).data;
+export async function simulateRebalancing(body: RebalancingRequest): Promise<RebalancingResult> {
+  return (await apiClient.post<RebalancingResult>('/api/dashboard/rebalancing', body)).data;
 }

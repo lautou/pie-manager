@@ -7,6 +7,7 @@ paths:
   - "backend/app/utils/datetime_utils.py"
   - "backend/app/tasks/snapshots.py"
   - "backend/app/tasks/prices.py"
+  - "backend/app/tasks/refresh_common.py"
   - "backend/app/tasks/github_update.py"
   - "backend/app/api/routers/admin.py"
   - "backend/app/main.py"
@@ -97,10 +98,12 @@ shape unchanged inside a `@pgq.entrypoint` raises `RuntimeError: asyncio.run() c
 from a running event loop`. Confirmed live in step 4's Pass 2 (real wall-clock schedule
 firing) — no mocked unit test exercises a real running PgQueuer loop, so this class of bug only
 surfaces there. Fixed by rewriting both cores as plain `async def` with a single
-`create_async_engine`/`Session` for the whole run and `await` throughout
-(`_run_fill_missing_snapshots`/`_run_recompute_snapshots` in `snapshots.py`), matching
-`app/tasks/prices.py`'s `_run_price_refresh` — every task registered in `pgq_app.py` must
-follow this shape, never the older Celery-task one.
+engine/session (`app/tasks/refresh_common.py`'s `task_session()`) for the whole run and `await`
+throughout (`_run_fill_missing_snapshots`/`_run_recompute_snapshots` in `snapshots.py`),
+matching `app/tasks/prices.py`'s `_run_price_refresh` — every task registered in `pgq_app.py`
+must follow this shape, never the older Celery-task one. The sync tasks open one
+`task_session()` per phase (load, then store) and build their status dict with
+`refresh_common`'s `sync_result`/`empty_sync_result`/`crumb_failed_result`.
 
 **`recompute_snapshots_range` has a different `job_runs` lifecycle from every other task,
 because its client needs a pollable `task_id` back synchronously, before the job is even
@@ -134,11 +137,10 @@ prevent overlapping runs of the same sync task — separate, not yet implemented
 ## Yahoo Finance price sync
 
 - Every 15 min via PgQueuer's own cron scheduler (`pgq-worker`, `refresh_prices_live`), plus
-  once at **backend startup** (`main.py` lifespan does
-  `await get_pgq_queries().enqueue("refresh_prices_live", payload=b"startup")` alongside 4
-  other startup enqueues including `fill_missing_snapshots`, each in its own independent
-  try/except so one failing doesn't block the others) — see "Background job processing" above
-  for the full migration context
+  once at **backend startup** (`main.py` lifespan enqueues every entrypoint of `STARTUP_JOBS`,
+  `fill_missing_snapshots` and `refresh_prices_live` first, with `payload=b"startup"`, each
+  through `_enqueue_startup_job`'s own try/except so one failing doesn't block the others) —
+  see "Background job processing" above for the full migration context
 - Source: `query1.finance.yahoo.com/v8/finance/chart/{ticker}` — returns `regularMarketPrice`
 - **Glitch guard**: if the new price deviates by more than ×10 from the previous day, it is rejected
   and the ticker is added to `failed_tickers`. Protects against Yahoo scale errors (e.g. JPYEUR=X

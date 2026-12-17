@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useCreateCarryForward } from '../../api/queries';
 import { parseNumericInput } from '../../utils/numericInput';
 import { extractApiErrorMessage } from '../../utils/errors';
+import './tax.css';
 
 /** The create form for a new carry-forward year, shown as an extra table row. */
 export default function NewCarryForwardRow({
@@ -19,8 +20,8 @@ export default function NewCarryForwardRow({
 }) {
   const { t } = useTranslation();
   const createMutation = useCreateCarryForward();
-  /* v8 ignore next -- @preserve */
-  const [taxYear, setTaxYear] = useState<number>(availableYears[0] ?? 2025);
+  // CarryForwardTable only renders this row when availableYears is non-empty.
+  const [taxYear, setTaxYear] = useState<number>(availableYears[0]);
   const [amountAbs, setAmountAbs] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,7 +66,7 @@ export default function NewCarryForwardRow({
           value={amountAbs}
           onChange={(e) => setAmountAbs(Math.abs(parseNumericInput(e.target.value)))}
           onFocus={(e) => e.target.select()}
-          style={{ width: '120px' }}
+          className="tax-new-amount-input"
           aria-label={t('taxation.amountLabel')}
         />
         {error && (
@@ -73,7 +74,7 @@ export default function NewCarryForwardRow({
             variant="danger"
             isInline
             title={error}
-            style={{ marginTop: '0.25rem' }}
+            className="tax-mt-quarter"
           />
         )}
       </Td>

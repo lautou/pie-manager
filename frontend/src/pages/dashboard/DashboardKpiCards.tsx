@@ -4,8 +4,7 @@ import { Card, CardBody, CardTitle, Grid, GridItem, Spinner } from '@patternfly/
 import { formatEUR, formatCashBreakdown } from '../../utils/format';
 import type { Dashboard, PortfolioCapitalGains } from '../../types';
 import { signColor, signPrefix, strategySharePct } from './dashboard.utils';
-
-const ROW_STYLE = { marginBottom: '1.5rem' };
+import './dashboard.css';
 
 /** Row 1: total portfolio, Offensive/Defensive sleeves (share of invested assets) and cash. */
 export function DashboardKpiCards({ dashboard }: { dashboard: Dashboard }) {
@@ -13,7 +12,7 @@ export function DashboardKpiCards({ dashboard }: { dashboard: Dashboard }) {
   const offPct = strategySharePct(dashboard, dashboard.offensive_eur);
   const defPct = strategySharePct(dashboard, dashboard.defensive_eur);
   return (
-    <Grid hasGutter style={ROW_STYLE}>
+    <Grid hasGutter className="dash-row">
       {[
         { label: t('dashboard.totalPortfolio'), val: formatEUR(dashboard.total_eur), sub: '', big: true },
         { label: t('dashboard.offensive'), val: formatEUR(dashboard.offensive_eur), sub: offPct, big: false },
@@ -24,8 +23,8 @@ export function DashboardKpiCards({ dashboard }: { dashboard: Dashboard }) {
           <Card>
             <CardTitle>{label}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: big ? '1.6rem' : '1.3rem', fontWeight: 'bold' }}>{val}</span>
-              {sub && <span style={{ marginLeft: 8, color: '#6A6E73', fontSize: '0.9rem' }}>{sub}</span>}
+              <span className={big ? 'dash-kpi-value dash-kpi-value--big' : 'dash-kpi-value'}>{val}</span>
+              {sub && <span className="dash-kpi-sub">{sub}</span>}
             </CardBody>
           </Card>
         </GridItem>
@@ -43,7 +42,7 @@ function CapitalGainCard({ title, amount }: { title: string; amount: number | nu
           <CardBody><Spinner size="sm" /></CardBody>
         ) : (
           <CardBody>
-            <span style={{ fontSize: '1.3rem', fontWeight: 'bold', color: signColor(amount) }}>
+            <span className="dash-kpi-value" style={{ color: signColor(amount) }}>
               {signPrefix(amount)}
               {formatEUR(amount)}
             </span>
@@ -67,7 +66,7 @@ export function CapitalGainsKpiCards({
   // While loading, the cards show a spinner even if a previous result is still cached.
   const shown = isLoading ? undefined : capitalGains;
   return (
-    <Grid hasGutter style={ROW_STYLE}>
+    <Grid hasGutter className="dash-row">
       <CapitalGainCard
         title={t('dashboard.unrealizedPV')}
         amount={shown?.total_unrealized_pv ?? null}

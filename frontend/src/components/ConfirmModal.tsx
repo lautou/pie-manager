@@ -11,6 +11,7 @@ import {
 	ModalHeader,
 	ModalVariant
 } from '@patternfly/react-core';
+import './common.css';
 
 interface ConfirmModalProps {
   isOpen: boolean;
@@ -50,7 +51,7 @@ export default function ConfirmModal({
   // The warning icon/red title only fits a destructive ("danger") action —
   // a plain create/rename-style confirmation shouldn't look like a warning.
   const headerTitle = variant === 'danger'
-    ? <span style={{ color: 'var(--pf-t--global--text--color--status--danger--default)' }}>⚠ {title}</span>
+    ? <span className="cmn-danger-text">⚠ {title}</span>
     : title;
 
   return (
@@ -70,7 +71,7 @@ export default function ConfirmModal({
         )}
         {children}
         {error && (
-          <div style={{ color: 'var(--pf-t--global--text--color--status--danger--default)', marginTop: '0.5rem', fontSize: '0.85rem' }}>
+          <div className="cmn-confirm-error">
             {error}
           </div>
         )}

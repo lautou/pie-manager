@@ -14,13 +14,11 @@ import {
 	ChartTooltip,
 	ChartVoronoiContainer
 } from '@patternfly/react-charts/victory';
+import type { StringOrNumberOrCallback } from 'victory-core';
+import { BAR_COLORS, BAR_GRID_STROKE } from '../theme/chartPalette';
+import './charts.css';
 
-const BAR_COLOR = '#0066CC';
-// Same red/green convention already used elsewhere for signed values (PerformancePage.tsx,
-// AccountsSummaryPage.tsx) — reused here rather than inventing a new pair.
-const POSITIVE_COLOR = '#3E8635';
-const NEGATIVE_COLOR = '#C9190B';
-const GRID_STYLE = { stroke: '#d2d2d2', strokeWidth: 1 };
+const GRID_STYLE = { stroke: BAR_GRID_STROKE, strokeWidth: 1 };
 
 /**
  * Fully domain-agnostic chart datum — every caller maps its own entries (PerformanceEntry,
@@ -40,7 +38,7 @@ interface PerformanceBarChartProps {
   title: string;
   data: PerformanceChartDatum[] | undefined;
   isLoading: boolean;
-  /** Colors each bar green (>= 0) / red (< 0) instead of the uniform BAR_COLOR — opt-in so the
+  /** Colors each bar green (>= 0) / red (< 0) instead of the uniform BAR_COLORS.neutral — opt-in so the
    * two existing percentage-leaderboard charts render unchanged. */
   colorBySign?: boolean;
 }
@@ -89,18 +87,20 @@ export default function PerformanceBarChart({ title, data, isLoading, colorBySig
     : [];
 
   // Victory's own callback type declares `datum` optional (CallbackArgs), but it is always
-  // present for a real ChartBar render — `any` avoids a structural mismatch without adding an
-  // untestable defensive branch for a case that never happens in practice.
-  const barFill: any = colorBySign
-    ? ({ datum }: { datum: { y: number } }) => (datum.y >= 0 ? POSITIVE_COLOR : NEGATIVE_COLOR)
-    : BAR_COLOR;
+  // present for a real ChartBar render — the non-null assertion avoids an untestable defensive
+  // branch for a case that never happens in practice.
+  // Gains/losses use the same red/green convention as the other signed values (pages/performance/PeriodGrid.tsx,
+  // AccountsSummaryPage.tsx), from BAR_COLORS.
+  const barFill: StringOrNumberOrCallback = colorBySign
+    ? ({ datum }: { datum?: { y: number } }) => (datum!.y >= 0 ? BAR_COLORS.positive : BAR_COLORS.negative)
+    : BAR_COLORS.neutral;
 
   return (
-    <Card style={{ marginBottom: '1.5rem' }}>
+    <Card className="chart-card">
       <CardTitle>{title}</CardTitle>
       <CardBody>
         {isLoading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '2rem' }}>
+          <div className="chart-spinner-row">
             <Spinner size="md" aria-label={t('common.loading')} />
           </div>
         ) : !hasData ? (
@@ -108,7 +108,7 @@ export default function PerformanceBarChart({ title, data, isLoading, colorBySig
             <EmptyStateBody>{t('indicators.noData')}</EmptyStateBody>
           </EmptyState>
         ) : (
-          <div ref={containerRef} style={{ width: '100%', height: 360 }}>
+          <div ref={containerRef} className="chart-bar-container">
             <Chart
               ariaDesc={title}
               height={360}

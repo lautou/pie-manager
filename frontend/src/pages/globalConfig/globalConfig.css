@@ -1,0 +1,356 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Configuration générale styles (GlobalConfigPage, pages/globalConfig/*, CrudManager,
+   SettingField). Interface colours are PatternFly 6 tokens, see .claude/rules/ui-colors.md.
+   A class set on a PatternFly component (Card, Alert) is compounded with the component's own
+   class: Vite doesn't guarantee this file loads after PatternFly's, so equal specificity
+   isn't enough (same reason as index.css). */
+
+/* ── Section cards ── */
+.pf-v6-c-card.gc-section-card { margin-bottom: 1.5rem; }
+.pf-v6-c-card.gc-ttf-card { max-width: 600px; margin-bottom: 1.5rem; }
+.gc-section-desc {
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-bottom: 1rem;
+}
+.gc-subheading { font-weight: 600; margin: 1.25rem 0 0.5rem; }
+.gc-hint {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 0.5rem;
+}
+.gc-setting-block { margin-top: 1.25rem; }
+
+/* ── Alerts ── */
+.pf-v6-c-alert.gc-alert-below { margin-bottom: 0.75rem; }
+.pf-v6-c-alert.gc-alert-above { margin-top: 0.75rem; }
+
+/* ── Generic helpers ── */
+.gc-subtle { color: var(--pf-t--global--text--color--subtle); }
+.gc-mono { font-family: monospace; }
+.gc-spacer { flex: 1; }
+.gc-scroll-x { overflow-x: auto; }
+.gc-checkbox { width: 16px; height: 16px; cursor: pointer; }
+.gc-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+
+/* ── Toolbar above a table ── */
+.gc-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.gc-count { font-size: 0.85rem; color: var(--pf-t--global--text--color--subtle); }
+
+/* ── Tables (CrudManager, ProductManager) ── */
+.gc-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.gc-thead-row { background: var(--pf-t--global--background--color--secondary--default); }
+.gc-th {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--pf-t--global--border--color--default);
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+.gc-th-sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.gc-th-center { text-align: center; }
+.gc-td {
+  padding: 6px 8px;
+  font-size: 0.9rem;
+  border-bottom: 1px solid var(--pf-t--global--border--color--subtle);
+}
+.gc-td-code { font-family: monospace; font-weight: 600; }
+.gc-td-mono { font-family: monospace; }
+.gc-td-center { text-align: center; }
+.gc-td-nowrap { white-space: nowrap; }
+.gc-td-empty { color: var(--pf-t--global--text--color--subtle); text-align: center; }
+.gc-badge {
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 0.78rem;
+  background: var(--pf-t--global--background--color--secondary--default);
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+
+/* ── Row edit / delete icon buttons ── */
+.gc-icon-btn {
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  border: none;
+}
+.gc-icon-btn-edit {
+  margin-right: 4px;
+  background: var(--pf-t--global--background--color--secondary--default);
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+
+/* ── Modal forms ── */
+.gc-form-stack { display: flex; flex-direction: column; gap: 0.75rem; }
+.gc-label { font-size: 0.85rem; font-weight: 600; display: block; margin-bottom: 4px; }
+.gc-label-with-help { margin-bottom: 2px; }
+.gc-help {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-bottom: 4px;
+}
+.gc-required { color: var(--pf-t--global--text--color--status--danger--default); }
+.gc-input {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  font-size: 0.9rem;
+}
+.gc-input-full { width: 100%; }
+.gc-input-w80 { width: 80px; }
+.gc-input-w200 { width: 200px; }
+.gc-input-readonly {
+  background: var(--pf-t--global--background--color--secondary--default);
+  color: var(--pf-t--global--text--color--subtle);
+}
+.gc-form-error {
+  color: var(--pf-t--global--text--color--status--danger--default);
+  font-size: 0.85rem;
+}
+
+/* ── Setting fields and the TTF card ── */
+.gc-setting-row { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.gc-setting-label { min-width: 220px; font-size: 0.9rem; }
+.gc-setting-input {
+  width: 140px;
+  padding: 6px 8px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+.gc-primary-btn {
+  padding: 6px 16px;
+  background: var(--pf-t--global--color--brand--default);
+  color: var(--pf-t--global--text--color--on-brand--default);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.gc-setting-save { font-size: 0.85rem; }
+.gc-ttf-save { font-size: 0.9rem; }
+.gc-ttf-row { display: flex; align-items: center; gap: 0.75rem; }
+.gc-ttf-field { display: flex; align-items: center; gap: 6px; }
+.gc-ttf-input {
+  width: 80px;
+  padding: 6px 8px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  font-size: 1rem;
+}
+.gc-ttf-unit { font-size: 0.9rem; color: var(--pf-t--global--text--color--subtle); }
+.gc-ttf-note {
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 0.5rem;
+}
+
+/* ── Broker modal ── */
+.gc-color-row { display: flex; align-items: center; gap: 8px; }
+.gc-color-input { width: 36px; height: 32px; border: none; cursor: pointer; border-radius: 4px; }
+.gc-color-value {
+  font-family: monospace;
+  font-size: 0.82rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+.gc-check-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gc-cto-help {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 2px;
+}
+.gc-fee-list {
+  max-height: 160px;
+  overflow-y: auto;
+  border: 1px solid var(--pf-t--global--border--color--subtle);
+  border-radius: 4px;
+  padding: 4px 8px;
+}
+.gc-fee-option { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; cursor: pointer; }
+.gc-portfolio-options { display: flex; gap: 12px; }
+.gc-portfolio-option { display: flex; align-items: center; gap: 4px; font-size: 0.9rem; cursor: pointer; }
+
+/* ── Brokers table (CommissionManager) ── */
+.gc-broker-th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--pf-t--global--border--color--default);
+}
+.gc-broker-th-left { text-align: left; }
+.gc-broker-th-center { text-align: center; }
+.gc-broker-th-dot { width: 14px; }
+.gc-broker-th-currency { white-space: nowrap; color: var(--pf-t--global--text--color--subtle); }
+.gc-broker-td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--pf-t--global--border--color--subtle);
+  vertical-align: top;
+}
+.gc-broker-td-dot { padding-right: 0; }
+.gc-broker-td-name { font-weight: 500; }
+.gc-broker-td-currency { font-family: monospace; font-size: 0.85rem; }
+.gc-broker-td-center { text-align: center; }
+.gc-broker-td-muted { color: var(--pf-t--global--text--color--subtle); font-size: 0.85rem; }
+.gc-broker-td-small { font-size: 0.85rem; }
+.gc-broker-td-fx { font-size: 0.82rem; }
+.gc-sale-input {
+  width: 70px;
+  padding: 2px 6px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+.gc-same-as-buy {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: 0.82rem;
+  font-style: italic;
+}
+.gc-sale-pct {
+  margin-left: 4px;
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+.gc-fx-summary { display: flex; flex-direction: column; gap: 2px; }
+.gc-broker-actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.gc-broker-btn {
+  padding: 3px 7px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.8rem;
+  background: var(--pf-t--global--background--color--secondary--default);
+}
+
+/* ── Broker row editor (CommissionRowEditor) ── */
+.gc-row-editor { min-width: 260px; }
+.gc-row-editor-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+.gc-row-editor-actions { display: flex; gap: 6px; }
+.gc-tier-grid { margin-bottom: 6px; }
+.gc-tier-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-bottom: 4px; }
+.gc-tier-th {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--pf-t--global--border--color--default);
+}
+.gc-tier-th-label { text-align: left; color: var(--pf-t--global--text--color--subtle); }
+.gc-tier-row { border-bottom: 1px solid var(--pf-t--global--border--color--subtle); }
+.gc-tier-td { padding: 3px 4px; }
+.gc-tier-input {
+  padding: 2px 4px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 3px;
+  font-size: 0.82rem;
+}
+.gc-tier-input-w90 { width: 90px; }
+.gc-tier-input-w80 { width: 80px; }
+.gc-tier-value { display: flex; align-items: center; gap: 3px; }
+.gc-tier-unit { font-size: 0.75rem; color: var(--pf-t--global--text--color--subtle); }
+.gc-tier-remove {
+  border-radius: 3px;
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: 0.75rem;
+}
+.gc-tier-add {
+  background: var(--pf-t--color--blue--10);
+  border: 1px solid var(--pf-t--global--border--color--brand--default);
+  color: var(--pf-t--global--text--color--link--default);
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+.gc-tier-empty {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 4px;
+}
+.gc-fx-editor { font-size: 0.85rem; }
+.gc-fx-hint {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-bottom: 8px;
+}
+.gc-fx-fields { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.gc-fx-input {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  margin-top: 2px;
+}
+
+/* ── Allowed products editor (AllowedTickersEditor) ── */
+.gc-tickers { display: flex; gap: 8px; margin-bottom: 6px; }
+.gc-tickers-col { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 4px; }
+.gc-tickers-heading { font-size: 0.75rem; color: var(--pf-t--global--text--color--subtle); font-weight: 600; }
+.gc-tickers-heading-allowed { color: var(--pf-t--global--text--color--link--default); }
+.gc-tickers-filter {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  font-size: 0.82rem;
+  box-sizing: border-box;
+}
+.gc-tickers-list {
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  overflow-y: auto;
+  max-height: 220px;
+  min-height: 120px;
+  background: var(--pf-t--global--background--color--secondary--default);
+}
+.gc-tickers-item {
+  padding: 3px 8px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-family: monospace;
+  border-bottom: 1px solid var(--pf-t--global--border--color--subtle);
+  user-select: none;
+}
+.gc-tickers-item-allowed { background: var(--pf-t--color--blue--10); }
+.gc-tickers-item-unknown { background: var(--pf-t--color--red--10); }
+.gc-tickers-item-name {
+  color: var(--pf-t--global--text--color--subtle);
+  font-family: sans-serif;
+  font-size: 0.75rem;
+}
+.gc-tickers-item-unknown-label {
+  color: var(--pf-t--global--text--color--status--danger--default);
+  font-family: sans-serif;
+  font-size: 0.75rem;
+}
+.gc-tickers-empty {
+  padding: 6px 8px;
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: 0.8rem;
+}
+.gc-tickers-bulk {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  cursor: pointer;
+  background: var(--pf-t--global--background--color--secondary--default);
+  align-self: flex-start;
+}
+
+/* ── Delete buttons (danger tint), after the base button rules so they win ── */
+.gc-icon-btn-delete,
+.gc-broker-btn-delete,
+.gc-tier-remove {
+  background: var(--pf-t--color--red--10);
+  border: 1px solid var(--pf-t--global--border--color--status--danger--default);
+  color: var(--pf-t--global--text--color--status--danger--default);
+}

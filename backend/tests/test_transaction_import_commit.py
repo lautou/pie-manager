@@ -18,7 +18,7 @@ from sqlalchemy import select
 from app.core.pgq import get_pgq_queries
 from app.main import app as fastapi_app
 from app.models import Broker, PortfolioAccount, Product, Transaction
-from app.services.import_service import TRANSACTION_COLUMNS
+from app.services.import_workbook import TRANSACTION_COLUMNS
 from tests.factories import add_broker_account, add_portfolio, ensure_product
 
 
@@ -81,7 +81,9 @@ async def test_commit_creates_transaction_and_triggers_snapshot_once(client, db_
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["imported_count"] == 1
-    mock_queries.enqueue.assert_called_once()
+    mock_queries.enqueue.assert_called_once_with(
+        "compute_daily_snapshots_all_users", payload=b"2026-01-05",
+    )
 
     tx = (await db_session.execute(
         select(Transaction).where(Transaction.id == body["created_transaction_ids"][0])

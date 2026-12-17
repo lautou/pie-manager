@@ -27,13 +27,20 @@ fills) self-heals with zero code change.
 """
 
 import asyncio
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Optional
 
 import httpx
 
 from app.services.equity_premium_service import list_premium_configs
 from app.services.macro_series_price_service import replace_series_prices
+from app.tasks.refresh_common import (
+    crumb_failed_result,
+    empty_sync_result,
+    sync_result,
+    task_session,
+    utc_now_iso,
+)
 from app.tasks.yahoo_fetch import fetch_quote_summary_module, get_yahoo_session_crumb
 
 
@@ -86,86 +93,55 @@ async def _fetch_bond_yield(
 # ---------------------------------------------------------------------------
 
 async def _run_equity_premium_refresh() -> dict:
-    from app.core.config import settings
-    from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-
-    started_at = datetime.now(timezone.utc).isoformat()
+    started_at = utc_now_iso()
     today = date.today()
 
-    eng = create_async_engine(settings.database_url, echo=False, pool_size=2)
-    Session = async_sessionmaker(eng, class_=AsyncSession, expire_on_commit=False)
-    try:
-        async with Session() as db:
-            configs = await list_premium_configs(db)
-    finally:
-        await eng.dispose()
+    async with task_session() as db:
+        configs = await list_premium_configs(db)
 
     total = len(configs) * 2
     if total == 0:
-        return {
-            "started_at": started_at,
-            "finished_at": datetime.now(timezone.utc).isoformat(),
-            "status": "success",
-            "total_tickers": 0,
-            "succeeded": 0,
-            "failed_tickers": [],
-        }
+        return empty_sync_result(started_at)
 
+    fetched = await _fetch_all(configs)
+    if fetched is None:
+        return crumb_failed_result(started_at, total)
+    equity_results, bond_results = fetched
+
+    async with task_session() as db:
+        equity_ok, equity_failed = await _save_leg(db, configs, equity_results, "equity_yield", today)
+        bond_ok, bond_failed = await _save_leg(db, configs, bond_results, "bond_yield", today)
+        await db.commit()
+
+    return sync_result(started_at, total, equity_ok + bond_ok, equity_failed + bond_failed)
+
+
+async def _fetch_all(configs) -> Optional[tuple[list, list]]:
+    """(equity-leg results, bond-leg results) in `configs` order, or None when no Yahoo
+    session crumb could be acquired."""
     async with httpx.AsyncClient(follow_redirects=True) as client:
         crumb = await get_yahoo_session_crumb(client)
         if crumb is None:
-            return {
-                "started_at": started_at,
-                "finished_at": datetime.now(timezone.utc).isoformat(),
-                "status": "failed",
-                "total_tickers": total,
-                "succeeded": 0,
-                "failed_tickers": [],
-                "error": "could not acquire Yahoo session crumb",
-            }
-
+            return None
         equity_results = await asyncio.gather(
             *[_fetch_equity_yield(client, crumb, c.equity_ticker) for c in configs]
         )
         bond_results = await asyncio.gather(
             *[_fetch_bond_yield(client, crumb, c.bond_ticker) for c in configs]
         )
+    return equity_results, bond_results
 
+
+async def _save_leg(db, configs, results, leg: str, today: date) -> tuple[list[str], list[str]]:
+    """Writes today's point of each country's `premium_<code>_<leg>` series; a failed fetch
+    only skips that country's leg. Returns (succeeded series, failed labels)."""
     succeeded: list[str] = []
     failed: list[str] = []
-
-    eng2 = create_async_engine(settings.database_url, echo=False, pool_size=2)
-    Session2 = async_sessionmaker(eng2, class_=AsyncSession, expire_on_commit=False)
-    try:
-        async with Session2() as db:
-            for cfg, (ticker, value, error) in zip(configs, equity_results):
-                series = f"premium_{cfg.code}_equity_yield"
-                if value is None:
-                    failed.append(f"{series}({ticker}):{error}")
-                    continue
-                await replace_series_prices(db, series, [(today, value)])
-                succeeded.append(series)
-
-            for cfg, (ticker, value, error) in zip(configs, bond_results):
-                series = f"premium_{cfg.code}_bond_yield"
-                if value is None:
-                    failed.append(f"{series}({ticker}):{error}")
-                    continue
-                await replace_series_prices(db, series, [(today, value)])
-                succeeded.append(series)
-
-            await db.commit()
-    finally:
-        await eng2.dispose()
-
-    n_ok = len(succeeded)
-    status = "success" if not failed else ("partial" if n_ok > 0 else "failed")
-
-    return {
-        "started_at": started_at,
-        "finished_at": datetime.now(timezone.utc).isoformat(),
-        "status": status,
-        "total_tickers": total,
-        "succeeded": n_ok,
-        "failed_tickers": failed,
-    }
+    for cfg, (ticker, value, error) in zip(configs, results):
+        series = f"premium_{cfg.code}_{leg}"
+        if value is None:
+            failed.append(f"{series}({ticker}):{error}")
+            continue
+        await replace_series_prices(db, series, [(today, value)])
+        succeeded.append(series)
+    return succeeded, failed

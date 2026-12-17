@@ -3,7 +3,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from pgqueuer import Queries
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from pydantic import BaseModel, ConfigDict, field_validator
 from typing import Optional
 from datetime import date as Date
@@ -11,7 +10,8 @@ from datetime import date as Date
 from app.core.database import get_db
 from app.core.pgq import get_pgq_queries
 from app.models import Transaction
-from app.api.deps import get_or_404
+from app.core.errors import api_error
+from app.services import transaction_service
 from app.services.transaction_service import (
     TransactionCreate,
     TransactionUpdate,
@@ -72,25 +72,12 @@ async def list_transactions(
     limit: int = Query(5000),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(Transaction).where(Transaction.portfolio_id == portfolio_id)
-    if account_id is not None:
-        stmt = stmt.where(Transaction.account_id == account_id)
-    if ticker:
-        stmt = stmt.where(Transaction.ticker.ilike(f"%{ticker}%"))
-    if currency:
-        stmt = stmt.where(Transaction.currency.ilike(f"%{currency}%"))
-    if date_from:
-        stmt = stmt.where(Transaction.date >= date_from)
-    if date_to:
-        stmt = stmt.where(Transaction.date <= date_to)
-    if linked_transaction_id is not None:
-        stmt = stmt.where(Transaction.linked_transaction_id == linked_transaction_id)
-    stmt = stmt.order_by(
-        Transaction.date.desc(),
-        Transaction.id.desc()
-    ).offset(skip).limit(limit)
-    result = await db.execute(stmt)
-    return result.scalars().all()
+    return await transaction_service.list_transactions(
+        db, portfolio_id,
+        account_id=account_id, ticker=ticker, currency=currency,
+        date_from=date_from, date_to=date_to,
+        linked_transaction_id=linked_transaction_id, skip=skip, limit=limit,
+    )
 
 
 @router.post("/", response_model=TransactionOut, status_code=201)
@@ -106,6 +93,14 @@ async def create_transaction(
     return tx
 
 
+
+async def _get_transaction_or_404(db: AsyncSession, transaction_id: int) -> Transaction:
+    tx = await transaction_service.get_transaction(db, transaction_id)
+    if tx is None:
+        raise api_error(404, "transaction.not_found", "Transaction not found")
+    return tx
+
+
 @router.put("/{transaction_id}", response_model=TransactionOut)
 async def update_transaction(
     transaction_id: int,
@@ -113,7 +108,7 @@ async def update_transaction(
     db: AsyncSession = Depends(get_db),
     queries: Queries = Depends(get_pgq_queries),
 ):
-    tx = await get_or_404(db, Transaction.id, transaction_id, "transaction.not_found", "Transaction not found")
+    tx = await _get_transaction_or_404(db, transaction_id)
     tx = await update_transaction_core(tx, body, db)
     await db.commit()
     await db.refresh(tx)
@@ -127,7 +122,7 @@ async def delete_transaction(
     db: AsyncSession = Depends(get_db),
     queries: Queries = Depends(get_pgq_queries),
 ):
-    tx = await get_or_404(db, Transaction.id, transaction_id, "transaction.not_found", "Transaction not found")
+    tx = await _get_transaction_or_404(db, transaction_id)
     portfolio_id, tx_date = await delete_transaction_core(tx, db)
     await db.commit()
     await trigger_snapshot_recompute(portfolio_id, tx_date, queries)

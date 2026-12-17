@@ -68,8 +68,18 @@ describe('MacroContextPage', () => {
     expect(screen.getByTestId('quadrant-card')).toHaveTextContent('fr|France|1');
   });
 
-  it('does not render QuadrantCard when the region list is empty', () => {
-    mockUseMacroRegions.mockReturnValue({ data: [] });
+  it('keeps the chosen region, labelled by its code, once it disappears from the list', () => {
+    const { rerender } = render(<MacroContextPage />);
+    mockUseMacroRegions.mockReturnValue({ data: [macroRegions[1]] });
+    rerender(<MacroContextPage />);
+    expect(screen.getByTestId('quadrant-card')).toHaveTextContent('us|us|1');
+  });
+
+  it.each([
+    ['empty', []],
+    ['not loaded yet', undefined],
+  ])('does not render QuadrantCard when the region list is %s', (_label, data) => {
+    mockUseMacroRegions.mockReturnValue({ data });
     render(<MacroContextPage />);
     expect(screen.getByText('Zone économique')).toBeInTheDocument();
     expect(screen.queryByTestId('quadrant-card')).not.toBeInTheDocument();

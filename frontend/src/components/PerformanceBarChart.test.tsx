@@ -17,18 +17,19 @@ let capturedBarData: any[] | null = null;
 let capturedBarFill: any = null;
 let capturedContainerComponent: any = null;
 let capturedDependentAxisStyle: any = null;
+let capturedWidth: number | undefined;
 
 vi.mock('@patternfly/react-charts/victory', () => ({
-  Chart: ({ children, containerComponent }: any) => {
+  Chart: ({ children, containerComponent, width }: any) => {
     capturedContainerComponent = containerComponent;
+    capturedWidth = width;
     return <div data-testid="chart">{children}</div>;
   },
+  // The value axis renders a sample tick label so its formatter can be checked.
   ChartAxis: ({ tickFormat, dependentAxis, style }: any) => {
-    if (dependentAxis) {
-      if (tickFormat) tickFormat(20.19);
-      capturedDependentAxisStyle = style;
-    }
-    return null;
+    if (!dependentAxis) return null;
+    capturedDependentAxisStyle = style;
+    return <div data-testid="y-ticks">{[20.19, -3.6].map((v) => tickFormat(v)).join('|')}</div>;
   },
   ChartBar: ({ data, style }: any) => {
     capturedBarData = data;
@@ -51,6 +52,7 @@ const ENTRIES = [
 describe('PerformanceBarChart', () => {
   beforeEach(() => {
     capturedBarData = null;
+    capturedWidth = undefined;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 800, height: 360, top: 0, left: 0, bottom: 360, right: 800, x: 0, y: 0,
       toJSON: () => ({}),
@@ -62,18 +64,18 @@ describe('PerformanceBarChart', () => {
     expect(screen.getByTestId('spinner')).toBeInTheDocument();
   });
 
-  it('shows an empty state when there is no data', () => {
-    render(<PerformanceBarChart title="Top 15" data={[]} isLoading={false} />);
-    expect(screen.getByText(/Aucune donnée/)).toBeInTheDocument();
+  it.each([
+    ['an empty list', []],
+    ['no data', undefined],
+  ])('shows an empty state and no chart for %s', (_label, data) => {
+    render(<PerformanceBarChart title="Top 15" data={data} isLoading={false} />);
+    expect(screen.getByText(/^Aucune donnée pour le moment/)).toBeInTheDocument();
+    expect(screen.queryByTestId('chart')).toBeNull();
   });
 
-  it('shows an empty state when data is undefined and not loading', () => {
-    render(<PerformanceBarChart title="Top 15" data={undefined} isLoading={false} />);
-    expect(screen.getByText(/Aucune donnée/)).toBeInTheDocument();
-  });
-
-  it('renders one bar per row, in the order received (ascending, not re-sorted)', () => {
-    render(<PerformanceBarChart title="Top 15" data={ENTRIES} isLoading={false} />);
+  it('renders the title and one bar per row, in the order received, negatives untouched', () => {
+    render(<PerformanceBarChart title="Top 15 — Performance" data={ENTRIES} isLoading={false} />);
+    expect(screen.getByText('Top 15 — Performance')).toBeInTheDocument();
     expect(screen.getByTestId('chart-bar')).toHaveAttribute('data-points', '3');
     expect(capturedBarData).toEqual([
       { x: 'Inde', y: -3.2, tooltipLabel: 'BSE Sensex' },
@@ -82,27 +84,23 @@ describe('PerformanceBarChart', () => {
     ]);
   });
 
-  it('passes negative values through untouched (no zero-floor clipping)', () => {
+  it('sizes the chart to the measured container width', () => {
     render(<PerformanceBarChart title="Top 15" data={ENTRIES} isLoading={false} />);
-    expect(capturedBarData?.some((d) => d.y < 0)).toBe(true);
+    expect(capturedWidth).toBe(800);
   });
 
-  it('renders the given title', () => {
-    render(<PerformanceBarChart title="Top 15 — Performance" data={ENTRIES} isLoading={false} />);
-    expect(screen.getByText('Top 15 — Performance')).toBeInTheDocument();
-  });
-
-  it('ignores a zero-width initial measurement (container not yet laid out)', () => {
+  it('ignores a zero-width initial measurement (container not yet laid out), keeping the default width', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 0, height: 360, top: 0, left: 0, bottom: 360, right: 0, x: 0, y: 0,
       toJSON: () => ({}),
     } as DOMRect);
     render(<PerformanceBarChart title="Top 15" data={ENTRIES} isLoading={false} />);
-    expect(screen.getByTestId('chart-bar')).toBeInTheDocument();
+    expect(capturedWidth).toBe(900);
   });
 
-  it('applies horizontal gridlines to the dependent (Y) axis', () => {
+  it('labels the value axis in whole percents with horizontal gridlines', () => {
     render(<PerformanceBarChart title="Top 15" data={ENTRIES} isLoading={false} />);
+    expect(screen.getByTestId('y-ticks').textContent).toBe('20%|-4%');
     expect(capturedDependentAxisStyle?.grid).toEqual({ stroke: '#d2d2d2', strokeWidth: 1 });
   });
 
@@ -137,9 +135,13 @@ describe('PerformanceBarChart', () => {
       unobserve() {}
       disconnect() {}
     };
-    render(<PerformanceBarChart title="Top 15" data={ENTRIES} isLoading={false} />);
-    expect(capturedCallback).not.toBeNull();
-    act(() => { capturedCallback!([{ contentRect: { width: 950 } }]); });
-    (globalThis as any).ResizeObserver = originalRO;
+    try {
+      render(<PerformanceBarChart title="Top 15" data={ENTRIES} isLoading={false} />);
+      expect(capturedCallback).not.toBeNull();
+      act(() => { capturedCallback!([{ contentRect: { width: 950.7 } }]); });
+      expect(capturedWidth).toBe(950);
+    } finally {
+      (globalThis as any).ResizeObserver = originalRO;
+    }
   });
 });

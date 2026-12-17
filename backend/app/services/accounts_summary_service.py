@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Broker, PortfolioAccount, Product, Transaction
+from app.models import AssetPrice, Broker, PortfolioAccount, Product, Transaction
 from app.services.cash_service import account_wallets, broker_wallets, cash_ticker_clause
 from app.services.price_service import (
     get_forex_position_adjustments, get_latest_price_rows, get_spot_rates, held_quantity,
@@ -47,6 +47,94 @@ async def _positions_by_account(db: AsyncSession, portfolio_id: int) -> dict[int
     return positions
 
 
+async def _wallets_by_broker(db: AsyncSession, portfolio_id: int) -> dict[int, dict[str, float]]:
+    """{broker_id: {currency: balance}} of the portfolio's stored cash wallets."""
+    wallets_by_broker: dict[int, dict[str, float]] = {}
+    for w in await account_wallets(db, portfolio_id):
+        wallets_by_broker.setdefault(w.broker_id, {})[w.currency] = w.balance
+    return wallets_by_broker
+
+
+async def _product_meta(db: AsyncSession, tickers: set[str]) -> dict[str, tuple[str, str, str]]:
+    """{ticker: (name, category, instrument_type)} of the given products."""
+    products_result = await db.execute(
+        select(Product.ticker, Product.name, Product.category, Product.instrument_type)
+        .where(Product.ticker.in_(tickers))
+    )
+    return {r.ticker: (r.name, r.category, r.instrument_type) for r in products_result.all()}
+
+
+def _cash_balances(
+    broker: Broker, held_cash: dict[str, float], spot_rates: dict[str, float],
+) -> list[dict[str, Any]]:
+    """Every wallet the broker declares (at 0 until its first movement), valued in EUR."""
+    return [
+        {
+            "currency": c, "balance": held_cash.get(c, 0.0),
+            "balance_eur": r2(to_eur(held_cash.get(c, 0.0), c, spot_rates)),
+        }
+        for c in broker_wallets(broker)
+    ]
+
+
+def _position_rows(
+    raw_positions: dict[str, float],
+    product_meta: dict[str, tuple[str, str, str]],
+    price_meta: dict[str, AssetPrice],
+    spot_rates: dict[str, float],
+) -> tuple[list[dict[str, Any]], float]:
+    """One account's held positions at their latest price, sorted by product name, and their
+    total value in EUR (summed in position order, before rounding)."""
+    positions_out: list[dict[str, Any]] = []
+    positions_value = 0.0
+
+    for ticker, raw_qty in raw_positions.items():
+        pname, category, instrument_type = product_meta.get(ticker, (ticker, "", ""))
+        pm = price_meta.get(ticker)
+        price = pm.price if pm else 0.0
+        currency = pm.currency if pm else "EUR"
+        held = held_quantity(raw_qty, instrument_type)
+        if held == 0:
+            continue
+        value_eur = position_value_eur(held, to_eur(price, currency, spot_rates), instrument_type)
+        positions_value += value_eur
+        positions_out.append({
+            "ticker": ticker,
+            "product_name": pname,
+            "category": category or None,
+            "instrument_type": instrument_type or None,
+            "quantity": round(held, 6),
+            "last_price": round(price, 4),
+            "last_price_date": pm.date if pm else None,
+            "last_price_source": pm.source if pm else "unknown",
+            "value_eur": r2(value_eur),
+            "currency": currency,
+        })
+
+    positions_out.sort(key=lambda p: p["product_name"].lower())
+    return positions_out, positions_value
+
+
+def _account_entry(
+    broker: Broker,
+    cash_balances: list[dict[str, Any]],
+    positions_out: list[dict[str, Any]],
+    positions_value: float,
+) -> dict[str, Any]:
+    """One account's summary entry with its cash, positions and totals."""
+    cash_balance = r2(sum(cb["balance_eur"] for cb in cash_balances))
+    return {
+        "id": broker.id,
+        "name": broker.name,
+        "currency": broker.currency,
+        "cash_balance_eur": cash_balance,
+        "cash_balances": cash_balances,
+        "positions": positions_out,
+        "positions_value_eur": r2(positions_value),
+        "total_eur": r2(cash_balance + positions_value),
+    }
+
+
 async def build_accounts_summary(db: AsyncSession, portfolio_id: int) -> list[dict[str, Any]]:
     """One entry per account of the portfolio, ordered by broker id: every wallet the broker
     declares (at 0 until its first movement) valued in EUR at today's rate, the held positions
@@ -56,9 +144,7 @@ async def build_accounts_summary(db: AsyncSession, portfolio_id: int) -> list[di
     )).scalars().all())
     if not broker_ids:
         return []
-    wallets_by_broker: dict[int, dict[str, float]] = {}
-    for w in await account_wallets(db, portfolio_id):
-        wallets_by_broker.setdefault(w.broker_id, {})[w.currency] = w.balance
+    wallets_by_broker = await _wallets_by_broker(db, portfolio_id)
 
     brokers = (await db.execute(
         select(Broker).where(Broker.id.in_(broker_ids)).order_by(Broker.id)
@@ -69,62 +155,15 @@ async def build_accounts_summary(db: AsyncSession, portfolio_id: int) -> list[di
     for tickers in raw_positions.values():
         all_tickers.update(tickers.keys())
 
-    products_result = await db.execute(
-        select(Product.ticker, Product.name, Product.category, Product.instrument_type)
-        .where(Product.ticker.in_(all_tickers))
-    )
-    product_meta: dict[str, tuple[str, str, str]] = {
-        r.ticker: (r.name, r.category, r.instrument_type) for r in products_result.all()
-    }
+    product_meta = await _product_meta(db, all_tickers)
     price_meta = await get_latest_price_rows(db, list(all_tickers))
     spot_rates = await get_spot_rates(db)
 
     summaries = []
     for broker in brokers:
-        held_cash = wallets_by_broker.get(broker.id, {})
-        cash_balances = [
-            {
-                "currency": c, "balance": held_cash.get(c, 0.0),
-                "balance_eur": r2(to_eur(held_cash.get(c, 0.0), c, spot_rates)),
-            }
-            for c in broker_wallets(broker)
-        ]
-        cash_balance = r2(sum(cb["balance_eur"] for cb in cash_balances))
-        positions_out: list[dict[str, Any]] = []
-        positions_value = 0.0
-
-        for ticker, raw_qty in raw_positions.get(broker.id, {}).items():
-            pname, category, instrument_type = product_meta.get(ticker, (ticker, "", ""))
-            pm = price_meta.get(ticker)
-            price = pm.price if pm else 0.0
-            currency = pm.currency if pm else "EUR"
-            held = held_quantity(raw_qty, instrument_type)
-            if held == 0:
-                continue
-            value_eur = position_value_eur(held, to_eur(price, currency, spot_rates), instrument_type)
-            positions_value += value_eur
-            positions_out.append({
-                "ticker": ticker,
-                "product_name": pname,
-                "category": category or None,
-                "instrument_type": instrument_type or None,
-                "quantity": round(held, 6),
-                "last_price": round(price, 4),
-                "last_price_date": pm.date if pm else None,
-                "last_price_source": pm.source if pm else "unknown",
-                "value_eur": r2(value_eur),
-                "currency": currency,
-            })
-
-        positions_out.sort(key=lambda p: p["product_name"].lower())
-        summaries.append({
-            "id": broker.id,
-            "name": broker.name,
-            "currency": broker.currency,
-            "cash_balance_eur": cash_balance,
-            "cash_balances": cash_balances,
-            "positions": positions_out,
-            "positions_value_eur": r2(positions_value),
-            "total_eur": r2(cash_balance + positions_value),
-        })
+        cash_balances = _cash_balances(broker, wallets_by_broker.get(broker.id, {}), spot_rates)
+        positions_out, positions_value = _position_rows(
+            raw_positions.get(broker.id, {}), product_meta, price_meta, spot_rates,
+        )
+        summaries.append(_account_entry(broker, cash_balances, positions_out, positions_value))
     return summaries

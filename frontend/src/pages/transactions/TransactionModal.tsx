@@ -22,6 +22,7 @@ import TradeFields from './TradeFields';
 import { FeeModeToggle, QuantityField, UnitPriceField } from './QuantityFields';
 import FractionalExecutions from './FractionalExecutions';
 import LinkedFeesSection from './LinkedFeesSection';
+import './transactions.css';
 
 interface TransactionModalProps {
   isOpen: boolean;
@@ -55,11 +56,11 @@ export default function TransactionModal({ isOpen, portfolioId, editingTx, linke
       <ModalHeader title={isEditing ? t('transactions.editTransaction') : t('transactions.newTransaction')} />
       <ModalBody>
       {error && (
-        <Alert variant="danger" title={error} isInline style={{ marginBottom: '1rem' }} />
+        <Alert variant="danger" title={error} isInline className="tx-mb-1" />
       )}
 
       {/* Type — en premier car ne dépend d'aucune autre sélection */}
-      <FormGroup label={t('transactions.fields.type')} isRequired fieldId="tx-type" style={{ marginBottom: '1rem' }}>
+      <FormGroup label={t('transactions.fields.type')} isRequired fieldId="tx-type" className="tx-mb-1">
         <FormSelect
           id="tx-type"
           value={form.type}
@@ -74,7 +75,7 @@ export default function TransactionModal({ isOpen, portfolioId, editingTx, linke
       </FormGroup>
 
       {/* Compte — reset ticker si le compte change */}
-      <FormGroup label={t('transactions.fields.account')} isRequired fieldId="tx-account" style={{ marginBottom: '1rem' }}>
+      <FormGroup label={t('transactions.fields.account')} isRequired fieldId="tx-account" className="tx-mb-1">
         <FormSelect
           id="tx-account"
           value={form.account_id}
@@ -107,7 +108,7 @@ export default function TransactionModal({ isOpen, portfolioId, editingTx, linke
 
       {/* Bandeau info si exécution fractionnée (édition) */}
       {isEditing && editingTx?.fractional_parent_id && (
-        <div style={{ background: '#FFF7E6', border: '1px solid #F0AB00', borderRadius: 6, padding: '0.5rem 0.75rem', marginBottom: '0.75rem', fontSize: '0.82rem', color: '#795600' }}>
+        <div className="tx-fractional-banner">
           {t('transactions.fractionalParentNote')}
         </div>
       )}

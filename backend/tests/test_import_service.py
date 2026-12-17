@@ -35,13 +35,13 @@ def _group_by_name(brokers):
 def base_ref():
     portfolio = Portfolio(id=1, name="Portfolio1")
     broker = Broker(id=1, name="Degiro", currency="EUR")
-    eur_etf = Product(ticker="FLXC.DE", name="ETF Monde", category="Actif", instrument_type="ETF", currency="EUR")
+    eur_etf = Product(ticker="EXA3.DE", name="ETF Monde", category="Actif", instrument_type="ETF", currency="EUR")
     usd_action = Product(ticker="AAPL", name="Apple", category="Actif", instrument_type="Action", currency="USD")
     cash_eur = Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR")
     forex_jpy = Product(ticker="JPYEUR=X", name="JPY", category="Actif", instrument_type="Cash", currency="EUR")
     gold = Product(ticker="OR.PHYSIQUE", name="Or", category="Actif", instrument_type="Or physique", currency="EUR")
     frais = Product(ticker="FRAIS.TENUE.EUR", name="Tenue de compte", category="Frais", fee_type="Tenue de compte", currency="EUR")
-    ttf_eligible = Product(ticker="TTE.PA", name="TotalEnergies", category="Actif", instrument_type="Action", currency="EUR", is_ttf_eligible=True)
+    ttf_eligible = Product(ticker="STKB.PA", name="Sample Energy", category="Actif", instrument_type="Action", currency="EUR", is_ttf_eligible=True)
     return _ref(
         portfolios=[portfolio], brokers=[broker], pairs=[(1, 1)],
         products=[eur_etf, usd_action, cash_eur, forex_jpy, gold, frais, ttf_eligible],
@@ -50,7 +50,7 @@ def base_ref():
 
 def _row(**overrides) -> dict:
     base = {
-        "Portefeuille": "Portfolio1", "Compte": "Degiro", "Sens": "Achat", "Ticker": "FLXC.DE",
+        "Portefeuille": "Portfolio1", "Compte": "Degiro", "Sens": "Achat", "Ticker": "EXA3.DE",
         "Date": date(2026, 1, 5), "Quantité": 10, "Prix unitaire": 45.2, "Devise": "EUR",
         "Taux de change": 1.0, "Courtage (EUR)": 0, "TTF (EUR)": 0,
     }
@@ -391,7 +391,7 @@ def test_ttf_soft_warning_when_product_not_eligible(base_ref):
 
 
 def test_ttf_no_warning_when_product_eligible(base_ref):
-    row = _row(Ticker="TTE.PA", **{"TTF (EUR)": 1.5})
+    row = _row(Ticker="STKB.PA", **{"TTF (EUR)": 1.5})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "ok", r.errors
     assert r.warnings == []
@@ -447,11 +447,11 @@ def test_whitespace_on_text_fields_is_stripped_before_lookup(base_ref):
     """A cell with stray leading/trailing whitespace (common from copy-pasting a broker
     statement into Excel) must still resolve — found via live QA testing."""
     row = _row(
-        Portefeuille=" Portfolio1 ", Compte=" Degiro", Sens=" Achat ", Ticker="FLXC.DE ", Devise=" EUR ",
+        Portefeuille=" Portfolio1 ", Compte=" Degiro", Sens=" Achat ", Ticker="EXA3.DE ", Devise=" EUR ",
     )
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "ok", r.errors
-    assert r.resolved.ticker == "FLXC.DE"
+    assert r.resolved.ticker == "EXA3.DE"
     assert r.resolved.currency == "EUR"
 
 

@@ -44,13 +44,13 @@ async def test_create_actif_with_courtage_creates_linked_frais(client, db_sessio
     await db_session.flush()
     aid = account.id
 
-    db_session.add(Product(ticker="TTE.CTST", name="TTE Test", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="STKB.CTST", name="STKB Test", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "TTE.CTST",
+        "date": _TODAY, "type": "Actif", "ticker": "STKB.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -9.0, "unit_price": 77.42,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.99}],
@@ -97,7 +97,7 @@ async def test_create_actif_with_courtage_and_ttf(client, db_session):
     await db_session.flush()
     aid = account.id
 
-    db_session.add(Product(ticker="AI.CTST", name="Air Liquide Test", category="Actif",
+    db_session.add(Product(ticker="STKA.CTST", name="Sample Gases Test", category="Actif",
                            currency="EUR", is_ttf_eligible=True))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     db_session.add(Product(ticker="FRAIS.TTF.EUR", name="Taxe sur les Transactions Financières", category="Frais", currency="EUR", fee_type="TTF"))
@@ -105,7 +105,7 @@ async def test_create_actif_with_courtage_and_ttf(client, db_session):
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "AI.CTST",
+        "date": _TODAY, "type": "Actif", "ticker": "STKA.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -5.0, "unit_price": 180.0,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.90}, {"ticker": "FRAIS.TTF.EUR", "amount": 3.60}],
@@ -149,13 +149,13 @@ async def test_create_actif_with_courtage_propagates_fee_to_subsequent_transacti
     account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
-    db_session.add(Product(ticker="TTE.CTST", name="TTE Test", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="STKB.CTST", name="STKB Test", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     await db_session.flush()
 
     existing = TxModel(
         portfolio_id=uid, account_id=aid, date=date.today(), type="Actif",
-        ticker="TTE.CTST", currency="EUR", exchange_rate=1.0,
+        ticker="STKB.CTST", currency="EUR", exchange_rate=1.0,
         quantity=1.0, unit_price=100.0, unit_price_eur=100.0,
         total_amount=100.0, total_amount_eur=100.0,
         balance_eur=100.0, balance_currency=100.0,
@@ -167,7 +167,7 @@ async def test_create_actif_with_courtage_propagates_fee_to_subsequent_transacti
     yesterday = (date.today() - timedelta(days=1)).isoformat()
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": yesterday, "type": "Actif", "ticker": "TTE.CTST",
+        "date": yesterday, "type": "Actif", "ticker": "STKB.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -1.0, "unit_price": 50.0,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.0}],
@@ -203,14 +203,14 @@ async def test_delete_actif_also_deletes_linked_frais(client, db_session):
     await db_session.flush()
     aid = account.id
 
-    db_session.add(Product(ticker="SU.CTST", name="Schneider Test", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="STKC.CTST", name="Sample Electric Test", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     db_session.add(Product(ticker="FRAIS.TTF.EUR", name="Taxe sur les Transactions Financières", category="Frais", currency="EUR", fee_type="TTF"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "SU.CTST",
+        "date": _TODAY, "type": "Actif", "ticker": "STKC.CTST",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -10.0, "unit_price": 270.0,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 2.90}, {"ticker": "FRAIS.TTF.EUR", "amount": 10.80}],
@@ -292,7 +292,7 @@ async def test_update_actif_replaces_linked_frais(client, db_session):
     await db_session.flush()
     aid = account.id
 
-    db_session.add(Product(ticker="MC.UPDATE", name="LVMH Update", category="Actif",
+    db_session.add(Product(ticker="STKD.UPDATE", name="Sample Luxury Update", category="Actif",
                            currency="EUR", is_ttf_eligible=True))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     db_session.add(Product(ticker="FRAIS.TTF.EUR", name="Taxe sur les Transactions Financières", category="Frais", currency="EUR", fee_type="TTF"))
@@ -301,7 +301,7 @@ async def test_update_actif_replaces_linked_frais(client, db_session):
     # Create with courtage 1.90€ + TTF 3.20€
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "MC.UPDATE",
+        "date": _TODAY, "type": "Actif", "ticker": "STKD.UPDATE",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -2.0, "unit_price": 400.0,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.90}, {"ticker": "FRAIS.TTF.EUR", "amount": 3.20}],
@@ -355,7 +355,7 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     account = await add_broker_account(db_session, uid, "BourseDirect")
     aid = account.id
 
-    db_session.add(Product(ticker="TTE.BALFIX", name="TotalEnergies", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="STKB.BALFIX", name="Sample Energy", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     db_session.add(Product(ticker="FRAIS.TTF.EUR", name="Taxe sur les Transactions Financières", category="Frais", currency="EUR", fee_type="TTF"))
@@ -375,7 +375,7 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     # Create with a wrong unit_price (typo: 60.17 instead of 61.07)
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "TTE.BALFIX",
+        "date": _TODAY, "type": "Actif", "ticker": "STKB.BALFIX",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -3.0, "unit_price": 60.17,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 0.75}, {"ticker": "FRAIS.TTF.EUR", "amount": 0.73}],
@@ -414,13 +414,13 @@ async def test_update_without_frais_fields_leaves_linked_frais_unchanged(client,
     account = await add_broker_account(db_session, uid, "PEA2")
     aid = account.id
 
-    db_session.add(Product(ticker="SU.UPDATE", name="SE Update", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="STKC.UPDATE", name="SE Update", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "SU.UPDATE",
+        "date": _TODAY, "type": "Actif", "ticker": "STKC.UPDATE",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -3.0, "unit_price": 270.0,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 1.90}],

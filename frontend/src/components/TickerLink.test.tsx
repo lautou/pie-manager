@@ -13,11 +13,11 @@ describe('TickerLink', () => {
     'renders a clickable button for composable instrument type %s',
     async (instrumentType) => {
       const onClick = vi.fn();
-      render(<TickerLink ticker="FLXC.DE" instrumentType={instrumentType} onClick={onClick} />);
-      const button = screen.getByText('FLXC.DE').closest('button');
+      render(<TickerLink ticker="EXA3.DE" instrumentType={instrumentType} onClick={onClick} />);
+      const button = screen.getByText('EXA3.DE').closest('button');
       expect(button).not.toBeNull();
-      await userEvent.click(screen.getByText('FLXC.DE'));
-      expect(onClick).toHaveBeenCalledWith('FLXC.DE');
+      await userEvent.click(screen.getByText('EXA3.DE'));
+      expect(onClick).toHaveBeenCalledWith('EXA3.DE');
     }
   );
 

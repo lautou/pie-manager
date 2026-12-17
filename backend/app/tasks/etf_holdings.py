@@ -72,7 +72,7 @@ def _parse_asset_profile_sector(payload: dict) -> Optional[str]:
     Returns the sectorKey normalized to match topHoldings.sectorWeightings' format, or None.
 
     assetProfile.sectorKey uses hyphens for multi-word sectors (e.g. "consumer-cyclical",
-    confirmed on real stocks: MC.PA, AI.PA) while topHoldings.sectorWeightings uses
+    confirmed on real stock data) while topHoldings.sectorWeightings uses
     underscores (e.g. "consumer_cyclical") for the exact same sector — without this
     normalization, a direct stock's sector would never merge with an ETF's sector
     weightings for any multi-word sector, only single-word ones like "energy".

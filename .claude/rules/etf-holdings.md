@@ -15,8 +15,8 @@ gets a **synthetic self-row** in both (`holding_ticker=parent_ticker`, `weight_p
 `compute_pool_lookthrough()` in `app/services/etf_holdings_service.py` never special-cases
 "ETF vs direct stock" — every position in a pool feeds the same `by_company`/`by_sector`
 accumulators keyed by underlying ticker/sector, which is what merges a stock held directly
-with the same stock found inside one or more ETFs in the pool (e.g. TotalEnergies held
-directly as `TTE.PA` and inside `STN.PA` at 18.63% — confirmed on real portfolio data).
+with the same stock found inside one or more ETFs in the pool (e.g. Sample Energy held
+directly as `STKB.PA` and inside `EXB4.PA` at 18.63%).
 
 **Data source**: Yahoo Finance's unofficial `quoteSummary` endpoint (`query2.finance.yahoo.com`,
 module `topHoldings` for funds, `assetProfile` for a direct stock's `sectorKey`) — a

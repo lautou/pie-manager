@@ -319,12 +319,12 @@ async def test_create_attribution_does_not_change_cash_balance_or_get_a_running_
 
     uid, aid, pa = await add_account(db_session, f"AttribCreate-{id(db_session)}", "BourseDirect PEA", eur_balance=1000.0)
 
-    db_session.add(Product(ticker="MC.ATTRIB", name="LVMH", category="Actif", instrument_type="Action", currency="EUR"))
+    db_session.add(Product(ticker="STKD.ATTRIB", name="Sample Luxury", category="Actif", instrument_type="Action", currency="EUR"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "MC.ATTRIB",
+        "date": _TODAY, "type": "Actif", "ticker": "STKD.ATTRIB",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -3.0, "unit_price": 500.0,
         "operation": "Attribution",
@@ -347,12 +347,12 @@ async def test_fractional_sibling_attribution_does_not_get_a_running_balance(cli
 
     uid, aid, pa = await add_account(db_session, f"AttribFrac-{id(db_session)}", "BourseDirect PEA", eur_balance=1000.0)
 
-    db_session.add(Product(ticker="AI.ATTRIB", name="Air Liquide", category="Actif", instrument_type="Action", currency="EUR"))
+    db_session.add(Product(ticker="STKA.ATTRIB", name="Sample Gases", category="Actif", instrument_type="Action", currency="EUR"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "AI.ATTRIB",
+        "date": _TODAY, "type": "Actif", "ticker": "STKA.ATTRIB",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -2.0, "unit_price": 170.0,
         "operation": "Attribution",
@@ -382,12 +382,12 @@ async def test_delete_attribution_transaction_is_noop_on_cash_balance(client, db
     initial_balance = 1000.0
     uid, aid, pa = await add_account(db_session, f"AttribDelete-{id(db_session)}", "BourseDirect PEA", eur_balance=initial_balance)
 
-    db_session.add(Product(ticker="SU.ATTRIB", name="Schneider", category="Actif", instrument_type="Action", currency="EUR"))
+    db_session.add(Product(ticker="STKC.ATTRIB", name="Sample Electric", category="Actif", instrument_type="Action", currency="EUR"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "SU.ATTRIB",
+        "date": _TODAY, "type": "Actif", "ticker": "STKC.ATTRIB",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -5.0, "unit_price": 270.0,
         "operation": "Attribution",
@@ -410,12 +410,12 @@ async def test_update_attribution_amount_does_not_change_cash_balance(client, db
 
     uid, aid, pa = await add_account(db_session, f"AttribUpdateAmount-{id(db_session)}", "BourseDirect PEA", eur_balance=1000.0)
 
-    db_session.add(Product(ticker="TTE.ATTRIB", name="TotalEnergies", category="Actif", instrument_type="Action", currency="EUR"))
+    db_session.add(Product(ticker="STKB.ATTRIB", name="Sample Energy", category="Actif", instrument_type="Action", currency="EUR"))
     await db_session.flush()
 
     r_create = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "TTE.ATTRIB",
+        "date": _TODAY, "type": "Actif", "ticker": "STKB.ATTRIB",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -4.0, "unit_price": 60.0,
         "operation": "Attribution",
@@ -440,7 +440,7 @@ async def test_update_attribution_date_does_not_recompute_or_propagate_balance(c
 
     uid, aid, _ = await add_account(db_session, f"AttribUpdateDate-{id(db_session)}", "BourseDirect PEA", eur_balance=1000.0)
 
-    db_session.add(Product(ticker="MC.ATTRIBDATE", name="LVMH", category="Actif", instrument_type="Action", currency="EUR"))
+    db_session.add(Product(ticker="STKD.ATTRIBDATE", name="Sample Luxury", category="Actif", instrument_type="Action", currency="EUR"))
     db_session.add(Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
     await db_session.flush()
 
@@ -457,7 +457,7 @@ async def test_update_attribution_date_does_not_recompute_or_propagate_balance(c
 
     r_create = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": "2026-01-01", "type": "Actif", "ticker": "MC.ATTRIBDATE",
+        "date": "2026-01-01", "type": "Actif", "ticker": "STKD.ATTRIBDATE",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": -2.0, "unit_price": 500.0,
         "operation": "Attribution",

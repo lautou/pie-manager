@@ -21,7 +21,7 @@ def upgrade() -> None:
     op.execute("""
         UPDATE products
         SET is_ttf_eligible = TRUE
-        WHERE ticker IN ('AI.PA', 'TTE.PA', 'SU.PA', 'MC.PA')
+        WHERE ticker IN ('STKA.PA', 'STKB.PA', 'STKC.PA', 'STKD.PA')
     """)
 
 

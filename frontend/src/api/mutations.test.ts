@@ -61,7 +61,7 @@ beforeEach(() => {
 describe('query keys', () => {
   it('give a number and a string portfolio id the same key', () => {
     expect(qk.dashboard(1)).toEqual(qk.dashboard('1'));
-    expect(qk.transactionList(3, { ticker: 'AI.PA' })).toEqual(['transactions', '3', { ticker: 'AI.PA' }]);
+    expect(qk.transactionList(3, { ticker: 'STKA.PA' })).toEqual(['transactions', '3', { ticker: 'STKA.PA' }]);
     expect(qk.fiscalCarryForwards(2)).toEqual(['fiscal-carry-forward', '2']);
   });
 
@@ -165,8 +165,8 @@ describe('pool mutations refresh every screen showing pool figures', () => {
     ['create', useCreatePool, [{ portfolio_id: 1, name: 'P', strategy: 'Offensive', target_pct: 0.2, is_active: true, color: null }]],
     ['update', useUpdatePool, [1, { target_pct: 0.3 }]],
     ['delete', useDeletePool, [1]],
-    ['add ticker', useAddTickerToPool, [1, 'AI.PA']],
-    ['remove ticker', useRemoveTickerFromPool, [1, 'AI.PA']],
+    ['add ticker', useAddTickerToPool, [1, 'STKA.PA']],
+    ['remove ticker', useRemoveTickerFromPool, [1, 'STKA.PA']],
   ] as const)('%s', async (_name, hook, args) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(await invalidatedBy(hook as any, ...args)).toEqual(POOL_DEPENDENTS);

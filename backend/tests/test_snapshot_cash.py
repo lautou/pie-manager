@@ -222,3 +222,49 @@ async def test_a_forex_move_with_no_cash_side_is_a_flow(db_session):
     report = await compute_twrr_report(db_session, pid)
 
     assert [p["index"] for p in report["total"]] == [100.0, 100.0]
+
+
+@pytest.mark.asyncio
+async def test_monthly_performance_ignores_a_conversion_into_a_forex_position(db_session):
+    """Cash converted into a JPYEUR=X position during the month: no contribution, no gain.
+    The monthly figures once summed the LIQUIDITE rows alone and read it as a 40% gain."""
+    pid, bid = await _portfolio(db_session, "monthly-conversion", {"EUR": 6_000.0})
+    db_session.add_all([
+        _tx(pid, bid, date(2026, 2, 10), "LIQUIDITE.EURO", -4_000.0, cash="EUR"),
+        _tx(pid, bid, date(2026, 2, 10), "JPYEUR=X", 4_000.0, cash=None, currency="JPY"),
+        DailySnapshot(portfolio_id=pid, date=date(2026, 1, 31), total_eur=0.0, offensive_eur=0, defensive_eur=0, cash_eur=10_000.0),
+        DailySnapshot(portfolio_id=pid, date=date(2026, 2, 28), total_eur=4_000.0, offensive_eur=4_000.0, defensive_eur=0, cash_eur=6_000.0),
+    ])
+    await add_monthly_snapshot(db_session, pid, date(2026, 1, 31), 0.0)
+    await db_session.flush()
+
+    monthly = await compute_monthly_snapshot(db_session, pid, date(2026, 2, 28))
+
+    assert monthly.contributions_eur == 0.0
+    assert monthly.performance_pct == pytest.approx(0.0)
+
+
+@pytest.mark.asyncio
+async def test_a_share_grant_is_a_contribution_not_a_gain(db_session):
+    """Shares granted for 500 (an Attribution, recorded like a buy) came from outside: the
+    TWRR, the IRR and the monthly figures count them as money paid in, not as a 50% gain."""
+    pid, bid = await _portfolio(db_session, "grant", {"EUR": 1_000.0})
+    db_session.add_all([
+        _tx(pid, bid, date(2025, 1, 2), "LIQUIDITE.EURO", 1_000.0, cash="EUR"),
+        _tx(pid, bid, date(2025, 1, 3), "IBM", -500.0, cash=None, operation="Attribution"),
+        DailySnapshot(portfolio_id=pid, date=date(2025, 1, 2), total_eur=0.0, offensive_eur=0, defensive_eur=0, cash_eur=1_000.0),
+        DailySnapshot(portfolio_id=pid, date=date(2025, 1, 3), total_eur=500.0, offensive_eur=500.0, defensive_eur=0, cash_eur=1_000.0),
+        DailySnapshot(portfolio_id=pid, date=date(2026, 1, 2), total_eur=500.0, offensive_eur=500.0, defensive_eur=0, cash_eur=1_000.0),
+    ])
+    await add_monthly_snapshot(db_session, pid, date(2025, 1, 2), 0.0)
+    await db_session.flush()
+
+    report = await compute_twrr_report(db_session, pid)
+    tri = await compute_tri(db_session, pid)
+    monthly = await compute_monthly_snapshot(db_session, pid, date(2025, 1, 3))
+
+    assert [p["index"] for p in report["total"]] == [100.0, 100.0, 100.0]
+    assert tri["tri_pct"] == pytest.approx(0.0, abs=0.01)
+    assert (tri["total_investi"], tri["nb_flux"]) == (1_500.0, 2)
+    assert monthly.contributions_eur == 500.0
+    assert monthly.performance_pct == pytest.approx(0.0)

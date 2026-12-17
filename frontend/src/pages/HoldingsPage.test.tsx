@@ -3,7 +3,7 @@
  * Tests for PositionsPage
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
@@ -133,6 +133,23 @@ const mockManuelPosition = makeHolding({
 import HoldingsPage from './HoldingsPage';
 import { StalePriceBadge } from '../components/PriceBadges';
 
+function renderPage(holdings: unknown[] = mockPositions, dashboard: unknown = mockDashboard) {
+  mockUseDashboard.mockReturnValue(queryResult(dashboard));
+  mockUseHoldings.mockReturnValue(queryResult(holdings));
+  render(<HoldingsPage />);
+}
+
+/** Cell texts of the holdings-table row whose product name is `productName`. */
+function rowCells(productName: string): string[] {
+  const row = screen.getByText(productName, { selector: 'td' }).closest('tr') as HTMLElement;
+  return within(row).getAllByRole('cell').map((cell) => cell.textContent ?? '');
+}
+
+/** The large figure of a card, found from its title. */
+function cardText(title: string): string {
+  return screen.getByText(title).parentElement?.textContent ?? '';
+}
+
 describe('HoldingsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -166,25 +183,44 @@ describe('HoldingsPage', () => {
     expect(screen.getByText(/Erreur lors du chargement des positions/i)).toBeInTheDocument();
   });
 
-  it('renders page title with data', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult(mockPositions));
-    render(<HoldingsPage />);
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
+  it('renders the title, the cash card, the KPI cards and the grand total', () => {
+    renderPage();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Positions actuelles');
+    expect(cardText('Liquidités disponibles')).toContain('1000.00 €');
+    expect(cardText('Total portefeuille')).toContain('100000.00 €');
+    // 50000 of 99000 invested = 50.5 %
+    expect(cardText('Offensif')).toContain('50000.00 €50.5 %');
+    expect(cardText('Défensif')).toContain('50000.00 €50.5 %');
+    expect(cardText('Positions investies')).toContain('1500.00 €');
+    expect(cardText('Total positions :')).toContain('1500.00 €');
   });
 
-  it('renders pool name with positions', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult(mockPositions));
-    render(<HoldingsPage />);
-    expect(screen.getByText('Asie')).toBeInTheDocument();
+  it('leaves cash holdings out of the pool tables and the invested totals', () => {
+    renderPage([
+      ...mockPositions,
+      makeHolding({ ticker: 'LIQUIDITE.EURO', product_name: 'Cash EUR', pool_id: 1, pool_name: 'Asie', value_eur: 700 }),
+    ]);
+    expect(screen.queryByText('Cash EUR')).toBeNull();
+    expect(cardText('Positions investies')).toContain('1500.00 €');
+    expect(cardText('Total positions :')).toContain('1500.00 €');
   });
 
-  it('renders liquidity card', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([]));
-    render(<HoldingsPage />);
-    expect(screen.getByText('Liquidités disponibles')).toBeInTheDocument();
+  it('renders one card per pool holding positions, with its strategy, total and target vs actual share', () => {
+    const emptyPool = makePoolDashboard({ id: 3, name: 'Europe', strategy: 'Defensive' });
+    renderPage(mockPositions, { ...mockDashboard, pools: [...mockDashboard.pools, emptyPool] });
+    const title = screen.getByText('Asie').parentElement as HTMLElement;
+    expect(title).toHaveTextContent('AsieOffensive1500.00 €· cible 25.0 % · actuel 25.0 %');
+    expect(screen.getByRole('table', { name: 'Positions Asie' })).toBeInTheDocument();
+    // A pool with no position gets no card
+    expect(screen.queryByText('Europe')).toBeNull();
+  });
+
+  it('renders a position row with its quantity, price, values, pool share, source and gains', () => {
+    renderPage();
+    // native value 1500 / 150 = 10 USD; gain ratio 100 / 1400 = 7.14 %
+    expect(rowCells('Apple').slice(1)).toEqual([
+      'Apple', '10', '150 €', '1500.00 €', '10 USD', '100.0 %', 'yahoo', '+100.00 €', '+7.14 %',
+    ]);
   });
 
   it('clicking a composable ticker opens the composition modal, and closing it clears the state', async () => {
@@ -210,22 +246,14 @@ describe('HoldingsPage', () => {
     expect(screen.getByText('manual')).toBeInTheDocument();
   });
 
-  it('renders pool summary cards', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult(mockPositions));
-    render(<HoldingsPage />);
-    // Pool summary: Asie pool card should appear
-    expect(screen.getAllByText('Asie').length).toBeGreaterThan(0);
-  });
-
   it('shows positions without pool_name as "Non assigné"', () => {
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     const unassignedPositions = [{ ...mockPositions[0], pool_name: null, pool_id: null }];
     mockUseHoldings.mockReturnValue(queryResult(unassignedPositions));
     render(<HoldingsPage />);
-    // Page should still render
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    expect(screen.getByText('Non assigné')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Positions Non assigné' })).toHaveTextContent('Apple');
+    // No pool: no strategy badge nor target share
+    expect(screen.getByText('Non assigné').parentElement).toHaveTextContent(/^Non assigné1500\.00 €$/);
   });
 
   it('Manuel category: shows "—" for Quantité and Dernier prix, date under Total EUR', () => {
@@ -234,65 +262,41 @@ describe('HoldingsPage', () => {
     mockUseDashboard.mockReturnValue(queryResult(dashWithOr));
     mockUseHoldings.mockReturnValue(queryResult([mockManuelPosition]));
     render(<HoldingsPage />);
-    // Manuel position: Quantité and Dernier prix must show '—'
-    const dashes = screen.getAllByText('—');
-    expect(dashes.length).toBeGreaterThanOrEqual(2);
-    // Date under Total EUR
-    expect(screen.getByText('2026-05-16')).toBeInTheDocument();
+    // Quantity and last price show '—', the price date sits under the EUR value
+    expect(rowCells('Or Physique (auCoffre)').slice(1, 6)).toEqual([
+      'Or Physique (auCoffre)', '—', '—', '32336.34 €2026-05-16', '—',
+    ]);
   });
 
   // ── StalePriceBadge in PositionsPage table ───────────────────────────────
 
-  it('StalePriceBadge: shows stale badge when last_price_date is > 2 days ago', () => {
-    const staleDate = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const stalePosition = { ...mockPositions[0], last_price_date: staleDate, last_price_source: 'yahoo' };
+  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+  const renderWithPrice = (lastPriceDate: string | null, source: string) => {
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([stalePosition]));
+    mockUseHoldings.mockReturnValue(queryResult([{ ...mockPositions[0], last_price_date: lastPriceDate, last_price_source: source }]));
     render(<HoldingsPage />);
-    // Should find a label with text matching "Prix : Xj"
-    const body = document.body.textContent ?? '';
-    expect(body).toMatch(/Prix : \d+j/);
+  };
+
+  it.each([
+    ['a yahoo price 4 days old', daysAgo(4), 'Prix : 4j'],
+    ['a yahoo price 3 days old', daysAgo(3), 'Prix : 3j'],
+    ['a yahoo price without date', null, 'Prix inconnu'],
+  ])('StalePriceBadge warns about %s', (_label, lastPriceDate, badge) => {
+    renderWithPrice(lastPriceDate, 'yahoo');
+    expect(screen.getByText(badge)).toBeInTheDocument();
   });
 
-  it('StalePriceBadge: shows no badge when last_price_date is within 2 days', () => {
-    const freshDate = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const freshPosition = { ...mockPositions[0], last_price_date: freshDate, last_price_source: 'yahoo' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([freshPosition]));
-    render(<HoldingsPage />);
-    const body = document.body.textContent ?? '';
-    expect(body).not.toMatch(/Prix : \d+j/);
-    expect(body).not.toContain('Prix inconnu');
-  });
-
-  it('StalePriceBadge: shows "Prix inconnu" when last_price_date is null', () => {
-    const nullDatePosition = { ...mockPositions[0], last_price_date: null, last_price_source: 'yahoo' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([nullDatePosition]));
-    render(<HoldingsPage />);
-    expect(screen.getByText('Prix inconnu')).toBeInTheDocument();
-  });
-
-  it('StalePriceBadge: shows no badge for manual source even if date is old', () => {
-    const oldDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const manualStale = { ...mockPositions[0], last_price_date: oldDate, last_price_source: 'manual' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([manualStale]));
-    render(<HoldingsPage />);
-    const body = document.body.textContent ?? '';
-    expect(body).not.toMatch(/Prix : \d+j/);
-    expect(body).not.toContain('Prix inconnu');
-  });
-
-  it('StalePriceBadge: shows no badge for manuel source (French spelling)', () => {
-    const oldDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const manuelStale = { ...mockPositions[0], last_price_date: oldDate, last_price_source: 'manuel' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([manuelStale]));
-    render(<HoldingsPage />);
-    const body = document.body.textContent ?? '';
-    expect(body).not.toMatch(/Prix : \d+j/);
-    expect(body).not.toContain('Prix inconnu');
+  it.each([
+    ['a yahoo price 2 days old', daysAgo(2), 'yahoo'],
+    ['a yahoo price 1 day old', daysAgo(1), 'yahoo'],
+    ['an old manual price', daysAgo(10), 'manual'],
+    ['an old manuel price (French spelling)', daysAgo(10), 'manuel'],
+    ['a manual price without date', null, 'manual'],
+  ])('StalePriceBadge stays hidden for %s', (_label, lastPriceDate, source) => {
+    renderWithPrice(lastPriceDate, source);
+    expect(screen.queryByText(/^Prix : \d+j$/)).toBeNull();
+    expect(screen.queryByText('Prix inconnu')).toBeNull();
   });
 
   // ── PV columns ──────────────────────────────────────────────────────────────
@@ -309,9 +313,8 @@ describe('HoldingsPage', () => {
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue(queryResult(mockPositions));
     render(<HoldingsPage />);
-    // AAPL is in mockCapitalGains with unrealized_pv=100 → shows "+100.00 €"
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('+100.00 €');
+    // AAPL is in mockCapitalGains with unrealized_pv=100 on a 1400 cost basis
+    expect(rowCells('Apple').slice(-2)).toEqual(['+100.00 €', '+7.14 %']);
   });
 
   it('shows "—" for PV latente when ticker not in pvMap', () => {
@@ -319,16 +322,17 @@ describe('HoldingsPage', () => {
     const unknownPosition = [{ ...mockPositions[0], ticker: 'UNKNOWN', product_name: 'Unknown' }];
     mockUseHoldings.mockReturnValue(queryResult(unknownPosition));
     render(<HoldingsPage />);
-    // UNKNOWN not in pvMap → shows — for PV latente
-    const dashes = screen.getAllByText('—');
-    expect(dashes.length).toBeGreaterThanOrEqual(1);
+    expect(rowCells('Unknown').slice(-2)).toEqual(['—', '—']);
   });
 
   it('shows pool PV subtotal row when pvMap has data', () => {
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue(queryResult(mockPositions));
     render(<HoldingsPage />);
-    expect(screen.getByText('Sous-total pool')).toBeInTheDocument();
+    const subtotal = screen.getByText('Sous-total pool').closest('tr') as HTMLElement;
+    expect(within(subtotal).getAllByRole('cell').map((c) => c.textContent)).toEqual([
+      'Sous-total pool', '+100.00 €', '+7.14 %',
+    ]);
   });
 
   it('shows no pool PV subtotal when no positions match pvMap', () => {
@@ -344,8 +348,7 @@ describe('HoldingsPage', () => {
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     mockUseHoldings.mockReturnValue(queryResult(mockPositions));
     render(<HoldingsPage />);
-    // Should render without crash; no subtotal row since pvMap is empty
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
+    expect(rowCells('Apple').slice(-2)).toEqual(['—', '—']);
     expect(screen.queryByText('Sous-total pool')).toBeNull();
   });
 });

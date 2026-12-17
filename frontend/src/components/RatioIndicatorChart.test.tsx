@@ -30,16 +30,11 @@ vi.mock('@patternfly/react-charts/victory', () => ({
     );
   },
   ChartLine: ({ data }: any) => <div data-testid="chart-line" data-points={data?.length ?? 0} />,
-  ChartAxis: ({ tickFormat, dependentAxis }: any) => {
-    if (tickFormat) {
-      try {
-        tickFormat(dependentAxis ? 100 : new Date('2020-01-01'));
-        // Also try a raw timestamp (not a Date instance) to cover the `instanceof Date` fallback.
-        if (!dependentAxis) tickFormat(new Date('2020-01-02').getTime() as any);
-      } catch { /* ignore */ }
-    }
-    return null;
-  },
+  // Each axis renders sample tick labels so its formatter can be checked; the time axis also
+  // gets a raw timestamp, the shape Victory sometimes passes instead of a Date.
+  ChartAxis: ({ tickFormat, dependentAxis }: any) => (dependentAxis
+    ? <div data-testid="y-ticks">{tickFormat(99.6)}</div>
+    : <div data-testid="x-ticks">{[new Date(2020, 0, 15), new Date(2020, 0, 15).getTime()].map((d) => tickFormat(d)).join('|')}</div>),
   ChartGroup: ({ children }: any) => <>{children}</>,
   ChartLegend: () => <div data-testid="chart-legend" />,
   ChartThemeColor: { multi: 'multi' },
@@ -47,6 +42,13 @@ vi.mock('@patternfly/react-charts/victory', () => ({
 
 import RatioIndicatorChart from './RatioIndicatorChart';
 import type { RatioIndicator } from '../types';
+import { RATIO_COLORS } from '../theme/chartPalette';
+
+/** Hex colour as jsdom serialises it in a style attribute. */
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+};
 
 const baseData: RatioIndicator = {
   dates: ['2020-01-01', '2020-01-02'],
@@ -66,6 +68,30 @@ const interpretationProps = {
   interpretationBelow: 'Interprétation bas',
   defaultDenominatorLabel: 'Pétrole par défaut',
 };
+
+const DAY = 86_400_000;
+/** Plot geometry under the default 800px-wide container: 60px left and 20px right padding. */
+const PLOT_W = 800 - 60 - 20;
+/** Time the brush edge at `x` px maps onto across `[from, to]` (epoch ms). */
+const timeAt = (x: number, from: number, to: number) => from + ((x - 60) / PLOT_W) * (to - from);
+/** The zoom a drag from `x1` to `x2` px produces over `[from, to]`, widened to 30 days if narrower. */
+function expectedZoom(x1: number, x2: number, from: number, to: number): [Date, Date] {
+  const [s, e] = [timeAt(x1, from, to), timeAt(x2, from, to)];
+  if (e - s >= 30 * DAY) return [new Date(s), new Date(e)];
+  const center = (s + e) / 2;
+  return [new Date(center - 15 * DAY), new Date(center + 15 * DAY)];
+}
+const T0 = new Date('2020-01-01').getTime();
+const T1 = new Date('2020-01-02').getTime();
+const tooltipRows = () =>
+  Array.from(screen.getByTestId('crosshair-tooltip').querySelectorAll('.chart-crosshair-row'), (r) => r.textContent);
+/** Drags the brush across the chart from `x1` to `x2` px and releases it. */
+function drag(x1: number, x2: number) {
+  const container = getChartContainer();
+  fireEvent.mouseDown(container, { clientX: x1 });
+  fireEvent.mouseMove(container, { clientX: x2 });
+  fireEvent.mouseUp(container);
+}
 
 function getChartContainer() {
   return screen.getByTestId('chart').parentElement as HTMLElement;
@@ -131,19 +157,15 @@ describe('RatioIndicatorChart', () => {
 
   it('builds the legend from the descriptive labels, not the raw tickers, not a generic label', () => {
     render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
-    const legend = screen.getByTestId('legend-names').textContent ?? '';
-    expect(legend).toContain('S&P 500 Equal Weight');
-    expect(legend).toContain('Pétrole (WTI)');
-    expect(legend).not.toContain('^SPXEW');
+    expect(screen.getByTestId('legend-names').textContent)
+      .toBe('S&P 500 Equal Weight / Pétrole (WTI) (base 100)|Moyenne mobile (7 ans)');
   });
 
   it('without labels, shows the numerator ticker and the translated default denominator name', () => {
     const noLabels: RatioIndicator = { ...baseData, numerator_label: null, denominator_label: null };
     render(<RatioIndicatorChart title="Growth" data={noLabels} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
-    const legend = screen.getByTestId('legend-names').textContent ?? '';
-    expect(legend).toContain('^SPXEW');
-    expect(legend).toContain('Pétrole par défaut');
-    expect(legend).not.toContain('CL=F');
+    expect(screen.getByTestId('legend-names').textContent)
+      .toBe('^SPXEW / Pétrole par défaut (base 100)|Moyenne mobile (7 ans)');
   });
 
   it('picks up the initial container width from getBoundingClientRect', () => {
@@ -170,14 +192,16 @@ describe('RatioIndicatorChart', () => {
       disconnect() {}
     };
 
-    render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
-    expect(screen.getByTestId('chart')).toBeInTheDocument();
-
-    (globalThis as any).ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    };
+    try {
+      render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
+      expect(capturedWidth).toBe(950);
+    } finally {
+      (globalThis as any).ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+    }
   });
 
   // ── Brush-drag-to-zoom ──────────────────────────────────────────────────
@@ -208,7 +232,8 @@ describe('RatioIndicatorChart', () => {
 
     expect(periodButton('MAX')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByTestId('zoom-brush-overlay')).not.toBeInTheDocument();
-    expect(capturedDomain).toBeDefined();
+    // The one-day dataset is narrower than the 30-day minimum, so the zoom is widened around the brush.
+    expect(capturedDomain).toEqual({ x: expectedZoom(100, 400, T0, T1) });
     expect(screen.getByText(/Réinitialiser zoom/)).toBeInTheDocument();
   });
 
@@ -286,15 +311,14 @@ describe('RatioIndicatorChart', () => {
     expect(capturedDomain).toBeUndefined();
   });
 
-  it('zooming into a narrow window (< 90 days) switches the axis to full-date formatting', () => {
+  it('the time axis shows months unzoomed and full dates once zoomed under 90 days; values are whole numbers', () => {
     render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
-    const container = getChartContainer();
-    // A tiny drag near the left edge, clamped to the 30-day minimum zoom window —
-    // re-renders with zoomDays < 90, exercising the ChartAxis full-date tickFormat branch.
-    fireEvent.mouseDown(container, { clientX: 100 });
-    fireEvent.mouseMove(container, { clientX: 110 });
-    fireEvent.mouseUp(container);
-    expect(capturedDomain).toBeDefined();
+    expect(screen.getByTestId('x-ticks').textContent).toBe('2020-01|2020-01');
+    expect(screen.getByTestId('y-ticks').textContent).toBe('100');
+    // A small drag, widened to the 30-day minimum zoom window.
+    drag(100, 110);
+    expect(capturedDomain).toEqual({ x: expectedZoom(100, 110, T0, T1) });
+    expect(screen.getByTestId('x-ticks').textContent).toBe('2020-01-15|2020-01-15');
   });
 
   it('a wide drag on a multi-year dataset zooms without clamping to the 30-day minimum', () => {
@@ -310,9 +334,9 @@ describe('RatioIndicatorChart', () => {
     fireEvent.mouseMove(container, { clientX: 700 });
     fireEvent.mouseUp(container);
 
-    expect(capturedDomain).toBeDefined();
-    const [start, end] = capturedDomain.x as [Date, Date];
-    expect(end.getTime() - start.getTime()).toBeGreaterThan(90 * 86_400_000);
+    expect(capturedDomain).toEqual({
+      x: expectedZoom(100, 700, new Date('2015-01-01').getTime(), new Date('2025-01-01').getTime()),
+    });
   });
 
   it('re-zooming while already zoomed uses the current zoom domain as the base range', () => {
@@ -321,15 +345,12 @@ describe('RatioIndicatorChart', () => {
     fireEvent.mouseDown(container, { clientX: 100 });
     fireEvent.mouseMove(container, { clientX: 400 });
     fireEvent.mouseUp(container);
-    expect(capturedDomain).toBeDefined();
-    const firstDomain = capturedDomain;
+    const [zs, ze] = expectedZoom(100, 400, T0, T1);
+    expect(capturedDomain).toEqual({ x: [zs, ze] });
 
-    // Second drag, now starting from an already-zoomed domain.
-    fireEvent.mouseDown(container, { clientX: 150 });
-    fireEvent.mouseMove(container, { clientX: 300 });
-    fireEvent.mouseUp(container);
-    expect(capturedDomain).toBeDefined();
-    expect(capturedDomain).not.toBe(firstDomain);
+    // Second drag, mapped onto the already-zoomed 30-day domain.
+    drag(150, 600);
+    expect(capturedDomain).toEqual({ x: expectedZoom(150, 600, zs.getTime(), ze.getTime()) });
   });
 
   it('mouse leaving the chart while dragging cancels the brush', () => {
@@ -391,13 +412,24 @@ describe('RatioIndicatorChart', () => {
     expect(start.getDate()).toBe(1);
   });
 
-  it.each(['1M', '3M', '10Y'])('clicking the %s preset zooms and marks it active', (period) => {
+  it.each([
+    ['1M', 0, 1],
+    ['3M', 0, 3],
+    ['1Y', 1, 0],
+    ['5Y', 5, 0],
+    ['10Y', 10, 0],
+  ])('clicking the %s preset zooms back %i years %i months from the latest point and marks it active', (period, years, months) => {
     // Use a decade-spanning dataset so every preset's natural range clears the 30-day clamp.
     const longData: RatioIndicator = { ...baseData, dates: ['2010-01-01', '2020-06-15'] };
     render(<RatioIndicatorChart title="Growth" data={longData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
     fireEvent.click(periodButton(period));
     expect(periodButton(period)).toHaveAttribute('aria-pressed', 'true');
-    expect(capturedDomain).toBeDefined();
+    const end = new Date('2020-06-15');
+    const [start, zoomEnd] = capturedDomain.x as [Date, Date];
+    expect(zoomEnd).toEqual(end);
+    // Calendar arithmetic happens in local time, so compare local date parts.
+    expect([start.getFullYear(), start.getMonth(), start.getDate()])
+      .toEqual([end.getFullYear() - years, end.getMonth() - months, end.getDate()]);
   });
 
   it('only one preset button is marked active at a time', () => {
@@ -438,14 +470,10 @@ describe('RatioIndicatorChart', () => {
     // rect width=800, CHART_PADDING_LEFT=60, right=20 → plotW=720; clientX=780 → relX=720 (== plotW, included) → nearest to the dataset's last point.
     fireEvent.mouseMove(container, { clientX: 780 });
 
-    expect(screen.getByTestId('crosshair-line')).toBeInTheDocument();
-    const tooltip = screen.getByTestId('crosshair-tooltip');
-    expect(tooltip).toHaveTextContent('S&P 500 Equal Weight / Pétrole (WTI)');
-    expect(tooltip).not.toHaveTextContent('base 100');
-    expect(tooltip).toHaveTextContent('Moyenne mobile');
-    expect(tooltip).not.toHaveTextContent('ans');
-    expect(tooltip).toHaveTextContent('110.00');
-    expect(tooltip).toHaveTextContent('105.00');
+    expect(screen.getByTestId('crosshair-line')).toHaveStyle({ left: '780px' });
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 110.00', 'Moyenne mobile: 105.00']);
+    const bullets = Array.from(screen.getByTestId('crosshair-tooltip').querySelectorAll<HTMLElement>('.chart-crosshair-bullet'));
+    expect(bullets.map((b) => b.style.backgroundColor)).toEqual([RATIO_COLORS.ratio, RATIO_COLORS.movingAverage].map(rgb));
   });
 
   it('a brush drag clears the hover crosshair, so it does not come back once the zoom ends', () => {
@@ -465,8 +493,7 @@ describe('RatioIndicatorChart', () => {
     render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
     const container = getChartContainer();
     fireEvent.mouseMove(container, { clientX: 60 }); // relX=0 → nearest to the first point
-    const tooltip = screen.getByTestId('crosshair-tooltip');
-    expect(tooltip).toHaveTextContent('100.00');
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 100.00', 'Moyenne mobile: 100.00']);
   });
 
   it('hovering left of the plot area (relX < 0) clears the crosshair', () => {
@@ -501,8 +528,11 @@ describe('RatioIndicatorChart', () => {
 
     const container = getChartContainer();
     fireEvent.mouseMove(container, { clientX: 780 }); // near the right edge of the now-zoomed (1Y) range
-    const tooltip = screen.getByTestId('crosshair-tooltip');
-    expect(tooltip).toHaveTextContent('130.00'); // the dataset's last point, within the 1Y zoom window
+    // Both edges of the 1Y window are nearest the dataset's last point; unzoomed, 70px
+    // would land nearest the 2015 point instead.
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 130.00', 'Moyenne mobile: 120.00']);
+    fireEvent.mouseMove(container, { clientX: 70 });
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 130.00', 'Moyenne mobile: 120.00']);
   });
 
   it('the crosshair is hidden while a brush drag is active', () => {

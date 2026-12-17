@@ -47,7 +47,7 @@ describe('DashboardPage — stale-price warning', () => {
     // Price dated 2024-01-01 is well over 30 days ago
     mockUsePrices.mockReturnValue({ data: [{ id: 1, ticker: 'GOLD', date: '2024-01-01', price: 1800, currency: 'EUR', source: 'manual' }] });
     render(<DashboardPage />);
-    expect(screen.getByTestId('alert-warning')).toBeInTheDocument();
+    expect(screen.getByTestId('alert-warning')).toHaveTextContent('Or physique');
   });
 
   it('does not show stale-price warning when Manuel product price is recent', () => {
@@ -115,7 +115,7 @@ describe('DashboardPage — stale-price warning', () => {
     expect(screen.queryByTestId('alert-warning')).toBeNull();
   });
 
-  it('handleFresh filter callback (n => n !== name) fires when product transitions from stale to fresh', () => {
+  it('removes the stale-price warning once the product gets a fresh price', () => {
     // To cover handleFresh's inner filter, we need:
     //   1. onStale called first → name added to staleNames
     //   2. onFresh called with same name and idx !== -1 → filter runs
@@ -142,33 +142,22 @@ describe('DashboardPage — stale-price warning', () => {
     expect(screen.queryByTestId('alert-warning')).toBeNull();
   });
 
-  it('daysSince: products undefined from useProducts does not crash', () => {
+  it('shows no stale-price warning while the products are undefined', () => {
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
     // products undefined → manuelProducts = [] → StalePriceWarning not rendered
     mockUseProducts.mockReturnValue({ data: undefined });
     render(<DashboardPage />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.queryByTestId('alert-warning')).toBeNull();
   });
 
-  it('stale-price warning does not duplicate a product name reported stale twice in a row', () => {
-    // To exercise handleStale's `prev.includes(name) ? prev : ...` true branch,
-    // we need the same product name to be reported stale while already in staleNames.
-    // This happens when a stale product's ManuelProductStalenessCheck re-runs onStale.
-    const manuelProduct = makeProduct({ ticker: 'GOLD', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+  it('lists a stale product name once even when two stale products share it', () => {
+    const gold1 = makeProduct({ ticker: 'GOLD1', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
+    const gold2 = makeProduct({ ticker: 'GOLD2', name: 'Or physique', category: 'Actif', instrument_type: 'Or physique', currency: 'EUR' });
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseProducts.mockReturnValue({ data: [manuelProduct] });
-    mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD' }] });
-    // Stale price → onStale fires once
+    mockUseProducts.mockReturnValue({ data: [gold1, gold2] });
+    mockUseHoldings.mockReturnValue({ data: [{ ticker: 'GOLD1' }, { ticker: 'GOLD2' }] });
     mockUsePrices.mockReturnValue({ data: [] });
-    const { rerender } = render(<DashboardPage />);
-    // Warning should be visible (product is stale)
-    expect(screen.getByTestId('alert-warning')).toBeInTheDocument();
-    // Re-render with same stale state → onStale fires again (same name)
-    // ManuelProductStalenessCheck effect fires again → handleStale called again with same name
-    // prev.includes('Or physique') is true → returns prev unchanged (true branch)
-    rerender(<DashboardPage />);
-    // Alert still shows exactly the same product
-    expect(screen.getByTestId('alert-warning')).toBeInTheDocument();
+    render(<DashboardPage />);
+    expect(screen.getByTestId('alert-warning').textContent!.match(/Or physique/g)).toHaveLength(1);
   });
 });

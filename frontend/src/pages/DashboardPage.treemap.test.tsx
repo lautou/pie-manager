@@ -1,216 +1,91 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for DashboardPage TreemapContent component.
- * Uses the real recharts Treemap to exercise the TreemapContent function.
+ * Tests for DashboardPage's asset treemap with the real recharts Treemap, so TreemapContent draws
+ * the actual cells. Every other module is mocked as in the other DashboardPage tests.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeDashboard, makeHolding, makePoolDashboard } from '../../tests/utils/factories';
+import { makeHolding, makePoolDashboard } from '../../tests/utils/factories';
+import {
+  mockUseDashboard, mockUseHoldings, mockDashboard, resetDashboardMocks,
+} from '../../tests/utils/dashboard-page-mocks';
+import { ui } from '../theme/uiColors';
 
-// Mock react-router-dom
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-  Link: ({ children }: any) => <a>{children}</a>,
-}));
-
-// Mock PatternFly core — same override as DashboardPage.test.tsx (Modal with testids)
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal">
-        <button data-testid="modal-close" onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div data-testid="modal-title">{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalVariant: { medium: 'medium' },
-}));
-
-// Mock PatternFly table
-vi.mock('@patternfly/react-table', () => pfTableStubs);
-
-// Mock PatternFly charts
-vi.mock('@patternfly/react-charts/victory', () => ({
-  ChartDonut: ({ events, data }: any) => (
-    <div data-testid="chart-donut">
-      {data?.map((d: any, i: number) => (
-        <div
-          key={i}
-          data-testid={`donut-segment-${i}`}
-          onClick={() => {
-            if (events?.[0]?.eventHandlers?.onClick) {
-              events[0].eventHandlers.onClick({} as any, { datum: d });
-            }
-          }}
-        />
-      ))}
-    </div>
-  ),
-  ChartThemeColor: { multi: 'multi', green: 'green' },
-}));
-
-// DO NOT mock recharts — use the real implementation to cover TreemapContent
-// We mock only the ResizeObserver polyfill since jsdom doesn't have it
-(globalThis as any).ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-
-// Mock SyncBadge
-vi.mock('../components/SyncBadge', () => ({
-  default: () => <span data-testid="sync-badge" />,
-}));
-
-// Mock format utils
-vi.mock('../utils/format', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../utils/format')>()),
-  formatCashBreakdown: (b?: { currency: string; balance: number }[]) =>
-    b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
-  formatUnitPrice: (v: number, _c?: string) => `${v} €`,
-  dateToLocalStr: (d?: Date) => d ? `${d.getFullYear()}-01-01` : '2026-01-01',
-  localDateStr: (_offset?: number) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatPct1: (val: number) => `${val.toFixed(1)} %`,
-}));
-
-// Mock API queries
-const mockUseDashboard = vi.fn();
-const mockUseHoldings = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUsePrices = vi.fn();
-const mockUseCapitalGains = vi.fn();
-
-vi.mock('../api/queries', () => ({
-  useDashboard: (...args: any[]) => mockUseDashboard(...args),
-  useHoldings: (...args: any[]) => mockUseHoldings(...args),
-  useProducts: () => mockUseProducts(),
-  usePrices: (...args: any[]) => mockUsePrices(...args),
-  useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
-  useEtfComposition: () => queryResult(undefined),
-}));
+vi.mock('react-router-dom', async () => (await import('../../tests/utils/dashboard-page-mocks')).routerMock());
+vi.mock('@patternfly/react-core', async () => (await import('../../tests/utils/dashboard-page-mocks')).coreMock());
+vi.mock('@patternfly/react-table', async () => (await import('../../tests/utils/dashboard-page-mocks')).tableMock());
+vi.mock('@patternfly/react-charts/victory', async () => (await import('../../tests/utils/dashboard-page-mocks')).chartsMock());
+vi.mock('../components/SyncBadge', async () => (await import('../../tests/utils/dashboard-page-mocks')).syncBadgeMock());
+vi.mock('../utils/format', async (importOriginal) =>
+  (await import('../../tests/utils/dashboard-page-mocks')).formatMock(await importOriginal<typeof import('../utils/format')>()));
+vi.mock('../api/queries', async () => (await import('../../tests/utils/dashboard-page-mocks')).queriesMock());
+// recharts is NOT mocked: the real Treemap lays out and renders the TreemapContent cells.
 
 import DashboardPage from './DashboardPage';
 
-const mockDashboard = makeDashboard({
-  total_eur: 100000,
-  invested_eur: 99000,
-  offensive_eur: 50000,
-  defensive_eur: 50000,
-  liquidity_eur: 1000,
-  last_updated: '2024-01-01',
-  pools: [
-    makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
-    makePoolDashboard({ id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
-  ],
-});
+/** Makes every element `width` × `height` px, so recharts' ResponsiveContainer has a size. */
+function mockContainerSize(width: number, height: number) {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    width, height, top: 0, left: 0, bottom: height, right: width, x: 0, y: 0, toJSON: () => ({}),
+  } as DOMRect);
+}
+
+/** Renders the dashboard with these pools and holdings. */
+function renderTreemap(pools: unknown[], holdings: unknown[]) {
+  mockUseDashboard.mockReturnValue(queryResult({ ...mockDashboard, pools }));
+  mockUseHoldings.mockReturnValue({ data: holdings });
+  render(<DashboardPage />);
+}
+
+/** The labels of the treemap cells of one kind, in render order. */
+const cellLabels = (kind: 'pool' | 'asset') =>
+  Array.from(document.querySelectorAll(`text.dash-treemap-label--${kind}`)).map((t) => t.textContent);
+
+const holding = (ticker: string, poolName: string, value: number) =>
+  makeHolding({ ticker, product_name: ticker, pool_id: 1, pool_name: poolName, quantity: 1, last_price: value, value_eur: value, currency: 'EUR' });
 
 describe('DashboardPage — TreemapContent with real recharts', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    // No Manuel products by default → StalePriceWarning renders nothing
-    mockUseProducts.mockReturnValue({ data: [] });
-    mockUsePrices.mockReturnValue({ data: [] });
-    mockUseCapitalGains.mockReturnValue(queryResult({ total_unrealized_pv: 0, total_realized_pv: 0, total_pv: 0, tickers: [] }));
-    // Mock getBoundingClientRect for recharts ResponsiveContainer
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 800, height: 300, top: 0, left: 0,
-      bottom: 300, right: 800, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
+    resetDashboardMocks();
+    (globalThis as any).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+    mockContainerSize(800, 300);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('TreemapContent returns null when width < 10 (tiny container, line 50)', () => {
-    // With a very small container, recharts computes cells with width/height < 10px
-    // This triggers the `if (width < 10 || height < 10) return null` guard
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 5, height: 5, top: 0, left: 0,
-      bottom: 5, right: 5, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue({
-      data: [
-        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 15000, currency: 'USD' }),
-      ],
-    });
-
-    render(<DashboardPage />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  it('draws no cell in a container too small for one', () => {
+    mockContainerSize(5, 5);
+    renderTreemap(mockDashboard.pools, [holding('AAPL', 'Asie', 15000)]);
+    expect(document.querySelectorAll('rect')).toHaveLength(0);
   });
 
-  it('renders with real Treemap and covers TreemapContent (depth=1 pool node)', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue({
-      data: [
-        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 15000, currency: 'USD' }),
-        makeHolding({ ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, value_eur: 10000, currency: 'USD' }),
-      ],
-    });
-
-    render(<DashboardPage />);
-    // Page renders without crashing — covers TreemapContent paths
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  it('draws a labelled cell per pool and per asset, each asset with its share of invested assets', () => {
+    renderTreemap(mockDashboard.pools, [holding('AAPL', 'Asie', 15000), holding('MSFT', 'Asie', 10000)]);
+    expect(cellLabels('pool')).toEqual(['Asie', 'Or']);
+    // 15000 / 99000 = 15.2 %, 10000 / 99000 = 10.1 %; Or has no position, its single cell shows its 25 %
+    expect(cellLabels('asset')).toEqual(['', 'AAPL', '15.2', 'MSFT', '10.1', 'Or', '25.0']);
   });
 
-  it('renders with real Treemap for Energie pool (unknown pool color — uses fallback)', () => {
-    const dashWithEnergie = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Energie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 30000, current_pct: 30, gap_pct: 5 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashWithEnergie));
-    mockUseHoldings.mockReturnValue({
-      data: [
-        makeHolding({ ticker: 'TTE.PA', product_name: 'TotalEnergies', pool_id: 1, pool_name: 'Energie', quantity: 100, last_price: 60, value_eur: 6000, currency: 'EUR' }),
-      ],
-    });
-
-    render(<DashboardPage />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  it('a pool with no positions gets a single cell named after it', () => {
+    renderTreemap(
+      [makePoolDashboard({ id: 1, name: 'Yen', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: -5 })],
+      [],
+    );
+    expect(cellLabels('pool')).toEqual(['Yen']);
+    expect(cellLabels('asset')).toContain('Yen');
   });
 
-  it('renders with pool with no positions — uses fallback child node in treemap', () => {
-    const dashNoPos = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Yen', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 20000, current_pct: 20, gap_pct: -5 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashNoPos));
-    mockUseHoldings.mockReturnValue({ data: [] }); // No positions — fallback child used
-
-    render(<DashboardPage />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
-  });
-
-  it('renders with unknown pool name for POOL_LIGHT fallback coverage', () => {
-    const dashUnknown = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'CustomPool', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 15000, current_pct: 15, gap_pct: -10 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashUnknown));
-    mockUseHoldings.mockReturnValue({
-      data: [
-        makeHolding({ ticker: 'CUSTOM', product_name: 'Custom Asset', pool_id: 1, pool_name: 'CustomPool', quantity: 1, last_price: 100, last_price_source: 'manual', value_eur: 100, currency: 'EUR' }),
-      ],
-    });
-
-    render(<DashboardPage />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  it('an asset of a pool with no light palette is filled in the subtle gray', () => {
+    renderTreemap(
+      [makePoolDashboard({ id: 1, name: 'CustomPool', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 15000, current_pct: 15, gap_pct: -10 })],
+      [holding('CUSTOM', 'CustomPool', 100)],
+    );
+    const assetRects = Array.from(document.querySelectorAll('rect')).filter((r) => r.getAttribute('style')?.includes('cursor: pointer'));
+    expect(assetRects).toHaveLength(1);
+    expect(assetRects[0].getAttribute('style')).toContain(`fill: ${ui.text.subtle}`);
   });
 });

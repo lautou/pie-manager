@@ -27,6 +27,7 @@ back to update them. Distinguish:
 - Backend: `cd backend && python -m pytest tests/ --cov=app --cov-report=term-missing --cov-branch -q`
 - Frontend: `cd frontend && npm test` (must exit 0)
 - Installer (Go): `cd installer && go test ./... -cover` — covers all pure utility functions
+- Pre-commit real-data scan: `cd scripts/git-hooks && python -m pytest test_real_data_scan.py --cov=real_data_scan --cov-branch`
 - Use `db_session.flush()` (never `commit()`) in test fixtures
 - For PgQueuer tasks (`app/tasks/pgq_app.py`): exercise the `@pgq.schedule`/`@pgq.entrypoint`
   handler directly via `PgQueuer.in_memory()` (see `test_pgq_app.py`) — real Postgres for
@@ -877,6 +878,12 @@ Never commit:
 - **Real financial data** (.dump/.sql dumps, CSV exports, screenshots with amounts)
 - Any personal document (analyses, specs, project notes)
 
+**Test fixtures, examples and comments use invented values, always.** When a bug found on real
+data becomes a regression test, keep its shape (signs, currencies, the order of rows, the
+rounding at stake) and invent every date, quantity, price, rate and balance; never copy them from
+the database, even rounded. Describe such changes neutrally in commits and PRs ("refresh fixture
+values"), never as a removal of real data.
+
 `.gitignore` blocks `.env`/`.env.local`/`*.dump`/`*.sql`/`*.csv` from ever being tracked, but that
 only covers files matching those patterns — it does nothing for a real name or figure typed
 directly into a test fixture, comment, or doc. That gap is exactly how a past commit leaked the
@@ -898,6 +905,15 @@ the hash alone, so the protective script can never itself become another leaked 
 a `.env`/`.dump`/`.sql`/`.csv` file directly. It is a denylist of already-known-real identifiers,
 not a general PII/secret scanner — a genuinely new leak of a different kind still relies on this
 same review discipline. Enable it once per checkout: `git config core.hooksPath scripts/git-hooks`.
+
+The hook also runs `scripts/git-hooks/real_data_scan.py` on the staged diff. It queries the local
+dev database (`pie-manager-dev_postgres_1`, read-only; `PIE_DEV_DB_CONTAINER` overrides the name)
+at commit time and blocks a real transaction whose values appear together within a few added
+lines, or a real manual price, wallet balance or snapshot value on its own. The thresholds are in
+`specific_enough`. The script holds no data, so it is safe in this public repo. It warns and lets
+the commit through when the database isn't running: start it (`podman-compose up -d postgres`)
+before committing fixture changes. Its tests (`test_real_data_scan.py`) run in `ci.yml`'s
+`integration-tests` job, at 100% coverage like the backend.
 
 ## Test locations and CI/CD
 

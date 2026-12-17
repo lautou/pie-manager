@@ -196,6 +196,10 @@ jobs:
         working-directory: backend
         run: pip install -r requirements.txt pytest pytest-asyncio httpx pytest-cov
 
+      - name: Test the pre-commit real-data scan
+        working-directory: scripts/git-hooks
+        run: python -m pytest test_real_data_scan.py -q -p no:cacheprovider --cov=real_data_scan --cov-branch --cov-report=term-missing --cov-fail-under=100
+
       - name: Run Alembic migrations on test DB
         working-directory: backend
         env:

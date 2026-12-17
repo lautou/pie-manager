@@ -7,6 +7,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { makeWrapper } from '../../tests/utils/react-query-wrapper'
 import { formatSyncTime, formatSyncDateTime, useSyncStatus } from './useSyncStatus'
 import type { SyncStatus } from './useSyncStatus'
+import { formatLocaleTime } from '../utils/format'
 
 // Mock apiClient for hook tests
 vi.mock('../api/client', () => ({
@@ -44,19 +45,13 @@ describe('formatSyncTime', () => {
     expect(formatSyncTime(makeStatus({ started_at: null, finished_at: null }))).toBeNull()
   })
 
-  it('returns a non-null string when finished_at is set', () => {
-    const status = makeStatus({ finished_at: '2026-01-15T10:30:00Z' })
-    const result = formatSyncTime(status)
-    expect(result).not.toBeNull()
-    expect(typeof result).toBe('string')
-    expect(result!.length).toBeGreaterThan(0)
-  })
-
-  it('returns a non-null string when only started_at is set', () => {
-    const status = makeStatus({ started_at: '2026-01-15T09:00:00Z', finished_at: null })
-    const result = formatSyncTime(status)
-    expect(result).not.toBeNull()
-    expect(typeof result).toBe('string')
+  it.each([
+    ['finished_at, preferred over started_at', '2026-01-15T09:00:00Z', '2026-01-15T10:30:00Z', '2026-01-15T10:30:00Z'],
+    ['started_at when not finished', '2026-01-15T09:00:00Z', null, '2026-01-15T09:00:00Z'],
+  ])('formats the hour and minute of %s', (_label, started_at, finished_at, expected) => {
+    const result = formatSyncTime(makeStatus({ started_at, finished_at }))
+    expect(result).toBe(formatLocaleTime(new Date(expected), { hour: '2-digit', minute: '2-digit' }))
+    expect(result).toMatch(/^\d{2}:\d{2}$/)
   })
 
   it('prefers finished_at over started_at (different timestamps produce different results)', () => {

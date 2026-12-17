@@ -10,6 +10,75 @@ from app.services.cash_service import account_wallets, cash_ticker_clause, walle
 from app.services.price_service import to_eur, r2, held_quantity, get_forex_position_adjustments, get_spot_rates
 
 
+def _holdings_filters(portfolio_id: int, as_of: Optional[date]) -> list:
+    """A portfolio's Actif rows, up to and including `as_of` when given."""
+    where_clauses = [
+        Transaction.portfolio_id == portfolio_id,
+        Transaction.type == "Actif",
+    ]
+    if as_of is not None:
+        where_clauses.append(Transaction.date <= as_of)
+    return where_clauses
+
+
+async def _summed_holdings(db: AsyncSession, where_clauses: list) -> tuple[dict[str, float], list[str]]:
+    """({ticker: units_held} for every positive non-cash position summed portfolio-wide, every
+    Cash-instrument ticker seen, held or not)."""
+    result = await db.execute(
+        select(Transaction.ticker, func.sum(Transaction.quantity).label("qty"))
+        .join(Product, Transaction.ticker == Product.ticker)
+        .add_columns(Product.instrument_type)
+        .where(*where_clauses, ~cash_ticker_clause(Transaction.ticker))
+        .group_by(Transaction.ticker, Product.instrument_type)
+    )
+    cash_tickers: list[str] = []
+    holdings: dict[str, float] = {}
+    for row in result.all():
+        ticker, qty, instrument_type = row.ticker, float(row.qty or 0), row.instrument_type
+        if instrument_type == "Cash":
+            cash_tickers.append(ticker)
+        held = held_quantity(qty, instrument_type)
+        if held > 0:
+            holdings[ticker] = held
+    return holdings, cash_tickers
+
+
+async def _forex_positions_by_broker(
+    db: AsyncSession,
+    portfolio_id: int,
+    where_clauses: list,
+    cash_tickers: list[str],
+    as_of: Optional[date],
+) -> dict[str, float]:
+    """{forex ticker: units held}, each broker's position adjusted and clamped at 0 on its own,
+    then summed across brokers. Only tickers with a fee or income adjustment are returned."""
+    # Forex positions (JPYEUR=X...) are rebuilt broker by broker, then summed: fees paid in,
+    # and income credited in, that currency adjust the position *at the same broker* only
+    # (issue #173) — a tax withheld in USD at one broker must never reduce a USD position held
+    # at another, and one broker's small negative residue no longer offsets another's
+    # position. Example: FRAIS.COURTAGE.JPY (type=Frais, currency=JPY, total_amount=-165)
+    # reduces the JPYEUR=X position at its broker — quantity=-1 in fee rows is the number of
+    # fee events, not JPY units; interest booked as a Revenu row on JPYEUR=X raises it. Every
+    # Cash ticker is passed, not only the held ones: a position whose Actif rows net to zero
+    # or below can still be held thanks to its income.
+    adjustments = await get_forex_position_adjustments(
+        db, portfolio_id, cash_tickers, as_of, group_by_account=True,
+    )
+    forex_tickers = {ticker for _, ticker in adjustments}
+    if not forex_tickers:
+        return {}
+    per_account = await db.execute(
+        select(Transaction.account_id, Transaction.ticker, func.sum(Transaction.quantity).label("qty"))
+        .where(*where_clauses, Transaction.ticker.in_(forex_tickers))
+        .group_by(Transaction.account_id, Transaction.ticker)
+    )
+    totals = dict.fromkeys(forex_tickers, 0.0)
+    for row in per_account.all():
+        adj = adjustments.get((row.account_id, row.ticker), 0.0)
+        totals[row.ticker] += held_quantity(float(row.qty or 0) + adj, "Cash")
+    return totals
+
+
 async def get_holdings(
     db: AsyncSession,
     portfolio_id: int,
@@ -29,58 +98,13 @@ async def get_holdings(
         as_of: If provided, only transactions up to and including this date are
                considered.  If None, all transactions are included (latest state).
     """
-    where_clauses = [
-        Transaction.portfolio_id == portfolio_id,
-        Transaction.type == "Actif",
-    ]
-    if as_of is not None:
-        where_clauses.append(Transaction.date <= as_of)
-
-    result = await db.execute(
-        select(Transaction.ticker, func.sum(Transaction.quantity).label("qty"))
-        .join(Product, Transaction.ticker == Product.ticker)
-        .add_columns(Product.instrument_type)
-        .where(*where_clauses, ~cash_ticker_clause(Transaction.ticker))
-        .group_by(Transaction.ticker, Product.instrument_type)
-    )
-    cash_tickers: list[str] = []
-    holdings: dict[str, float] = {}
-    for row in result.all():
-        ticker, qty, instrument_type = row.ticker, float(row.qty or 0), row.instrument_type
-        if instrument_type == "Cash":
-            cash_tickers.append(ticker)
-        held = held_quantity(qty, instrument_type)
-        if held > 0:
-            holdings[ticker] = held
-
-    # Forex positions (JPYEUR=X...) are rebuilt broker by broker, then summed: fees paid in,
-    # and income credited in, that currency adjust the position *at the same broker* only
-    # (issue #173) — a tax withheld in USD at one broker must never reduce a USD position held
-    # at another, and one broker's small negative residue no longer offsets another's
-    # position. Example: FRAIS.COURTAGE.JPY (type=Frais, currency=JPY, total_amount=-165)
-    # reduces the JPYEUR=X position at its broker — quantity=-1 in fee rows is the number of
-    # fee events, not JPY units; interest booked as a Revenu row on JPYEUR=X raises it. Every
-    # Cash ticker is passed, not only the held ones: a position whose Actif rows net to zero
-    # or below can still be held thanks to its income.
+    where_clauses = _holdings_filters(portfolio_id, as_of)
+    holdings, cash_tickers = await _summed_holdings(db, where_clauses)
     if cash_tickers:
-        adjustments = await get_forex_position_adjustments(
-            db, portfolio_id, cash_tickers, as_of, group_by_account=True,
-        )
-        forex_tickers = {ticker for _, ticker in adjustments}
-        if forex_tickers:
-            per_account = await db.execute(
-                select(Transaction.account_id, Transaction.ticker, func.sum(Transaction.quantity).label("qty"))
-                .where(*where_clauses, Transaction.ticker.in_(forex_tickers))
-                .group_by(Transaction.account_id, Transaction.ticker)
-            )
-            totals = dict.fromkeys(forex_tickers, 0.0)
-            for row in per_account.all():
-                adj = adjustments.get((row.account_id, row.ticker), 0.0)
-                totals[row.ticker] += held_quantity(float(row.qty or 0) + adj, "Cash")
-            for ticker, total in totals.items():
-                if ticker in holdings or total > 0:
-                    holdings[ticker] = total
-
+        forex_totals = await _forex_positions_by_broker(db, portfolio_id, where_clauses, cash_tickers, as_of)
+        for ticker, total in forex_totals.items():
+            if ticker in holdings or total > 0:
+                holdings[ticker] = total
     return holdings
 
 

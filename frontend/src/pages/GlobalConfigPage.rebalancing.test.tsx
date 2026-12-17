@@ -95,37 +95,23 @@ describe('GlobalConfigPage — Rééquilibrage (tolerance thresholds)', () => {
     expect(screen.getByLabelText('Seuil alerte (%)')).toBeInTheDocument();
   });
 
-  it('saving the OK threshold calls mutateAsync with the correct key', async () => {
+  it.each([
+    ['OK', 'Seuil OK (%)', '1.5', 'rebalancing.tolerance_ok_pct'],
+    ['warning', 'Seuil alerte (%)', '3', 'rebalancing.tolerance_warning_pct'],
+  ])('saving the %s threshold stores the typed value under its own setting key', async (_label, fieldLabel, value, key) => {
     const mockMutateAsync = vi.fn().mockResolvedValue({});
     mockUseSetSystemSetting.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
 
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
 
-    const okInput = screen.getByLabelText('Seuil OK (%)');
-    await user.clear(okInput);
-    await user.type(okInput, '1.5');
-    // Each SettingField wraps its own <label>/<input>/<button> in one flex div —
-    // find the "Enregistrer" button that's a sibling of this specific input.
-    const saveBtn = screen.getAllByText('Enregistrer').find((b) => b.closest('div')?.contains(okInput))!;
+    const input = screen.getByLabelText(fieldLabel);
+    await user.clear(input);
+    await user.type(input, value);
+    // Each SettingField wraps its own <label>/<input>/<button> in one div: take this input's button.
+    const saveBtn = screen.getAllByText('Enregistrer').find((b) => b.closest('div')?.contains(input))!;
     await user.click(saveBtn);
 
-    expect(mockMutateAsync).toHaveBeenCalledWith({ key: 'rebalancing.tolerance_ok_pct', value: '1.5' });
-  }, 10000);
-
-  it('saving the warning threshold calls mutateAsync with the correct key', async () => {
-    const mockMutateAsync = vi.fn().mockResolvedValue({});
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
-
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-
-    const warningInput = screen.getByLabelText('Seuil alerte (%)');
-    await user.clear(warningInput);
-    await user.type(warningInput, '3');
-    const saveBtn = screen.getAllByText('Enregistrer').find((b) => b.closest('div')?.contains(warningInput))!;
-    await user.click(saveBtn);
-
-    expect(mockMutateAsync).toHaveBeenCalledWith({ key: 'rebalancing.tolerance_warning_pct', value: '3' });
+    expect(mockMutateAsync).toHaveBeenCalledWith({ key, value });
   }, 10000);
 });

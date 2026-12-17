@@ -13,6 +13,7 @@ asyncpg.connect is mocked purely to cover main()'s own connect/close lifecycle a
 """
 
 import json
+import logging
 import uuid
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -323,15 +324,20 @@ async def test_check_github_update_schedule_handler_calls_the_real_core():
 
 
 @pytest.mark.asyncio
-async def test_check_github_update_schedule_handler_logs_and_swallows_errors():
+async def test_check_github_update_schedule_handler_logs_and_swallows_errors(caplog):
     """A failed check must never crash the scheduler tick — logged and swallowed, unlike the
     tasks above whose failures are recorded in job_runs instead (not applicable here)."""
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
     key = next(k for k in pgq.sm.registry if k.entrypoint == "check_github_update")
     with patch("app.tasks.pgq_app.run_github_update_check",
-               new_callable=AsyncMock, side_effect=RuntimeError("boom")):
+               new_callable=AsyncMock, side_effect=RuntimeError("boom")) as check, \
+         caplog.at_level(logging.ERROR, logger="app.tasks.pgq_app"):
         await pgq.sm.registry[key].parameters.func(MagicMock())  # must not raise
+    check.assert_awaited_once()
+    (record,) = [r for r in caplog.records if r.name == "app.tasks.pgq_app"]
+    assert record.getMessage() == "pgq task failed: check_github_update"
+    assert str(record.exc_info[1]) == "boom"
 
 
 @pytest.mark.asyncio

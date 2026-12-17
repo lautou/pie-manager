@@ -102,7 +102,7 @@ async def test_fetch_yahoo_chart_exception_on_every_retry():
     with patch("app.tasks.yahoo_fetch.asyncio.sleep", new_callable=AsyncMock):
         ticker, result, error = await fetch_yahoo_chart(client, "CRASH.PA")
     assert result is None
-    assert error and len(error) > 0
+    assert error == "network down"
 
 
 @pytest.mark.asyncio
@@ -266,4 +266,4 @@ async def test_fetch_quote_summary_module_exception():
         client, "crumb", "CRASH", "someModule", _parse_ok, "empty",
     )
     assert parsed is None
-    assert error is not None
+    assert error == "timeout"

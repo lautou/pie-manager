@@ -20,25 +20,32 @@ from unittest.mock import AsyncMock, patch
 from app.main import app, lifespan
 
 
+# Every startup job, in the order lifespan enqueues them (spelled out, not read from
+# app.main.STARTUP_JOBS, so a job dropped from there fails these tests).
+STARTUP_JOBS = [
+    "fill_missing_snapshots",
+    "refresh_prices_live",
+    "refresh_etf_holdings",
+    "refresh_macro_indicators",
+    "refresh_country_performance",
+    "refresh_sector_performance",
+    "refresh_equity_premium",
+    "refresh_bond_performance",
+]
+
+
 class _FakeQueries:
-    """Stand-in for pgqueuer.Queries — enqueue() can be made to count calls or raise per
-    entrypoint name."""
+    """Stand-in for pgqueuer.Queries: records every enqueue() call as (entrypoint, payload),
+    and raises for the entrypoints listed in `failing`."""
 
     def __init__(self):
-        self._counters: dict[str, dict] = {}
-        self._raises: dict[str, type] = {}
-
-    def configure(self, entrypoint: str, raise_exc=None, counter=None):
-        if counter is not None:
-            self._counters[entrypoint] = counter
-        if raise_exc is not None:
-            self._raises[entrypoint] = raise_exc
+        self.calls: list[tuple[str, bytes | None]] = []
+        self.failing: set[str] = set()
 
     async def enqueue(self, entrypoint, payload=None, priority=0):
-        if entrypoint in self._counters:
-            self._counters[entrypoint]["n"] += 1
-        if entrypoint in self._raises:
-            raise self._raises[entrypoint]("job queue unavailable")
+        self.calls.append((entrypoint, payload))
+        if entrypoint in self.failing:
+            raise ConnectionError("job queue unavailable")
         return [1]
 
 
@@ -50,8 +57,7 @@ def fake_queries():
 @pytest.fixture(autouse=True)
 def _patch_startup_tasks(fake_queries):
     """Patch PgQueuer's pool init/close + get_pgq_queries with a fake Queries, for every test
-    in this file — so `async with lifespan(app)` never opens a real asyncpg connection.
-    Individual tests configure specific entrypoints on top of this baseline."""
+    in this file — so `async with lifespan(app)` never opens a real asyncpg connection."""
     with patch("app.core.pgq.init_pgq_pool", new_callable=AsyncMock), \
          patch("app.core.pgq.close_pgq_pool", new_callable=AsyncMock), \
          patch("app.core.pgq.get_pgq_queries", return_value=fake_queries):
@@ -59,233 +65,27 @@ def _patch_startup_tasks(fake_queries):
 
 
 @pytest.mark.asyncio
-async def test_lifespan_startup_snap_raises(fake_queries):
-    """Exception enqueuing fill_missing_snapshots → swallowed, startup completes."""
-    fake_queries.configure("fill_missing_snapshots", raise_exc=ConnectionError)
+async def test_lifespan_enqueues_every_startup_job_once_with_a_startup_payload(fake_queries):
     async with lifespan(app):
         pass
+
+    assert fake_queries.calls == [(job, b"startup") for job in STARTUP_JOBS]
 
 
 @pytest.mark.asyncio
-async def test_lifespan_startup_snap_succeeds(fake_queries):
-    """Happy path: fill_missing_snapshots enqueued once with a startup payload."""
-    counter = {"n": 0}
-    fake_queries.configure("fill_missing_snapshots", counter=counter)
+@pytest.mark.parametrize("failing_job", STARTUP_JOBS)
+async def test_lifespan_a_failing_startup_job_blocks_neither_startup_nor_the_others(
+    fake_queries, failing_job,
+):
+    """An exception enqueuing one job is swallowed: startup completes, and every other job
+    is still enqueued once (the try/except blocks are independent)."""
+    fake_queries.failing.add(failing_job)
+    entered = False
     async with lifespan(app):
-        pass
+        entered = True
 
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_price_refresh_raises(fake_queries):
-    """Exception enqueuing refresh_prices_live → swallowed, startup completes."""
-    fake_queries.configure("refresh_prices_live", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_price_refresh_succeeds(fake_queries):
-    """Happy path: refresh_prices_live enqueued once with a startup payload."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_prices_live", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_etf_holdings_raises(fake_queries):
-    """Exception enqueuing refresh_etf_holdings → swallowed, startup completes."""
-    fake_queries.configure("refresh_etf_holdings", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_etf_holdings_succeeds(fake_queries):
-    """Happy path: refresh_etf_holdings enqueued once."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_etf_holdings", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_macro_indicators_raises(fake_queries):
-    """Exception enqueuing refresh_macro_indicators → swallowed, startup completes."""
-    fake_queries.configure("refresh_macro_indicators", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_macro_indicators_succeeds(fake_queries):
-    """Happy path: refresh_macro_indicators enqueued once."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_macro_indicators", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_country_performance_raises(fake_queries):
-    """Exception enqueuing refresh_country_performance → swallowed, startup completes."""
-    fake_queries.configure("refresh_country_performance", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_country_performance_succeeds(fake_queries):
-    """Happy path: refresh_country_performance enqueued once."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_country_performance", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_price_refresh_runs_even_if_snapshot_fails(fake_queries):
-    """A failure enqueuing fill_missing_snapshots must not prevent refresh_prices_live
-    from also being triggered — the two try/except blocks are independent."""
-    counter = {"n": 0}
-    fake_queries.configure("fill_missing_snapshots", raise_exc=ConnectionError)
-    fake_queries.configure("refresh_prices_live", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_snapshot_runs_even_if_price_refresh_fails(fake_queries):
-    """A failure enqueuing refresh_prices_live must not prevent fill_missing_snapshots
-    from also being triggered — the two try/except blocks are independent."""
-    counter = {"n": 0}
-    fake_queries.configure("fill_missing_snapshots", counter=counter)
-    fake_queries.configure("refresh_prices_live", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_country_performance_runs_even_if_macro_indicators_fails(fake_queries):
-    """A failure enqueuing refresh_macro_indicators must not prevent
-    refresh_country_performance from also being triggered."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_macro_indicators", raise_exc=ConnectionError)
-    fake_queries.configure("refresh_country_performance", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_sector_performance_raises(fake_queries):
-    """Exception enqueuing refresh_sector_performance → swallowed, startup completes."""
-    fake_queries.configure("refresh_sector_performance", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_sector_performance_succeeds(fake_queries):
-    """Happy path: refresh_sector_performance enqueued once."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_sector_performance", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_sector_performance_runs_even_if_country_performance_fails(fake_queries):
-    """A failure enqueuing refresh_country_performance must not prevent
-    refresh_sector_performance from also being triggered."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_country_performance", raise_exc=ConnectionError)
-    fake_queries.configure("refresh_sector_performance", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_equity_premium_raises(fake_queries):
-    """Exception enqueuing refresh_equity_premium → swallowed, startup completes."""
-    fake_queries.configure("refresh_equity_premium", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_equity_premium_succeeds(fake_queries):
-    """Happy path: refresh_equity_premium enqueued once."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_equity_premium", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_equity_premium_runs_even_if_sector_performance_fails(fake_queries):
-    """A failure enqueuing refresh_sector_performance must not prevent
-    refresh_equity_premium from also being triggered."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_sector_performance", raise_exc=ConnectionError)
-    fake_queries.configure("refresh_equity_premium", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_bond_performance_raises(fake_queries):
-    """Exception enqueuing refresh_bond_performance → swallowed, startup completes."""
-    fake_queries.configure("refresh_bond_performance", raise_exc=ConnectionError)
-    async with lifespan(app):
-        pass
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_bond_performance_succeeds(fake_queries):
-    """Happy path: refresh_bond_performance enqueued once."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_bond_performance", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
-
-
-@pytest.mark.asyncio
-async def test_lifespan_startup_bond_performance_runs_even_if_equity_premium_fails(fake_queries):
-    """A failure enqueuing refresh_equity_premium must not prevent
-    refresh_bond_performance from also being triggered."""
-    counter = {"n": 0}
-    fake_queries.configure("refresh_equity_premium", raise_exc=ConnectionError)
-    fake_queries.configure("refresh_bond_performance", counter=counter)
-    async with lifespan(app):
-        pass
-
-    assert counter["n"] == 1
+    assert entered
+    assert fake_queries.calls == [(job, b"startup") for job in STARTUP_JOBS]
 
 
 @pytest.mark.asyncio

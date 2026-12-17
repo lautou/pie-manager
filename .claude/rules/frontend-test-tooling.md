@@ -131,7 +131,7 @@ re-render loop — see the root `CLAUDE.md`'s "React pattern to avoid — setSta
 unmodified new array ref" section for the root cause and fix (commit 8ca41c2). Result: fast, clean exit.
 
 ### What does NOT work (do not retry)
-- `vi.useFakeTimers()` in DashboardPage.test.tsx → breaks tests using `userEvent` (which requires real timers)
+- `vi.useFakeTimers()` in the `DashboardPage*.test.tsx` files → breaks tests using `userEvent` (which requires real timers)
 - Brute-force timer clearing (loop 0→max via `window.setTimeout()`) → OOM: jsdom accumulates millions of IDs, loop allocates 8GB+
 - `pool: 'threads'` or `pool: 'vmThreads'` → same behavior, generic "forks worker" message
 - `teardownTimeout: 5000` → applies to `afterAll/afterEach` hooks, not worker process timeout

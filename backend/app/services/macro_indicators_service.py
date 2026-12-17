@@ -77,6 +77,12 @@ _region_crud = make_code_keyed_crud(
 )
 
 
+
+async def get_region(db: AsyncSession, code: str) -> Optional[MacroRegion]:
+    """The region with this code, or None."""
+    return await db.get(MacroRegion, code)
+
+
 async def list_regions(db: AsyncSession) -> list[MacroRegion]:
     return await _region_crud.list(db)
 

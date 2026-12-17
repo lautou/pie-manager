@@ -1,40 +1,25 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
 
 from app.core.database import get_db
 from app.models import Product
-from app.models.transaction import Transaction
-from app.api.deps import get_or_404, ensure_unreferenced
-from app.core.errors import error_detail
+from app.services import product_service
+from app.services.product_service import ProductCreate, ProductUpdate
+from app.core.errors import api_error
 
 router = APIRouter(tags=["products"])
 
 
-class ProductCreate(BaseModel):
-    ticker: str
-    name: str
-    category: Optional[str] = None
-    instrument_type: Optional[str] = None
-    fee_type: Optional[str] = None
-    currency: Optional[str] = None
-    isin: Optional[str] = None
-    notes: Optional[str] = None
-
-
-class ProductUpdate(BaseModel):
-    name: Optional[str] = None
-    category: Optional[str] = None
-    instrument_type: Optional[str] = None
-    fee_type: Optional[str] = None
-    currency: Optional[str] = None
-    isin: Optional[str] = None
-    notes: Optional[str] = None
-    is_ttf_eligible: Optional[bool] = None
+async def _get_product_or_404(db: AsyncSession, ticker: str) -> Product:
+    product = await product_service.get_product(db, ticker)
+    if product is None:
+        raise api_error(404, "product.not_found", "Product not found")
+    return product
 
 
 class ProductOut(BaseModel):
@@ -56,18 +41,18 @@ async def list_products(
     category: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(Product)
-    if category:
-        stmt = stmt.where(Product.category == category)
-    result = await db.execute(stmt)
-    return result.scalars().all()
+    return await product_service.list_products(db, category)
 
 
 @router.post("/", response_model=ProductOut, status_code=201)
 async def create_product(body: ProductCreate, db: AsyncSession = Depends(get_db)):
-    product = Product(**body.model_dump())
-    db.add(product)
-    await db.commit()
+    product = product_service.create_product(db, body)
+    try:
+        await db.commit()
+    except IntegrityError:
+        # The ticker is the primary key: a second product with it fails at commit.
+        await db.rollback()
+        raise api_error(409, "product.ticker_exists", "A product with ticker {ticker} already exists", ticker=body.ticker)
     await db.refresh(product)
     return product
 
@@ -76,9 +61,8 @@ async def create_product(body: ProductCreate, db: AsyncSession = Depends(get_db)
 async def update_product(
     ticker: str, body: ProductUpdate, db: AsyncSession = Depends(get_db)
 ):
-    product = await get_or_404(db, Product.ticker, ticker, "product.not_found", "Product not found")
-    for field, value in body.model_dump(exclude_unset=True).items():
-        setattr(product, field, value)
+    product = await _get_product_or_404(db, ticker)
+    product_service.update_product(product, body)
     await db.commit()
     await db.refresh(product)
     return product
@@ -86,12 +70,6 @@ async def update_product(
 
 @router.delete("/{ticker}", status_code=204)
 async def delete_product(ticker: str, db: AsyncSession = Depends(get_db)):
-    product = await get_or_404(db, Product.ticker, ticker, "product.not_found", "Product not found")
-    await ensure_unreferenced(
-        db, Transaction.ticker, ticker,
-        lambda n: error_detail(
-            "product.in_use", "This product is used in {count} transaction(s) and cannot be deleted.", count=n,
-        ),
-    )
-    await db.delete(product)
+    product = await _get_product_or_404(db, ticker)
+    await product_service.delete_product(db, product)
     await db.commit()

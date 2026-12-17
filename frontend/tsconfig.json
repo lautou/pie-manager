@@ -18,7 +18,6 @@
   },
   "include": ["src", "tests"],
   "exclude": [
-    "tests/utils/coverage-ignore-reporter.ts",
     "tests/utils/force-exit-reporter.ts",
     "tests/utils/global-setup.ts"
   ],

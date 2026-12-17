@@ -9,11 +9,8 @@ import {
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { usePoolAllocation } from '../api/queries';
 import { formatEUR, formatPct1 } from '../utils/format';
-
-const DONUT_COLORS = [
-  '#0066CC', '#F0AB00', '#3E8635', '#8A8D90', '#C9190B',
-  '#009596', '#6753AC', '#EC7A08', '#4CB140', '#003737', '#B8860B',
-];
+import { DONUT_COLORS } from '../theme/chartPalette';
+import './charts.css';
 
 interface PoolAllocationSectionProps {
   portfolioId: number | string;
@@ -35,13 +32,13 @@ export default function PoolAllocationSection({ portfolioId, poolId }: PoolAlloc
   }));
 
   return (
-    <div style={{ marginTop: '1rem' }}>
+    <div className="chart-pool-alloc">
       <Tabs
         activeKey={activeTab}
         onSelect={(_evt, key) => setActiveTab(key as 'sector' | 'company')}
       >
         <Tab eventKey="sector" title={<TabTitleText>{t('holdings.allocationBySector')}</TabTitleText>}>
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '1rem 0' }}>
+          <div className="chart-donut-row">
             <ChartDonut
               data={sectorDonutData}
               colorScale={DONUT_COLORS}
@@ -81,7 +78,7 @@ export default function PoolAllocationSection({ portfolioId, poolId }: PoolAlloc
               ))}
               {data.unclassified_eur > 0 && (
                 <Tr>
-                  <Td style={{ color: 'var(--pf-t--global--text--color--subtle)', fontStyle: 'italic' }}>
+                  <Td className="chart-unclassified-cell">
                     {t('holdings.allocationUnclassified')}
                   </Td>
                   <Td>{formatEUR(data.unclassified_eur)}</Td>

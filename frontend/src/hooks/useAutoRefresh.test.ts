@@ -107,14 +107,23 @@ describe('useAutoRefresh', () => {
 
     // Cross midnight: advance to May 11 00:01
     vi.setSystemTime(new Date(2026, 4, 11, 0, 1, 0));
-    // The midnight-check interval fires every 60 s; tick it
-    vi.advanceTimersByTime(60_000);
+    // The midnight-check interval fires every 60 s: 30 s more reaches its first tick
+    vi.advanceTimersByTime(30_000);
 
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
     expect(apiClient.post).toHaveBeenCalledWith('/api/admin/fill-missing-snapshots');
+    expect(qc.invalidateQueries).not.toHaveBeenCalled();
 
-    // After the 10-second delay, data is also refreshed
+    // After the 10-second delay, every live key is refreshed once
     vi.advanceTimersByTime(10_001);
-    expect(qc.invalidateQueries).toHaveBeenCalled();
+    expect(qc.invalidateQueries).toHaveBeenCalledTimes(REFRESH_KEYS.length);
+    for (const key of REFRESH_KEYS) {
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: key });
+    }
+
+    // The next minute's check sees the same day: no second fill
+    vi.advanceTimersByTime(60_000);
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
   });
 
   it('silently swallows a rejected fill-missing-snapshots request during the midnight check', async () => {
@@ -136,8 +145,10 @@ describe('useAutoRefresh', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    // Just verify no unhandled rejection occurred and post was called
+    // The rejection is swallowed (an unhandled one would fail the run) and the refresh still follows
     expect(apiClient.post).toHaveBeenCalledWith('/api/admin/fill-missing-snapshots');
+    vi.advanceTimersByTime(10_001);
+    expect(qc.invalidateQueries).toHaveBeenCalledTimes(REFRESH_KEYS.length);
   });
 
   it('refreshes everything a price sync changes', () => {
@@ -147,9 +158,8 @@ describe('useAutoRefresh', () => {
     ]);
   });
 
-  it('exports REFRESH_INTERVAL_MS as a positive number', () => {
-    expect(typeof REFRESH_INTERVAL_MS).toBe('number');
-    expect(REFRESH_INTERVAL_MS).toBeGreaterThan(0);
+  it('refreshes every 15 minutes', () => {
+    expect(REFRESH_INTERVAL_MS).toBe(15 * 60 * 1000);
   });
 
   // -------------------------------------------------------------------------

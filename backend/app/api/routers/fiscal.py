@@ -12,15 +12,13 @@ from __future__ import annotations
 from datetime import date
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.fiscal import FiscalCarryForward
-from app.api.deps import get_or_404
+from app.services import fiscal_service
 from app.core.errors import api_error
-from app.services.fiscal_service import compute_current_year_pv
 
 router = APIRouter(tags=["fiscal"])
 
@@ -48,17 +46,19 @@ class CarryForwardOut(BaseModel):
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
+async def _get_entry_or_404(db: AsyncSession, entry_id: int) -> FiscalCarryForward:
+    entry = await fiscal_service.get_carry_forward(db, entry_id)
+    if entry is None:
+        raise api_error(404, "fiscal.entry_not_found", "Entry not found.")
+    return entry
+
+
 @router.get("/carry-forward/", response_model=list[CarryForwardOut])
 async def list_carry_forwards(
     portfolio_id: int,
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(FiscalCarryForward)
-        .where(FiscalCarryForward.portfolio_id == portfolio_id)
-        .order_by(FiscalCarryForward.tax_year.desc())
-    )
-    return result.scalars().all()
+    return await fiscal_service.list_carry_forwards(db, portfolio_id)
 
 
 @router.post("/carry-forward/", response_model=CarryForwardOut, status_code=201)
@@ -66,12 +66,7 @@ async def create_carry_forward(
     body: CarryForwardCreate,
     db: AsyncSession = Depends(get_db),
 ):
-    entry = FiscalCarryForward(
-        portfolio_id=body.portfolio_id,
-        tax_year=body.tax_year,
-        amount_eur=body.amount_eur,
-    )
-    db.add(entry)
+    entry = fiscal_service.create_carry_forward(db, body.portfolio_id, body.tax_year, body.amount_eur)
     try:
         await db.commit()
         await db.refresh(entry)
@@ -90,8 +85,8 @@ async def update_carry_forward(
     body: CarryForwardUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    entry = await get_or_404(db, FiscalCarryForward.id, entry_id, "fiscal.entry_not_found", "Entry not found.")
-    entry.amount_eur = body.amount_eur
+    entry = await _get_entry_or_404(db, entry_id)
+    fiscal_service.update_carry_forward(entry, body.amount_eur)
     await db.commit()
     await db.refresh(entry)
     return entry
@@ -102,8 +97,8 @@ async def delete_carry_forward(
     entry_id: int,
     db: AsyncSession = Depends(get_db),
 ):
-    entry = await get_or_404(db, FiscalCarryForward.id, entry_id, "fiscal.entry_not_found", "Entry not found.")
-    await db.delete(entry)
+    entry = await _get_entry_or_404(db, entry_id)
+    await fiscal_service.delete_carry_forward(db, entry)
     await db.commit()
 
 
@@ -154,4 +149,4 @@ async def get_current_year_pv(
 ):
     """Realized net PV of the tax year from CTO accounts only (excl. forex tickers), plus the
     held CTO positions at an unrealized loss right now (year-end loss-harvesting candidates)."""
-    return await compute_current_year_pv(db, portfolio_id, year)
+    return await fiscal_service.compute_current_year_pv(db, portfolio_id, year)

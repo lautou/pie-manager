@@ -214,11 +214,8 @@ def test_full_liquidation_last_point_zero():
 def test_output_contains_date_and_index_keys():
     series = [(d("2024-06-01"), 5_000.0), (d("2024-06-02"), 5_250.0)]
     result = compute_twrr(series, {})
-    for point in result:
-        assert "date" in point
-        assert "index" in point
-        assert isinstance(point["date"], str)
-        assert isinstance(point["index"], float)
+    assert result == [{"date": "2024-06-01", "index": 100.0}, {"date": "2024-06-02", "index": 105.0}]
+    assert all(isinstance(point["index"], float) for point in result)
 
 
 def test_dates_are_iso_format():
@@ -239,7 +236,7 @@ def test_dividend_excluded_from_flows_does_not_distort_index():
 
     This test verifies compute_twrr directly: with a 0 flow on a dividend day
     the index correctly tracks the pool value change. The SQL exclusion is tested
-    implicitly by the integration tests in test_snapshots_router.py.
+    implicitly by the integration tests in test_snapshots_twrr.py.
     """
     # Pool value goes from 10k to 10.5k (+5%) on the dividend day.
     # No flow → TWRR correctly shows +5%.
@@ -326,3 +323,30 @@ def test_weekend_outflow_remapped_to_next_trading_day():
     flows_wrong = {d("2026-02-16"): 11_799.0}
     result_wrong = compute_twrr(series, flows_wrong)
     assert result_wrong[1]["index"] < 80.0  # would show ~70
+
+
+# ---------------------------------------------------------------------------
+# _accumulate_pool_flows (pure step of fetch_pool_twrr_data)
+# ---------------------------------------------------------------------------
+
+def test_accumulate_pool_flows_signs_and_strategies():
+    from types import SimpleNamespace
+    from app.services.twrr_service import _accumulate_pool_flows
+
+    def row(pool_id, day, net_tx, strategy, itype):
+        return SimpleNamespace(pool_id=pool_id, date=d(day), net_tx=net_tx, strategy=strategy, instrument_type=itype)
+
+    pool_flows, off, deff = _accumulate_pool_flows([
+        row(1, "2024-01-02", -100.0, "Offensive", "ETF"),    # buy: inflow +100
+        row(1, "2024-01-02", None, "Offensive", "Action"),    # NULL amount counts as 0
+        row(2, "2024-01-02", 30.0, "Defensive", "Cash"),      # forex: sign kept
+        row(2, "2024-01-03", 50.0, "Other", "ETF"),           # sell: outflow, non-Offensive = Defensive
+    ])
+    assert pool_flows == {1: {d("2024-01-02"): 100.0}, 2: {d("2024-01-02"): 30.0, d("2024-01-03"): -50.0}}
+    assert off == {d("2024-01-02"): 100.0}
+    assert deff == {d("2024-01-02"): 30.0, d("2024-01-03"): -50.0}
+
+
+def test_accumulate_pool_flows_empty():
+    from app.services.twrr_service import _accumulate_pool_flows
+    assert _accumulate_pool_flows([]) == ({}, {}, {})

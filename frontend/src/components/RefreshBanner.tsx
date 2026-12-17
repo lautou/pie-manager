@@ -3,6 +3,7 @@ import { useIsFetching } from '@tanstack/react-query';
 import { Spinner } from '@patternfly/react-core';
 import { useTranslation } from 'react-i18next';
 import { qk } from '../api/queryKeys';
+import './common.css';
 
 // Background polling queries that run silently on their own interval —
 // they should not trigger the visible refresh banner.
@@ -19,14 +20,7 @@ export default function RefreshBanner() {
   if (!isFetching) return null;
 
   return (
-    <div style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 9999,
-      backgroundColor: 'var(--pf-t--global--color--nonstatus--blue--100)',
-      borderBottom: '2px solid var(--pf-t--global--color--nonstatus--blue--300)',
-      padding: '4px 16px',
-      display: 'flex', alignItems: 'center', gap: '8px',
-      fontSize: '0.8rem', color: 'var(--pf-t--global--text--color--nonstatus--on-blue--default)',
-    }}>
+    <div className="cmn-refresh-banner">
       <Spinner size="sm" />
       {t('refreshBanner.newDataAvailable')}
     </div>

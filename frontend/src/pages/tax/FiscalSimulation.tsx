@@ -9,11 +9,11 @@ import LossHarvestingSection from './LossHarvestingSection';
 import LossHarvestingPlanSection from './LossHarvestingPlanSection';
 import RealizedDisposalsDetail from './RealizedDisposalsDetail';
 import { currentYear, summarizeDisposals } from './tax.utils';
-
-const LINE_STYLE: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', maxWidth: 420 };
+import { ui } from '../../theme/uiColors';
+import './tax.css';
 
 const signed = (amount: number) => `${amount >= 0 ? '+' : ''}${formatEUR(amount)}`;
-const signColor = (amount: number) => (amount >= 0 ? '#137333' : '#c00');
+const signColor = (amount: number) => (amount >= 0 ? ui.text.success : ui.text.danger);
 
 /** Current-year simulation: loss backlog + net realized gains (CTO), and what to do about it. */
 export default function FiscalSimulation({
@@ -39,57 +39,46 @@ export default function FiscalSimulation({
   const brokersById = new Map(brokers.map((b) => [b.id, b]));
 
   return (
-    <div
-      style={{
-        marginTop: '1.5rem',
-        padding: '1rem',
-        background: '#f0f7ff',
-        borderRadius: 6,
-        border: '1px solid #b3d4ff',
-      }}
-    >
-      <Title headingLevel="h2" size="md" style={{ marginBottom: '0.75rem' }}>
+    <div className="tax-simulation">
+      <Title headingLevel="h2" size="md" className="tax-simulation-title">
         {t('taxation.fiscalSimulation', { year: currentYear() })}
       </Title>
-      <div style={{ display: 'grid', gap: '0.4rem', fontSize: '0.95rem' }}>
-        <div style={LINE_STYLE}>
+      <div className="tax-simulation-lines">
+        <div className="tax-line">
           <span>{t('taxation.activeDeclaredTotal')}</span>
-          <strong style={{ color: '#c00' }}>{formatEUR(totalRemaining)}</strong>
+          <strong className="tax-danger">{formatEUR(totalRemaining)}</strong>
         </div>
-        <div style={LINE_STYLE}>
+        <div className="tax-line">
           <span>{t('taxation.netRealizedGains', { year: currentYear() })}</span>
           <strong style={{ color: signColor(pvNetCurrentYear) }}>
             {signed(pvNetCurrentYear)}
           </strong>
         </div>
         {pvDetails.length > 0 && (
-          <div style={{ ...LINE_STYLE, fontSize: '0.82rem', color: '#6A6E73' }}>
+          <div className="tax-line tax-line--gross">
             <span>
               {t('taxation.grossGains')}:{' '}
-              <strong style={{ color: '#137333' }}>+{formatEUR(grossGains)}</strong>
+              <strong className="tax-success">+{formatEUR(grossGains)}</strong>
             </span>
             <span>
               {t('taxation.grossLosses')}:{' '}
-              <strong style={{ color: '#c00' }}>{formatEUR(grossLosses)}</strong>
+              <strong className="tax-danger">{formatEUR(grossLosses)}</strong>
             </span>
           </div>
         )}
-        <div style={{
-          ...LINE_STYLE,
-          borderTop: '1px solid #b3d4ff', paddingTop: '0.4rem', marginTop: '0.2rem',
-        }}>
+        <div className="tax-line tax-line--stock">
           <strong>{t('taxation.remainingLossStock')}</strong>
-          <strong style={{ color: signColor(stockAjuste), fontSize: '1.05rem' }}>
+          <strong className="tax-stock-amount" style={{ color: signColor(stockAjuste) }}>
             {signed(stockAjuste)}
           </strong>
         </div>
       </div>
       {stockAjuste >= 0 ? (
-        <div style={{ marginTop: '0.75rem', padding: '0.5rem', background: '#fff3cd', borderRadius: 4, fontSize: '0.85rem', color: '#856404' }}>
+        <div className="tax-alert tax-alert--taxable">
           {t('taxation.taxableGainsAlert', { amount: formatEUR(stockAjuste), year: currentYear() })}
         </div>
       ) : (
-        <div style={{ marginTop: '0.75rem', padding: '0.5rem', background: '#d4edda', borderRadius: 4, fontSize: '0.85rem', color: '#155724' }}>
+        <div className="tax-alert tax-alert--loss-stock">
           {t('taxation.lossStockAvailableAlert', { amount: formatEUR(Math.abs(stockAjuste)), year: currentYear() })}
         </div>
       )}

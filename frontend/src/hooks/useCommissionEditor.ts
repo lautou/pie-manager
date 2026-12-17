@@ -8,6 +8,7 @@ import { useUpdateAllowedTickers, useUpdateCommissionSchedule, useUpdateFXCommis
 import type { CommissionTier, Product } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
 import i18n from '../i18n';
+import { compareText } from '../utils/compare';
 
 export type CommissionEditMode = 'commission' | 'tickers' | 'fx';
 
@@ -35,11 +36,11 @@ export function useCommissionEditor(allProducts: Product[]) {
   const tickersAvailable = allProducts
     .filter(p => !selectedTickers.includes(p.ticker))
     .filter(p => !tickerFilterLeft || p.ticker.includes(tickerFilterLeft.toUpperCase()) || p.name.toLowerCase().includes(tickerFilterLeft.toLowerCase()))
-    .sort((a, b) => a.ticker.localeCompare(b.ticker));
+    .sort((a, b) => compareText(a.ticker, b.ticker));
   const tickersAllowed = allProducts
     .filter(p => selectedTickers.includes(p.ticker))
     .filter(p => !tickerFilterRight || p.ticker.includes(tickerFilterRight.toUpperCase()) || p.name.toLowerCase().includes(tickerFilterRight.toLowerCase()))
-    .sort((a, b) => a.ticker.localeCompare(b.ticker));
+    .sort((a, b) => compareText(a.ticker, b.ticker));
   const tickersUnknown = selectedTickers.filter(t => !allProducts.find(p => p.ticker === t));
   const addTicker = (t: string) => setSelectedTickers(s => [...s, t]);
   const removeTicker = (t: string) => setSelectedTickers(s => s.filter(x => x !== t));
@@ -63,19 +64,18 @@ export function useCommissionEditor(allProducts: Product[]) {
   };
 
   const handleSave = async () => {
-    /* v8 ignore next -- @preserve */
-    if (editingId === null) return;
+    // Its Save button only renders in the row being edited (CommissionManager shows the editor
+    // for editingId === acc.id), so editingId is set here.
+    const id = editingId!;
     setError(''); setSaving(true);
     try {
       if (editMode === 'commission') {
-        await putCommissionSchedule(editingId, tiersToSchedule(tiers));
+        await putCommissionSchedule(id, tiersToSchedule(tiers));
       } else if (editMode === 'tickers') {
-        await putAllowedTickers(editingId, selectedTickers.length ? selectedTickers : null);
+        await putAllowedTickers(id, selectedTickers.length ? selectedTickers : null);
       } else {
-        /* v8 ignore next -- @preserve */
         const monthly = fxMonthlyFree.trim() === '' ? null : parseFloat(fxMonthlyFree);
-        /* v8 ignore next -- @preserve */
-        await putFXCommission(editingId, { monthly_free_eur: monthly, above_monthly_rate: parseFloat(fxAboveRate) || 0, weekend_rate: fxWeekendRate.trim() === '' ? null : parseFloat(fxWeekendRate) });
+        await putFXCommission(id, { monthly_free_eur: monthly, above_monthly_rate: parseFloat(fxAboveRate) || 0, weekend_rate: fxWeekendRate.trim() === '' ? null : parseFloat(fxWeekendRate) });
       }
       setEditingId(null);
     } catch (e) {

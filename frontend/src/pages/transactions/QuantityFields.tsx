@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, FormGroup } from '@patternfly/react-core';
 import { parseNumericInput } from '../../utils/numericInput';
 import type { TransactionFormApi } from './types';
+import './transactions.css';
 
 type FeeModeToggleProps = Pick<TransactionFormApi, 'setField' | 'flatFee' | 'setFlatFee'>;
 
@@ -10,8 +11,8 @@ type FeeModeToggleProps = Pick<TransactionFormApi, 'setField' | 'flatFee' | 'set
 export function FeeModeToggle({ setField, flatFee, setFlatFee }: FeeModeToggleProps) {
   const { t } = useTranslation();
   return (
-    <FormGroup fieldId="tx-frais-mode" style={{ marginBottom: '0.75rem' }}>
-      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+    <FormGroup fieldId="tx-frais-mode" className="tx-mb-075">
+      <div className="tx-toggle-row">
         <Button
           variant={flatFee ? 'primary' : 'tertiary'}
           size="sm"
@@ -26,7 +27,7 @@ export function FeeModeToggle({ setField, flatFee, setFlatFee }: FeeModeTogglePr
         >
           {t('transactions.perUnit')}
         </Button>
-        <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>
+        <span className="tx-hint">
           {flatFee
             ? t('transactions.flatFeeDesc')
             : t('transactions.perUnitDesc')}
@@ -46,13 +47,12 @@ export function QuantityField({ form, setField, direction, setDirection, isCashD
       label={t('transactions.fields.quantity')}
       isRequired
       fieldId="tx-quantity"
-      style={{ marginBottom: '1rem' }}
+      className="tx-mb-1"
     >
       {
-        /* v8 ignore next 28 -- @preserve */
         form.type === 'Actif' && isCashDirectDeposit ? (
         <>
-          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
+          <div className="tx-button-group tx-mb-05">
             <Button
               variant={direction === 'deposit' ? 'primary' : 'control'}
               size="sm"
@@ -76,13 +76,13 @@ export function QuantityField({ form, setField, direction, setDirection, isCashD
             value={Math.abs(form.quantity)}
             onFocus={(e) => e.target.select()}
             onChange={(e) => setField('quantity', Math.abs(parseNumericInput(e.target.value)))}
-            style={{ width: '160px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
+            className="tx-input tx-input--160"
           />
         </>
       ) : (
         <>
           {form.type !== 'Actif' && (
-            <div style={{ fontSize: '0.8rem', color: '#6A6E73', marginBottom: '0.25rem' }}>
+            <div className="tx-hint tx-mb-025">
               {form.type === 'Frais'
                 ? t('transactions.quantityNoteFrais')
                 : t('transactions.quantityNoteRevenu')}
@@ -96,7 +96,7 @@ export function QuantityField({ form, setField, direction, setDirection, isCashD
             value={Math.abs(form.quantity)}
             onFocus={(e) => e.target.select()}
             onChange={(e) => setField('quantity', Math.abs(parseNumericInput(e.target.value)))}
-            style={{ width: '160px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
+            className="tx-input tx-input--160"
           />
         </>
       )}
@@ -114,7 +114,7 @@ export function UnitPriceField({ form, setField, flatFee, isCash }: UnitPriceFie
       label={form.type === 'Frais' && flatFee ? t('common.total') : t('transactions.fields.unitPrice')}
       isRequired
       fieldId="tx-unit-price"
-      style={{ marginBottom: '1rem' }}
+      className="tx-mb-1"
     >
       <input
         id="tx-unit-price"
@@ -128,7 +128,7 @@ export function UnitPriceField({ form, setField, flatFee, isCash }: UnitPriceFie
           if (!isCash)
             setField('unit_price', parseNumericInput(e.target.value));
         }}
-        style={{ width: '140px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
+        className="tx-input tx-input--140"
       />
     </FormGroup>
   );

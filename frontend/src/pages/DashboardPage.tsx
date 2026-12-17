@@ -24,6 +24,7 @@ import { AssetTreemapCard, StrategyDonutCard } from './dashboard/AllocationChart
 import PoolTable from './dashboard/PoolTable';
 import PoolPositionsModal from './dashboard/PoolPositionsModal';
 import TickerDetailModal from './dashboard/TickerDetailModal';
+import './dashboard/dashboard.css';
 
 export default function DashboardPage() {
   const { t } = useTranslation();
@@ -53,18 +54,17 @@ export default function DashboardPage() {
   }
 
   const activePools = dashboard.pools.filter(isActivePool);
-  /* v8 ignore next -- @preserve */
   const treemapData = buildTreemapData(activePools, holdings ?? [], dashboard.invested_eur);
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '0.5rem' }}>
+      <div className="dash-header">
         <Title headingLevel="h1" size="xl">{t('dashboard.title')}</Title>
         <SyncBadge />
       </div>
       {manuelProducts.length > 0 && <StalePriceWarning manuelProducts={manuelProducts} />}
       {dashboard.last_updated && (
-        <Content style={{ marginBottom: '1rem' }}>
+        <Content className="dash-mb-1">
           <Content component={ContentVariants.small}>
             {t('dashboard.snapshotDate', { date: dashboard.last_updated })}
           </Content>
@@ -78,7 +78,7 @@ export default function DashboardPage() {
       <CapitalGainsKpiCards isLoading={cgLoading} capitalGains={capitalGains} />
 
       {/* ── Row 2 : Donut + Treemap ── */}
-      <Grid hasGutter style={{ marginBottom: '1.5rem' }}>
+      <Grid hasGutter className="dash-row">
         <GridItem span={4}>
           <StrategyDonutCard activePools={activePools} onSelectPool={setSelectedPool} />
         </GridItem>

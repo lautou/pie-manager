@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Brokers: CRUD, the portfolios they are linked to (accounts), their cash wallets and their
+default fee products.
+
+`app/api/routers/brokers.py` keeps parameter parsing, fetch-or-404, the transaction boundary
+(commit/refresh) and the response schema; everything that reads or writes the database lives
+here. The request schemas BrokerCreate/BrokerUpdate live here too, since the create and update
+logic consume them (same reason as TransactionCreate in transaction_schemas.py)."""
+from __future__ import annotations
+
+from typing import Optional
+
+from pydantic import BaseModel, field_validator
+from pydantic_core import PydanticCustomError
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import ApiError
+from app.models import Broker, PortfolioAccount, Product, Transaction
+from app.services.cash_service import broker_wallets, check_wallets_change, ensure_cash_products
+
+
+def _currency_code(v: str) -> str:
+    code = v.strip().upper()
+    if len(code) != 3 or not code.isalpha():
+        raise PydanticCustomError("broker.invalid_currency", "'{value}' is not a 3-letter currency code", {"value": v})
+    return code
+
+
+def _currency_list(v: Optional[list[str]]) -> Optional[list[str]]:
+    """Normalizes a list of currency codes (upper case, no duplicates, order kept); an empty
+    list means none (None)."""
+    if v is None:
+        return None
+    codes = list(dict.fromkeys(_currency_code(c) for c in v))
+    return codes or None
+
+
+def _normalized_wallets(currency: str, cash_currencies: Optional[list[str]]) -> Optional[list[str]]:
+    """cash_currencies without the main currency (already a wallet), None when empty."""
+    rest = [c for c in (cash_currencies or []) if c != currency]
+    return rest or None
+
+
+class BrokerCreate(BaseModel):
+    name: str
+    currency: str = "EUR"
+    # Currencies held in cash besides the main one (issue #186)
+    cash_currencies: Optional[list[str]] = None
+    color: Optional[str] = None
+    is_cto: bool = False
+    portfolio_ids: list[int] = []
+
+    @field_validator("currency")
+    @classmethod
+    def _check_currency(cls, v: str) -> str:
+        return _currency_code(v)
+
+    @field_validator("cash_currencies")
+    @classmethod
+    def _check_cash_currencies(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        return _currency_list(v)
+
+
+class BrokerUpdate(BaseModel):
+    name: Optional[str] = None
+    currency: Optional[str] = None
+    cash_currencies: Optional[list[str]] = None
+    color: Optional[str] = None
+    is_cto: Optional[bool] = None
+
+    @field_validator("currency")
+    @classmethod
+    def _currency_not_null(cls, v: Optional[str]) -> str:
+        if v is None:
+            raise PydanticCustomError("broker.currency_required", "currency cannot be null")
+        return _currency_code(v)
+
+    @field_validator("cash_currencies")
+    @classmethod
+    def _check_cash_currencies(cls, v: Optional[list[str]]) -> Optional[list[str]]:
+        return _currency_list(v)
+
+    @field_validator("is_cto")
+    @classmethod
+    def _is_cto_not_null(cls, v: Optional[bool]) -> bool:
+        # Omitting is_cto leaves it unchanged (exclude_unset); an explicit null would
+        # hit the column's NOT NULL constraint, so reject it as a 422 instead of a 500.
+        if v is None:
+            raise PydanticCustomError("broker.is_cto_required", "is_cto cannot be null")
+        return v
+
+
+async def list_brokers(db: AsyncSession, portfolio_id: Optional[int] = None) -> list[Broker]:
+    """Every broker, or only those linked to `portfolio_id`, by id."""
+    if portfolio_id is not None:
+        stmt = (
+            select(Broker)
+            .join(PortfolioAccount, PortfolioAccount.broker_id == Broker.id)
+            .where(PortfolioAccount.portfolio_id == portfolio_id)
+            .order_by(Broker.id)
+        )
+    else:
+        stmt = select(Broker).order_by(Broker.id)
+    return list((await db.execute(stmt)).scalars().all())
+
+
+async def get_broker(db: AsyncSession, broker_id: int) -> Optional[Broker]:
+    return (await db.execute(select(Broker).where(Broker.id == broker_id))).scalar_one_or_none()
+
+
+async def broker_portfolio_ids(db: AsyncSession, broker_id: int) -> list[int]:
+    """Ids of the portfolios the broker holds an account in."""
+    rows = await db.execute(
+        select(PortfolioAccount.portfolio_id).where(PortfolioAccount.broker_id == broker_id)
+    )
+    return [r[0] for r in rows.all()]
+
+
+async def create_broker(db: AsyncSession, body: BrokerCreate) -> Broker:
+    """Creates the broker, its accounts in `body.portfolio_ids`, and the cash product of each
+    non-EUR wallet."""
+    broker = Broker(**body.model_dump(exclude={"portfolio_ids", "cash_currencies"}))
+    broker.cash_currencies = _normalized_wallets(body.currency, body.cash_currencies)
+    db.add(broker)
+    await db.flush()
+    for pid in body.portfolio_ids:
+        db.add(PortfolioAccount(portfolio_id=pid, broker_id=broker.id))
+    await ensure_cash_products(db, [c for c in broker_wallets(broker) if c != "EUR"])
+    return broker
+
+
+async def set_broker_portfolios(db: AsyncSession, broker_id: int, portfolio_ids: list[int]) -> None:
+    """Links the broker to exactly these portfolios. Only the links that change are touched:
+    unlinking a portfolio deletes its account and, by cascade, the account's cash wallets, so
+    an unchanged link must never be deleted and re-created (issue #186)."""
+    existing = await db.execute(
+        select(PortfolioAccount).where(PortfolioAccount.broker_id == broker_id)
+    )
+    wanted = set(portfolio_ids)
+    linked = set()
+    for link in existing.scalars().all():
+        linked.add(link.portfolio_id)
+        if link.portfolio_id not in wanted:
+            await db.delete(link)
+    for pid in sorted(wanted - linked):
+        db.add(PortfolioAccount(portfolio_id=pid, broker_id=broker_id))
+
+
+async def update_broker(db: AsyncSession, broker: Broker, body: BrokerUpdate) -> None:
+    """Applies the fields sent; a change of wallets (main currency or other currencies) goes
+    through cash_service.check_wallets_change first."""
+    updates = body.model_dump(exclude_unset=True)
+    if "currency" in updates or "cash_currencies" in updates:
+        currency = updates.pop("currency", broker.currency)
+        cash_currencies = _normalized_wallets(
+            currency, updates.pop("cash_currencies", broker.cash_currencies),
+        )
+        await check_wallets_change(db, broker, [currency, *(cash_currencies or [])])
+        broker.currency = currency
+        broker.cash_currencies = cash_currencies
+    for field, value in updates.items():
+        setattr(broker, field, value)
+
+
+async def delete_broker(db: AsyncSession, broker: Broker) -> None:
+    """Deletes the broker, refused (400) while transactions are still linked to it."""
+    count = (await db.execute(
+        select(func.count()).select_from(Transaction).where(Transaction.account_id == broker.id)
+    )).scalar_one()
+    if count > 0:
+        raise ApiError(
+            400, "broker.has_transactions",
+            "Cannot delete: {count} transaction(s) are linked to this broker.", count=count,
+        )
+    await db.delete(broker)
+
+
+async def set_default_fee_tickers(db: AsyncSession, broker: Broker, tickers: Optional[list[str]]) -> None:
+    """Fee products pre-filled as linked fee lines when a trade is entered on this broker
+    (issue #173). Each must be an existing fee product; an empty list is stored as None
+    (no setting, the transaction form keeps its default lines)."""
+    tickers = tickers or []
+    if tickers:
+        known = set((await db.execute(
+            select(Product.ticker).where(Product.ticker.in_(tickers), Product.category == "Frais")
+        )).scalars().all())
+        unknown = [t for t in tickers if t not in known]
+        if unknown:
+            raise ApiError(400, "broker.unknown_fee_products", "Unknown fee product(s): {tickers}", tickers=", ".join(unknown))
+    broker.default_fee_tickers = tickers or None

@@ -1,118 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for TransactionsPage
+ * Tests for TransactionsPage: loading and error states, the table, the toolbar filters, and
+ * opening the add/edit form. Shared setup: tests/utils/transactions-page-mocks.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
-import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
+import {
+  fillField,
+  formSelect,
+  frDatePickerMock,
+  mockTransactionsPage,
+  openEditForm,
+  openNewTransactionForm,
+  submitForm,
+  tableRowOf,
+  transactionsFormatOverrides,
+  transactionsPfCoreMock,
+  transactionsQueriesMock,
+  transactionsRouterMock,
+  txQueries,
+} from '../../tests/utils/transactions-page-mocks';
 
-// Mock react-router-dom
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-}));
-
-// Mock PatternFly core — override Pagination (TransactionsPage uses Page 2 / Per Page 20 buttons)
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  // Modal overridden (needs role="dialog" + footer slot)
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal" role="dialog">
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div>{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalFooter: ({ children }: any) => <div>{children}</div>,
-  Alert: ({ title, children }: any) => (
-    <div data-testid="alert" role="alert">
-      <span>{title}</span>
-      {children}
-    </div>
-  ),
-  Pagination: ({ onSetPage, onPerPageSelect }: any) => (
-    <div data-testid="pagination">
-      <button onClick={() => onSetPage(null, 2)}>Page 2</button>
-      <button onClick={() => onPerPageSelect?.(null, 20)}>Per Page 20</button>
-    </div>
-  ),
-  // Override NumberInput to pass inputProps.onFocus to the actual <input>
-  // so anonymous functions like (e) => e.currentTarget.select() can be invoked
-  NumberInput: ({ value, onMinus, onPlus, onChange, min, isDisabled, inputProps }: any) => (
-    <div>
-      <button onClick={onMinus} disabled={isDisabled}>-</button>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        onChange={onChange}
-        disabled={isDisabled}
-        onFocus={inputProps?.onFocus}
-      />
-      <button onClick={onPlus} disabled={isDisabled}>+</button>
-    </div>
-  ),
-}));
-
-// Mock PatternFly table
+vi.mock('react-router-dom', () => transactionsRouterMock);
+vi.mock('@patternfly/react-core', () => transactionsPfCoreMock);
 vi.mock('@patternfly/react-table', () => pfTableStubs);
-
-// Mock PatternFly icons
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
-
-// Mock FrDatePicker
-vi.mock('../components/FrDatePicker', () => ({
-  default: ({ value, onChange, id }: any) => (
-    <input
-      id={id}
-      type="date"
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
-}));
-
-// Mock format utils
+vi.mock('../components/FrDatePicker', () => frDatePickerMock);
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
-  localDateStr: (_offset?: number) => '2026-01-01',
-  dateToLocalStr: (_d?: Date) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatEUR3: (val: number) => `${val.toFixed(3)} €`,
-  formatQty: (val: number) => val.toString(),
-  formatNativeCurrency: (val: number) => val.toString(),
+  ...transactionsFormatOverrides,
 }));
+vi.mock('../api/queries', () => transactionsQueriesMock());
 
-// Mock API queries
-const mockUseTransactions = vi.fn();
-// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
-const mockSystemSettings: Record<string, string> = {};
-const mockUseAccounts = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseCreateTransaction = vi.fn();
-const mockUseUpdateTransaction = vi.fn();
-const mockUseDeleteTransaction = vi.fn();
-
-vi.mock('../api/queries', () => ({
-  useTransactions: (...args: any[]) => mockUseTransactions(...args),
-  // The edited transaction's fees come from the same mocked list, as the API would return them
-  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
-  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
-    ? { data: undefined, isPending: true }
-    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  useCreateTransaction: () => mockUseCreateTransaction(),
-  useUpdateTransaction: () => mockUseUpdateTransaction(),
-  useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => queryResult(undefined),
-}));
+const mockUseTransactions = txQueries.useTransactions;
 
 const mockTransaction = makeTransaction({
   date: '2024-01-15',
@@ -127,312 +51,266 @@ const mockTransaction = makeTransaction({
   total_amount_eur: -1363,
 });
 
-const mockAccount = { id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR' };
+const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
+
+const cellTexts = (row: HTMLTableRowElement) => Array.from(row.cells).map((c) => c.textContent);
+// The toolbar's two date filters (the form is closed): date from, then date to
+const toolbarDateInputs = () => Array.from(document.querySelectorAll('input[type="date"]'));
 
 import TransactionsPage from './TransactionsPage';
 
 describe('TransactionsPage', () => {
+  const setup = (transactions = [mockTransaction]) =>
+    mockTransactionsPage({ transactions, brokers: [mockAccount], products: [mockProduct] });
+
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
   });
 
-  it('shows spinner when loading', () => {
+  it('shows a spinner and no table while loading', () => {
+    setup();
     mockUseTransactions.mockReturnValue({ data: [], isLoading: true, isError: false });
     render(<TransactionsPage />);
     expect(screen.getByTestId('spinner')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('shows error alert when isError', () => {
+  it('shows the loading error alert, and no table, when the query fails', () => {
+    setup();
     mockUseTransactions.mockReturnValue({ data: [], isLoading: false, isError: true });
     render(<TransactionsPage />);
-    expect(screen.getByTestId('alert')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Erreur lors du chargement des transactions.');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
-  it('renders page title', () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
+  it('renders the page title as its heading', () => {
+    setup([]);
     render(<TransactionsPage />);
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Transactions' })).toBeInTheDocument();
   });
 
-  it('shows empty state when no transactions', () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
+  it('shows the empty state across every column, with or without the currency columns', async () => {
+    setup([]);
+    const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    expect(screen.getByText(/Aucune transaction trouvée/i)).toBeInTheDocument();
+    const emptyCell = () => screen.getByRole('cell', { name: 'Aucune transaction trouvée.' });
+    expect(emptyCell()).toHaveAttribute('colspan', '13');
+
+    await user.click(screen.getByRole('checkbox', { name: 'Colonnes devise' }));
+    expect(emptyCell()).toHaveAttribute('colspan', '10');
   });
 
-  it('renders transaction rows', () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
+  it("renders each transaction's values in its row, the quantity signed", () => {
+    setup();
     render(<TransactionsPage />);
-    expect(screen.getByText('AAPL')).toBeInTheDocument();
+    expect(cellTexts(tableRowOf('AAPL'))).toEqual([
+      '2024-01-15', 'Degiro', 'Actif', '—', 'AAPL', '-10',
+      '150', '136.000 €', '-1500', '-1363.00 €', '—', '—', 'edittrash',
+    ]);
   });
 
-  it('clicking a composable ticker in the transactions table opens the composition modal, and closing it clears the state', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
+  it('shows a fractional quantity with its decimals', () => {
+    setup([{ ...mockTransaction, quantity: 0.5, ticker: 'BTC' }]);
+    render(<TransactionsPage />);
+    expect(cellTexts(tableRowOf('BTC'))[5]).toBe('0.5');
+  });
+
+  it('clicking a composable ticker opens its composition modal, and closing it clears it', async () => {
+    setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    await user.click(screen.getByText('AAPL'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'AAPL' }));
+    expect(within(screen.getByTestId('modal')).getByText('Composition — AAPL')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Close'));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('modal')).toBeNull();
   });
 
-  it('can open add modal', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
+  it('opens the empty "new transaction" form, and closes it', async () => {
+    setup([]);
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-  });
+    const modal = await openNewTransactionForm(user);
+    expect(modal.getByText('Nouvelle transaction')).toBeInTheDocument();
+    expect(formSelect('Type').value).toBe('Actif');
+    expect(formSelect('Compte').value).toBe('');
+    expect(formSelect('Ticker').value).toBe('');
 
-  it('can close modal', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    expect(screen.getByTestId('modal')).toBeInTheDocument();
-    await user.click(screen.getByText('Close'));
+    await user.click(modal.getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('modal')).toBeNull();
   });
 
-  it('can toggle devise columns', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
+  it('the currency-columns switch hides the native-currency columns', async () => {
+    setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    expect(screen.getByRole('columnheader', { name: 'Total devise' })).toBeInTheDocument();
+    expect(tableRowOf('AAPL').cells).toHaveLength(13);
 
-    const checkbox = screen.getByRole('checkbox');
-    await user.click(checkbox);
-    // Toggle flipped — page still renders
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Colonnes devise' }));
+    expect(screen.queryByRole('columnheader', { name: 'Total devise' })).not.toBeInTheDocument();
+    expect(cellTexts(tableRowOf('AAPL'))).toEqual([
+      '2024-01-15', 'Degiro', 'Actif', '—', 'AAPL', '-10', '136.000 €', '-1363.00 €', '—', 'edittrash',
+    ]);
   });
 
   it('shows a currency legend built from the currencies of the transactions', () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction, { ...mockTransaction, id: 99, currency: 'CHF' }, { ...mockTransaction, id: 98, currency: 'EUR' }]));
+    setup([mockTransaction, { ...mockTransaction, id: 99, currency: 'CHF' }, { ...mockTransaction, id: 98, currency: 'EUR' }]);
     render(<TransactionsPage />);
     const legend = screen.getByText(/Légende devise/i).parentElement!;
     expect(Array.from(legend.children).slice(1).map((el) => el.textContent)).toEqual(['EUR', 'CHF', 'USD']);
   });
 
-  it('can edit a transaction', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
+  it("opens the edit form filled with the transaction's values", async () => {
+    setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    const editButtons = screen.getAllByRole('button');
-    const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
-    if (editBtn) {
-      await user.click(editBtn);
-      expect(screen.getByTestId('modal')).toBeInTheDocument();
-    }
+    const modal = await openEditForm(user);
+    expect(modal.getByText('Modifier la transaction')).toBeInTheDocument();
+    expect(formSelect('Compte').value).toBe('1');
+    expect(formSelect('Ticker').value).toBe('AAPL');
+    expect(document.getElementById('tx-exchange')).toHaveValue(1.1);
+    expect(document.getElementById('tx-quantity')).toHaveValue(10);
+    expect(document.getElementById('tx-unit-price')).toHaveValue(150);
+    expect(modal.getByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
   });
 
-  it('can filter by ticker', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
+  it('typing a ticker filters the query by that ticker, and an empty result shows the empty state', async () => {
+    setup([]);
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    const tickerInput = screen.getByPlaceholderText('Ticker');
-    await user.type(tickerInput, 'AAPL');
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('Ticker'), 'XYZ');
+    expect(mockUseTransactions).toHaveBeenLastCalledWith('1', expect.objectContaining({ ticker: 'XYZ' }));
+    expect(screen.getByRole('cell', { name: 'Aucune transaction trouvée.' })).toBeInTheDocument();
   });
 
   it('shows pagination when there are transactions', () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
+    setup();
     render(<TransactionsPage />);
     expect(screen.getByTestId('pagination')).toBeInTheDocument();
   });
 
-  it('can click page 2 pagination button', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
+  it('page 2 shows the rows after the first 50 (none here)', async () => {
+    setup();
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    expect(tableRowOf('AAPL')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(screen.queryByRole('cell', { name: 'AAPL' })).not.toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Aucune transaction trouvée.' })).toBeInTheDocument();
+  });
+
+  it("clicking a row's trash button asks to confirm the deletion", async () => {
+    const { remove } = setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    await user.click(screen.getByText('Page 2'));
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    await user.click(within(tableRowOf('AAPL')).getByRole('button', { name: 'trash' }));
+    expect(screen.getByText('Supprimer cette transaction ?')).toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
   });
 
-  it('can delete a transaction', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
-    const mockDelete = vi.fn().mockResolvedValue(undefined);
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: mockDelete, isPending: false });
-
+  it('switching the form to Frais shows the fee-mode toggle instead of the buy/sell buttons', async () => {
+    setup([]);
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    const btns = screen.getAllByRole('button');
-    const trashBtn = btns.find(b => b.textContent?.includes('trash'));
-    if (trashBtn) {
-      await user.click(trashBtn);
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
-  });
-
-  it('form fields are rendered when add modal is open', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    // Modal fields should be visible — check via aria-label on selects
-    const selects = screen.getAllByRole('combobox');
-    expect(selects.length).toBeGreaterThan(0);
-    // FormGroup labels should appear as visible text
-    const modalText = screen.getByTestId('modal').textContent ?? '';
-    expect(modalText).toContain('Type');
-    expect(modalText).toContain('Compte');
-  });
-
-  it('can change transaction type in form', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    // Find select by aria-label "Type de transaction"
-    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
-    await user.selectOptions(typeSelect, 'Frais');
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  });
-
-  it('shows "Aucune transaction" with active filters', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    const tickerInput = screen.getByPlaceholderText('Ticker');
-    await user.type(tickerInput, 'XYZ');
-    expect(screen.getByText(/Aucune transaction/i)).toBeInTheDocument();
-  });
-
-  it('shows quantity with decimal for fractional shares', () => {
-    const fractionalTx = { ...mockTransaction, quantity: 0.5, ticker: 'BTC' };
-    mockUseTransactions.mockReturnValue(queryResult([fractionalTx]));
-    render(<TransactionsPage />);
-    expect(screen.getByText('BTC')).toBeInTheDocument();
+    const modal = await openNewTransactionForm(user);
+    expect(modal.getByRole('button', { name: '📉 Achat' })).toBeInTheDocument();
+    await user.selectOptions(formSelect('Type'), 'Frais');
+    expect(modal.getByRole('button', { name: '💶 Forfait' })).toBeInTheDocument();
+    expect(modal.queryByRole('button', { name: '📉 Achat' })).not.toBeInTheDocument();
   });
 
   it('Sens column shows Achat for an Actif transaction with operation=Achat', () => {
-    const achatTx = { ...mockTransaction, operation: 'Achat' };
-    mockUseTransactions.mockReturnValue(queryResult([achatTx]));
+    setup([{ ...mockTransaction, operation: 'Achat' }]);
     render(<TransactionsPage />);
-    expect(screen.getByText('Achat')).toBeInTheDocument();
+    expect(cellTexts(tableRowOf('AAPL'))[3]).toBe('Achat');
   });
 
   it('Sens column shows Vente for an Actif transaction with operation=Vente', () => {
-    const venteTx = { ...mockTransaction, operation: 'Vente' };
-    mockUseTransactions.mockReturnValue(queryResult([venteTx]));
+    setup([{ ...mockTransaction, operation: 'Vente' }]);
     render(<TransactionsPage />);
-    expect(screen.getByText('Vente')).toBeInTheDocument();
+    expect(cellTexts(tableRowOf('AAPL'))[3]).toBe('Vente');
   });
 
-  it('Sens column shows Dépôt/Retrait for LIQUIDITE.EURO transactions, and — for Frais/Revenu', () => {
-    const depositTx = { ...mockTransaction, id: 10, ticker: 'LIQUIDITE.EURO', quantity: 500, operation: null };
-    const withdrawalTx = { ...mockTransaction, id: 11, ticker: 'LIQUIDITE.EURO', quantity: -200, operation: null };
-    const feeTx = { ...mockTransaction, id: 12, type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR', operation: null };
-    mockUseTransactions.mockReturnValue(queryResult([depositTx, withdrawalTx, feeTx]));
+  it('Sens column shows Dépôt/Retrait for LIQUIDITE.EURO transactions, and — for Frais', () => {
+    setup([
+      { ...mockTransaction, id: 10, ticker: 'LIQUIDITE.EURO', date: '2024-01-10', quantity: 500, operation: null },
+      { ...mockTransaction, id: 11, ticker: 'LIQUIDITE.EURO', date: '2024-01-11', quantity: -200, operation: null },
+      { ...mockTransaction, id: 12, type: 'Frais', ticker: 'FRAIS.COURTAGE.EUR', operation: null },
+    ]);
     render(<TransactionsPage />);
-    expect(screen.getByText('Dépôt')).toBeInTheDocument();
-    expect(screen.getByText('Retrait')).toBeInTheDocument();
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    expect(cellTexts(tableRowOf('2024-01-10'))[3]).toBe('Dépôt');
+    expect(cellTexts(tableRowOf('2024-01-11'))[3]).toBe('Retrait');
+    expect(cellTexts(tableRowOf('FRAIS.COURTAGE.EUR'))[3]).toBe('—');
   });
 
-  it('submit form with create mutation', async () => {
-    const mockCreate = vi.fn().mockResolvedValue({ id: 99, portfolio_id: 1 });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-
+  it('submitting a filled new buy creates it and closes the form', async () => {
+    const { create } = setup([]);
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-    // Submit button
-    const submitBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Enregistrer'));
-    if (submitBtn) {
-      await user.click(submitBtn);
-      // Some validation might prevent submission, but page shouldn't crash
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
-  });
+    await openNewTransactionForm(user);
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Ticker'), 'AAPL');
+    fillField('tx-exchange', '0.9');
+    fillField('tx-quantity', '10');
+    fillField('tx-unit-price', '150');
+    await submitForm(user);
 
-  it('shows form with pre-filled values when editing', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    const editButtons = screen.getAllByRole('button');
-    const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
-    if (editBtn) {
-      await user.click(editBtn);
-      // Modal should show with AAPL pre-filled
-      const modal = screen.getByTestId('modal');
-      expect(modal.textContent).toContain('Modifier');
-    }
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      portfolio_id: 1, account_id: 1, type: 'Actif', ticker: 'AAPL', currency: 'USD',
+      exchange_rate: 0.9, quantity: -10, unit_price: 150, operation: 'Achat',
+    }));
+    expect(screen.queryByTestId('modal')).toBeNull();
   });
 
   it('can filter by account — passes account_id to useTransactions', async () => {
-    // account_id is now a server-side filter; switching account calls useTransactions with account_id
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
+    setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    const accountSelect = screen.getByRole('combobox', { name: 'Compte' });
-    await user.selectOptions(accountSelect, '1');
-    // useTransactions should have been called with account_id=1
-    expect(mockUseTransactions).toHaveBeenCalledWith(
-      '1',
-      expect.objectContaining({ account_id: 1 }),
-    );
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Compte' }), '1');
+    expect(mockUseTransactions).toHaveBeenLastCalledWith('1', expect.objectContaining({ account_id: 1 }));
   });
 
   it('can filter by currency — passes currency to useTransactions', async () => {
-    // currency is now a server-side filter; changing the select calls useTransactions with currency
-    const txUSD = { ...mockTransaction, currency: 'USD' };
-    mockUseTransactions.mockReturnValue(queryResult([txUSD]));
+    setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    const currencySelect = screen.getByRole('combobox', { name: 'Devise' });
-    await user.selectOptions(currencySelect, 'USD');
-    expect(mockUseTransactions).toHaveBeenCalledWith(
-      '1',
-      expect.objectContaining({ currency: 'USD' }),
-    );
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Devise' }), 'USD');
+    expect(mockUseTransactions).toHaveBeenLastCalledWith('1', expect.objectContaining({ currency: 'USD' }));
   });
 
-  it('currency dropdown shows currencies from server result (already account-filtered)', async () => {
-    // Server-side filtering: when account 1 is selected, the server returns only account-1 transactions.
-    // The component derives available currencies from whatever the server returns.
-    const txAccount1USD = { ...mockTransaction, id: 1, account_id: 1, currency: 'USD' };
-    mockUseAccounts.mockReturnValue({
-      data: [mockAccount, { id: 2, portfolio_id: 1, name: 'BourseDir', currency: 'EUR' }],
+  it('currency dropdown offers the currencies of the server result', () => {
+    mockTransactionsPage({
+      transactions: [
+        { ...mockTransaction, id: 1, account_id: 1, currency: 'USD' },
+        { ...mockTransaction, id: 2, account_id: 2, currency: 'JPY' },
+      ],
+      brokers: [mockAccount, makeBroker({ id: 2, name: 'BourseDir', currency: 'EUR' })],
+      products: [mockProduct],
     });
-    // When no account selected, server returns both
-    mockUseTransactions.mockReturnValue(queryResult([txAccount1USD, { ...mockTransaction, id: 2, account_id: 2, currency: 'JPY' }]));
     render(<TransactionsPage />);
 
-    // Before selecting account: both USD and JPY should be in the currency dropdown
-    const currencySelectBefore = screen.getByRole('combobox', { name: 'Devise' });
-    expect(currencySelectBefore.innerHTML).toContain('USD');
-    expect(currencySelectBefore.innerHTML).toContain('JPY');
+    const currencySelect = screen.getByRole('combobox', { name: 'Devise' }) as HTMLSelectElement;
+    expect(Array.from(currencySelect.options).map((o) => o.value)).toEqual(['', 'JPY', 'USD']);
   });
 
   it('currency filter resets when switching account', async () => {
-    // When switching accounts, currencyFilter is reset to '' unconditionally
-    const txUSD = { ...mockTransaction, id: 1, account_id: 1, currency: 'USD' };
-    mockUseAccounts.mockReturnValue({
-      data: [mockAccount, { id: 2, portfolio_id: 1, name: 'BourseDir', currency: 'EUR' }],
+    mockTransactionsPage({
+      transactions: [{ ...mockTransaction, id: 1, account_id: 1, currency: 'USD' }],
+      brokers: [mockAccount, makeBroker({ id: 2, name: 'BourseDir', currency: 'EUR' })],
+      products: [mockProduct],
     });
-    mockUseTransactions.mockReturnValue(queryResult([txUSD]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
@@ -440,63 +318,17 @@ describe('TransactionsPage', () => {
     await user.selectOptions(currencySelect, 'USD');
     expect(currencySelect).toHaveValue('USD');
 
-    // Switch account — currency filter must reset to ''
-    const accountSelect = screen.getByRole('combobox', { name: 'Compte' });
-    await user.selectOptions(accountSelect, '2');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Compte' }), '2');
     expect(currencySelect).toHaveValue('');
+    expect(mockUseTransactions).toHaveBeenLastCalledWith('1', expect.objectContaining({ account_id: 2, currency: undefined }));
   });
 
-  it('negative quantity shows as negative in table', () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
-    render(<TransactionsPage />);
-    expect(screen.getByText('AAPL')).toBeInTheDocument();
-  });
-
-  it('allows typing a date into the "date from" filter input', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
+  it('picking a "date from" filter passes date_from to useTransactions', async () => {
+    setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    // There are date inputs in the filter toolbar (type=date)
-    const dateFromInput = screen.getAllByDisplayValue('').find(i => i.getAttribute('type') === 'date');
-    if (dateFromInput) {
-      await user.type(dateFromInput, '2024-01-01');
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
-  });
-
-  it('allows typing a date into the "date to" filter input', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([mockTransaction]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    // Use getAllByRole to find all date type inputs
-    const allInputs = screen.getAllByRole('textbox');
-    // FrDatePicker renders as type=date input
-    if (allInputs.length > 1) {
-      await user.clear(allInputs[1]);
-      await user.type(allInputs[1], '2024-12-31');
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
-  });
-
-  it('allows incrementing and decrementing the unit price via the modal NumberInput', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    // NumberInput buttons exist in modal
-    const minusBtns = screen.getAllByRole('button').filter(b => b.textContent === '-');
-    const plusBtns = screen.getAllByRole('button').filter(b => b.textContent === '+');
-    // Click plus on unit_price (second NumberInput)
-    if (plusBtns.length >= 2) {
-      await user.click(plusBtns[1]);
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
-    if (minusBtns.length >= 2) {
-      await user.click(minusBtns[1]);
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
+    await user.type(toolbarDateInputs()[0], '2024-01-01');
+    expect(mockUseTransactions).toHaveBeenLastCalledWith('1', expect.objectContaining({ date_from: '2024-01-01' }));
   });
 });

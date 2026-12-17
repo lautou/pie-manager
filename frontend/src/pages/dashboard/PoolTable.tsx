@@ -5,6 +5,7 @@ import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { formatEUR, formatPct1 } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
 import { gapColor, getPoolColor, isActivePool, signPrefix } from './dashboard.utils';
+import './dashboard.css';
 
 /**
  * Per-pool detail: value, current share, target and gap. The current share and gap come from
@@ -37,14 +38,12 @@ export default function PoolTable({
             {pools
               .filter(isActivePool)
               .map((pool) => (
-                <Tr key={pool.id} style={{ cursor: 'pointer' }} onRowClick={() => onSelectPool(pool.name)}>
+                <Tr key={pool.id} className="dash-clickable-row" onRowClick={() => onSelectPool(pool.name)}>
                   <Td>
-                    <span style={{
-                      display: 'inline-block', width: 10, height: 10,
-                      borderRadius: '50%',
-                      backgroundColor: getPoolColor(pool.name, pools),
-                      marginRight: 6,
-                    }} />
+                    <span
+                      className="dash-pool-swatch"
+                      style={{ backgroundColor: getPoolColor(pool.name, pools) }}
+                    />
                     {pool.name}
                   </Td>
                   <Td>{pool.strategy}</Td>

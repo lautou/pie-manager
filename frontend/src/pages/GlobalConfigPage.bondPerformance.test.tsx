@@ -122,8 +122,7 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
   it.each(BOND_VALIDATION_STEPS)('saving without %s shows validation error', async (_missing, labels, values, errorPattern) => {
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    const newButtons = screen.getAllByText('Nouvelle obligation');
-    await user.click(newButtons[newButtons.length - 1]);
+    await user.click(screen.getByText('Nouvelle obligation'));
     for (let i = 0; i < labels.length; i++) {
       await user.type(screen.getByLabelText(labels[i]), values[i]);
     }
@@ -136,8 +135,7 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
     const { createBondPerfConfig } = await import('../api/queries');
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    const newButtons = screen.getAllByText('Nouvelle obligation');
-    await user.click(newButtons[newButtons.length - 1]);
+    await user.click(screen.getByText('Nouvelle obligation'));
     await user.type(screen.getByLabelText('Code'), 'se');
     await user.type(screen.getByLabelText('Nom'), 'Suède');
     await user.type(screen.getByLabelText("Nom de l'obligation"), 'Obligations suédoises mixtes');
@@ -154,8 +152,7 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
   it('bond country code input converts to lowercase, currency input converts to uppercase', async () => {
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    const newButtons = screen.getAllByText('Nouvelle obligation');
-    await user.click(newButtons[newButtons.length - 1]);
+    await user.click(screen.getByText('Nouvelle obligation'));
     const codeInput = screen.getByLabelText('Code');
     await user.type(codeInput, 'SE');
     expect((codeInput as HTMLInputElement).value).toBe('se');
@@ -169,8 +166,7 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
     vi.mocked(createBondPerfConfig).mockRejectedValueOnce({ response: { data: { detail: "Country 'nz' already exists" } } });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    const newButtons = screen.getAllByText('Nouvelle obligation');
-    await user.click(newButtons[newButtons.length - 1]);
+    await user.click(screen.getByText('Nouvelle obligation'));
     await user.type(screen.getByLabelText('Code'), 'nz');
     await user.type(screen.getByLabelText('Nom'), 'Nouvelle-Zélande');
     await user.type(screen.getByLabelText("Nom de l'obligation"), "Obligations d'État néo-zélandaises");
@@ -186,8 +182,7 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
     vi.mocked(createBondPerfConfig).mockRejectedValueOnce(new Error('Network error'));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    const newButtons = screen.getAllByText('Nouvelle obligation');
-    await user.click(newButtons[newButtons.length - 1]);
+    await user.click(screen.getByText('Nouvelle obligation'));
     await user.type(screen.getByLabelText('Code'), 'se');
     await user.type(screen.getByLabelText('Nom'), 'Suède');
     await user.type(screen.getByLabelText("Nom de l'obligation"), 'Obligations suédoises mixtes');
@@ -259,5 +254,39 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
     await user.click(screen.getByRole('button', { name: /Supprimer obligation kr/i }));
     await user.click(screen.getByText('Supprimer'));
     await rtlWaitFor(() => expect(screen.getByText(/Erreur lors de la suppression/i)).toBeInTheDocument());
+  }, 10000);
+
+  it('lists each bond country with every field in its column order, under its own count', () => {
+    render(<GlobalConfigPage />);
+    const row = screen.getByRole('button', { name: 'Modifier obligation nz' }).closest('tr')!;
+    expect(Array.from(row.querySelectorAll('td')).map((td) => td.textContent).slice(0, -1)).toEqual(['nz', 'Nouvelle-Zélande', 'Obligations d\'État néo-zélandaises', 'NZGB.AX', 'NZD']);
+    const manager = row.closest('table')!.parentElement!.parentElement!;
+    expect(within(manager).getByText('2 pays')).toBeInTheDocument();
+  });
+
+  it('saving an edited bond country refreshes the list and closes the modal', async () => {
+    const refetch = vi.fn();
+    mockUseBondPerfConfigs.mockReturnValue({ data: MOCK_BOND_COUNTRIES, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Modifier obligation nz' }));
+    await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
+  }, 10000);
+
+  it('deleting a bond country asks to confirm with its code and name, then refreshes the list and closes', async () => {
+    const { deleteBondPerfConfig } = await import('../api/queries');
+    const refetch = vi.fn();
+    mockUseBondPerfConfigs.mockReturnValue({ data: MOCK_BOND_COUNTRIES, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Supprimer obligation kr' }));
+    const confirm = screen.getByTestId('modal');
+    expect(within(confirm).getByText('Supprimer le pays "kr — Corée du Sud" ?')).toBeInTheDocument();
+    await user.click(within(confirm).getByText('Supprimer'));
+    expect(deleteBondPerfConfig).toHaveBeenCalledWith('kr');
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
   }, 10000);
 });

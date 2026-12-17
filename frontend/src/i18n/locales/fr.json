@@ -1062,7 +1062,8 @@
     },
     "product": {
       "in_use": "Ce produit est utilisé dans {{count}} transaction(s) et ne peut pas être supprimé.",
-      "not_found": "Produit introuvable"
+      "not_found": "Produit introuvable",
+      "ticker_exists": "Un produit avec le ticker {{ticker}} existe déjà."
     },
     "rebalancing": {
       "no_pools": "Aucun pool actif pour ce portefeuille"

@@ -1062,7 +1062,8 @@
     },
     "product": {
       "in_use": "This product is used in {{count}} transaction(s) and cannot be deleted.",
-      "not_found": "Product not found"
+      "not_found": "Product not found",
+      "ticker_exists": "A product with ticker {{ticker}} already exists."
     },
     "rebalancing": {
       "no_pools": "No active pools found for portfolio"

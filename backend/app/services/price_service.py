@@ -78,7 +78,9 @@ async def upsert_price(
         constraint="uq_asset_price_ticker_date",
         set_={"price": price, "source": source},
     ).returning(AssetPrice)
-    result = await db.execute(stmt)
+    # populate_existing: a row already in the session's identity map is refreshed with the
+    # returned values instead of keeping its old price and source.
+    result = await db.execute(stmt, execution_options={"populate_existing": True})
     return result.scalar_one()
 
 

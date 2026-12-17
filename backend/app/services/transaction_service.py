@@ -8,7 +8,8 @@ Extracted from app.api.routers.transactions, which used to hold this ~450-line l
 directly — every other domain in this app (pv_service, rebalancing_service, snapshot_service,
 macro_indicators_service...) already has a dedicated service module; transactions, the most
 business-critical, highest-risk domain, was the one exception. The router now only does
-request validation (via Depends/get_or_404), calls the *_core functions below, and owns
+request validation (via Depends/get_or_404), calls the *_core functions (and
+list_transactions for its listing) below, and owns
 commit/refresh/snapshot-trigger — the same split create_transaction_core already established
 for the bulk-import feature (app.services.import_service), now applied consistently to
 update/delete too.
@@ -97,6 +98,41 @@ class TransactionUpdate(BaseModel):
     # When provided, the linked fees are synced to this list (unchanged lines are left
     # untouched, see _sync_linked_fees); None leaves them as they are.
     fees: Optional[list[FeeLine]] = None
+
+
+async def list_transactions(
+    db: AsyncSession,
+    portfolio_id: int,
+    account_id: Optional[int] = None,
+    ticker: Optional[str] = None,
+    currency: Optional[str] = None,
+    date_from: Optional[Date] = None,
+    date_to: Optional[Date] = None,
+    linked_transaction_id: Optional[int] = None,
+    skip: int = 0,
+    limit: int = 5000,
+) -> list[Transaction]:
+    """A portfolio's transactions matching the optional filters (ticker and currency match
+    case-insensitively on a substring), newest first (date, then id), paginated."""
+    stmt = select(Transaction).where(Transaction.portfolio_id == portfolio_id)
+    if account_id is not None:
+        stmt = stmt.where(Transaction.account_id == account_id)
+    if ticker:
+        stmt = stmt.where(Transaction.ticker.ilike(f"%{ticker}%"))
+    if currency:
+        stmt = stmt.where(Transaction.currency.ilike(f"%{currency}%"))
+    if date_from:
+        stmt = stmt.where(Transaction.date >= date_from)
+    if date_to:
+        stmt = stmt.where(Transaction.date <= date_to)
+    if linked_transaction_id is not None:
+        stmt = stmt.where(Transaction.linked_transaction_id == linked_transaction_id)
+    stmt = stmt.order_by(
+        Transaction.date.desc(),
+        Transaction.id.desc()
+    ).offset(skip).limit(limit)
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
 
 
 def _no_neg_zero(v: float) -> float:

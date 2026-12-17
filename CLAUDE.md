@@ -374,7 +374,8 @@ sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
 `update_transaction_core`/`delete_transaction_core` hold everything each mutating endpoint does
 up to (not including) commit/refresh/snapshot-trigger; the router's own endpoint functions are
 thin wrappers: fetch-or-404, call the `*_core` function, commit/refresh,
-`trigger_snapshot_recompute`. `TransactionCreate`/`TransactionUpdate` (including
+`trigger_snapshot_recompute`. The list endpoint calls `list_transactions` (filters, ordering,
+pagination). `TransactionCreate`/`TransactionUpdate` (including
 `TransactionCreate`'s derived-field validator) live in the service module alongside the logic
 that consumes them, to avoid a router-imports-service / service-imports-router cycle;
 `TransactionOut` (the response schema) stays in the router, since it's a pure FastAPI output
@@ -519,7 +520,7 @@ position whose Actif rows net to zero can still be held thanks to its income alo
 **Prices, FX rates and pool values have one public home each** (never import a `_private`
 helper across modules, and never import a router from a service):
 - `price_service`: `get_latest_prices`/`get_latest_price_rows` (optionally `as_of` a date),
-  `get_spot_rates`, `to_eur`.
+  `get_spot_rates`, `to_eur`, and the stored price rows themselves (`list_prices`, `upsert_price`).
 - `valuation_service.load_pool_values(db, portfolio_id, as_of=None)`: the single pool-valuation
   pipeline used by the dashboard, rebalancing and daily snapshots.
 - `twrr_service.compute_twrr_report` (the Performance page's TWRR series),

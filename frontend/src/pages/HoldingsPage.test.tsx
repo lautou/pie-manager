@@ -270,56 +270,33 @@ describe('HoldingsPage', () => {
 
   // ── StalePriceBadge in PositionsPage table ───────────────────────────────
 
-  it('StalePriceBadge: shows stale badge when last_price_date is > 2 days ago', () => {
-    const staleDate = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const stalePosition = { ...mockPositions[0], last_price_date: staleDate, last_price_source: 'yahoo' };
+  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+  const renderWithPrice = (lastPriceDate: string | null, source: string) => {
     mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([stalePosition]));
+    mockUseHoldings.mockReturnValue(queryResult([{ ...mockPositions[0], last_price_date: lastPriceDate, last_price_source: source }]));
     render(<HoldingsPage />);
-    // Should find a label with text matching "Prix : Xj"
-    const body = document.body.textContent ?? '';
-    expect(body).toMatch(/Prix : \d+j/);
+  };
+
+  it.each([
+    ['a yahoo price 4 days old', daysAgo(4), 'Prix : 4j'],
+    ['a yahoo price 3 days old', daysAgo(3), 'Prix : 3j'],
+    ['a yahoo price without date', null, 'Prix inconnu'],
+  ])('StalePriceBadge warns about %s', (_label, lastPriceDate, badge) => {
+    renderWithPrice(lastPriceDate, 'yahoo');
+    expect(screen.getByText(badge)).toBeInTheDocument();
   });
 
-  it('StalePriceBadge: shows no badge when last_price_date is within 2 days', () => {
-    const freshDate = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const freshPosition = { ...mockPositions[0], last_price_date: freshDate, last_price_source: 'yahoo' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([freshPosition]));
-    render(<HoldingsPage />);
-    const body = document.body.textContent ?? '';
-    expect(body).not.toMatch(/Prix : \d+j/);
-    expect(body).not.toContain('Prix inconnu');
-  });
-
-  it('StalePriceBadge: shows "Prix inconnu" when last_price_date is null', () => {
-    const nullDatePosition = { ...mockPositions[0], last_price_date: null, last_price_source: 'yahoo' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([nullDatePosition]));
-    render(<HoldingsPage />);
-    expect(screen.getByText('Prix inconnu')).toBeInTheDocument();
-  });
-
-  it('StalePriceBadge: shows no badge for manual source even if date is old', () => {
-    const oldDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const manualStale = { ...mockPositions[0], last_price_date: oldDate, last_price_source: 'manual' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([manualStale]));
-    render(<HoldingsPage />);
-    const body = document.body.textContent ?? '';
-    expect(body).not.toMatch(/Prix : \d+j/);
-    expect(body).not.toContain('Prix inconnu');
-  });
-
-  it('StalePriceBadge: shows no badge for manuel source (French spelling)', () => {
-    const oldDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-    const manuelStale = { ...mockPositions[0], last_price_date: oldDate, last_price_source: 'manuel' };
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue(queryResult([manuelStale]));
-    render(<HoldingsPage />);
-    const body = document.body.textContent ?? '';
-    expect(body).not.toMatch(/Prix : \d+j/);
-    expect(body).not.toContain('Prix inconnu');
+  it.each([
+    ['a yahoo price 2 days old', daysAgo(2), 'yahoo'],
+    ['a yahoo price 1 day old', daysAgo(1), 'yahoo'],
+    ['an old manual price', daysAgo(10), 'manual'],
+    ['an old manuel price (French spelling)', daysAgo(10), 'manuel'],
+    ['a manual price without date', null, 'manual'],
+  ])('StalePriceBadge stays hidden for %s', (_label, lastPriceDate, source) => {
+    renderWithPrice(lastPriceDate, source);
+    expect(screen.queryByText(/^Prix : \d+j$/)).toBeNull();
+    expect(screen.queryByText('Prix inconnu')).toBeNull();
   });
 
   // ── PV columns ──────────────────────────────────────────────────────────────

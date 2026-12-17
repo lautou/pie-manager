@@ -20,32 +20,26 @@ vi.mock('@patternfly/react-core', () => ({
 }));
 
 vi.mock('@patternfly/react-charts/victory', () => ({
-  Chart: ({ children, containerComponent }: any) => (
-    <div data-testid="chart">
+  Chart: ({ children, containerComponent, domain }: any) => (
+    <div data-testid="chart" data-domain-y={JSON.stringify(domain?.y)}>
       {containerComponent ?? null}
       {children}
     </div>
   ),
   ChartArea: () => <div data-testid="chart-area" />,
-  ChartAxis: ({ tickFormat, dependentAxis }: any) => {
-    if (tickFormat && dependentAxis) {
-      try {
-        tickFormat(500);   // < 1000 branch
-        tickFormat(1500);  // >= 1000 branch
-      } catch { /* ignore */ }
-    }
-    return null;
-  },
+  // The value axis renders a few sample tick labels so the formatter can be checked.
+  ChartAxis: ({ tickFormat, dependentAxis }: any) => (dependentAxis
+    ? <div data-testid="y-ticks">{[500, 1000, 1500].map((v) => tickFormat(v)).join('|')}</div>
+    : null),
   ChartGroup: ({ children }: any) => <>{children}</>,
   ChartThemeColor: { blue: 'blue' },
 }));
 
+/** The zoom callback Victory's container was given at the last render. */
+let zoomCallback: ((domain: unknown) => void) | undefined;
 vi.mock('victory-zoom-container', () => ({
   VictoryZoomContainer: ({ onZoomDomainChange }: any) => {
-    if (typeof onZoomDomainChange === 'function') {
-      // Store for direct invocation in tests
-      (globalThis as any).__patrimoineZoomCb = onZoomDomainChange;
-    }
+    zoomCallback = onZoomDomainChange;
     return null;
   },
 }));
@@ -57,14 +51,18 @@ vi.mock('../utils/format', async (importOriginal) => ({
 
 import PatrimoineChart from './PatrimoineChart';
 import type { BrushState } from './IndexChart';
+import { formatLocaleDate } from '../utils/format';
 
+const JAN = new Date('2024-01-01');
+const JUN = new Date('2024-06-01');
+const SCALE_RANGE = { x: [new Date('2023-06-01'), JUN] as [Date, Date] };
 const clampZoom = (domain: any, _minMs: number) => domain;
 const makeAxisStyle = () => ({});
-const scaleToDateRange = (_s: string) => undefined;
+const scaleToDateRange = vi.fn((_s: string) => SCALE_RANGE);
 
 const patrimoineData = [
-  { x: new Date('2024-01-01'), y: 10000 },
-  { x: new Date('2024-06-01'), y: 11000 },
+  { x: JAN, y: 10000 },
+  { x: JUN, y: 11000 },
 ];
 
 const defaultProps = {
@@ -84,391 +82,221 @@ const defaultProps = {
   CHART_PADDING_LEFT: 50,
 };
 
+/** Plot geometry under the default 800px-wide container: 50px left and 10px right padding. */
+const PLOT_W = 800 - 50 - 10;
+/** Date the brush edge at `x` px maps onto across `[from, to]`. */
+const dateAt = (x: number, from: Date, to: Date) =>
+  new Date(from.getTime() + ((x - 50) / PLOT_W) * (to.getTime() - from.getTime()));
+
+const activeBrush = (startX: number, endX: number): BrushState =>
+  ({ startX, endX, active: true, chartId: 'patrimoine' });
+
+const plot = () => document.querySelector('.chart-plot') as HTMLElement;
+const crosshairLine = () => screen.queryByTestId('crosshair-line');
+const crosshairTooltip = () => screen.queryByTestId('crosshair-tooltip');
+
+/** Renders the chart with fresh spies for the setters; returns them. */
+function renderChart(props: Partial<typeof defaultProps> = {}) {
+  const setters = { setBrush: vi.fn(), setZoomPatrimoine: vi.fn(), setIsManuallyZoomed: vi.fn() };
+  render(<PatrimoineChart {...defaultProps} {...setters} {...props} />);
+  return setters;
+}
+
+function mockRect(width: number) {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    width, height: 400, top: 0, left: 0,
+    bottom: 400, right: width, x: 0, y: 0,
+    toJSON: () => ({}),
+  } as DOMRect);
+}
+
 describe('PatrimoineChart', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (globalThis as any).__patrimoineZoomCb = undefined;
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 800, height: 400, top: 0, left: 0,
-      bottom: 400, right: 800, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
+    zoomCallback = undefined;
+    mockRect(800);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('renders patrimoine chart when data is available', () => {
-    render(<PatrimoineChart {...defaultProps} />);
-    expect(screen.getByText(/Évolution du patrimoine/i)).toBeInTheDocument();
+  it('renders the title, a y domain padded around the data and k€ value ticks', () => {
+    renderChart();
+    expect(screen.getByText('Évolution du patrimoine (€)')).toBeInTheDocument();
+    expect(JSON.parse(screen.getByTestId('chart').getAttribute('data-domain-y')!)).toEqual([9500, 11220]);
+    expect(screen.getByTestId('y-ticks').textContent).toBe('500€|1k€|2k€');
   });
 
-  it('renders "Aucune donnée disponible." when patrimoineData is empty', () => {
-    render(<PatrimoineChart {...defaultProps} patrimoineData={[]} />);
+  it('renders "Aucune donnée disponible." and no chart when patrimoineData is empty', () => {
+    renderChart({ patrimoineData: [] });
     expect(screen.getByText('Aucune donnée disponible.')).toBeInTheDocument();
+    expect(screen.queryByTestId('chart')).toBeNull();
   });
 
-  it('shows reset zoom button when isManuallyZoomed is true', () => {
-    render(<PatrimoineChart {...defaultProps} isManuallyZoomed={true} />);
-    expect(screen.getByText(/↺ Réinitialiser zoom/i)).toBeInTheDocument();
+  it.each([
+    [true, true],
+    [false, false],
+  ])('the reset zoom button is shown when isManuallyZoomed is %s', (zoomed, shown) => {
+    renderChart({ isManuallyZoomed: zoomed });
+    expect(screen.queryByText(/↺ Réinitialiser zoom/) !== null).toBe(shown);
   });
 
-  it('does not show reset zoom button when isManuallyZoomed is false', () => {
-    render(<PatrimoineChart {...defaultProps} isManuallyZoomed={false} />);
-    expect(screen.queryByText(/↺ Réinitialiser zoom/i)).toBeNull();
-  });
-
-  it('reset zoom button calls setZoomPatrimoine and setIsManuallyZoomed', () => {
-    const setZoomPatrimoine = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    render(<PatrimoineChart {...defaultProps} isManuallyZoomed={true} setZoomPatrimoine={setZoomPatrimoine} setIsManuallyZoomed={setIsManuallyZoomed} />);
-    fireEvent.click(screen.getByText(/↺ Réinitialiser zoom/i));
-    expect(setZoomPatrimoine).toHaveBeenCalled();
+  it('reset zoom goes back to the selected time scale range and clears the manual flag', () => {
+    const { setZoomPatrimoine, setIsManuallyZoomed } = renderChart({ isManuallyZoomed: true });
+    fireEvent.click(screen.getByText(/↺ Réinitialiser zoom/));
+    expect(scaleToDateRange).toHaveBeenCalledWith('1Y');
+    expect(setZoomPatrimoine).toHaveBeenCalledWith(SCALE_RANGE);
     expect(setIsManuallyZoomed).toHaveBeenCalledWith(false);
   });
 
-  it('mouseDown starts brush, mouseMove updates brush', () => {
-    const setBrush = vi.fn();
-    render(<PatrimoineChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
-    expect(setBrush).toHaveBeenCalledWith(expect.objectContaining({ active: true, chartId: 'patrimoine' }));
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
+  // ── Brush ─────────────────────────────────────────────────────────────────
+
+  it('mouseDown starts a patrimoine brush at the pointer position', () => {
+    const { setBrush } = renderChart();
+    fireEvent.mouseDown(plot(), { clientX: 100, clientY: 50 });
+    expect(setBrush).toHaveBeenCalledWith({ startX: 100, endX: 100, active: true, chartId: 'patrimoine' });
   });
 
-  it('mouseUp with no active brush clears the brush state and returns early', () => {
-    // brush is null → !brush?.active is true → setBrush(null); return
-    const setBrush = vi.fn();
-    render(<PatrimoineChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
+  it('mouseMove extends an active brush to the pointer, keeping a null brush null', () => {
+    const updaters: Array<(prev: BrushState) => BrushState> = [];
+    const setBrush = vi.fn((updater: any) => { updaters.push(updater); });
+    render(<PatrimoineChart {...defaultProps} brush={activeBrush(100, 100)} setBrush={setBrush} />);
+    fireEvent.mouseMove(plot(), { clientX: 200, clientY: 50 });
+    expect(updaters).toHaveLength(1);
+    expect(updaters[0](activeBrush(100, 100))).toEqual(activeBrush(100, 200));
+    expect(updaters[0](null)).toBeNull();
   });
 
-  it('mouseUp with a drag smaller than 5px clears the brush state without zooming', () => {
-    const setBrush = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 103, active: true, chartId: 'patrimoine' };
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
-  });
-
-  it('mouseUp with a large drag and no active zoom computes the new zoom from the full data range', () => {
-    const setBrush = vi.fn();
-    const setZoomPatrimoine = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'patrimoine' };
-    // No zoom set → goes into else branch
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomPatrimoine={setZoomPatrimoine} setIsManuallyZoomed={setIsManuallyZoomed} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    // With 2 data points, should compute zoom and call setZoomPatrimoine + setIsManuallyZoomed
-    expect(setZoomPatrimoine).toHaveBeenCalled();
-    expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
-  });
-
-  it('mouseUp with a large drag returns early when fewer than 2 data points are available', () => {
-    const setBrush = vi.fn();
-    const setZoomPatrimoine = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'patrimoine' };
-    render(
-      <PatrimoineChart
-        {...defaultProps}
-        patrimoineData={[{ x: new Date('2024-01-01'), y: 10000 }]}
-        brush={activeBrush}
-        setBrush={setBrush}
-        setZoomPatrimoine={setZoomPatrimoine}
-        zoomPatrimoine={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    // allData.length < 2 → setBrush(null); return
-    expect(setBrush).toHaveBeenCalledWith(null);
-    expect(setZoomPatrimoine).not.toHaveBeenCalled();
-  });
-
-  it('mouseUp with large drag and zoom.x set → uses zoom range', () => {
-    const setBrush = vi.fn();
-    const setZoomPatrimoine = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'patrimoine' };
-    const zoom = { x: [new Date('2024-01-01'), new Date('2024-06-01')] as [Date, Date] };
-    render(
-      <PatrimoineChart
-        {...defaultProps}
-        brush={activeBrush}
-        setBrush={setBrush}
-        setZoomPatrimoine={setZoomPatrimoine}
-        setIsManuallyZoomed={setIsManuallyZoomed}
-        zoomPatrimoine={zoom}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    expect(setZoomPatrimoine).toHaveBeenCalled();
-    expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
-  });
-
-  it('mouseLeave clears brush when brush is active', () => {
-    const setBrush = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseLeave(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
-  });
-
-  it('mouseLeave does nothing when brush is null', () => {
-    const setBrush = vi.fn();
-    render(<PatrimoineChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseLeave(chartDiv);
+  it('mouseMove does not touch the brush when none is active', () => {
+    const { setBrush } = renderChart({ brush: null });
+    fireEvent.mouseMove(plot(), { clientX: 200, clientY: 50 });
     expect(setBrush).not.toHaveBeenCalled();
   });
 
-  it('brush overlay div renders when brush is active on patrimoine', () => {
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} />);
-    // The overlay div should be rendered (brush active + chartId=patrimoine)
-    const overlayDivs = document.querySelectorAll('.chart-zoom-brush');
-    expect(overlayDivs.length).toBeGreaterThan(0);
-  });
-
-  it('startBrush: getBoundingClientRect returns null → early return', () => {
-    const setBrush = vi.fn();
-    render(<PatrimoineChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    chartDiv.getBoundingClientRect = () => null as any;
-    fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
-    expect(setBrush).not.toHaveBeenCalled();
-  });
-
-  it('moveBrush: getBoundingClientRect returns null → early return', () => {
-    const setBrush = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 100, active: true, chartId: 'patrimoine' };
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    chartDiv.getBoundingClientRect = () => null as any;
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
-    expect(setBrush).not.toHaveBeenCalled();
-  });
-
-  it('endBrush: getBoundingClientRect returns null → setBrush(null)', () => {
-    const setBrush = vi.fn();
-    const setZoomPatrimoine = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'patrimoine' };
-    render(
-      <PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomPatrimoine={setZoomPatrimoine} />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    chartDiv.getBoundingClientRect = () => null as any;
-    fireEvent.mouseUp(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
-    expect(setZoomPatrimoine).not.toHaveBeenCalled();
-  });
-
-  it('onZoomDomainChange: calls setZoomPatrimoine and setIsManuallyZoomed when brush is not active', () => {
-    const setZoomPatrimoine = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    render(<PatrimoineChart {...defaultProps} setZoomPatrimoine={setZoomPatrimoine} setIsManuallyZoomed={setIsManuallyZoomed} />);
-    const cb = (globalThis as any).__patrimoineZoomCb;
-    if (cb) {
-      cb({ x: [new Date('2024-01-01'), new Date('2024-06-01')] });
-      expect(setZoomPatrimoine).toHaveBeenCalled();
-      expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
-    }
-  });
-
-  it('onZoomDomainChange: skips setZoomPatrimoine when brush is active', () => {
-    const setZoomPatrimoine = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} setZoomPatrimoine={setZoomPatrimoine} setIsManuallyZoomed={setIsManuallyZoomed} />);
-    const cb = (globalThis as any).__patrimoineZoomCb;
-    if (cb) {
-      cb({ x: [new Date('2024-01-01'), new Date('2024-06-01')] });
-      expect(setZoomPatrimoine).not.toHaveBeenCalled();
-      expect(setIsManuallyZoomed).not.toHaveBeenCalled();
-    }
-  });
-
-  it('moveBrush: no-op when brush is not active', () => {
-    const setBrush = vi.fn();
-    render(<PatrimoineChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
-    expect(setBrush).not.toHaveBeenCalled();
-  });
-
-  it('moveBrush: null branch inside setBrush updater (b is null during state update)', () => {
-    // We need brush.active=true so moveBrush proceeds, then setBrush updater runs with b=null.
-    // Use a real-ish setBrush that captures the updater function and calls it with null.
-    const capturedUpdaters: Array<(prev: any) => any> = [];
-    const setBrush = vi.fn((updater: any) => {
-      if (typeof updater === 'function') {
-        capturedUpdaters.push(updater);
-      }
+  it.each([
+    ['no zoom: the full data range', undefined, JAN, JUN],
+    ['a zoom: the zoomed range', { x: [new Date('2024-02-01'), new Date('2024-03-01')] as [Date, Date] },
+      new Date('2024-02-01'), new Date('2024-03-01')],
+  ])('mouseUp after a wide drag zooms onto the brushed part of %s', (_label, zoom, from, to) => {
+    const { setBrush, setZoomPatrimoine, setIsManuallyZoomed } = renderChart({
+      brush: activeBrush(600, 100), zoomPatrimoine: zoom,
     });
-    const activeBrush: BrushState = { startX: 100, endX: 100, active: true, chartId: 'patrimoine' };
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
-    // Call captured updater with null to exercise the `b ? ... : null` null branch (line 57)
-    if (capturedUpdaters.length > 0) {
-      const result = capturedUpdaters[0](null);
-      expect(result).toBeNull();
-    }
+    fireEvent.mouseUp(plot());
+    expect(setZoomPatrimoine).toHaveBeenCalledWith({ x: [dateAt(100, from, to), dateAt(600, from, to)] });
+    expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
+    expect(setBrush).toHaveBeenCalledWith(null);
   });
 
-  it('endBrush clears the brush state early when the plot width is zero or negative', () => {
-    const setBrush = vi.fn();
-    const setZoomPatrimoine = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'patrimoine' };
-    render(
-      <PatrimoineChart
-        {...defaultProps}
-        brush={activeBrush}
-        setBrush={setBrush}
-        setZoomPatrimoine={setZoomPatrimoine}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    // Mock getBoundingClientRect to return width=0 so plotW = 0 - 50 - 10 = -60 <= 0
-    chartDiv.getBoundingClientRect = () => ({
-      width: 0, height: 400, top: 0, left: 0,
-      bottom: 400, right: 0, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-    fireEvent.mouseUp(chartDiv);
+  it.each([
+    ['no active brush', null, patrimoineData],
+    ['a drag narrower than 5px', activeBrush(100, 104), patrimoineData],
+    ['fewer than 2 data points', activeBrush(100, 600), [{ x: JAN, y: 10000 }]],
+  ])('mouseUp with %s clears the brush without zooming', (_label, brush, data) => {
+    const { setBrush, setZoomPatrimoine, setIsManuallyZoomed } = renderChart({ brush, patrimoineData: data });
+    fireEvent.mouseUp(plot());
+    expect(setBrush).toHaveBeenCalledWith(null);
+    expect(setZoomPatrimoine).not.toHaveBeenCalled();
+    expect(setIsManuallyZoomed).not.toHaveBeenCalled();
+  });
+
+  it('mouseUp on a collapsed plot (width 0) clears the brush without zooming', () => {
+    mockRect(0);
+    const { setBrush, setZoomPatrimoine } = renderChart({ brush: activeBrush(100, 600) });
+    fireEvent.mouseUp(plot());
     expect(setBrush).toHaveBeenCalledWith(null);
     expect(setZoomPatrimoine).not.toHaveBeenCalled();
   });
 
-  // ── Crosshair tests ───────────────────────────────────────────────────────
-
-  it('crosshair shows line and tooltip on mouseMove in plot area (no zoom)', () => {
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    // clientX=300, CHART_PADDING_LEFT=50, rect.width=800, plotW=740, relX=250 → in range
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-testid="crosshair-tooltip"]')).toBeInTheDocument();
+  it.each([
+    ['mouseDown', null, []],
+    ['mouseMove', activeBrush(100, 100), []],
+    ['mouseUp', activeBrush(100, 600), [[null]]],
+  ])('%s before the plot is measured (no bounding rect) never zooms', (event, brush, brushCalls) => {
+    const { setBrush, setZoomPatrimoine } = renderChart({ brush });
+    plot().getBoundingClientRect = () => null as any;
+    fireEvent[event as 'mouseDown' | 'mouseMove' | 'mouseUp'](plot(), { clientX: 200, clientY: 50 });
+    expect(setBrush.mock.calls).toEqual(brushCalls);
+    expect(setZoomPatrimoine).not.toHaveBeenCalled();
   });
 
-  it('crosshair tooltip contains date and EUR formatted value', () => {
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    // Should show a date and a value formatted as EUR
-    expect(tooltip?.textContent).toBeTruthy();
-    // Check it has some content (date + value)
-    expect(tooltip?.textContent?.length).toBeGreaterThan(0);
+  it.each([
+    ['clears an active brush', activeBrush(100, 200), [[null]]],
+    ['does nothing without a brush', null, []],
+  ])('mouseLeave %s', (_label, brush, calls) => {
+    const { setBrush } = renderChart({ brush });
+    fireEvent.mouseLeave(plot());
+    expect(setBrush.mock.calls).toEqual(calls);
   });
 
-  it('crosshair uses zoomPatrimoine x-range when provided', () => {
-    const zoom = { x: [new Date('2024-01-01'), new Date('2024-06-01')] as [Date, Date] };
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={zoom} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-tooltip"]')).toBeInTheDocument();
+  it('renders the brush overlay only while a patrimoine brush is active', () => {
+    renderChart({ brush: activeBrush(100, 200) });
+    expect(document.querySelectorAll('.chart-zoom-brush')).toHaveLength(1);
+  });
+
+  it('Victory zoom changes apply the clamped domain and mark the chart as manually zoomed', () => {
+    const { setZoomPatrimoine, setIsManuallyZoomed } = renderChart();
+    expect(zoomCallback).toBeTypeOf('function');
+    zoomCallback!({ x: [JAN, JUN] });
+    expect(setZoomPatrimoine).toHaveBeenCalledWith({ x: [JAN, JUN] });
+    expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
+  });
+
+  it('Victory zoom changes are ignored while a brush drag is active', () => {
+    const { setZoomPatrimoine, setIsManuallyZoomed } = renderChart({ brush: activeBrush(100, 200) });
+    expect(zoomCallback).toBeTypeOf('function');
+    zoomCallback!({ x: [JAN, JUN] });
+    expect(setZoomPatrimoine).not.toHaveBeenCalled();
+    expect(setIsManuallyZoomed).not.toHaveBeenCalled();
+  });
+
+  // ── Crosshair ─────────────────────────────────────────────────────────────
+
+  it.each([
+    ['near the left edge shows the first point', 300, JAN, '10000.00 €'],
+    ['near the right edge shows the last point', 789, JUN, '11000.00 €'],
+  ])('crosshair %s', (_label, clientX, date, value) => {
+    renderChart();
+    fireEvent.mouseMove(plot(), { clientX, clientY: 100 });
+    expect(crosshairLine()).toHaveStyle({ left: `${clientX}px` });
+    expect(crosshairTooltip()!.textContent).toBe(`${formatLocaleDate(date)}${value}`);
+  });
+
+  it('crosshair maps the pointer onto the zoomed range when a zoom is set', () => {
+    // Just inside the plot: without a zoom this is Jan 1; on a late-May zoom it is June.
+    renderChart({ zoomPatrimoine: { x: [new Date('2024-05-25'), JUN] } });
+    fireEvent.mouseMove(plot(), { clientX: 60, clientY: 100 });
+    expect(crosshairTooltip()!.textContent).toBe(`${formatLocaleDate(JUN)}11000.00 €`);
   });
 
   it('crosshair disappears on mouseLeave', () => {
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
-    fireEvent.mouseLeave(chartDiv);
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
+    renderChart();
+    fireEvent.mouseMove(plot(), { clientX: 300, clientY: 100 });
+    expect(crosshairLine()).toBeInTheDocument();
+    fireEvent.mouseLeave(plot());
+    expect(crosshairLine()).toBeNull();
+    expect(crosshairTooltip()).toBeNull();
   });
 
-  it('crosshair hidden when mouse is left of plot area (relX < 0)', () => {
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    // clientX=10, CHART_PADDING_LEFT=50 → relX = 10 - 50 = -40 < 0
-    fireEvent.mouseMove(chartDiv, { clientX: 10, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
+  it.each([
+    ['left of the plot area', {}, 10],
+    ['right of the plot area', {}, 800],
+    ['while a brush is dragged', { brush: activeBrush(100, 200) }, 300],
+    ['with fewer than 2 points', { patrimoineData: [{ x: JAN, y: 10000 }] }, 300],
+  ])('crosshair stays hidden %s', (_label, props, clientX) => {
+    renderChart(props);
+    fireEvent.mouseMove(plot(), { clientX, clientY: 100 });
+    expect(crosshairLine()).toBeNull();
+    expect(crosshairTooltip()).toBeNull();
   });
 
-  it('crosshair hidden when mouse is beyond plot width (relX > plotW)', () => {
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    // clientX=800 (rect.right), relX=750, plotW=800-50-10=740 → 750 > 740
-    fireEvent.mouseMove(chartDiv, { clientX: 800, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('crosshair hidden when brush is active (no crosshair during drag)', () => {
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
-    render(<PatrimoineChart {...defaultProps} brush={activeBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('crosshair hidden when patrimoineData has fewer than 2 points', () => {
-    render(
-      <PatrimoineChart
-        {...defaultProps}
-        patrimoineData={[{ x: new Date('2024-01-01'), y: 10000 }]}
-        zoomPatrimoine={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('crosshair not visible when brush is null (mouseLeave clears crosshair too)', () => {
-    render(<PatrimoineChart {...defaultProps} brush={null} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    fireEvent.mouseLeave(chartDiv);
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('crosshair nearest-point: finds second data point when cursor is near right side', () => {
-    // Move cursor far to the right so the second point (2024-06-01) is the nearest
-    // rect.width=800, plotW=740, CHART_PADDING_LEFT=50
-    // relX = clientX - 50; at clientX=790 → relX=740 (rightmost)
-    // tMs maps to near 2024-06-01, so nearest should be the second point
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 789, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
-    // The tooltip should show 11000 or 10000 as the nearest value
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toBeTruthy();
-  });
-
-  it('crosshair tooltip flips left when mouse is near right edge of container', () => {
-    // Override rect to be 300px wide so xPx+8 > width-150
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 300, height: 400, top: 0, left: 0,
-      bottom: 400, right: 300, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-    // clientX=200, relX=200-50=150, plotW=300-50-10=240 → in range
-    // xPx=200, 200+8=208 > 300-150=150 → flip condition is true
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    // Tooltip should still appear (flipped to the left)
-    expect(tooltip).toBeInTheDocument();
-  });
-
-  it('crosshair tooltip does not flip when mouse is near left side', () => {
-    // Default rect width=800; xPx=100, 100+8=108 < 800-150=650 → no flip
-    render(<PatrimoineChart {...defaultProps} zoomPatrimoine={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 100, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    // Tooltip appears to the right of cursor (no flip)
-    expect(tooltip).toBeInTheDocument();
+  it.each([
+    ['flips left of the pointer near the right edge', 300, 200, '60px'],
+    ['sits right of the pointer elsewhere', 800, 100, '108px'],
+  ])('crosshair tooltip %s', (_label, width, clientX, left) => {
+    mockRect(width);
+    renderChart();
+    fireEvent.mouseMove(plot(), { clientX, clientY: 100 });
+    expect(crosshairTooltip()).toHaveStyle({ left });
   });
 });

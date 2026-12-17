@@ -13,10 +13,6 @@ import type {
 } from './index';
 
 describe('types/index', () => {
-  it('is importable', () => {
-    expect(true).toBe(true);
-  });
-
   it('types are structurally valid when used', () => {
     const user: User = { id: 1, name: 'Test', created_at: null };
     expect(user.id).toBe(1);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Broker, Product, Transaction } from '../types';
+import { makeBroker } from '../../tests/utils/factories';
 import {
   type FormState,
   emptyForm, defaultExecRow, isDepositWithdrawalTx, formFromTransaction, initialOperationType,
@@ -10,14 +11,8 @@ import {
   operationFor, feesForSubmit, additionalExecutionsPayload,
 } from './transactionFormRules';
 
-const broker = (over: Partial<Broker> = {}): Broker => ({
-  id: 1, portfolio_ids: [1], name: 'Broker A', currency: 'EUR',
-  commission_schedule: null, allowed_tickers: null,
-  withdrawal_fee_eur: 2.5, withdrawal_first_free: false,
-  commission_profile: null, commission_sale_rate: 0, include_fees_in_cump: false,
-  monthly_free_eur: null, above_monthly_rate: 0.01, weekend_rate: null, is_cto: true,
-  ...over,
-});
+const broker = (over: Partial<Broker> = {}): Broker =>
+  makeBroker({ name: 'Broker A', withdrawal_fee_eur: 2.5, is_cto: true, ...over });
 
 const product = (over: Partial<Product> = {}): Product => ({
   ticker: 'ETF1', name: 'ETF 1', category: 'Actif', instrument_type: 'ETF',

@@ -1,157 +1,39 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Bulk transaction import from an uploaded Excel file.
+Bulk transaction import from an uploaded Excel file: the two DB-touching operations the
+transaction_import router calls, split into cohesive modules:
+  - app.services.import_rules: the "Sens" rules (SENS_RULES).
+  - app.services.import_rows: `resolve_row`, the pure function (no DB access) that maps one raw
+    spreadsheet row to a fully-resolved, signed set of Transaction fields or a list of
+    validation errors, and the result types.
+  - app.services.import_workbook: the .xlsx <-> row-dict conversion for both directions
+    (`parse_uploaded_workbook`, `build_template_workbook`).
+  - this module: `validate_import` loads the reference data (portfolios/brokers/products) once
+    per call, resolves every row against it, attaches the "Frais lié" rows to their transaction,
+    then runs duplicate detection (in-file and in-DB). It never writes to the database.
+    `commit_import` re-validates and creates the selected rows through
+    `app.services.transaction_service.create_transaction_core`, all or nothing, without
+    committing: the router commits and triggers the snapshot recompute.
 
-Two-phase design, mirroring the API surface (transaction_import.py router):
-  - `resolve_row` is a pure function (no DB access) that maps one raw spreadsheet row to a
-    fully-resolved, signed set of Transaction fields or a list of validation errors. It is the
-    highest-risk piece of this feature — every "Sens" value's mapping to type/operation/sign is
-    spelled out explicitly in SENS_RULES, never inferred at call time.
-  - `validate_import` does the DB-touching read work: loading reference data
-    (portfolios/brokers/products) once per call, resolving every row against it, then running
-    duplicate detection (in-file and in-DB). It never writes to the database.
-  - `parse_uploaded_workbook`/`build_template_workbook` handle the .xlsx <-> row-dict
-    conversion for both directions (upload parsing, template generation).
-
-Committing the validated rows (calling `create_transaction_core` row by row inside a single
-atomic DB transaction) lives in the router (transaction_import.py), not here — kept alongside
-the endpoint's own request/response handling (multipart upload, `include_rows` selection)
-rather than duplicated into a second service module for what is otherwise a thin loop over
-`app.services.transaction_service.create_transaction_core`/`trigger_snapshot_recompute`.
-
-See CLAUDE.md's "Bulk transaction import (Excel)" section for the full Sens table and the
-non-obvious conventions it encodes (Or physique quantity=±1, forex-ticker Devise special case).
+See .claude/rules/transaction-import.md for the full Sens table and the non-obvious
+conventions it encodes (Or physique quantity=±1, forex-ticker Devise special case).
 """
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass, field
-from datetime import date as Date, datetime
+from dataclasses import dataclass
+from datetime import date as Date
 from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ApiError
+from app.core.errors import api_error
 from app.models import Broker, Portfolio, PortfolioAccount, Product, Transaction
-
-FOREX_TICKER_RE = re.compile(r"^([A-Z]{3})[A-Z]{3}=X$")
-FLOAT_TOL = 0.005
-
-ASSET_INSTRUMENT_TYPES = {"ETF", "SICAV/FCP", "Action", "Obligation"}
-OR_PHYSIQUE_INSTRUMENT_TYPE = "Or physique"
-CASH_INSTRUMENT_TYPE = "Cash"
-
-
-@dataclass(frozen=True)
-class SensRule:
-    type: str
-    operation: Optional[str]
-    qty_sign: int                       # +1 or -1, applied to abs(Quantité)
-    qty_fixed: Optional[float]          # e.g. 1 for Or physique/Frais — Quantité column must equal this (or be blank)
-    price_mode: str                     # "as_entered" | "forced_one" | "optional_zero"
-    courtage_allowed: bool
-    ttf_allowed: bool
-    ticker_kind: str                    # "asset" | "or_physique" | "cash" | "frais"
-
-
-SENS_RULES: dict[str, SensRule] = {
-    "Achat": SensRule("Actif", "Achat", -1, None, "as_entered", True, True, "asset"),
-    "Vente": SensRule("Actif", "Vente", 1, None, "as_entered", True, False, "asset"),
-    "Achat Or physique": SensRule("Actif", "Achat", -1, 1, "as_entered", True, True, "or_physique"),
-    "Vente Or physique": SensRule("Actif", "Vente", 1, 1, "as_entered", True, False, "or_physique"),
-    "Attribution": SensRule("Actif", "Attribution", -1, None, "optional_zero", False, False, "asset"),
-    "Dépôt": SensRule("Actif", None, 1, None, "forced_one", False, False, "cash"),
-    "Retrait": SensRule("Actif", None, -1, None, "forced_one", True, False, "cash"),
-    "Revenu": SensRule("Revenu", None, 1, None, "as_entered", False, False, "asset"),
-    "Frais": SensRule("Frais", None, -1, 1, "as_entered", False, False, "frais"),
-    # A fee linked to the transaction row just above it (issue #173): never created as a row
-    # of its own, it becomes one of that transaction's linked fee lines at commit.
-    "Frais lié": SensRule("Frais", None, -1, 1, "as_entered", False, False, "frais"),
-}
-
-LINKED_FEE_SENS = "Frais lié"
-# Transaction Sens values that can carry linked fees (never an Attribution, Revenu or Frais).
-FEE_PARENT_SENS = {"Achat", "Vente", "Achat Or physique", "Vente Or physique", "Dépôt", "Retrait"}
-# Legacy fee columns, still accepted as EUR fee lines so existing files import unchanged.
-LEGACY_FEE_COLUMNS = (("Courtage (EUR)", "FRAIS.COURTAGE.EUR"), ("TTF (EUR)", "FRAIS.TTF.EUR"))
-
-TICKER_KIND_LABELS = {
-    "asset": "ETF / SICAV/FCP / Action / Obligation",
-    "or_physique": "Or physique",
-    "cash": "Cash",
-    "frais": "Frais",
-}
-
-
-@dataclass
-class ResolvedFee:
-    ticker: str
-    amount: float          # in the fee product's own currency, as on the broker statement
-    currency: str
-
-
-@dataclass
-class ResolvedTransaction:
-    portfolio_id: int
-    account_id: int
-    portfolio_name: str
-    account_name: str
-    date: Date
-    type: str
-    operation: Optional[str]
-    ticker: str
-    currency: str
-    exchange_rate: float
-    quantity: float
-    unit_price: float
-    # Linked fee lines: from the legacy Courtage (EUR)/TTF (EUR) columns, then from the
-    # "Frais lié" rows below this one (attached by validate_import).
-    fees: list[ResolvedFee] = field(default_factory=list)
-    # Set on a "Frais lié" row: the row number of the transaction it is linked to.
-    linked_to_row: Optional[int] = None
-    # True when `fees` came from the legacy columns (mixing them with "Frais lié" rows is refused).
-    has_legacy_fees: bool = False
-
-
-@dataclass
-class DuplicateRef:
-    kind: str            # "db" | "file"
-    transaction_id: Optional[int] = None
-    row_number: Optional[int] = None
-
-
-@dataclass
-class RowResult:
-    row_number: int
-    status: str           # "ok" | "error" | "duplicate"
-    sens: Optional[str]
-    resolved: Optional[ResolvedTransaction] = None
-    errors: list[str] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
-    duplicate_of: Optional[DuplicateRef] = None
-
-
-@dataclass
-class ImportSummary:
-    total_rows: int
-    ok: int
-    errors: int
-    duplicates: int
-
-
-@dataclass
-class ValidateResult:
-    rows: list[RowResult]
-    summary: ImportSummary
-
-
-@dataclass
-class ReferenceData:
-    portfolios_by_name: dict[str, Portfolio]
-    brokers_by_name: dict[str, list[Broker]]
-    portfolio_account_pairs: set[tuple[int, int]]   # (portfolio_id, broker_id)
-    products_by_ticker: dict[str, Product]
+from app.services.import_rows import (
+    DuplicateRef, ImportSummary, ReferenceData, ResolvedFee, ResolvedTransaction, RowResult,
+    ValidateResult, clean_str, resolve_row,
+)
+from app.services.import_rules import FEE_PARENT_SENS, FLOAT_TOL, LINKED_FEE_SENS
 
 
 async def load_reference_data(db: AsyncSession) -> ReferenceData:
@@ -170,212 +52,6 @@ async def load_reference_data(db: AsyncSession) -> ReferenceData:
         portfolio_account_pairs={(pa.portfolio_id, pa.broker_id) for pa in portfolio_accounts},
         products_by_ticker={p.ticker: p for p in products},
     )
-
-
-def _parse_float(value: object) -> Optional[float]:
-    """Returns None for a blank cell, a float otherwise, or raises ValueError."""
-    if value is None or value == "":
-        return None
-    if isinstance(value, (int, float)):
-        return float(value)
-    return float(str(value).strip().replace(",", "."))
-
-
-def _parse_date(value: object) -> Optional[Date]:
-    if value is None or value == "":
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, Date):
-        return value
-    return Date.fromisoformat(str(value).strip())
-
-
-def _expected_currency(ticker: str, product: Product) -> str:
-    """A forex-position ticker (JPYEUR=X, USDEUR=X...) is held in its own 3-letter prefix
-    currency, not Product.currency (stored as EUR, the reference currency) — see
-    TransactionsPage.tsx's handleTickerChange and CLAUDE.md's forex-position section."""
-    match = FOREX_TICKER_RE.match(ticker)
-    return match.group(1) if match else product.currency
-
-
-def _display(value: object) -> str:
-    """Renders a raw cell value for an error message — a blank cell reads as Python None,
-    which must never surface as the literal text "None" in a user-facing error."""
-    return "(vide)" if value is None or value == "" else str(value)
-
-
-def _clean_str(value: object) -> object:
-    """Strips leading/trailing whitespace from a text cell — copy-pasting a broker statement
-    into Excel commonly introduces stray spaces, which would otherwise fail an exact-match
-    lookup (Portefeuille/Compte/Ticker/Devise) even though the entity genuinely exists.
-    Non-string values (numbers, dates, None) pass through unchanged."""
-    return value.strip() if isinstance(value, str) else value
-
-
-def _parse_numeric_field(raw: dict, field: str, errors: list[str]) -> Optional[float]:
-    """Parses one numeric cell, appending a user-facing error (and returning None) on failure
-    instead of raising — shared by every numeric column (Quantité, Prix unitaire, Taux de
-    change, Courtage, TTF) so the same accept/reject wording and comma-decimal handling
-    (_parse_float) applies uniformly across all five."""
-    try:
-        return _parse_float(raw.get(field))
-    except ValueError:
-        errors.append(f"{field} '{raw.get(field)}' invalide.")
-        return None
-
-
-def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
-    """Pure function: maps one raw spreadsheet row to a resolved transaction or errors.
-    Never touches the database — duplicate detection happens separately, after every row
-    has been independently resolved."""
-    errors: list[str] = []
-    warnings: list[str] = []
-
-    sens = _clean_str(raw.get("Sens"))
-    rule = SENS_RULES.get(sens) if isinstance(sens, str) else None
-    if rule is None:
-        errors.append(
-            f"Sens '{_display(sens)}' invalide — valeurs autorisées : {', '.join(SENS_RULES)}."
-        )
-
-    portfolio_name = _clean_str(raw.get("Portefeuille"))
-    portfolio = ref.portfolios_by_name.get(portfolio_name) if portfolio_name else None
-    if portfolio is None:
-        errors.append(
-            f"Portefeuille '{_display(portfolio_name)}' introuvable — créez-le d'abord dans l'application."
-        )
-
-    broker_name = _clean_str(raw.get("Compte"))
-    brokers = ref.brokers_by_name.get(broker_name, []) if broker_name else []
-    broker: Optional[Broker] = None
-    if not brokers:
-        errors.append(
-            f"Compte '{_display(broker_name)}' introuvable — créez-le d'abord dans l'application."
-        )
-    elif len(brokers) > 1:
-        errors.append(f"Compte '{_display(broker_name)}' ambigu — plusieurs comptes portent ce nom.")
-    else:
-        broker = brokers[0]
-        if portfolio is not None and (portfolio.id, broker.id) not in ref.portfolio_account_pairs:
-            errors.append(
-                f"Le compte '{_display(broker_name)}' n'est pas rattaché au portefeuille '{_display(portfolio_name)}'."
-            )
-            broker = None
-
-    ticker = _clean_str(raw.get("Ticker"))
-    product = ref.products_by_ticker.get(ticker) if ticker else None
-    if product is None:
-        errors.append(
-            f"Ticker '{_display(ticker)}' introuvable — créez-le d'abord dans Produits et frais."
-        )
-
-    if rule is not None and product is not None:
-        kind = rule.ticker_kind
-        compatible = (
-            (kind == "asset" and product.category == "Actif" and product.instrument_type in ASSET_INSTRUMENT_TYPES)
-            or (kind == "or_physique" and product.category == "Actif" and product.instrument_type == OR_PHYSIQUE_INSTRUMENT_TYPE)
-            or (kind == "cash" and product.category == "Actif" and product.instrument_type == CASH_INSTRUMENT_TYPE)
-            or (kind == "frais" and product.category == "Frais")
-        )
-        if not compatible:
-            errors.append(
-                f"Le Sens '{_display(sens)}' n'est pas compatible avec le ticker '{_display(ticker)}' "
-                f"(attendu : {TICKER_KIND_LABELS[kind]})."
-            )
-
-    quantity_input = _parse_numeric_field(raw, "Quantité", errors)
-    price_input = _parse_numeric_field(raw, "Prix unitaire", errors)
-    rate_input = _parse_numeric_field(raw, "Taux de change", errors)
-    courtage_input = _parse_numeric_field(raw, "Courtage (EUR)", errors) or 0.0
-    ttf_input = _parse_numeric_field(raw, "TTF (EUR)", errors) or 0.0
-
-    try:
-        tx_date = _parse_date(raw.get("Date"))
-        if tx_date is None:
-            errors.append("Date manquante.")
-    except ValueError:
-        errors.append(f"Date '{raw.get('Date')}' invalide.")
-        tx_date = None
-
-    devise = _clean_str(raw.get("Devise"))
-
-    if rule is not None:
-        if rule.qty_fixed is not None:
-            if quantity_input is not None and abs(quantity_input - rule.qty_fixed) > FLOAT_TOL:
-                errors.append(f"Quantité doit valoir {rule.qty_fixed} (ou être vide) pour le Sens '{sens}'.")
-            quantity_input = rule.qty_fixed
-        elif quantity_input is None or quantity_input <= 0:
-            errors.append("Quantité doit être un nombre strictement positif.")
-
-        if rule.price_mode == "forced_one":
-            if price_input is not None and abs(price_input - 1.0) > FLOAT_TOL:
-                errors.append(f"Prix unitaire doit valoir 1.0 (ou être vide) pour le Sens '{sens}'.")
-            price_input = 1.0
-        elif rule.price_mode == "optional_zero":
-            if price_input is None:
-                price_input = 0.0
-            elif price_input < 0:
-                errors.append("Prix unitaire ne peut pas être négatif.")
-        else:  # as_entered
-            if price_input is None or price_input <= 0:
-                errors.append("Prix unitaire doit être un nombre strictement positif.")
-
-        if courtage_input < 0:
-            errors.append("Courtage (EUR) ne peut pas être négatif.")
-        elif courtage_input > 0 and not rule.courtage_allowed:
-            errors.append(f"Courtage (EUR) doit être nul pour le Sens '{sens}'.")
-
-        if ttf_input < 0:
-            errors.append("TTF (EUR) ne peut pas être négatif.")
-        elif ttf_input > 0 and not rule.ttf_allowed:
-            errors.append(f"TTF (EUR) doit être nul pour le Sens '{sens}'.")
-        elif ttf_input > 0 and product is not None and not product.is_ttf_eligible:
-            warnings.append(
-                f"TTF (EUR) renseignée mais le produit '{ticker}' n'est pas marqué éligible TTF."
-            )
-
-    if product is not None:
-        expected_currency = _expected_currency(ticker, product)
-        if devise != expected_currency:
-            errors.append(
-                f"Devise '{_display(devise)}' incorrecte pour '{ticker}' — attendu '{expected_currency}'."
-            )
-        if rate_input is None:
-            if expected_currency == "EUR":
-                rate_input = 1.0
-            else:
-                errors.append("Taux de change requis pour une devise non-EUR.")
-        elif rate_input <= 0:
-            errors.append("Taux de change doit être strictement positif.")
-        elif expected_currency == "EUR" and abs(rate_input - 1.0) > FLOAT_TOL:
-            errors.append("Taux de change doit valoir 1.0 pour une transaction en EUR.")
-
-    if errors:
-        return RowResult(row_number=row_number, status="error", sens=sens, errors=errors, warnings=warnings)
-
-    fees = [
-        ResolvedFee(ticker=fee_ticker, amount=amount, currency="EUR")
-        for amount, (_, fee_ticker) in zip((courtage_input, ttf_input), LEGACY_FEE_COLUMNS)
-        if amount > 0
-    ]
-    resolved = ResolvedTransaction(
-        portfolio_id=portfolio.id,
-        account_id=broker.id,
-        portfolio_name=portfolio.name,
-        account_name=broker.name,
-        date=tx_date,
-        type=rule.type,
-        operation=rule.operation,
-        ticker=ticker,
-        currency=devise,
-        exchange_rate=rate_input,
-        quantity=rule.qty_sign * abs(quantity_input),
-        unit_price=price_input,
-        fees=fees,
-        has_legacy_fees=bool(fees),
-    )
-    return RowResult(row_number=row_number, status="ok", sens=sens, resolved=resolved, warnings=warnings)
 
 
 def _dedup_key(r: ResolvedTransaction) -> tuple:
@@ -419,13 +95,13 @@ def _inherit_from_parent(raw_rows: list[dict]) -> list[dict]:
     out, parent = [], None
     for raw in raw_rows:
         raw = dict(raw)
-        if _clean_str(raw.get("Sens")) != LINKED_FEE_SENS:
+        if clean_str(raw.get("Sens")) != LINKED_FEE_SENS:
             parent = raw
         elif parent is not None:
             for col in ("Portefeuille", "Compte", "Date"):
                 if raw.get(col) in (None, ""):
                     raw[col] = parent.get(col)
-            if raw.get("Taux de change") in (None, "") and _clean_str(raw.get("Devise")) == _clean_str(parent.get("Devise")):
+            if raw.get("Taux de change") in (None, "") and clean_str(raw.get("Devise")) == clean_str(parent.get("Devise")):
                 raw["Taux de change"] = parent.get("Taux de change")
         out.append(raw)
     return out
@@ -479,12 +155,8 @@ def _attach_linked_fees(results: list[RowResult]) -> None:
         r.resolved.linked_to_row = parent.row_number
         parent.resolved.fees.append(ResolvedFee(ticker=r.resolved.ticker, amount=r.resolved.unit_price, currency=r.resolved.currency))
 
-
-async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateResult:
-    ref = await load_reference_data(db)
-    results = [resolve_row(i, row, ref) for i, row in enumerate(_inherit_from_parent(raw_rows), start=2)]
-    _attach_linked_fees(results)
-
+def _flag_file_duplicates(results: list[RowResult]) -> None:
+    """Flags every resolved transaction row matching an earlier row of the same file."""
     seen_keys: dict[tuple, int] = {}
     for r in results:
         if r.status != "ok" or r.sens == LINKED_FEE_SENS:
@@ -497,6 +169,9 @@ async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateRes
         else:
             seen_keys[key] = r.row_number
 
+
+async def _flag_db_duplicates(db: AsyncSession, results: list[RowResult]) -> None:
+    """Flags every still-ok transaction row matching a transaction already in the database."""
     for r in results:
         if r.status != "ok" or r.sens == LINKED_FEE_SENS:
             continue
@@ -505,8 +180,10 @@ async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateRes
             r.status = "duplicate"
             r.duplicate_of = DuplicateRef(kind="db", transaction_id=db_match)
 
-    # A linked fee follows its transaction: flagged as a duplicate along with it, and
-    # imported (as one of its fee lines) exactly when it is.
+
+def _mirror_parent_duplicates(results: list[RowResult]) -> None:
+    """A linked fee follows its transaction: flagged as a duplicate along with it, and
+    imported (as one of its fee lines) exactly when it is."""
     by_row = {r.row_number: r for r in results}
     for r in results:
         if r.status == "ok" and r.sens == LINKED_FEE_SENS:
@@ -514,261 +191,24 @@ async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateRes
             if parent.status == "duplicate":
                 r.status, r.duplicate_of = "duplicate", parent.duplicate_of
 
-    summary = ImportSummary(
+
+def _summarize(results: list[RowResult]) -> ImportSummary:
+    return ImportSummary(
         total_rows=len(results),
         ok=sum(1 for r in results if r.status == "ok"),
         errors=sum(1 for r in results if r.status == "error"),
         duplicates=sum(1 for r in results if r.status == "duplicate"),
     )
-    return ValidateResult(rows=results, summary=summary)
 
 
-# Fees are "Frais lié" rows (issue #173); the legacy Courtage (EUR)/TTF (EUR) columns are
-# still read when present (LEGACY_FEE_COLUMNS) but no longer part of the template.
-TRANSACTION_COLUMNS = [
-    "Portefeuille", "Compte", "Sens", "Ticker", "Date", "Quantité",
-    "Prix unitaire", "Devise", "Taux de change",
-]
-
-
-def parse_uploaded_workbook(file_bytes: bytes) -> list[dict]:
-    """Parses the uploaded .xlsx into a list of raw row dicts keyed by the "Transactions"
-    sheet's own header row (not TRANSACTION_COLUMNS) — a renamed header degrades to "value
-    missing" errors per row rather than crashing, since resolve_row only ever does raw.get(...).
-
-    Raises ValueError (never a raw openpyxl/zipfile exception) for any file the router should
-    report as a clean 400 — a non-.xlsx upload (wrong file type, corrupted file, plain text)
-    fails inside openpyxl with zipfile.BadZipFile or InvalidFileException, neither of which is
-    a ValueError subclass; both are normalized here into one user-facing error message.
-    """
-    from io import BytesIO
-    from zipfile import BadZipFile
-
-    from openpyxl import load_workbook
-    from openpyxl.utils.exceptions import InvalidFileException
-
-    try:
-        wb = load_workbook(BytesIO(file_bytes), data_only=True)
-    except (BadZipFile, InvalidFileException, KeyError):
-        raise ApiError(400, "import.unreadable_file", "Unreadable file: a valid .xlsx file is required.")
-    if "Transactions" not in wb.sheetnames:
-        raise ApiError(400, "import.missing_sheet", "No 'Transactions' sheet in the file.")
-    ws = wb["Transactions"]
-    rows = list(ws.iter_rows(min_row=1))
-    if not rows:  # pragma: no cover — dead code: openpyxl always reports at least 1 row, even for a blank sheet
-        return []
-    # Stripped so a header cell with a stray trailing/leading space (e.g. "Portefeuille ",
-    # from a manually retyped or re-pasted header) still matches raw.get("Portefeuille")
-    # exactly — otherwise every row in that column silently reads as missing.
-    header = [_clean_str(cell.value) for cell in rows[0]]
-    raw_rows = []
-    for row in rows[1:]:
-        values = [cell.value for cell in row]
-        if all(v is None for v in values):
-            continue
-        raw_rows.append(dict(zip(header, values)))
-    return raw_rows
-
-
-def _pick_product(ref: ReferenceData, predicate) -> Optional[Product]:
-    return next((p for p in ref.products_by_ticker.values() if predicate(p)), None)
-
-
-def _pick_account(ref: ReferenceData) -> tuple[Optional[Portfolio], Optional[Broker]]:
-    portfolios_by_id = {p.id: p for p in ref.portfolios_by_name.values()}
-    brokers_by_id = {b.id: b for brokers in ref.brokers_by_name.values() for b in brokers}
-    for portfolio_id, broker_id in sorted(ref.portfolio_account_pairs):
-        return portfolios_by_id[portfolio_id], brokers_by_id[broker_id]
-    return None, None
-
-
-def _build_example_rows(ref: ReferenceData) -> list[dict]:
-    """Best-effort example rows built from live data — never assumes every instrument_type
-    exists (a fresh install may have few/no products yet), so each block is independently
-    skipped when no matching product/account is found rather than raising. This also makes
-    the template a genuine self-consistency smoke test: every row it produces must pass
-    resolve_row/validate_import with status="ok" (see test_import_service.py)."""
-    portfolio, broker = _pick_account(ref)
-    if portfolio is None or broker is None:
-        return []
-
-    today = Date.today()
-    rows: list[dict] = []
-
-    def add(sens: str, product: Product, quantity: float, price: float,
-            currency: Optional[str] = None, rate: float = 1.0) -> None:
-        rows.append({
-            "Portefeuille": portfolio.name, "Compte": broker.name, "Sens": sens,
-            "Ticker": product.ticker, "Date": today,
-            "Quantité": quantity, "Prix unitaire": price,
-            "Devise": currency or product.currency, "Taux de change": rate,
-        })
-
-    def add_linked_fee(amount: float, currency: str) -> None:
-        """A "Frais lié" row under the last added row, in `currency` if a fee product exists
-        in it, else in EUR. Date and rate are left blank: they come from that transaction."""
-        fee = _pick_product(ref, lambda p: p.category == "Frais" and p.currency == currency) \
-            or _pick_product(ref, lambda p: p.category == "Frais" and p.currency == "EUR")
-        if fee is None:
-            return
-        rows.append({
-            "Portefeuille": portfolio.name, "Compte": broker.name, "Sens": LINKED_FEE_SENS,
-            "Ticker": fee.ticker, "Date": None, "Quantité": 1, "Prix unitaire": amount,
-            "Devise": fee.currency, "Taux de change": None if fee.currency != "EUR" else 1.0,
-        })
-
-    eur_asset = _pick_product(
-        ref, lambda p: p.category == "Actif" and p.instrument_type in ASSET_INSTRUMENT_TYPES and p.currency == "EUR"
-    )
-    if eur_asset:
-        add("Achat", eur_asset, 10, 45.20)
-        add_linked_fee(2.5, "EUR")
-        add("Vente", eur_asset, 5, 47.10)
-        add_linked_fee(2.5, "EUR")
-        add("Attribution", eur_asset, 3, 0.0)
-        add("Revenu", eur_asset, 12, 1.35)
-
-    non_eur_asset = _pick_product(
-        ref, lambda p: p.category == "Actif" and p.instrument_type in ASSET_INSTRUMENT_TYPES and p.currency != "EUR"
-    )
-    if non_eur_asset:
-        add("Achat", non_eur_asset, 8, 120.0, currency=non_eur_asset.currency, rate=0.92)
-        add_linked_fee(3.0, non_eur_asset.currency)
-
-    cash_eur = _pick_product(
-        ref, lambda p: p.category == "Actif" and p.instrument_type == CASH_INSTRUMENT_TYPE
-        and not FOREX_TICKER_RE.match(p.ticker)
-    )
-    if cash_eur:
-        add("Dépôt", cash_eur, 1000, 1.0, currency="EUR")
-        add("Retrait", cash_eur, 200, 1.0, currency="EUR")
-        add_linked_fee(5.0, "EUR")
-
-    forex_cash = _pick_product(
-        ref, lambda p: p.category == "Actif" and p.instrument_type == CASH_INSTRUMENT_TYPE
-        and FOREX_TICKER_RE.match(p.ticker)
-    )
-    if forex_cash:
-        forex_currency = FOREX_TICKER_RE.match(forex_cash.ticker).group(1)
-        add("Dépôt", forex_cash, 50000, 1.0, currency=forex_currency, rate=0.0061)
-
-    or_physique = _pick_product(
-        ref, lambda p: p.category == "Actif" and p.instrument_type == OR_PHYSIQUE_INSTRUMENT_TYPE
-    )
-    if or_physique:
-        add("Achat Or physique", or_physique, 1, 1850.0)
-        add("Vente Or physique", or_physique, 1, 2100.0)
-
-    frais_product = _pick_product(ref, lambda p: p.category == "Frais")
-    if frais_product:
-        add("Frais", frais_product, 1, 12.0)
-
-    return rows
-
-
-_INSTRUCTIONS_LINES = [
-    ("Import de transactions — instructions", True),
-    ("", False),
-    ("Créez d'abord tout portefeuille, compte (broker) ou produit manquant via l'application "
-     "avant l'import — une ligne référençant un élément inconnu sera rejetée.", False),
-    ("", False),
-    ("Colonne 'Sens' — détermine automatiquement le type, l'opération et le signe interne :", True),
-    ("Achat — achat d'un ETF/SICAV-FCP/Action/Obligation. Quantité et Prix unitaire positifs.", False),
-    ("Vente — vente du même type de produit.", False),
-    ("Achat Or physique / Vente Or physique — Quantité toujours 1 (ou vide) ; 'Prix unitaire' "
-     "représente la VALEUR TOTALE payée/reçue, pas un prix au gramme/once. Exemple : achat d'un "
-     "lingot pour 1 850,00 € -> Quantité = 1, Prix unitaire = 1850.", False),
-    ("Attribution — don d'actions gratuit. Prix unitaire optionnel (valeur de marché ou 0). "
-     "Jamais de frais.", False),
-    ("Dépôt / Retrait — mouvement de cash (compte espèces ou position devise). Prix unitaire "
-     "toujours 1.0. Peut porter des frais (lignes 'Frais lié').", False),
-    ("Revenu — dividende ou revenu perçu sur un actif détenu.", False),
-    ("Frais — frais isolé non lié à un achat/vente (ex. tenue de compte). Quantité toujours 1 "
-     "(ou vide), Prix unitaire = montant du frais.", False),
-    ("Frais lié — un frais de la transaction juste au-dessus (Achat, Vente, Or physique, Dépôt, "
-     "Retrait) : une ligne par frais, autant que nécessaire (ex. commission + taxe). Ticker = le "
-     "produit de frais, Prix unitaire = le montant et Devise = la devise, exactement comme sur le "
-     "relevé du courtier : EUR ou la devise de la transaction, jamais de conversion à faire. "
-     "Portefeuille, Compte, Date et Taux de change peuvent rester vides : ceux de la transaction "
-     "s'appliquent, et le frais est converti en euros à son taux. Une transaction signalée en "
-     "doublon emporte ses frais liés.", False),
-    ("", False),
-    ("Devise — cas particulier des positions de change (ex. JPYEUR=X) : la devise attendue est "
-     "le préfixe à 3 lettres du ticker (JPY), pas la devise de référence du produit (EUR).", False),
-    ("Taux de change — obligatoire et strictement positif pour toute devise non-EUR ; doit "
-     "valoir 1.0 en EUR.", False),
-    ("Anciennes colonnes Courtage (EUR) / TTF (EUR) — toujours acceptées pour les fichiers "
-     "existants (frais en euros), mais pas sur une transaction qui a aussi des lignes 'Frais lié'.", False),
-    ("", False),
-    ("Le fichier n'a pas besoin d'être trié par date — l'application réordonne automatiquement "
-     "avant l'import.", False),
-    ("Les lignes déjà présentes en base (même portefeuille/compte/ticker/sens/date/quantité/"
-     "prix/devise) sont signalées comme doublons ; vous choisissez de les importer quand même "
-     "ou non au moment de la confirmation.", False),
-]
-
-
-def _fill_instructions_sheet(ws) -> None:
-    from openpyxl.styles import Font
-
-    bold = Font(bold=True)
-    for row_idx, (text, is_bold) in enumerate(_INSTRUCTIONS_LINES, start=1):
-        cell = ws.cell(row=row_idx, column=1, value=text)
-        if is_bold:
-            cell.font = bold
-    ws.column_dimensions["A"].width = 110
-
-
-def build_template_workbook(ref: ReferenceData):
-    """Builds the downloadable .xlsx template in memory: a "Transactions" sheet (headers +
-    live-data example rows + dropdowns) and a separate "Instructions" sheet. Never leaves the
-    user's machine (personal, local single-user app) so using real portfolio/broker/ticker
-    names in the examples is safe and makes them genuinely importable, unlike fake placeholders.
-    """
-    from openpyxl import Workbook
-    from openpyxl.styles import Font
-    from openpyxl.worksheet.datavalidation import DataValidation
-
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Transactions"
-    ws.append(TRANSACTION_COLUMNS)
-    for cell in ws[1]:
-        cell.font = Font(bold=True)
-    for idx, col in enumerate(TRANSACTION_COLUMNS, start=1):
-        ws.column_dimensions[ws.cell(row=1, column=idx).column_letter].width = max(14, len(col) + 2)
-
-    for row in _build_example_rows(ref):
-        ws.append([row[col] for col in TRANSACTION_COLUMNS])
-
-    instructions_ws = wb.create_sheet("Instructions")
-    _fill_instructions_sheet(instructions_ws)
-
-    lists_ws = wb.create_sheet("_Lists")
-    lists_ws.sheet_state = "hidden"
-    portfolio_names = sorted(ref.portfolios_by_name.keys())
-    broker_names = sorted(ref.brokers_by_name.keys())
-    ticker_names = sorted(ref.products_by_ticker.keys())
-    for col_idx, values in enumerate((portfolio_names, broker_names, ticker_names), start=1):
-        for row_idx, value in enumerate(values, start=1):
-            lists_ws.cell(row=row_idx, column=col_idx, value=value)
-
-    max_rows = 500
-
-    def add_dropdown(col_letter: str, formula: str) -> None:
-        dv = DataValidation(type="list", formula1=formula, allow_blank=True)
-        ws.add_data_validation(dv)
-        dv.add(f"{col_letter}2:{col_letter}{max_rows}")
-
-    def lists_ref(lists_col_letter: str, count: int) -> str:
-        return f"='_Lists'!${lists_col_letter}$1:${lists_col_letter}${max(count, 1)}"
-
-    add_dropdown("A", lists_ref("A", len(portfolio_names)))
-    add_dropdown("B", lists_ref("B", len(broker_names)))
-    add_dropdown("C", '"{}"'.format(",".join(SENS_RULES.keys())))
-    add_dropdown("D", lists_ref("C", len(ticker_names)))
-
-    return wb
+async def validate_import(db: AsyncSession, raw_rows: list[dict]) -> ValidateResult:
+    ref = await load_reference_data(db)
+    results = [resolve_row(i, row, ref) for i, row in enumerate(_inherit_from_parent(raw_rows), start=2)]
+    _attach_linked_fees(results)
+    _flag_file_duplicates(results)
+    await _flag_db_duplicates(db, results)
+    _mirror_parent_duplicates(results)
+    return ValidateResult(rows=results, summary=_summarize(results))
 
 
 @dataclass
@@ -779,17 +219,12 @@ class CommitResult:
     first_date: Date | None
     portfolio_id: int | None
 
-
-async def commit_import(db: AsyncSession, raw_rows: list[dict], include_row_numbers: set[int]) -> CommitResult:
-    """Import the selected rows, all or nothing, through create_transaction_core (the same
-    path as manual entry). Re-validates the freshly uploaded rows against the current DB state
-    rather than trusting the earlier /validate call. Creates the rows without committing:
-    the caller commits (or rolls back on an exception)."""
-    from app.core.errors import api_error
-    from app.services.transaction_service import FeeLine, TransactionCreate, create_transaction_core
-
-    result = await validate_import(db, raw_rows)
-    by_row = {r.row_number: r for r in result.rows}
+def _rows_to_import(rows: list[RowResult], include_row_numbers: set[int]) -> list[RowResult]:
+    """The transaction rows to create, in chronological order: refuses the whole import when
+    an included row is missing or in error. A "Frais lié" row is never a transaction of its
+    own: it is imported as one of its parent's fee lines, exactly when that parent is
+    included."""
+    by_row = {r.row_number: r for r in rows}
 
     included: list[RowResult] = []
     for row_number in include_row_numbers:
@@ -798,13 +233,23 @@ async def commit_import(db: AsyncSession, raw_rows: list[dict], include_row_numb
             if row is None:
                 raise api_error(422, "import.row_not_found", "Row {row}: not found in the file.", row=row_number)
             raise api_error(422, "import.row_invalid", "Row {row}: {errors}", row=row_number, errors="; ".join(row.errors))
-        # A "Frais lié" row is never a transaction of its own: it is imported as one of its
-        # parent's fee lines, exactly when that parent is included.
         if row.sens != LINKED_FEE_SENS:
             included.append(row)
 
     # Chronological order: the running-balance chain is computed incrementally at insertion.
     included.sort(key=lambda r: (r.resolved.portfolio_id, r.resolved.account_id, r.resolved.date, r.row_number))
+    return included
+
+
+async def commit_import(db: AsyncSession, raw_rows: list[dict], include_row_numbers: set[int]) -> CommitResult:
+    """Import the selected rows, all or nothing, through create_transaction_core (the same
+    path as manual entry). Re-validates the freshly uploaded rows against the current DB state
+    rather than trusting the earlier /validate call. Creates the rows without committing:
+    the caller commits (or rolls back on an exception)."""
+    from app.services.transaction_service import FeeLine, TransactionCreate, create_transaction_core
+
+    result = await validate_import(db, raw_rows)
+    included = _rows_to_import(result.rows, include_row_numbers)
 
     created_ids: list[int] = []
     created_dates: list[Date] = []

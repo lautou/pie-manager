@@ -2,13 +2,15 @@
 import { Tooltip } from '@patternfly/react-core';
 import { useTranslation } from 'react-i18next';
 import { useSyncStatus, formatSyncDateTime } from '../hooks/useSyncStatus';
+import { ui } from '../theme/uiColors';
+import './common.css';
 
 const STATUS_COLOR: Record<string, string> = {
-  success: '#137333',
-  partial: '#E65100',
-  failed: '#C00',
-  running: '#0066CC',
-  never: '#6A6E73',
+  success: ui.text.success,
+  partial: ui.text.warning,
+  failed: ui.text.danger,
+  running: ui.text.link,
+  never: ui.text.subtle,
 };
 
 const STATUS_ICON: Record<string, string> = {
@@ -25,7 +27,7 @@ export default function SyncBadge() {
 
   if (!sync) return null;
 
-  const color = STATUS_COLOR[sync.status] ?? '#6A6E73';
+  const color = STATUS_COLOR[sync.status] ?? ui.text.subtle;
   const icon = STATUS_ICON[sync.status] ?? '⚪';
   const timeLabel = formatSyncDateTime(sync);
 
@@ -52,7 +54,8 @@ export default function SyncBadge() {
     <Tooltip content={tooltipContent}>
       <span
         data-testid="sync-badge"
-        style={{ fontSize: '0.78rem', color, cursor: 'default', whiteSpace: 'nowrap' }}
+        className="cmn-sync-badge"
+        style={{ color }}
       >
         {icon} {label}
       </span>

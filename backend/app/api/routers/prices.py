@@ -3,8 +3,6 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from pgqueuer import Queries
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from pydantic import BaseModel, ConfigDict
 from typing import Optional
 from datetime import date
@@ -12,7 +10,7 @@ from datetime import date
 from app.core.errors import api_error
 from app.core.database import get_db
 from app.core.pgq import get_pgq_queries
-from app.models import AssetPrice
+from app.services import price_service
 from app.services.ecb_service import EcbRateNotFound, EcbUnavailable, fetch_ecb_rate
 
 router = APIRouter(tags=["prices"])
@@ -72,32 +70,16 @@ async def list_prices(
     date_to: Optional[date] = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(AssetPrice)
-    if ticker:
-        stmt = stmt.where(AssetPrice.ticker == ticker)
-    if date_from:
-        stmt = stmt.where(AssetPrice.date >= date_from)
-    if date_to:
-        stmt = stmt.where(AssetPrice.date <= date_to)
-    stmt = stmt.order_by(AssetPrice.date.desc())
-    result = await db.execute(stmt)
-    return result.scalars().all()
+    return await price_service.list_prices(db, ticker, date_from, date_to)
 
 
 @router.post("/", response_model=PriceOut, status_code=201)
 async def upsert_price(body: PriceCreate, db: AsyncSession = Depends(get_db)):
-    stmt = (
-        pg_insert(AssetPrice)
-        .values(**body.model_dump())
-        .on_conflict_do_update(
-            constraint="uq_asset_price_ticker_date",
-            set_={"price": body.price, "source": body.source},
-        )
-        .returning(AssetPrice)
+    price = await price_service.upsert_price(
+        db, body.ticker, body.date, body.price, body.currency, source=body.source,
     )
-    result = await db.execute(stmt)
     await db.commit()
-    return result.scalar_one()
+    return price
 
 
 @router.post("/fetch")

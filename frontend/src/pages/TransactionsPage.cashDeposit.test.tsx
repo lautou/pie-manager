@@ -1,346 +1,167 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for TransactionsPage's isCashDirectDeposit (Dépôt/Retrait) section — split out of
- * TransactionsPage.test.tsx (which grew past 2000 lines) into its own file for an isolated
- * vi.mock() context, matching the existing <Page>.<concern>.test.tsx convention.
+ * Tests for TransactionsPage's direct cash movements: an Actif row on a cash product in the
+ * account's currency (deposit/withdrawal toggle), editing a cash withdrawal, the withdrawal fee
+ * line and the first-withdrawal-of-the-month note, and the ECB rate button.
+ * Shared setup: tests/utils/transactions-page-mocks.tsx and transactions-form-actions.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeProduct, makeTransaction } from '../../tests/utils/factories';
+import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
+import {
+  frDatePickerMock,
+  transactionsFormatOverrides,
+  transactionsPfCoreMock,
+  transactionsQueriesMock,
+  transactionsRouterMock,
+  txQueries,
+} from '../../tests/utils/transactions-page-mocks';
+import {
+  changeModalInput,
+  mockTransactionMutations,
+  modalInput,
+  openAddModal,
+  openEditModal,
+  selectInModal,
+  submitModal,
+} from '../../tests/utils/transactions-form-actions';
 
-// Mock react-router-dom
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-}));
-
-// Mock PatternFly core — override Pagination (TransactionsPage uses Page 2 / Per Page 20 buttons)
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  // Modal overridden (needs role="dialog" + footer slot)
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal" role="dialog">
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div>{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalFooter: ({ children }: any) => <div>{children}</div>,
-  Alert: ({ title, children }: any) => (
-    <div data-testid="alert" role="alert">
-      <span>{title}</span>
-      {children}
-    </div>
-  ),
-  Pagination: ({ onSetPage, onPerPageSelect }: any) => (
-    <div data-testid="pagination">
-      <button onClick={() => onSetPage(null, 2)}>Page 2</button>
-      <button onClick={() => onPerPageSelect?.(null, 20)}>Per Page 20</button>
-    </div>
-  ),
-  // Override NumberInput to pass inputProps.onFocus to the actual <input>
-  // so anonymous functions like (e) => e.currentTarget.select() can be invoked
-  NumberInput: ({ value, onMinus, onPlus, onChange, min, isDisabled, inputProps }: any) => (
-    <div>
-      <button onClick={onMinus} disabled={isDisabled}>-</button>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        onChange={onChange}
-        disabled={isDisabled}
-        onFocus={inputProps?.onFocus}
-      />
-      <button onClick={onPlus} disabled={isDisabled}>+</button>
-    </div>
-  ),
-}));
-
-// Mock PatternFly table
+vi.mock('react-router-dom', () => transactionsRouterMock);
+vi.mock('@patternfly/react-core', () => transactionsPfCoreMock);
 vi.mock('@patternfly/react-table', () => pfTableStubs);
-
-// Mock PatternFly icons
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
-
-// Mock FrDatePicker
-vi.mock('../components/FrDatePicker', () => ({
-  default: ({ value, onChange, id }: any) => (
-    <input
-      id={id}
-      type="date"
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
-}));
-
-// Mock format utils
+vi.mock('../components/FrDatePicker', () => frDatePickerMock);
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
-  localDateStr: (_offset?: number) => '2026-01-01',
-  dateToLocalStr: (_d?: Date) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatEUR3: (val: number) => `${val.toFixed(3)} €`,
-  formatQty: (val: number) => val.toString(),
-  formatNativeCurrency: (val: number) => val.toString(),
+  ...transactionsFormatOverrides,
   formatDate: (iso: string) => iso,
 }));
-
-// Mock API queries
-const mockUseTransactions = vi.fn();
-// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
-const mockSystemSettings: Record<string, string> = {};
-const mockUseAccounts = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseCreateTransaction = vi.fn();
-const mockUseUpdateTransaction = vi.fn();
-const mockUseDeleteTransaction = vi.fn();
-
 vi.mock('../api/queries', () => ({
-  useTransactions: (...args: any[]) => mockUseTransactions(...args),
-  // The edited transaction's fees come from the same mocked list, as the API would return them
-  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
-  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
-    ? { data: undefined, isPending: true }
-    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  useCreateTransaction: () => mockUseCreateTransaction(),
-  useUpdateTransaction: () => mockUseUpdateTransaction(),
-  useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => queryResult(undefined),
+  ...transactionsQueriesMock(),
   fetchEcbRate: () => Promise.resolve({ currency: 'USD', rate: 0.8, ecb_value: 1.25, ecb_date: '2026-02-27' }),
 }));
 
+const {
+  useTransactions: mockUseTransactions,
+  useBrokers: mockUseAccounts,
+  useProducts: mockUseProducts,
+} = txQueries;
+
 import TransactionsPage from './TransactionsPage';
 
-describe('TransactionsPage — isCashDirectDeposit section (Dépôt/Retrait on a same-currency Cash product)', () => {
-  // isDepotRetrait checks: type === 'Actif' AND ticker === 'LIQUIDITE.EURO'
-  // The DB stores Dépôt/Retrait as type='Actif' + ticker='LIQUIDITE.EURO'
-  const cashDepotTx = makeTransaction({
-    id: 99, date: '2024-01-01',
-    type: 'Actif', ticker: 'LIQUIDITE.EURO', currency: 'EUR',
-    exchange_rate: 1.0, quantity: 100, unit_price: 1.0,
-    unit_price_eur: 1.0, total_amount: 100, total_amount_eur: 100,
-  });
+// The DB stores a Dépôt/Retrait as type='Actif' + a LIQUIDITE.* ticker
+const cashDepotTx = makeTransaction({
+  id: 99, date: '2024-01-01',
+  type: 'Actif', ticker: 'LIQUIDITE.EURO', currency: 'EUR',
+  exchange_rate: 1.0, quantity: 100, unit_price: 1.0,
+  unit_price_eur: 1.0, total_amount: 100, total_amount_eur: 100,
+});
+const eurAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
+const cashProduct = makeProduct({ ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
 
-  // withdrawal_fee_eur/withdrawal_first_free are non-nullable on the real Broker model
-  // (backend default 0/false) — always included here so a withdrawal-fee auto-fill never
-  // sees `undefined` and writes it into courtage_eur (that's a contract the real API
-  // guarantees, not something TransactionsPage.tsx needs to defend against itself).
-  const eurAccount = {
-    id: 1, portfolio_id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1],
-    withdrawal_fee_eur: 0, withdrawal_first_free: false,
-  };
-  const cashProduct = makeProduct({ ticker: 'LIQUIDITE.EURO', name: 'Liquidités EUR', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockUseTransactions.mockReturnValue(queryResult([cashDepotTx]));
+  mockUseAccounts.mockReturnValue({ data: [eurAccount] });
+  mockUseProducts.mockReturnValue({ data: [cashProduct] });
+});
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue(queryResult([cashDepotTx]));
-    mockUseAccounts.mockReturnValue({ data: [eurAccount] });
-    mockUseProducts.mockReturnValue({ data: [cashProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-  });
+/** Renders the page and opens the add modal with account 1 selected. */
+async function renderAddModal() {
+  const mutations = mockTransactionMutations();
+  const user = userEvent.setup({ delay: null });
+  render(<TransactionsPage />);
+  const modal = await openAddModal(user);
+  await selectInModal(user, modal, 'Compte', '1');
+  return { user, modal, ...mutations };
+}
 
-  it('Dépôt/Retrait with EUR Cash product shows the isCashDirectDeposit quantity input and direction buttons', async () => {
-    // To get isCashDirectDeposit=true via editing a cash transaction:
+/** renderAddModal, switched to a Dépôt/Retrait withdrawal. */
+async function renderWithdrawalForm() {
+  const rendered = await renderAddModal();
+  const { user, modal } = rendered;
+  await selectInModal(user, modal, 'Type', 'Dépôt/Retrait');
+  // Scoped to the modal: the table's "Sens" column renders "Retrait" for a withdrawal row
+  await user.click(within(modal).getByRole('button', { name: 'Retrait' }));
+  return rendered;
+}
 
+describe('TransactionsPage — Actif row on a cash product in the account\'s currency', () => {
+  // A cash product outside the LIQUIDITE.* tickers stays selectable on an Actif row; in the
+  // account's currency it is a direct cash movement with its own deposit/withdrawal toggle.
+  const directCash = makeProduct({ ticker: 'CASH.EUR', name: 'Compte espèces', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
+
+  it('shows the deposit/withdrawal toggle instead of Achat/Vente and sends a withdrawal as a negative quantity', async () => {
+    mockUseProducts.mockReturnValue({ data: [cashProduct, directCash] });
+    const { user, modal, create } = await renderAddModal();
+    await selectInModal(user, modal, 'Ticker', 'CASH.EUR');
+
+    expect(within(modal).queryByRole('button', { name: '📈 Vente' })).not.toBeInTheDocument();
+    await user.click(within(modal).getByRole('button', { name: 'Retrait' }));
+    changeModalInput(modal, 'tx-quantity', '500');
+    await submitModal(user, modal);
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'Actif', ticker: 'CASH.EUR', quantity: -500, operation: undefined,
+    }));
+  }, 10000);
+});
+
+describe('TransactionsPage — editing a cash withdrawal', () => {
+  it('starts in withdrawal mode and keeps the quantity negative on submit', async () => {
+    const { update } = mockTransactionMutations();
+    mockUseTransactions.mockReturnValue(queryResult([{ ...cashDepotTx, id: 100, quantity: -50 }]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openEditModal(user);
+    // Shown unsigned, the direction carries the sign
+    expect(modalInput(modal, 'tx-depot-montant')).toHaveValue(50);
+    await submitModal(user, modal);
 
-    // Click the edit button for the cashDepotTx transaction
-    const editButtons = screen.getAllByRole('button');
-    const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
-    if (editBtn) {
-      await user.click(editBtn);
-      // Now editing the Dépôt/Retrait transaction:
-      // form.ticker = 'LIQUIDITE.EURO', form.account_id = '1'
-      // selectedProduct = cashProduct (category='Cash', currency='EUR')
-      // selectedAccount = eurAccount (currency='EUR')
-      // isCash = true, isCashDirectDeposit = true
-    }
-
-    // Alternatively, open new transaction and set up manually
-    if (!editBtn) {
-      await user.click(screen.getByText('Nouvelle transaction'));
-      // Select account first
-      const accountSelects = screen.queryAllByRole('combobox', { name: /Compte/i });
-      if (accountSelects.length > 0) {
-        await user.selectOptions(accountSelects[0], '1');
-      }
-      // Select type
-      const typeSelect = screen.getByRole('combobox', { name: 'Type' });
-      await user.selectOptions(typeSelect, 'Dépôt/Retrait');
-    }
-
-    // Now: account_id='1' → selectedAccount=eurAccount (currency='EUR')
-    //      ticker='LIQUIDITE.EURO' → selectedProduct=cashProduct (category='Cash', currency='EUR')
-    //      isCash=true, isCashDirectDeposit=true
-    // When isCashDirectDeposit=true:
-    //   - The simplified Dépôt/Retrait form (line 613-635) AND
-    //   - The isCashDirectDeposit quantity section (line 688-713) BOTH render
-    // The tx-quantity input is INSIDE the isCashDirectDeposit section (line 705)
-
-    // Verify isCashDirectDeposit is working
-    // When isCashDirectDeposit=true, tx-quantity is a plain <input id="tx-quantity">
-    // Check if isCashDirectDeposit rendered correctly
-    const qtyInput = document.getElementById('tx-quantity');
-    // The tx-quantity id ONLY appears when isCashDirectDeposit=true
-    // If null: isCashDirectDeposit=false (try interacting with what's available)
-    if (!qtyInput) {
-      // isCashDirectDeposit=false - the test environment might have a rendering issue
-      // Just verify the basic structure renders
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-      return;
-    }
-    if (qtyInput) {
-      fireEvent.focus(qtyInput); // line 712 - onFocus (isCashDirectDeposit section)
-      fireEvent.change(qtyInput as HTMLInputElement, { target: { value: '500' } }); // line 713 - onChange
-    }
-
-    // Click the Dépôt/Retrait direction buttons inside the isCashDirectDeposit section
-    const allDepotBtns = screen.queryAllByText('Dépôt');
-    const allRetraitBtns = screen.queryAllByText('Retrait');
-    for (const btn of allDepotBtns) await user.click(btn as HTMLElement);
-    for (const btn of allRetraitBtns) await user.click(btn as HTMLElement);
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: 100, ticker: 'LIQUIDITE.EURO', quantity: -50 }));
   }, 10000);
+});
 
-  it('editing a cash-direct withdrawal transaction preserves negative quantity on submit', async () => {
-    const withdrawalTx = { ...cashDepotTx, id: 100, quantity: -50 };
-    const mockUpdate = vi.fn().mockResolvedValue({});
-    mockUseTransactions.mockReturnValue(queryResult([withdrawalTx]));
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: mockUpdate, isPending: false });
-
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    const editButtons = screen.getAllByRole('button');
-    const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
-    if (editBtn) {
-      await user.click(editBtn);
-      const modal = screen.getByTestId('modal');
-      const submitBtn = Array.from(modal.querySelectorAll('button')).find(b => b.textContent === 'Enregistrer');
-      if (submitBtn) await user.click(submitBtn);
-      expect(mockUpdate).toHaveBeenCalled();
-      const payload = mockUpdate.mock.calls[0][0];
-      expect(payload.quantity).toBeLessThan(0);
-    }
-  }, 10000);
-
-  it('the ECB button fills the exchange rate of a USD trade on request', async () => {
+describe('TransactionsPage — ECB rate button', () => {
+  it('fills the exchange rate of a USD trade on request', async () => {
     mockUseProducts.mockReturnValue({ data: [cashProduct,
       makeProduct({ ticker: 'IBM', name: 'IBM', category: 'Actif', instrument_type: 'Action', currency: 'USD' })] });
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-    await user.click(screen.getByText('Nouvelle transaction'));
-    const modal = screen.getByTestId('modal');
-    await user.selectOptions(within(modal).getByRole('combobox', { name: 'Compte' }), '1');
-    await user.selectOptions(within(modal).getByRole('combobox', { name: 'Ticker' }), 'IBM');
+    const { user, modal } = await renderAddModal();
+    await selectInModal(user, modal, 'Ticker', 'IBM');
     await user.click(within(modal).getByRole('button', { name: 'Taux BCE du jour' }));
     expect(await screen.findByText(/1 EUR = 1.25$/)).toBeInTheDocument();
-    expect((document.getElementById('tx-exchange') as HTMLInputElement).value).toBe('0.8');
+    expect(modalInput(modal, 'tx-exchange')).toHaveValue(0.8);
+  }, 10000);
+});
+
+describe('TransactionsPage — Dépôt/Retrait withdrawal fee', () => {
+  it('sends the withdrawal fee typed on its fee line', async () => {
+    mockUseAccounts.mockReturnValue({ data: [{ ...eurAccount, withdrawal_fee_eur: 2.5 }] });
+    const { user, modal, create } = await renderWithdrawalForm();
+    changeModalInput(modal, 'tx-depot-montant', '200');
+    const feeAmount = within(modal).getByRole('spinbutton', { name: 'Montant du frais' });
+    await user.clear(feeAmount);
+    await user.type(feeAmount, '5');
+    await submitModal(user, modal);
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      quantity: -200, fees: [{ ticker: 'FRAIS.COURTAGE.EUR', amount: 5 }],
+    }));
   }, 10000);
 
-  it('Dépôt/Retrait retrait: frais de retrait input onFocus/onChange', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
+  it.each([
+    { name: 'shows the "2ème retrait" note when a withdrawal already happened this month', monthTxs: [{ ...cashDepotTx, id: 101, quantity: -100 }], note: '2ème retrait+ du mois' },
+    { name: 'shows the "1er retrait" note when no withdrawal happened yet this month', monthTxs: [], note: '1er retrait du mois — gratuit' },
+  ])('$name', async ({ monthTxs, note }) => {
+    mockUseAccounts.mockReturnValue({ data: [{ ...eurAccount, withdrawal_first_free: true }] });
+    // The mock serves the same rows to the table and to this month's withdrawals
+    mockUseTransactions.mockReturnValue(queryResult(monthTxs));
+    const { modal } = await renderWithdrawalForm();
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
-    await user.selectOptions(typeSelect, 'Dépôt/Retrait');
-
-    // Click "Retrait" button to set direction='retrait'
-    const retraitBtn = screen.queryByText('Retrait');
-    if (retraitBtn) await user.click(retraitBtn as HTMLElement);
-
-    // The "Frais de retrait" input should now appear
-    // Find it among spinbutton inputs and interact
-    const spinButtons = screen.queryAllByRole('spinbutton');
-    // Fire focus and change on ALL spinbutton inputs to cover the courtage onFocus/onChange
-    for (const btn of spinButtons) {
-      fireEvent.focus(btn as HTMLElement);
-      fireEvent.change(btn as HTMLElement, { target: { value: '5' } });
-    }
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  }, 10000);
-
-  it('Dépôt/Retrait retrait: shows the "2ème retrait" label when a withdrawal already happened this month', async () => {
-    // Need: withdrawal_first_free=true + direction='retrait' + monthWithdrawals has quantity<0
-    const accountWithFree = { ...eurAccount, withdrawal_first_free: true };
-    mockUseAccounts.mockReturnValue({ data: [accountWithFree] });
-    mockUseProducts.mockReturnValue({ data: [cashProduct] });
-
-    // monthWithdrawals comes from useTransactions with specific params
-    // When isRetrait=true AND form.account_id set: useTransactions returns monthWithdrawals
-    // Mock it to return a withdrawal transaction (quantity < 0)
-    const withdrawalTx = { ...cashDepotTx, id: 101, quantity: -100 }; // negative quantity
-    // The component calls useTransactions twice: once for the list, once for monthWithdrawals
-    // The mock always returns the same data for all calls
-    mockUseTransactions.mockReturnValue(queryResult([withdrawalTx]));
-
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    // Select account inside modal
-    const modal = screen.queryByRole('dialog');
-    if (modal) {
-      const accountSelects = modal.querySelectorAll('select[aria-label="Compte"]');
-      if (accountSelects.length > 0) await user.selectOptions(accountSelects[0] as HTMLSelectElement, '1');
-    }
-
-    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
-    await user.selectOptions(typeSelect, 'Dépôt/Retrait');
-
-    // Scoped to the modal: the transactions table's new "Sens" column can also
-    // render "Retrait" for a withdrawal row, which would otherwise collide
-    const retraitBtn = modal ? within(modal).queryByText('Retrait') : null;
-    if (retraitBtn) await user.click(retraitBtn as HTMLElement);
-
-    // withdrawal_first_free=true + monthWithdrawals has quantity<0 → '2ème retrait+ du mois'
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  }, 10000);
-
-  it('Dépôt/Retrait retrait: shows the "1er retrait" label when no withdrawal happened yet this month', async () => {
-    // Need selectedAccount.withdrawal_first_free to be truthy
-    const accountWithFree = { ...eurAccount, withdrawal_first_free: true };
-    mockUseAccounts.mockReturnValue({ data: [accountWithFree] });
-    mockUseProducts.mockReturnValue({ data: [cashProduct] });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    // Select account INSIDE the modal dialog
-    const modal = screen.queryByRole('dialog');
-    if (modal) {
-      const accountSelects = modal.querySelectorAll('select[aria-label="Compte"]');
-      if (accountSelects.length > 0) {
-        await user.selectOptions(accountSelects[0] as HTMLSelectElement, '1');
-      }
-    }
-
-    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
-    await user.selectOptions(typeSelect, 'Dépôt/Retrait');
-
-    const retraitBtn = screen.queryByText('Retrait');
-    if (retraitBtn) await user.click(retraitBtn as HTMLElement);
-
-    // withdrawal_first_free=true → shows "1er retrait du mois" or "2ème retrait+"
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    expect(modal).toHaveTextContent(note);
   }, 10000);
 });

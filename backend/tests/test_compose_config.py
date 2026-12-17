@@ -10,12 +10,11 @@ connects without a database name and PostgreSQL defaults to using the username
 as the database name.
 """
 
-import re
-import yaml
-import pytest
-
-
 import pathlib
+import re
+
+import pytest
+import yaml
 
 _ROOT = pathlib.Path(__file__).parent.parent.parent
 
@@ -30,6 +29,23 @@ def _load_ci_workflow() -> str:
         return f.read()
 
 
+def _postgres_healthcheck() -> str:
+    hc = _load_compose()["services"]["postgres"]["healthcheck"]["test"]
+    return " ".join(hc) if isinstance(hc, list) else hc
+
+
+def _option(cmd: str, flag: str) -> str | None:
+    """The value following `flag` (e.g. `-d`) in a command line, or None."""
+    match = re.search(rf"(?:^|\s){re.escape(flag)}\s+(\S+)", cmd)
+    return match.group(1) if match else None
+
+
+def _depends_on(service: str) -> dict:
+    """A service's depends_on as {dependency: options}, whether written as a list or a map."""
+    deps = _load_compose()["services"][service]["depends_on"]
+    return deps if isinstance(deps, dict) else {name: {} for name in deps}
+
+
 # ---------------------------------------------------------------------------
 # compose.yaml — postgres healthcheck
 # ---------------------------------------------------------------------------
@@ -41,38 +57,25 @@ class TestComposeHealthcheck:
         named after the user ('pie'), which doesn't exist, producing a FATAL
         error in the PostgreSQL logs every ~6 s.
         """
-        compose = _load_compose()
-        hc = compose["services"]["postgres"]["healthcheck"]["test"]
-        hc_str = " ".join(hc) if isinstance(hc, list) else hc
-        assert "-d" in hc_str, (
+        assert _option(_postgres_healthcheck(), "-d") is not None, (
             "pg_isready must include -d <dbname> to avoid 'database pie does "
             "not exist' FATAL errors (compose.yaml postgres.healthcheck.test)"
         )
 
     def test_postgres_healthcheck_database_matches_env(self):
         """The -d value must reference POSTGRES_DB, not a hardcoded or wrong name."""
-        compose = _load_compose()
-        hc = compose["services"]["postgres"]["healthcheck"]["test"]
-        hc_str = " ".join(hc) if isinstance(hc, list) else hc
-        # Must contain the DB env var reference or a known correct value
-        assert "pie_db" in hc_str or "POSTGRES_DB" in hc_str, (
-            "pg_isready -d must use the correct database name (pie_db or "
-            "${POSTGRES_DB}) not the username"
+        assert _option(_postgres_healthcheck(), "-d") == "${POSTGRES_DB:-pie_db}", (
+            "pg_isready -d must use the database name (${POSTGRES_DB}, pie_db by default), "
+            "not the username"
         )
 
     def test_postgres_healthcheck_uses_pg_isready(self):
         """Healthcheck command must use pg_isready (not psql or custom script)."""
-        compose = _load_compose()
-        hc = compose["services"]["postgres"]["healthcheck"]["test"]
-        hc_str = " ".join(hc) if isinstance(hc, list) else hc
-        assert "pg_isready" in hc_str
+        assert "pg_isready" in _postgres_healthcheck()
 
     def test_postgres_healthcheck_specifies_user(self):
         """pg_isready must specify -U to avoid ambiguity."""
-        compose = _load_compose()
-        hc = compose["services"]["postgres"]["healthcheck"]["test"]
-        hc_str = " ".join(hc) if isinstance(hc, list) else hc
-        assert "-U" in hc_str
+        assert _option(_postgres_healthcheck(), "-U") == "${POSTGRES_USER:-pie}"
 
     def test_backend_depends_on_postgres_without_health_condition(self):
         """Backend depends on postgres but deliberately without `condition:
@@ -82,22 +85,14 @@ class TestComposeHealthcheck:
         app's own crash-and-restart resilience (`restart: unless-stopped`) plus
         HAProxy's independent active health-checking (`/api/admin/health` every 2s)
         before it ever routes real traffic to backend."""
-        compose = _load_compose()
-        backend_deps = compose["services"]["backend"]["depends_on"]
-        assert "postgres" in backend_deps
-        if isinstance(backend_deps, dict):
-            assert "condition" not in backend_deps["postgres"]
+        assert "condition" not in _depends_on("backend")["postgres"]
 
     def test_pgq_worker_depends_on_backend_without_health_condition(self):
         """pgq-worker (the only background-job worker since Celery's removal, issue #66)
         depends on `backend`, also without a `condition: service_healthy` — same
         rationale as backend's own postgres dependency above: that condition is what
         hung CI, not which service it targets or how many services poll it."""
-        compose = _load_compose()
-        worker_deps = compose["services"]["pgq-worker"]["depends_on"]
-        assert "backend" in worker_deps
-        if isinstance(worker_deps, dict):
-            assert "condition" not in worker_deps["backend"]
+        assert "condition" not in _depends_on("pgq-worker")["backend"]
 
     def test_backend_applies_migrations_before_serving(self):
         """The dev backend runs `alembic upgrade head` before uvicorn, like
@@ -131,7 +126,7 @@ class TestCIWorkflowHealthcheck:
         match = re.search(r"--health-cmd\s+(.+)", ci)
         assert match, "--health-cmd not found in ci.yml"
         health_cmd = match.group(1).strip().strip('"').strip("'")
-        assert "-d" in health_cmd, (
+        assert _option(health_cmd, "-d") is not None, (
             f"CI pg_isready must include -d <dbname>. Found: {health_cmd!r}"
         )
 
@@ -140,7 +135,7 @@ class TestCIWorkflowHealthcheck:
         ci = _load_ci_workflow()
         match = re.search(r"--health-cmd\s+(.+)", ci)
         assert match
-        health_cmd = match.group(1)
-        assert "pie_test" in health_cmd or "POSTGRES_DB" in health_cmd, (
+        health_cmd = match.group(1).strip().strip('"').strip("'")
+        assert _option(health_cmd, "-d") == "pie_test", (
             "CI healthcheck -d should reference the CI database (pie_test)"
         )

@@ -9,6 +9,7 @@ import {
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { formatEUR } from '../utils/format';
 import type { DailySnapshot } from '../types';
+import './charts.css';
 
 interface SnapshotsTableProps {
   sortedDaily: DailySnapshot[];
@@ -26,7 +27,7 @@ const SnapshotRow = React.memo(function SnapshotRow({
 }) {
   const handleClick = useCallback(() => onRowClick(snap), [onRowClick, snap]);
   return (
-    <Tr style={{ cursor: 'pointer' }} onRowClick={handleClick}>
+    <Tr className="chart-snapshot-row" onRowClick={handleClick}>
       <Td>{snap.date}</Td>
       <Td>{formatEUR(snap.total_eur)}</Td>
       <Td>{formatEUR(snap.offensive_eur)}</Td>
@@ -109,7 +110,7 @@ function SnapshotsTable({
                 { title: '50', value: 50 },
               ]}
               isCompact
-              style={{ marginTop: '0.5rem' }}
+              className="chart-snapshots-pagination"
             />
           </>
         )}

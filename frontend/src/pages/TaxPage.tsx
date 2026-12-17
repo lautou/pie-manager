@@ -15,6 +15,7 @@ import CarryForwardTable from './tax/CarryForwardTable';
 import CarryForwardTotals from './tax/CarryForwardTotals';
 import FiscalSimulation from './tax/FiscalSimulation';
 import { activeCarryForwardTotal } from './tax/tax.utils';
+import './tax/tax.css';
 
 export default function TaxPage() {
   const { t } = useTranslation();
@@ -52,11 +53,11 @@ export default function TaxPage() {
 
   return (
     <PageSection hasBodyWrapper={false}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '1rem' }}>
+      <Title headingLevel="h1" size="xl" className="tax-title">
         {t('taxation.title')}
       </Title>
 
-      <p style={{ marginBottom: '1rem', color: '#555' }}>
+      <p className="tax-intro">
         {t('taxation.trackingInfo')}
       </p>
 

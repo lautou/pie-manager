@@ -18,7 +18,6 @@ test_pgq_app.py — refresh_prices_live/fetch_all_prices no longer exist as sepa
 task functions here.
 """
 
-import json
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -263,8 +262,8 @@ async def test_run_price_refresh_glitch_guard_rejects_100x_spike():
         result = await _run_price_refresh()
 
     assert result["succeeded"] == 0
-    # Ticker should appear in failed with glitch annotation
-    assert any("JPYEUR=X" in ft for ft in result["failed_tickers"])
+    # Ticker appears in failed with its glitch annotation (new vs previous price)
+    assert result["failed_tickers"] == ["JPYEUR=X(glitch:0.5418vs0.0054)"]
     # INSERT must NOT have been called (only the prev_prices SELECT was executed)
     assert mock_db.execute.call_count == 1
 
@@ -299,56 +298,3 @@ async def test_run_price_refresh_glitch_guard_allows_normal_variation():
 
     assert result["succeeded"] == 1
     assert result["failed_tickers"] == []
-
-
-# ---------------------------------------------------------------------------
-# Deduplication logic (inline unit checks)
-# ---------------------------------------------------------------------------
-
-def test_deduplication_logic():
-    raw = [("AAPL", "USD"), ("AAPL", "USD"), ("GOOG", "USD"), ("LIQUIDITE.EURO", "EUR")]
-    seen: set[str] = set()
-    to_fetch = []
-    for ticker, currency in raw:
-        if ticker == "LIQUIDITE.EURO" or ticker in seen:
-            continue
-        seen.add(ticker)
-        to_fetch.append((ticker, currency))
-    assert [t for t, _ in to_fetch] == ["AAPL", "GOOG"]
-
-
-def test_liquidite_euro_excluded():
-    raw = [("LIQUIDITE.EURO", "EUR"), ("BNP.PA", "EUR")]
-    seen: set[str] = set()
-    to_fetch = []
-    for ticker, currency in raw:
-        if ticker == "LIQUIDITE.EURO" or ticker in seen:
-            continue
-        seen.add(ticker)
-        to_fetch.append((ticker, currency))
-    assert all(t != "LIQUIDITE.EURO" for t, _ in to_fetch)
-    assert len(to_fetch) == 1
-
-
-# ---------------------------------------------------------------------------
-# Sync status dict shape
-# ---------------------------------------------------------------------------
-
-def test_sync_status_success_shape():
-    status = {"started_at": "2026-05-15T14:30:00+00:00", "finished_at": "2026-05-15T14:30:05+00:00",
-              "status": "success", "total_tickers": 5, "succeeded": 5, "failed_tickers": []}
-    for key in ("started_at", "finished_at", "status", "total_tickers", "succeeded", "failed_tickers"):
-        assert key in status
-    assert isinstance(status["failed_tickers"], list)
-
-
-def test_sync_status_partial_has_failed_list():
-    status = {"status": "partial", "total_tickers": 5, "succeeded": 3,
-              "failed_tickers": ["XJSE.DE", "H411.DE"]}
-    assert len(status["failed_tickers"]) > 0
-
-
-def test_sync_status_json_serialisable():
-    status = {"started_at": "2026-05-15T14:30:00+00:00", "finished_at": "2026-05-15T14:30:05+00:00",
-              "status": "success", "total_tickers": 3, "succeeded": 3, "failed_tickers": []}
-    assert json.loads(json.dumps(status))["status"] == "success"

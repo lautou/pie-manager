@@ -1,595 +1,228 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Coverage-boosting tests for PerformancePage's brush/zoom drag basics and view-toggle
- * buttons (Offensif/pool/position solo-toggle resets, Total/patrimoine brush drag) — split
- * out of PerformancePage.test.tsx's single ~1350-line "coverage for uncovered branches"
- * describe block (which grew past 2000 lines) into 3 roughly-equal files for an isolated
- * vi.mock() context each, matching the existing <Page>.<concern>.test.tsx convention. See
- * also PerformancePage.zoomDomainChange.test.tsx and PerformancePage.edgeCaseFallbacks.test.tsx.
+ * Tests for PerformancePage's brush/zoom drag basics and the index chart's legend (strategy,
+ * pool and position solo toggles and "show all"). See also PerformancePage.zoomDomainChange.test.tsx
+ * and PerformancePage.edgeCaseFallbacks.test.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, fireEvent, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeHolding } from '../../tests/utils/factories';
+import {
+  mockUseHoldingsAtDate, mockDailySnapshots, twrr, snapshot, recentDates, series2,
+  resetPerformanceMocks, renderPerformance, mockChartRect, indexPlot, patrimoinePlot, chartPlots,
+  zoomOf, linePoints, dragBrush, brushOverlay, resetZoomButtons, openSnapshot, legendButton,
+  isLegendHidden, showAllButton,
+} from '../../tests/utils/performance-page-mocks';
+import { DEFAULT_SERIES_COLOR, HOLDING_COLORS, POOL_COLORS } from '../theme/chartPalette';
 
-// Polyfills for jsdom
-(globalThis as any).ResizeObserver = class {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-};
-
-// Mock react-router-dom
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-}));
-
-import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
-
-// Mock PatternFly core — override Spinner (size prop), Pagination for PerformancePage specifics
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  Pagination: ({ onSetPage, page }: any) => (
-    <div data-testid="pagination">
-      <button onClick={() => onSetPage(null, page + 1)}>Next</button>
-    </div>
-  ),
-  // Override Spinner to accept size prop for spinner-md / spinner-xl assertions
-  Spinner: ({ size }: any) => <div data-testid={`spinner-${size || 'xl'}`} />,
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal">
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div>{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalVariant: { large: 'large' },
-}));
-
-// Mock PatternFly table
-vi.mock('@patternfly/react-table', () => pfTableStubs);
-
-// Mock PatternFly charts
-vi.mock('@patternfly/react-charts/victory', () => ({
-  Chart: ({ children, containerComponent }: any) => (
-    <div data-testid="chart">
-      {/* Render containerComponent so VictoryZoomContainer mock is called and callbacks captured */}
-      {containerComponent ?? null}
-      {children}
-    </div>
-  ),
-  ChartArea: () => <div data-testid="chart-area" />,
-  ChartAxis: ({ tickFormat, dependentAxis }: any) => {
-    // Exercise the tickFormat callback with a few sample dates to cover date formatting branches
-    if (tickFormat && !dependentAxis) {
-      try {
-        // Short zoom (< 90 days) — triggers full date format
-        tickFormat(new Date('2024-06-15'));
-        // Also try with a non-Date value to cover `instanceof Date` branch
-        tickFormat(new Date('2024-01-01').getTime() as any);
-      } catch {
-        // Ignore errors — we just want to exercise the code paths
-      }
-    }
-    // Also exercise dependent axis (y-axis) tickFormat with numeric values (lines 552, 599, 629, 712)
-    if (tickFormat && dependentAxis) {
-      try {
-        tickFormat(100);    // covers y.toFixed(0) in index charts
-        tickFormat(500);    // < 1000 → covers '${y}€' branch in patrimoine chart (line 712)
-        tickFormat(1500);   // >= 1000 → covers '${(y/1000).toFixed(0)}k€' branch (line 712)
-      } catch { /* ignore */ }
-    }
-    return null;
-  },
-  ChartGroup: ({ children }: any) => <>{children}</>,
-  ChartLine: () => <div data-testid="chart-line" />,
-  ChartThemeColor: { green: 'green', blue: 'blue', multi: 'multi' },
-}));
-
-// Mock victory-zoom-container — captures onZoomDomainChange callbacks for direct testing
-// Each render of VictoryZoomContainer pushes its callback to this array.
-// Tests can call capturedZoomCallbacks[n]({ x: [...] }) inside act() to cover
-// the onZoomDomainChange handlers without causing infinite render loops.
-const capturedZoomCallbacks: Array<(domain: any) => void> = [];
-
-vi.mock('victory-zoom-container', () => ({
-  VictoryZoomContainer: ({ onZoomDomainChange }: any) => {
-    if (typeof onZoomDomainChange === 'function') {
-      capturedZoomCallbacks.push(onZoomDomainChange);
-    }
-    return null;
-  },
-}));
-
-// Mock format utils
-vi.mock('../utils/format', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../utils/format')>()),
-  formatUnitPrice: (v: number, _c?: string) => `${v} €`,
-  dateToLocalStr: (d?: Date) => d ? `${d.getFullYear()}-01-01` : '2026-01-01',
-  localDateStr: (_offset?: number) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatPct1: (val: number) => `${val.toFixed(1)} %`,
-}));
-
-// Mock API queries
-const mockUseDailySnapshots = vi.fn();
-const mockUseHoldingsAtDate = vi.fn();
-const mockUseMonthlySnapshots = vi.fn();
-const mockUseDailyWithPools = vi.fn();
-const mockUseTWRR = vi.fn();
-
-vi.mock('../api/queries', () => ({
-  useDailySnapshots: (...args: any[]) => mockUseDailySnapshots(...args),
-  useHoldingsAtDate: (...args: any[]) => mockUseHoldingsAtDate(...args),
-  useMonthlySnapshots: (...args: any[]) => mockUseMonthlySnapshots(...args),
-  useDailyWithPools: (...args: any[]) => mockUseDailyWithPools(...args),
-  useTWRR: (...args: any[]) => mockUseTWRR(...args),
-  useEtfComposition: () => queryResult(undefined),
-}));
+vi.mock('react-router-dom', async () => (await import('../../tests/utils/performance-page-mocks')).routerMock());
+vi.mock('@patternfly/react-core', async () => (await import('../../tests/utils/performance-page-mocks')).coreMock());
+vi.mock('@patternfly/react-table', async () => (await import('../../tests/utils/performance-page-mocks')).tableMock());
+vi.mock('@patternfly/react-charts/victory', async () => (await import('../../tests/utils/performance-page-mocks')).chartsMock());
+vi.mock('victory-zoom-container', async () => (await import('../../tests/utils/performance-page-mocks')).zoomContainerMock());
+vi.mock('../utils/format', async (importOriginal) =>
+  (await import('../../tests/utils/performance-page-mocks')).formatMock(await importOriginal<typeof import('../utils/format')>()));
+vi.mock('../api/queries', async () => (await import('../../tests/utils/performance-page-mocks')).queriesMock());
 
 import PerformancePage from './PerformancePage';
+import { scaleToDateRange } from './performance/performance.utils';
 
-// Dates within the default 1Y zoom window (1 year ago to today from 2026-05-19):
-// zStart ≈ 2025-05-19, so dates >= 2025-06-01 fall inside.
-// rebase ref = first point >= zStart = 2025-06-01 with index 120
-// rebased 2026-05-18 = Math.round((130/120)*10000)/100 = 108.33
-// periodTwrrPct = 108.33 - 100 = 8.33
-const mockTWRR = {
-  total: [
-    { date: '2024-01-01', index: 100 },
-    { date: '2025-06-01', index: 120 },
-    { date: '2026-05-18', index: 130 },
-  ],
-  offensive: [{ date: '2025-06-01', index: 120 }, { date: '2026-05-18', index: 125 }],
-  defensive: [{ date: '2025-06-01', index: 100 }, { date: '2026-05-18', index: 105 }],
-  pools: { Asie: [{ date: '2025-06-01', index: 100 }, { date: '2026-05-18', index: 110 }] },
-  positions: { AAPL: [{ date: '2025-06-01', index: 100 }, { date: '2026-05-18', index: 112 }] },
-};
+const render_ = (daily: unknown = [], twrrData?: unknown) => renderPerformance(PerformancePage, daily, twrrData);
+const ms = (iso: string) => new Date(iso).getTime();
 
-const mockDailySnapshots = [
-  { id: 1, portfolio_id: 1, date: '2024-01-01', total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000 },
-  { id: 2, portfolio_id: 1, date: '2024-06-01', total_eur: 11000, offensive_eur: 5500, defensive_eur: 5500 },
-];
+/** Asserts `after` is a non-empty range strictly inside `before`. */
+function expectNarrowerZoom(after: { start: string; end: string }, before: { start: string; end: string }) {
+  expect(ms(after.start)).toBeLessThan(ms(after.end));
+  expect(ms(after.start)).toBeGreaterThan(ms(before.start));
+  expect(ms(after.end)).toBeLessThan(ms(before.end));
+}
 
-
-
-describe('PerformancePage — coverage for uncovered branches', () => {
+describe('PerformancePage — brush zoom and legend toggles', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    capturedZoomCallbacks.length = 0;
-    mockUseDailyWithPools.mockReturnValue({ data: [] });
-    mockUseHoldingsAtDate.mockReturnValue(queryResult(undefined));
-
-    // Mock getBoundingClientRect to return useful dimensions for brush handlers
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 800, height: 400, top: 0, left: 0,
-      bottom: 400, right: 800, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
+    resetPerformanceMocks();
+    mockChartRect();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('brush with large drag on index chart triggers zoom change', () => {
-    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+  it('a wide brush drag on the index chart zooms it to the brushed range and leaves the wealth chart alone', () => {
+    render_(mockDailySnapshots);
+    const indexBefore = zoomOf(indexPlot());
+    const wealthBefore = zoomOf(patrimoinePlot());
 
-    render(<PerformancePage />);
-
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
-    if (chartDivs.length > 0) {
-      const indexDiv = chartDivs[0] as HTMLElement;
-      // Large drag (> 5px threshold) should trigger zoom
-      fireEvent.mouseDown(indexDiv, { clientX: 100, clientY: 50 });
-      fireEvent.mouseMove(indexDiv, { clientX: 400, clientY: 50 });
-      fireEvent.mouseUp(indexDiv);
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+    dragBrush(indexPlot(), 100, 400);
+    expectNarrowerZoom(zoomOf(indexPlot()), indexBefore);
+    expect(zoomOf(patrimoinePlot())).toEqual(wealthBefore);
+    expect(resetZoomButtons()).toHaveLength(1);
   });
 
-  it('brush with large drag on patrimoine chart triggers zoom change', () => {
-    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+  it('a wide brush drag on the wealth chart zooms it to the brushed range and leaves the index chart alone', () => {
+    render_(mockDailySnapshots);
+    const indexBefore = zoomOf(indexPlot());
+    const wealthBefore = zoomOf(patrimoinePlot());
 
-    render(<PerformancePage />);
-
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
-    if (chartDivs.length > 1) {
-      const patrimoineDiv = chartDivs[1] as HTMLElement;
-      fireEvent.mouseDown(patrimoineDiv, { clientX: 100, clientY: 50 });
-      fireEvent.mouseMove(patrimoineDiv, { clientX: 600, clientY: 50 });
-      fireEvent.mouseUp(patrimoineDiv);
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+    dragBrush(patrimoinePlot(), 100, 600);
+    expectNarrowerZoom(zoomOf(patrimoinePlot()), wealthBefore);
+    expect(zoomOf(indexPlot())).toEqual(indexBefore);
+    expect(resetZoomButtons()).toHaveLength(1);
   });
 
-  it('brush endBrush with allData.length < 2 returns early (no zoom)', () => {
-    // Only 1 daily snapshot → allData on mouseUp will have length 1
-    const singleSnap = [{ id: 1, portfolio_id: 1, date: '2024-01-01', total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000 }];
-    mockUseDailySnapshots.mockReturnValue(queryResult(singleSnap));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    const twrrEmpty = { total: [], offensive: [], defensive: [], pools: {}, positions: {} };
-    mockUseTWRR.mockReturnValue(queryResult(twrrEmpty));
+  it('a brush on the wealth chart does not zoom under MAX when it has a single snapshot', async () => {
+    const user = render_([snapshot(1, '2024-01-01', 10000)], twrr());
+    await user.click(screen.getByRole('button', { name: 'MAX' }));
 
-    render(<PerformancePage />);
-
-    // Only patrimoine chart exists here (index chart hidden because total is empty)
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
-    if (chartDivs.length > 0) {
-      const div = chartDivs[0] as HTMLElement;
-      fireEvent.mouseDown(div, { clientX: 100, clientY: 50 });
-      fireEvent.mouseMove(div, { clientX: 600, clientY: 50 });
-      fireEvent.mouseUp(div);
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+    dragBrush(patrimoinePlot(), 100, 600);
+    expect(zoomOf(patrimoinePlot())).toEqual({ start: '', end: '' });
+    expect(resetZoomButtons()).toHaveLength(0);
   });
 
-  it('moveBrush when brush is not active — no-op', () => {
-    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
-
-    render(<PerformancePage />);
-
-    // mouseMove without prior mouseDown → brush is null → no-op
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
-    if (chartDivs.length > 0) {
-      fireEvent.mouseMove(chartDivs[0] as HTMLElement, { clientX: 200, clientY: 50 });
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+  it('moving over the index chart without a brush shows the crosshair, not a brush', () => {
+    render_(mockDailySnapshots);
+    fireEvent.mouseMove(indexPlot(), { clientX: 400, clientY: 50 });
+    expect(within(indexPlot()).getByTestId('crosshair-tooltip')).toBeInTheDocument();
+    expect(brushOverlay(indexPlot())).toBeNull();
   });
 
-  it('strategie view: clicking toggle Offensif twice removes then resets', async () => {
-    const twrrWithData = {
+  it('strategie view: clicking Offensif shows it alone, clicking it again shows both strategies', async () => {
+    const user = render_([], twrr({
       total: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 110 }],
       offensive: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 105 }],
       defensive: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 98 }],
-      pools: {},
-      positions: {},
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrWithData));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
+    }));
     await user.click(screen.getByTestId('toggle-Offensif / Défensif'));
-    // Click Offensif legend button to toggle it off (solo mode)
-    const offBtn = screen.getByText('Offensif');
-    await user.click(offBtn); // solo Offensif (remove Défensif)
-    await user.click(offBtn); // remove Offensif (reset to null)
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+
+    await user.click(legendButton('Offensif'));
+    expect(isLegendHidden('Défensif')).toBe(true);
+    expect(linePoints(indexPlot())).toHaveLength(1);
+
+    await user.click(legendButton('Offensif'));
+    expect(isLegendHidden('Offensif')).toBe(false);
+    expect(isLegendHidden('Défensif')).toBe(false);
+    expect(linePoints(indexPlot())).toHaveLength(2);
+    expect(showAllButton()).toBeNull();
   });
 
-  it('strategie view: ↺ Tout afficher button resets visibleStrats to null', async () => {
-    const twrrWithData = {
-      total: [],
-      offensive: [{ date: '2024-01-01', index: 100 }],
-      defensive: [{ date: '2024-01-01', index: 100 }],
-      pools: {},
-      positions: {},
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrWithData));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    await user.click(screen.getByTestId('toggle-Offensif / Défensif'));
-    // Click Offensif to hide Défensif
-    const offBtn = screen.getByText('Offensif');
-    await user.click(offBtn);
-    // ↺ Tout afficher button should appear now
-    const resetBtn = screen.queryByText('↺ Tout afficher');
-    if (resetBtn) {
-      await user.click(resetBtn);
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-  });
-
-  it('pools view: ↺ Tout afficher appears and works after hiding a pool', async () => {
-    const twrrWithPools = {
-      total: [],
-      offensive: [],
-      defensive: [],
+  it.each([
+    ['Offensif / Défensif', twrr({
+      offensive: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 105 }],
+      defensive: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 98 }],
+    }), 'Offensif', 'Défensif'],
+    ['Pools', twrr({
       pools: {
         Asie: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 110 }],
-        Or:   [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 95 }],
+        Or: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 95 }],
       },
-      positions: {},
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrWithPools));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    await user.click(screen.getByTestId('toggle-Pools'));
-    // Hide a pool — find pool legend buttons (they appear in the legend area)
-    const allBtns = screen.getAllByRole('button');
-    const poolBtn = allBtns.find(b => b.textContent === 'Asie' || b.textContent === 'Or');
-    if (poolBtn) {
-      await user.click(poolBtn);
-      // ↺ Tout afficher should appear
-      const resetBtn = screen.queryByText('↺ Tout afficher');
-      if (resetBtn) {
-        await user.click(resetBtn);
-      }
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-  });
-
-  it('positions view: ↺ Tout afficher appears and works after hiding a position', async () => {
-    const twrrWithPositions = {
-      total: [],
-      offensive: [],
-      defensive: [],
-      pools: {},
+    }), 'Asie', 'Or'],
+    ['Positions', twrr({
       positions: {
         AAPL: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 120 }],
         TSLA: [{ date: '2024-01-01', index: 100 }, { date: '2024-06-01', index: 80 }],
       },
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrWithPositions));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    await user.click(screen.getByTestId('toggle-Positions'));
-    // Hide a position — find position legend buttons
-    const allBtns = screen.getAllByRole('button');
-    const posBtn = allBtns.find(b => b.textContent === 'AAPL' || b.textContent === 'TSLA');
-    if (posBtn) {
-      await user.click(posBtn);
-      // ↺ Tout afficher should appear
-      const resetBtn = screen.queryByText('↺ Tout afficher');
-      if (resetBtn) {
-        await user.click(resetBtn);
-      }
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-  });
-
-  it('positions with long ticker name (>12 chars) shows truncated label', async () => {
-    const now = new Date();
-    const recentDate = now.toISOString().slice(0, 10);
-    const twrrWithLongName = {
-      total: [],
-      offensive: [],
-      defensive: [],
-      pools: {},
-      positions: {
-        'VERYLONGTICKERNAME': [{ date: recentDate, index: 100 }],
-      },
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrWithLongName));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    // Switch to MAX scale first so no zoom filtering occurs — use getByRole to target the button
+    }), 'AAPL', 'TSLA'],
+  ])('%s view: ↺ Tout afficher appears once a series is hidden and shows every series again', async (toggle, data, first, second) => {
+    const user = render_([], data);
     await user.click(screen.getByRole('button', { name: 'MAX' }));
+    await user.click(screen.getByTestId(`toggle-${toggle}`));
+    expect(showAllButton()).toBeNull();
 
-    // Click Positions toggle to show position legend with long ticker name
+    await user.click(legendButton(first));
+    expect(isLegendHidden(second)).toBe(true);
+    expect(linePoints(indexPlot())).toHaveLength(1);
+
+    await user.click(showAllButton()!);
+    expect(showAllButton()).toBeNull();
+    expect(isLegendHidden(second)).toBe(false);
+    expect(linePoints(indexPlot())).toHaveLength(2);
+  });
+
+  it('positions with a long ticker name (>12 chars) show a truncated legend label', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const user = render_([], twrr({ positions: { VERYLONGTICKERNAME: [{ date: today, index: 100 }] } }));
+    await user.click(screen.getByRole('button', { name: 'MAX' }));
     await user.click(screen.getByTestId('toggle-Positions'));
 
-    // The legend button for the long ticker should show truncated label (12 chars + '…')
-    // label = ticker.length > 12 ? ticker.slice(0,12) + '…' : ticker
-    const allBtns = screen.getAllByRole('button');
-    const tickerBtn = allBtns.find(b => b.textContent?.startsWith('VERYLONGTICK'));
-    expect(tickerBtn).toBeInTheDocument();
+    expect(legendButton('VERYLONGTICK…')).toBeInTheDocument();
+    expect(screen.queryByText('VERYLONGTICKERNAME')).toBeNull();
   });
 
-  it('modal positions sorted: Non assigné pool goes last', async () => {
-    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+  it('the holdings modal lists the unassigned holdings last', async () => {
+    mockUseHoldingsAtDate.mockReturnValue(queryResult([
+      makeHolding({ ticker: 'AAPL', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 2000, currency: 'USD' }),
+      // The largest group, still listed last
+      makeHolding({ ticker: 'TSLA', pool_id: null, pool_name: null, quantity: 5, last_price: 200, value_eur: 5000, currency: 'USD' }),
+      makeHolding({ ticker: 'GLD', pool_id: 2, pool_name: 'Or', quantity: 1, last_price: 1000, value_eur: 1000, currency: 'USD' }),
+    ]));
+    const user = render_(mockDailySnapshots);
 
-    const histPositions = [
-      makeHolding({ ticker: 'TSLA', product_name: 'Tesla', pool_id: null, pool_name: null, quantity: 5, last_price: 200, value_eur: 1000, currency: 'USD' }),
-      makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 2000, currency: 'USD' }),
-    ];
-    mockUseHoldingsAtDate.mockReturnValue(queryResult(histPositions));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    const rows = screen.getAllByRole('row');
-    const snapRow = rows.find(r => r.textContent?.includes('2024-01-01'));
-    if (snapRow) {
-      await user.click(snapRow);
-      // Modal should show with Asie first, Non assigné last
-      const modal = screen.getByTestId('modal');
-      expect(modal).toBeInTheDocument();
-      // Both tickers should appear
-      expect(screen.getByText('AAPL')).toBeInTheDocument();
-    }
+    const modal = await openSnapshot(user, '2024-01-01');
+    const tables = within(modal).getAllByRole('table').map((t) => t.getAttribute('aria-label'));
+    expect(tables).toEqual(['Asie', 'Or', 'Non assigné']);
   });
 
-
-  it('rebaseToZoom: when zoomStart is provided but no point >= zoomStart, falls back to raw[0]', () => {
-    // zoomStart far in the future so no data points match
-    const twrrFuture = {
-      total: [{ date: '2020-01-01', index: 100 }],
-      offensive: [],
-      defensive: [],
-      pools: {},
-      positions: {},
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrFuture));
-
-    render(<PerformancePage />);
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+  it('rebases the index to the first point when no point falls inside the zoom window', () => {
+    render_([], twrr({ total: [{ date: '2020-01-01', index: 50 }] }));
+    expect(linePoints(indexPlot())).toEqual(['100']);
   });
 
-  it('patrimoine reset zoom button works after brush zoom', async () => {
-    mockUseDailySnapshots.mockReturnValue(queryResult(mockDailySnapshots));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+  it('the wealth chart reset zoom button zooms back to the selected time scale after a brush zoom', async () => {
+    const user = render_(mockDailySnapshots);
+    dragBrush(patrimoinePlot(), 100, 500);
+    expect(resetZoomButtons()).toHaveLength(1);
 
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 800, height: 400, top: 0, left: 0,
-      bottom: 400, right: 800, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-
-    render(<PerformancePage />);
-
-    // Simulate a brush drag on the patrimoine chart → sets isManuallyZoomedPatrimoine=true
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
-    if (chartDivs.length > 1) {
-      fireEvent.mouseDown(chartDivs[1] as HTMLElement, { clientX: 100, clientY: 50 });
-      fireEvent.mouseMove(chartDivs[1] as HTMLElement, { clientX: 500, clientY: 50 });
-      fireEvent.mouseUp(chartDivs[1] as HTMLElement);
-    }
-
-    const resetBtns = screen.getAllByText(/↺ Réinitialiser zoom/i);
-    if (resetBtns.length > 0) {
-      fireEvent.click(resetBtns[0]);
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-
-    vi.restoreAllMocks();
+    await user.click(resetZoomButtons()[0]);
+    const [start, end] = scaleToDateRange('1Y')!.x;
+    expect(zoomOf(patrimoinePlot())).toEqual({ start: start.toISOString(), end: end.toISOString() });
+    expect(resetZoomButtons()).toHaveLength(0);
   });
 
-  // --- Covers lines 583-712: pools + positions charts with dates inside 1Y zoom ---
-  it('pools chart renders when pool data is within the 1Y zoom window', async () => {
-    // Use recent dates so they fall inside the default 1Y zoom window
-    const recentDate1 = new Date(); recentDate1.setMonth(recentDate1.getMonth() - 6);
-    const recentDate2 = new Date(); recentDate2.setMonth(recentDate2.getMonth() - 1);
-    const d1 = recentDate1.toISOString().slice(0, 10);
-    const d2 = recentDate2.toISOString().slice(0, 10);
-
-    const twrrWithRecentPools = {
-      total: [{ date: d1, index: 100 }, { date: d2, index: 110 }],
-      offensive: [],
-      defensive: [],
-      pools: {
-        Asie: [{ date: d1, index: 100 }, { date: d2, index: 110 }],
-        // UnknownPool triggers the POOL_COLORS ?? '#6A6E73' fallback (line 606)
-        UnknownPool: [{ date: d1, index: 100 }, { date: d2, index: 105 }],
-      },
-      positions: {},
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrWithRecentPools));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    // Switch to MAX scale so no zoom filtering occurs
-    await user.click(screen.getAllByText('MAX')[0]);
-    // Switch to pools view — triggers lines 583-611
+  it('pools chart draws one line per pool, with the fallback colour for a pool not in POOL_COLORS', async () => {
+    const [d1, d2] = recentDates();
+    const user = render_([], twrr({
+      total: series2(d1, d2, 110),
+      pools: { Asie: series2(d1, d2, 110), UnknownPool: series2(d1, d2, 105) },
+    }));
+    await user.click(screen.getByRole('button', { name: 'MAX' }));
     await user.click(screen.getByTestId('toggle-Pools'));
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-    // Both pools should appear in legend
-    expect(screen.getByText('Asie')).toBeInTheDocument();
+
+    expect(legendButton('Asie')).toBeInTheDocument();
+    expect(legendButton('UnknownPool')).toBeInTheDocument();
+    const strokes = within(indexPlot()).getAllByTestId('chart-line').map((l) => l.dataset.stroke);
+    expect(strokes).toEqual([POOL_COLORS.Asie, DEFAULT_SERIES_COLOR]);
   });
 
-  it('positions chart renders when position data is within the MAX zoom window', async () => {
-    const recentDate1 = new Date(); recentDate1.setMonth(recentDate1.getMonth() - 6);
-    const recentDate2 = new Date(); recentDate2.setMonth(recentDate2.getMonth() - 1);
-    const d1 = recentDate1.toISOString().slice(0, 10);
-    const d2 = recentDate2.toISOString().slice(0, 10);
-
-    const twrrWithRecentPositions = {
-      total: [{ date: d1, index: 100 }, { date: d2, index: 110 }],
-      offensive: [],
-      defensive: [],
-      pools: {},
-      positions: {
-        AAPL: [{ date: d1, index: 100 }, { date: d2, index: 120 }],
-        // TSLA is the 2nd ticker (index 1 in POSITION_COLORS) — no fallback needed
-        TSLA: [{ date: d1, index: 100 }, { date: d2, index: 80 }],
-      },
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrWithRecentPositions));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    // Switch to MAX scale first
-    await user.click(screen.getAllByText('MAX')[0]);
-    // Switch to positions view — triggers lines 613-641
+  it('positions chart draws one line per position, coloured in holding-palette order', async () => {
+    const [d1, d2] = recentDates();
+    const user = render_([], twrr({
+      total: series2(d1, d2, 110),
+      positions: { AAPL: series2(d1, d2, 120), TSLA: series2(d1, d2, 80) },
+    }));
+    await user.click(screen.getByRole('button', { name: 'MAX' }));
     await user.click(screen.getByTestId('toggle-Positions'));
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+
+    const lines = within(indexPlot()).getAllByTestId('chart-line');
+    expect(lines.map((l) => l.dataset.stroke)).toEqual([HOLDING_COLORS[0], HOLDING_COLORS[1]]);
+    expect(lines.map((l) => l.dataset.points)).toEqual(['100,120', '100,80']);
   });
 
-  it('pools chart line uses the fallback color for a pool name not in POOL_COLORS', async () => {
-    // A pool name not in POOL_COLORS triggers the ?? '#6A6E73' fallback
-    const recentDate1 = new Date(); recentDate1.setMonth(recentDate1.getMonth() - 3);
-    const recentDate2 = new Date(); recentDate2.setMonth(recentDate2.getMonth() - 1);
-    const d1 = recentDate1.toISOString().slice(0, 10);
-    const d2 = recentDate2.toISOString().slice(0, 10);
-
-    const twrrUnknownPool = {
-      total: [],
-      offensive: [],
-      defensive: [],
-      pools: {
-        NotInColors: [{ date: d1, index: 100 }, { date: d2, index: 105 }],
-      },
-      positions: {},
-    };
-    mockUseDailySnapshots.mockReturnValue(queryResult([]));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult(twrrUnknownPool));
-
-    const user = userEvent.setup({ delay: null });
-    render(<PerformancePage />);
-
-    await user.click(screen.getAllByText('MAX')[0]);
-    await user.click(screen.getByTestId('toggle-Pools'));
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-  });
-
-  it('patrimoine chart renders with daily snapshots and supports brush-drag interaction', () => {
-    // Multiple daily snapshots to fill patrimoineData and trigger the chart section
+  it('the wealth chart draws the brush rectangle while dragging and removes it on release', () => {
     const manySnapshots = Array.from({ length: 5 }, (_, i) => {
       const d = new Date(); d.setDate(d.getDate() - (i + 1) * 10);
-      return { id: i + 1, portfolio_id: 1, date: d.toISOString().slice(0, 10), total_eur: 10000 + i * 500, offensive_eur: 5000, defensive_eur: 5000 };
+      return snapshot(i + 1, d.toISOString().slice(0, 10), 10000 + i * 500);
     });
-    mockUseDailySnapshots.mockReturnValue(queryResult(manySnapshots));
-    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
-    mockUseTWRR.mockReturnValue(queryResult({ total: [], offensive: [], defensive: [], pools: {}, positions: {} }));
+    render_(manySnapshots, twrr());
+    expect(screen.getByText(/Évolution du patrimoine/i)).toBeInTheDocument();
+    const plot = patrimoinePlot();
+    expect(chartPlots()).toHaveLength(2);
 
-    render(<PerformancePage />);
-
-    // The patrimoine chart section should render (patrimoineData.length > 0)
-    const patrimoineHeading = screen.getByText(/Évolution du patrimoine/i);
-    expect(patrimoineHeading).toBeInTheDocument();
-
-    // Trigger a brush interaction on the patrimoine chart div to exercise brush overlay (line 682)
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
-    if (chartDivs.length > 0) {
-      const patrimoineDiv = chartDivs[chartDivs.length - 1] as HTMLElement;
-      fireEvent.mouseDown(patrimoineDiv, { clientX: 100, clientY: 50 });
-      fireEvent.mouseMove(patrimoineDiv, { clientX: 200, clientY: 50 });
-      // Now the brush is active and chartId === 'patrimoine' → brush overlay div renders (line 682-694)
-      fireEvent.mouseUp(patrimoineDiv);
-    }
-    expect(screen.getByText('Performance')).toBeInTheDocument();
+    fireEvent.mouseDown(plot, { clientX: 100, clientY: 50 });
+    fireEvent.mouseMove(plot, { clientX: 200, clientY: 50 });
+    expect(brushOverlay(plot)).toHaveStyle({ left: '100px', width: '100px' });
+    expect(brushOverlay(indexPlot())).toBeNull();
+    fireEvent.mouseUp(plot);
+    expect(brushOverlay(plot)).toBeNull();
   });
-
 });

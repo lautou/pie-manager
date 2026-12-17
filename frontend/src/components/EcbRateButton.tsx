@@ -9,6 +9,7 @@ import { Button } from '@patternfly/react-core';
 import { fetchEcbRate } from '../api/queries';
 import { extractApiErrorMessage } from '../utils/errors';
 import { formatDate, formatNativeCurrency } from '../utils/format';
+import '../pages/transactions/transactions.css';
 
 // ECB reference rates carry at most 4 decimals (1.1805 USD, 173.92 JPY)
 const ECB_VALUE_DECIMALS = 4;
@@ -45,12 +46,12 @@ export default function EcbRateButton({ currency, date, onRate }: Props) {
   };
 
   return (
-    <div style={{ marginTop: '0.25rem' }}>
+    <div className="tx-ecb">
       <Button variant="link" isInline size="sm" onClick={handleClick} isDisabled={loading || !currency || !date}>
         {t('transactions.ecbRate')}
       </Button>
       {note && (
-        <div style={{ fontSize: '0.75rem', color: note.isError ? '#C9190B' : '#6A6E73' }}>{note.text}</div>
+        <div className={note.isError ? 'tx-ecb-note tx-ecb-note--error' : 'tx-ecb-note'}>{note.text}</div>
       )}
     </div>
   );

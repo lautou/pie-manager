@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import {
   useCreateBroker, useUpdateBroker, useDeleteBroker, useUpdateBrokerPortfolios, useUpdateBrokerDefaultFees,
 } from '../api/queries';
+import { DEFAULT_ENTITY_COLOR } from '../theme/chartPalette';
 import type { Broker, User } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
 
@@ -40,7 +41,7 @@ export function useBrokerCrud(portfolios: User[]) {
   const updateBrokerDefaultFeesAPI = useUpdateBrokerDefaultFees();
 
   const [brokerModal, setBrokerModal] = useState<'new' | 'edit' | null>(null);
-  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', cash_currencies: '', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
+  const [brokerForm, setBrokerForm] = useState<BrokerForm>({ portfolio_ids: [], name: '', currency: 'EUR', cash_currencies: '', color: DEFAULT_ENTITY_COLOR, is_cto: false, default_fee_tickers: [] });
   const [brokerSaving, setBrokerSaving] = useState(false);
   const [brokerError, setBrokerError] = useState('');
   const [brokerEditingId, setBrokerEditingId] = useState<number | null>(null);
@@ -49,11 +50,11 @@ export function useBrokerCrud(portfolios: User[]) {
   const [deleteBrokerError, setDeleteBrokerError] = useState<string | null>(null);
 
   const openNewBroker = () => {
-    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', cash_currencies: '', color: '#1890FF', is_cto: false, default_fee_tickers: [] });
+    setBrokerForm({ portfolio_ids: portfolios.map(p => p.id), name: '', currency: 'EUR', cash_currencies: '', color: DEFAULT_ENTITY_COLOR, is_cto: false, default_fee_tickers: [] });
     setBrokerError(''); setBrokerModal('new');
   };
   const openEditBroker = (acc: Broker) => {
-    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', cash_currencies: (acc.cash_currencies ?? []).join(', '), color: acc.color ?? '#1890FF', is_cto: acc.is_cto, default_fee_tickers: acc.default_fee_tickers ?? [] });
+    setBrokerForm({ portfolio_ids: acc.portfolio_ids, name: acc.name, currency: acc.currency ?? 'EUR', cash_currencies: (acc.cash_currencies ?? []).join(', '), color: acc.color ?? DEFAULT_ENTITY_COLOR, is_cto: acc.is_cto, default_fee_tickers: acc.default_fee_tickers ?? [] });
     setBrokerError(''); setBrokerEditingId(acc.id); setBrokerModal('edit');
   };
   const closeBrokerModal = () => { setBrokerModal(null); setBrokerEditingId(null); setBrokerError(''); };
@@ -76,14 +77,13 @@ export function useBrokerCrud(portfolios: User[]) {
           await updateBrokerDefaultFeesAPI(created.id, brokerForm.default_fee_tickers);
         }
       } else {
-        /* v8 ignore next -- @preserve */
-        if (brokerEditingId !== null) {
-          // Changing the currencies is refused (400) while a removed wallet still holds cash
-          // or transactions use it; the error shows in the modal.
-          await updateBrokerAPI(brokerEditingId, { name: brokerForm.name.trim(), currency, cash_currencies, color: brokerForm.color, is_cto: brokerForm.is_cto });
-          await updateBrokerPortfoliosAPI(brokerEditingId, brokerForm.portfolio_ids);
-          await updateBrokerDefaultFeesAPI(brokerEditingId, brokerForm.default_fee_tickers);
-        }
+        // Edit mode: openEditBroker always sets brokerEditingId together with brokerModal.
+        const id = brokerEditingId!;
+        // Changing the currencies is refused (400) while a removed wallet still holds cash
+        // or transactions use it; the error shows in the modal.
+        await updateBrokerAPI(id, { name: brokerForm.name.trim(), currency, cash_currencies, color: brokerForm.color, is_cto: brokerForm.is_cto });
+        await updateBrokerPortfoliosAPI(id, brokerForm.portfolio_ids);
+        await updateBrokerDefaultFeesAPI(id, brokerForm.default_fee_tickers);
       }
       closeBrokerModal();
     } catch (e) { setBrokerError(extractApiErrorMessage(e, t('error.saveFailed'))); }
@@ -93,11 +93,11 @@ export function useBrokerCrud(portfolios: User[]) {
     setBrokerDeleteTarget(acc);
   };
   const handleConfirmDeleteBroker = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!brokerDeleteTarget) return;
+    // The confirm modal is only open (and its button only clickable) while brokerDeleteTarget is set.
+    const target = brokerDeleteTarget!;
     setIsDeletingBroker(true);
     try {
-      await deleteBrokerAPI(brokerDeleteTarget.id);
+      await deleteBrokerAPI(target.id);
       setBrokerDeleteTarget(null);
       setDeleteBrokerError(null);
     } catch (e) { setDeleteBrokerError(extractApiErrorMessage(e, t('brokers.deleteError'))); }

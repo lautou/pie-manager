@@ -9,6 +9,7 @@ import { qk } from '../api/queryKeys';
 import { useMacroSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
+import './indicators.css';
 
 /**
  * Region-scoped growth (equity/oil) and inflation (bond/gold) ratio charts — extracted
@@ -37,8 +38,8 @@ export default function GrowthInflationSection() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
-        <div style={{ width: 220 }}>
+      <div className="ind-controls">
+        <div className="ind-region-select">
           <FormSelect
             value={region}
             onChange={(_e, val) => setRegion(val)}
@@ -50,7 +51,7 @@ export default function GrowthInflationSection() {
           </FormSelect>
         </div>
         {syncStatus && syncStatus.status !== 'never' && (
-          <span style={{ fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+          <span className="ind-hint">
             {t('indicators.lastSync', { time: formatSyncDateTime(syncStatus) })}
           </span>
         )}

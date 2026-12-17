@@ -436,8 +436,8 @@ async def test_compute_pool_lookthrough_merges_direct_stock_with_etf_holding(db_
     assert result["by_company"][-1]["key"] == OTHER_KEY
 
     by_sector = {e["key"]: e["value_eur"] for e in result["by_sector"]}
-    assert by_sector["energy"] == pytest.approx(800.0 * 0.9946 * (500 / 800) + 300.0, abs=1.0) \
-        or by_sector["energy"] > 700  # sanity: energy dominates regardless of exact float path
+    # 500 * 0.9946 (via STN.PA) + 300 * 1.0 (direct) = 497.30 + 300
+    assert by_sector["energy"] == pytest.approx(797.30, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -605,3 +605,16 @@ async def test_compute_pool_lookthrough_no_freshness_data_returns_none(db_sessio
 
     result = await compute_pool_lookthrough(db_session, setup["portfolio_id"], setup["pool_id"])
     assert result["holdings_updated_at"] is None
+
+
+def test_oldest_holdings_update_ignores_missing_products_and_dates():
+    from types import SimpleNamespace
+    from app.services.etf_holdings_service import _oldest_holdings_update
+    old, new = datetime(2025, 1, 1), datetime(2025, 6, 1)
+    products = {
+        "A": SimpleNamespace(holdings_updated_at=new),
+        "B": SimpleNamespace(holdings_updated_at=old),
+        "C": SimpleNamespace(holdings_updated_at=None),
+    }
+    assert _oldest_holdings_update({"A": 1.0, "B": 1.0, "C": 1.0, "D": 1.0}, products) == old
+    assert _oldest_holdings_update({"C": 1.0, "D": 1.0}, products) is None

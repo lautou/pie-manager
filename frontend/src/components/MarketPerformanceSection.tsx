@@ -6,6 +6,7 @@ import { useCountryPerfSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
 import PerformanceBarChart from './PerformanceBarChart';
+import './indicators.css';
 
 /**
  * Country stock-market performance leaderboard tab (Top N, trailing 1 year, EUR-adjusted)
@@ -26,7 +27,7 @@ export default function MarketPerformanceSection() {
   return (
     <div>
       {syncStatus && syncStatus.status !== 'never' && (
-        <div style={{ marginBottom: '1rem', fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+        <div className="ind-sync-line">
           {t('indicators.lastSync', { time: formatSyncDateTime(syncStatus) })}
         </div>
       )}

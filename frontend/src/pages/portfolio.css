@@ -1,0 +1,589 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Portfolio pages: Rebalancing, Holdings, AccountsSummary, CapitalGains and PortfolioSelect.
+   Colours are PatternFly 6 tokens, see .claude/rules/ui-colors.md. A class set on a
+   PatternFly component (Card, Content, table cell, icon) is element-qualified (div.pt-...,
+   td.pt-...) so it outranks the component's own rule for the same property. */
+
+/* ── Shared ─────────────────────────────────────────────────────────────── */
+.pt-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.pt-mt-1 {
+  margin-top: 1rem;
+}
+
+.pt-mb-1 {
+  margin-bottom: 1rem;
+}
+
+.pt-mb-15 {
+  margin-bottom: 1.5rem;
+}
+
+.pt-kpis {
+  margin-bottom: 2rem;
+}
+
+.pt-text-right {
+  text-align: right;
+}
+
+.pt-text-center {
+  text-align: center;
+}
+
+.pt-bold {
+  font-weight: bold;
+}
+
+.pt-fw-500 {
+  font-weight: 500;
+}
+
+.pt-fw-600 {
+  font-weight: 600;
+}
+
+.pt-subtle {
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-regular {
+  color: var(--pf-t--global--text--color--regular);
+}
+
+.pt-success {
+  color: var(--pf-t--global--text--color--status--success--default);
+}
+
+.pt-warning {
+  color: var(--pf-t--global--text--color--status--warning--default);
+}
+
+.pt-note {
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-small-note {
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-kpi-value {
+  font-size: 1.3rem;
+  font-weight: bold;
+}
+
+.pt-kpi-large {
+  font-size: 1.4rem;
+  font-weight: bold;
+}
+
+.pt-kpi-sub {
+  font-size: 0.9rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.pt-empty {
+  text-align: center;
+  color: var(--pf-t--global--text--color--subtle);
+  padding: 1.5rem;
+  font-size: 0.9rem;
+  border: 2px dashed var(--pf-t--global--border--color--default);
+  border-radius: 8px;
+}
+
+tr > td.pt-cell-subtle {
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+tr > td.pt-cell-bold {
+  font-weight: bold;
+}
+
+tr > td.pt-cell-ticker {
+  padding-left: 0.5rem;
+}
+
+.pt-subtotal-row {
+  background-color: var(--pf-t--color--blue--10);
+  font-weight: bold;
+}
+
+/* ── Rebalancing ────────────────────────────────────────────────────────── */
+div.pt-rb-card {
+  margin-bottom: 1.5rem;
+  border-top: 3px solid var(--pf-t--global--border--color--brand--default);
+}
+
+.pt-rb-title-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.pt-rb-mode-desc {
+  padding: 0.6rem 0.9rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-rb-mode-desc--contribution {
+  background: var(--pf-t--color--blue--10);
+  border-left: 4px solid var(--pf-t--global--border--color--brand--default);
+}
+
+.pt-rb-mode-desc--selling {
+  background: var(--pf-t--color--orange--10);
+  border-left: 4px solid var(--pf-t--global--border--color--status--warning--default);
+}
+
+.pt-rb-capital-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.pt-rb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.pt-rb-field-label {
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--subtle);
+  font-weight: 600;
+}
+
+.pt-rb-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pt-rb-injection-input {
+  width: 120px;
+  padding: 6px 8px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+.pt-rb-hint {
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-rb-presets {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding-bottom: 2px;
+}
+
+.pt-rb-preset {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  cursor: pointer;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  background: var(--pf-t--global--background--color--secondary--default);
+  color: var(--pf-t--global--text--color--subtle);
+  font-weight: normal;
+}
+
+.pt-rb-preset--selected {
+  border: 2px solid var(--pf-t--global--border--color--brand--default);
+  background: var(--pf-t--color--blue--10);
+  color: var(--pf-t--global--text--color--link--default);
+  font-weight: bold;
+}
+
+.pt-rb-summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+  user-select: none;
+}
+
+.pt-rb-commission-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 0.6rem;
+  align-items: flex-end;
+}
+
+.pt-rb-commission-label {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  font-weight: 600;
+}
+
+.pt-rb-commission-input {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  font-size: 0.9rem;
+  width: 110px;
+}
+
+.pt-rb-formula {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  padding-bottom: 6px;
+}
+
+.pt-rb-banner {
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pt-rb-banner--ok {
+  background: var(--pf-t--color--green--10);
+  border: 1px solid var(--pf-t--global--border--color--status--success--default);
+}
+
+.pt-rb-banner--warning {
+  background: var(--pf-t--color--orange--10);
+  border: 1px solid var(--pf-t--global--border--color--status--warning--default);
+}
+
+.pt-rb-banner-icon {
+  font-size: 1.2rem;
+}
+
+.pt-rb-banner-text {
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.pt-rb-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pt-rb-pool {
+  border: 1px solid var(--pf-t--global--border--color--subtle);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  background: var(--pf-t--global--background--color--secondary--default);
+}
+
+.pt-rb-pool-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 0.5rem;
+}
+
+.pt-rb-strategy {
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.pt-rb-strategy--offensive {
+  background: var(--pf-t--color--blue--10);
+  color: var(--pf-t--global--text--color--link--default);
+}
+
+.pt-rb-strategy--defensive {
+  background: var(--pf-t--color--green--10);
+  color: var(--pf-t--global--text--color--status--success--default);
+}
+
+.pt-rb-action {
+  font-size: 1rem;
+  font-weight: bold;
+}
+
+.pt-rb-fees {
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 2px;
+}
+
+.pt-rb-severity {
+  font-size: 0.85rem;
+}
+
+.pt-rb-severity--help {
+  cursor: help;
+  text-decoration: underline dotted;
+}
+
+.pt-rb-target {
+  font-size: 0.72rem;
+  color: var(--pf-t--global--text--color--subtle);
+  text-align: right;
+  margin-bottom: 0.25rem;
+}
+
+.pt-rb-bars {
+  display: grid;
+  grid-template-columns: 60px 1fr 50px 120px;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.75rem;
+}
+
+.pt-rb-bar-label {
+  color: var(--pf-t--global--text--color--subtle);
+  text-align: right;
+}
+
+.pt-rb-track {
+  position: relative;
+  height: 14px;
+  background: var(--pf-t--global--border--color--subtle);
+  border-radius: 7px;
+}
+
+.pt-rb-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  border-radius: 7px;
+}
+
+.pt-rb-fill--before {
+  transition: width 0.3s;
+}
+
+.pt-rb-fill--after {
+  transition: width 0.4s;
+}
+
+.pt-rb-marker {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 2px;
+  background: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-rb-gap {
+  font-size: 0.7rem;
+}
+
+.pt-rb-values {
+  margin-top: 0.4rem;
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+/* ── Holdings ───────────────────────────────────────────────────────────── */
+div.pt-cash-card {
+  margin-bottom: 1.5rem;
+  border-left: 4px solid var(--pf-t--global--color--nonstatus--yellow--400);
+}
+
+.pt-cash-row {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+
+.pt-holdings-total {
+  font-size: 1.5rem;
+  font-weight: bold;
+}
+
+.pt-stale-date {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--status--warning--default);
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 2px;
+}
+
+svg.pt-stale-icon {
+  width: 0.85em;
+}
+
+.pt-date-note {
+  font-size: 0.78rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 2px;
+}
+
+.pt-pool-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pt-pool-total {
+  margin-left: auto;
+  font-weight: normal;
+  font-size: 0.95rem;
+}
+
+.pt-pool-target {
+  margin-left: 0.5rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-grand-total {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 1rem;
+}
+
+.pt-grand-total-amount {
+  font-size: 1.2rem;
+  font-weight: bold;
+}
+
+/* ── Accounts summary ───────────────────────────────────────────────────── */
+.pt-kpi-total {
+  font-size: 1.6rem;
+  font-weight: bold;
+}
+
+.pt-account-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.pt-account-meta {
+  margin-left: auto;
+  font-weight: normal;
+  font-size: 0.95rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+p.pt-no-positions {
+  color: var(--pf-t--global--text--color--subtle);
+  font-style: italic;
+}
+
+/* ── Capital gains ──────────────────────────────────────────────────────── */
+div.pt-cg-card--unrealized {
+  border-left: 4px solid var(--pf-t--global--border--color--brand--default);
+}
+
+div.pt-cg-card--realized {
+  border-left: 4px solid var(--pf-t--global--border--color--default);
+}
+
+.pt-cg-kpi-sub {
+  font-size: 0.9rem;
+  margin-top: 0.25rem;
+}
+
+.pt-cg-since {
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 0.25rem;
+}
+
+/* ── Portfolio selection ────────────────────────────────────────────────── */
+.pt-select-intro {
+  margin-bottom: 2rem;
+  text-align: center;
+}
+
+.pt-select-spinner {
+  display: flex;
+  justify-content: center;
+  margin-top: 2rem;
+}
+
+div.pt-select-error {
+  text-align: center;
+  color: var(--pf-t--global--text--color--status--danger--default);
+}
+
+.pt-select-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  justify-content: center;
+  margin-bottom: 2rem;
+}
+
+.pt-select-item {
+  width: 300px;
+  flex-shrink: 0;
+}
+
+div.pt-select-card {
+  cursor: default;
+  height: 100%;
+}
+
+.pt-select-name {
+  cursor: pointer;
+  color: var(--pf-t--global--text--color--link--default);
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+.pt-select-created {
+  font-size: 0.8rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-bottom: 1rem;
+}
+
+.pt-select-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pt-select-footer {
+  text-align: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.pt-delete-confirm {
+  margin-top: 1.25rem;
+}
+
+.pt-delete-label {
+  font-size: 0.85rem;
+  margin-bottom: 0.4rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-delete-hint {
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+  margin-top: 0.3rem;
+}

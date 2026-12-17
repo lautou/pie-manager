@@ -6,6 +6,7 @@ import { useBondPerfSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
 import PerformanceBarChart from './PerformanceBarChart';
+import './indicators.css';
 
 // Countries whose bond-market ticker doesn't track a pure single-country sovereign product
 // (see the zz99aa00bb11 migration's own docstring for the full research trail) — flagged
@@ -33,7 +34,7 @@ export default function BondPerformanceSection() {
   return (
     <div>
       {syncStatus && syncStatus.status !== 'never' && (
-        <div style={{ marginBottom: '1rem', fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+        <div className="ind-sync-line">
           {t('indicators.lastSync', { time: formatSyncDateTime(syncStatus) })}
         </div>
       )}
@@ -43,7 +44,7 @@ export default function BondPerformanceSection() {
         isLoading={isLoading}
       />
       {caveatCountries.length > 0 && (
-        <p style={{ fontSize: '0.78rem', color: '#6A6E73', marginTop: '0.75rem' }}>
+        <p className="ind-bond-caveat">
           {t('bondPerformance.caveatNote', {
             countries: caveatCountries.map((c) => c.label).join(', '),
           })}

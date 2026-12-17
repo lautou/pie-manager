@@ -12,6 +12,7 @@ import {
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { useEtfComposition } from '../api/queries';
 import { formatPct1, formatDate } from '../utils/format';
+import './common.css';
 
 interface EtfCompositionModalProps {
   ticker: string | null;
@@ -75,7 +76,7 @@ export default function EtfCompositionModal({ ticker, onClose }: EtfCompositionM
 
           {data.sector_weightings.length > 0 && (
             <>
-              <Content style={{ marginTop: '1rem' }}>
+              <Content className="cmn-modal-section">
                 <Content component={ContentVariants.h4}>{t('etfComposition.sectorWeightings')}</Content>
               </Content>
               <Table variant="compact" aria-label={t('etfComposition.sectorWeightings')}>
@@ -98,7 +99,7 @@ export default function EtfCompositionModal({ ticker, onClose }: EtfCompositionM
           )}
 
           {(data.bond_duration !== null || data.bond_maturity !== null) && (
-            <Content style={{ marginTop: '1rem' }}>
+            <Content className="cmn-modal-section">
               {data.bond_duration !== null && (
                 <Content component={ContentVariants.p}>
                   {t('etfComposition.bondDuration')}: {data.bond_duration}
@@ -112,7 +113,7 @@ export default function EtfCompositionModal({ ticker, onClose }: EtfCompositionM
             </Content>
           )}
 
-          <Content style={{ marginTop: '1rem' }}>
+          <Content className="cmn-modal-section">
             <Content component={ContentVariants.small}>
               {data.holdings_updated_at
                 ? t('etfComposition.lastUpdated', { date: formatDate(data.holdings_updated_at.slice(0, 10)) })

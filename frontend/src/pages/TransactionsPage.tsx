@@ -17,6 +17,7 @@ import TransactionModal from './transactions/TransactionModal';
 import TransactionsTable from './transactions/TransactionsTable';
 import TransactionsToolbar, { type TransactionFilters } from './transactions/TransactionsToolbar';
 import CurrencyLegend from './transactions/CurrencyLegend';
+import './transactions/transactions.css';
 
 const NO_FILTERS: TransactionFilters = { dateFrom: '', dateTo: '', ticker: '', accountId: '', currency: '' };
 
@@ -88,9 +89,8 @@ export default function TransactionsPage() {
   };
 
   const handleConfirmDelete = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!deleteTarget) return;
-    await deleteMutation.mutateAsync({ id: deleteTarget.id, portfolio_id: Number(portfolioId) });
+    // The confirm modal is only open (and its button only clickable) while deleteTarget is set.
+    await deleteMutation.mutateAsync({ id: deleteTarget!.id, portfolio_id: Number(portfolioId) });
     setDeleteTarget(null);
   };
 
@@ -106,7 +106,7 @@ export default function TransactionsPage() {
 
   return (
     <PageSection hasBodyWrapper={false}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '1rem' }}>
+      <Title headingLevel="h1" size="xl" className="tx-mb-1">
         {t('transactions.title')}
       </Title>
 
@@ -122,7 +122,7 @@ export default function TransactionsPage() {
 
       {/* Loading */}
       {isLoading && (
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: '2rem' }}>
+        <div className="tx-loading">
           <Spinner size="xl" />
         </div>
       )}
@@ -133,7 +133,7 @@ export default function TransactionsPage() {
           variant="danger"
           title={t('error.loadingTransactions')}
           isInline
-          style={{ marginTop: '1rem' }}
+          className="tx-mt-1"
         />
       )}
 

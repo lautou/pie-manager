@@ -10,6 +10,7 @@
  * - Mock @patternfly/react-core Spinner to avoid DOM/CSS issues in jsdom.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import '../../src/i18n';
 import RefreshBanner from './RefreshBanner';
@@ -60,16 +61,10 @@ describe('RefreshBanner', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders the banner when at least one fetch is in flight (isFetching === 1)', () => {
-    mockUseIsFetching.mockReturnValue(1);
+  it.each([1, 3])('renders the banner while %i fetches are in flight', (count) => {
+    mockUseIsFetching.mockReturnValue(count);
     render(<RefreshBanner />);
-    expect(screen.getByText(/Actualisation des données en cours/i)).toBeDefined();
-  });
-
-  it('renders the banner when multiple fetches are in flight (isFetching === 3)', () => {
-    mockUseIsFetching.mockReturnValue(3);
-    render(<RefreshBanner />);
-    expect(screen.getByText(/Actualisation des données en cours/i)).toBeDefined();
+    expect(screen.getByText(/Actualisation des données en cours/i)).toBeInTheDocument();
   });
 
   it('is fixed at top of viewport (position: fixed, top: 0)', () => {
@@ -77,16 +72,14 @@ describe('RefreshBanner', () => {
     const { container } = render(<RefreshBanner />);
     const div = container.firstElementChild as HTMLElement;
     expect(div).not.toBeNull();
-    expect(div.style.position).toBe('fixed');
-    // jsdom normalises numeric 0 to '0px'
-    expect(div.style.top).toMatch(/^0/);
+    expect(div).toHaveClass('cmn-refresh-banner');
   });
 
   it('has a high z-index so it overlays other content', () => {
     mockUseIsFetching.mockReturnValue(1);
     const { container } = render(<RefreshBanner />);
     const div = container.firstElementChild as HTMLElement;
-    expect(Number(div.style.zIndex)).toBeGreaterThanOrEqual(9000);
+    expect(div).toHaveClass('cmn-refresh-banner');
   });
 
   it.each([

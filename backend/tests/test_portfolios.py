@@ -9,6 +9,8 @@ Covers:
 """
 import pytest
 
+from tests.factories import add_broker_account, add_portfolio
+
 
 # ---------------------------------------------------------------------------
 # Create
@@ -139,7 +141,7 @@ async def test_delete_portfolio_not_found(client):
 
 
 # ---------------------------------------------------------------------------
-# Additional coverage: DELETE with cascading data (lines 82-95)
+# DELETE with cascading data
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -147,28 +149,16 @@ async def test_delete_portfolio_cascades_all_relations(client, db_session):
     """
     DELETE /{portfolio_id} runs cascade-delete text() statements for:
       daily_snapshots, monthly_snapshots, transactions, pool_products, pools, accounts.
-    Lines 82-95.
     """
     from datetime import date as date_cls
-    from app.models.portfolio import Portfolio
-    from app.models.broker import Broker
     from app.models.product import Product
     from app.models.pool import Pool, PoolProduct
     from app.models.transaction import Transaction
     from app.models.snapshot import DailySnapshot, MonthlySnapshot
-    from app.models.portfolio_account import PortfolioAccount
 
     suffix = f"cascade-{id(db_session)}"
-    portfolio = Portfolio(name=f"CascadeDel-{suffix}")
-    db_session.add(portfolio)
-    await db_session.flush()
-    uid = portfolio.id
-
-    acc = Broker(name="Acc", currency="EUR")
-    db_session.add(acc)
-    await db_session.flush()
-    db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=acc.id))
-    await db_session.flush()
+    uid = (await add_portfolio(db_session, f"CascadeDel-{suffix}")).id
+    acc = await add_broker_account(db_session, uid, "Acc")
 
     liq = "LIQUIDITE.EURO"
     from sqlalchemy import select as sa_select
@@ -212,7 +202,7 @@ async def test_delete_portfolio_cascades_all_relations(client, db_session):
 
 @pytest.mark.asyncio
 async def test_rename_portfolio_strips_whitespace(client):
-    """PUT name with spaces → stripped (line 69)."""
+    """PUT name with spaces → stripped."""
     pid = (await client.post("/api/portfolios/", json={"name": "OldWithSpaces"})).json()["id"]
     r = await client.put(f"/api/portfolios/{pid}", json={"name": "  NewName  "})
     assert r.status_code == 200

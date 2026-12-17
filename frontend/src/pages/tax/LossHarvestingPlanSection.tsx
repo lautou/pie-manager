@@ -8,6 +8,7 @@ import { computeLossHarvestingPlan } from '../../utils/lossHarvesting';
 import type { Broker } from '../../types';
 import type { FiscalLossCandidate } from '../../api/queries';
 import QuoteCell from './QuoteCell';
+import './tax.css';
 
 const lineKey = (accountId: number, ticker: string) => `${accountId}-${ticker}`;
 
@@ -30,12 +31,12 @@ export default function LossHarvestingPlanSection({
   const candidatesByKey = new Map(candidates.map((c) => [lineKey(c.account_id, c.ticker), c]));
 
   return (
-    <div style={{ marginTop: '1rem' }}>
-      <Title headingLevel="h3" size="md" style={{ marginBottom: '0.4rem' }}>
+    <div className="tax-mt-1">
+      <Title headingLevel="h3" size="md" className="tax-section-title">
         {t('taxation.planTitle')}
       </Title>
 
-      <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.85rem', marginBottom: '0.5rem' }}>
+      <label className="tax-fractionable">
         <input
           type="checkbox"
           checked={fractionable}
@@ -64,22 +65,22 @@ export default function LossHarvestingPlanSection({
               <Td>{formatNumber(line.qty, { maximumFractionDigits: 4 })}</Td>
               {/* Every plan line comes from a candidate, so the lookup always hits. */}
               <Td><QuoteCell candidate={candidatesByKey.get(lineKey(line.account_id, line.ticker))!} /></Td>
-              <Td><span style={{ color: '#c00', fontWeight: 500 }}>{formatEUR(-line.estimated_loss)}</span></Td>
+              <Td><span className="tax-loss-cell">{formatEUR(-line.estimated_loss)}</span></Td>
             </Tr>
           ))}
         </Tbody>
       </Table>
 
-      <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
+      <p className="tax-plan-covered">
         {t('taxation.planCovered', { covered: formatEUR(plan.covered), target: formatEUR(target) })}
       </p>
       {plan.shortfall > 0 && (
-        <p style={{ fontSize: '0.85rem', color: '#c00' }}>
+        <p className="tax-plan-shortfall">
           {t('taxation.planShortfall', { amount: formatEUR(plan.shortfall) })}
         </p>
       )}
 
-      <ul style={{ fontSize: '0.78rem', color: '#6A6E73', paddingLeft: '1.1rem', margin: '0.5rem 0 0' }}>
+      <ul className="tax-plan-disclaimers">
         <li>{t('taxation.planDisclaimerExecution')}</li>
         <li>{t('taxation.planDisclaimerFees')}</li>
         <li>{t('taxation.planDisclaimerRebalancing')}</li>

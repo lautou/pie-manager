@@ -7,6 +7,7 @@
  * date) — see CLAUDE.md's "Custom drag-to-zoom chart checklist".
  */
 import { formatLocaleDate } from '../utils/format';
+import './charts.css';
 
 export interface ChartCrosshairSeries {
   name: string;
@@ -32,43 +33,26 @@ export default function ChartCrosshair({ crosshair }: ChartCrosshairProps) {
     <>
       <div
         data-testid="crosshair-line"
-        style={{
-          position: 'absolute',
-          left: crosshair.xPx,
-          top: 10,
-          width: 1,
-          height: 'calc(100% - 80px)',
-          borderLeft: '1px dashed rgba(60,63,66,0.5)',
-          pointerEvents: 'none',
-          zIndex: 11,
-        }}
+        className="chart-crosshair-line"
+        style={{ left: crosshair.xPx }}
       />
       <div
         data-testid="crosshair-tooltip"
+        className="chart-crosshair-tooltip"
         style={{
-          position: 'absolute',
           left: crosshair.xPx + 8 > crosshair.containerWidth - 160
             ? crosshair.xPx - 160
             : crosshair.xPx + 8,
-          top: 16,
-          background: 'rgba(21,21,21,0.85)',
-          color: '#fff',
-          borderRadius: 4,
-          padding: '4px 8px',
-          fontSize: '0.78rem',
-          pointerEvents: 'none',
-          zIndex: 12,
-          whiteSpace: 'nowrap',
         }}
       >
-        <div style={{ marginBottom: 2, fontSize: '0.75rem', color: '#ccc' }}>
+        <div className="chart-crosshair-date">
           {formatLocaleDate(crosshair.date)}
         </div>
         {crosshair.series.map((s) => (
-          <div key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: 2, backgroundColor: s.color, flexShrink: 0 }} />
+          <div key={s.name} className="chart-crosshair-row">
+            <span className="chart-crosshair-bullet" style={{ backgroundColor: s.color }} />
             <span>{s.name}: </span>
-            <span style={{ fontWeight: 'bold' }}>{s.value.toFixed(2)}</span>
+            <span className="chart-bold">{s.value.toFixed(2)}</span>
           </div>
         ))}
       </div>

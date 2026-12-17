@@ -2,8 +2,15 @@
 paths:
   - "backend/app/api/routers/transaction_import.py"
   - "backend/app/services/import_service.py"
+  - "backend/app/services/import_rules.py"
+  - "backend/app/services/import_rows.py"
+  - "backend/app/services/import_workbook.py"
   - "backend/app/api/routers/transactions.py"
   - "backend/app/services/transaction_service.py"
+  - "backend/app/services/transaction_schemas.py"
+  - "backend/app/services/transaction_balances.py"
+  - "backend/app/services/transaction_fees.py"
+  - "backend/app/services/transaction_update_steps.py"
   - "backend/app/api/routers/holdings.py"
   - "backend/tests/test_transactions_crud.py"
   - "backend/tests/test_transactions_cash_balance.py"
@@ -21,8 +28,9 @@ paths:
 ## Bulk transaction import (Excel)
 
 `POST/GET /api/transactions/import/{template,validate,commit}`
-(`backend/app/api/routers/transaction_import.py`,
-`backend/app/services/import_service.py`) — a recurring-use import for reloading a broker
+(`backend/app/api/routers/transaction_import.py`; `backend/app/services/import_service.py`
+for validate/commit, `import_rules.py` for the Sens rules, `import_rows.py` for `resolve_row`,
+`import_workbook.py` for the .xlsx parsing and template) — a recurring-use import for reloading a broker
 statement without re-keying every row in the UI. This is a deliberate, narrow exception to
 "all data entry goes through the UI": the import **always** funnels through
 `create_transaction_core` (see below), never a parallel write path, so every existing
@@ -44,7 +52,8 @@ route is now a 3-line wrapper around it. The import commit endpoint (`import_ser
 once per row inside a single DB transaction, and only commits/triggers-snapshot once at the
 end if every row succeeded. `create_transaction_core` (along with the rest of the ledger
 engine — running-balance computation/propagation, account cash-balance updates, auto-linked
-fee handling) now lives in `app/services/transaction_service.py`, not the router — see the
+fee handling) now lives in `app/services/transaction_service.py` and the step modules it
+imports (`transaction_balances.py`, `transaction_fees.py`, `transaction_update_steps.py`), not the router — see the
 root `CLAUDE.md`'s "Broker / Account distinction" section for why that move happened and what
 else came with it (`update_transaction`/`delete_transaction` got the same `*_core` extraction
 for consistency, not just create).
@@ -59,7 +68,7 @@ need to trigger once per portfolio.
 
 **The "Sens" column is the whole design** — the Excel template never asks the user to type a
 signed quantity or pick an internal `type`/`operation`; a single human-friendly "Sens" column
-drives all three, per `SENS_RULES` in `import_service.py`:
+drives all three, per `SENS_RULES` in `import_rules.py`:
 
 | Sens | `type` | `operation` | Ticker requis | Quantité | Prix unitaire | "Frais lié" rows |
 |---|---|---|---|---|---|---|
@@ -127,7 +136,7 @@ time; inserting out of date order would corrupt that chain.
 **The downloadable template is generated from live DB data, not fake placeholders** — this
 is a personal, local single-user app, so the file never leaves the machine. Example rows are
 built by querying real portfolios/brokers/products (`_build_example_rows` in
-`import_service.py`), one row per Sens value that has a matching product available; a Sens
+`import_workbook.py`), one row per Sens value that has a matching product available; a Sens
 with no matching product in the current DB (e.g. a fresh install with no Or physique
 holding) is simply skipped, never a crash. The single highest-value test for this feature
 (`test_template_example_rows_pass_self_consistency_validation`) generates the template and
@@ -149,7 +158,7 @@ the validation rules in `resolve_row`.
   never `.strip()`'d — a trailing space from copy-pasting a broker statement into Excel
   (`"Portfolio 1 "`) or from manually retyping a column header (`"Portefeuille "`) silently failed
   the exact-match dict lookup, rejecting a row that referenced a perfectly real entity. Fixed
-  with a `_clean_str()` helper applied to every text field read from a row **and** to the
+  with a `clean_str()` helper (`import_rows.py`) applied to every text field read from a row **and** to the
   header row read in `parse_uploaded_workbook`.
 - The "Télécharger le modèle" download could be saved under a random UUID filename instead of
   `modele_import_transactions.xlsx` — some WebKit-based browsers (Epiphany, this app's

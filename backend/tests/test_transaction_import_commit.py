@@ -18,7 +18,7 @@ from sqlalchemy import select
 from app.core.pgq import get_pgq_queries
 from app.main import app as fastapi_app
 from app.models import Broker, PortfolioAccount, Product, Transaction
-from app.services.import_service import TRANSACTION_COLUMNS
+from app.services.import_workbook import TRANSACTION_COLUMNS
 from tests.factories import add_broker_account, add_portfolio, ensure_product
 
 

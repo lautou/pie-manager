@@ -364,20 +364,23 @@ sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
   every wallet at today's `<CUR>EUR=X` rate. The price sync creates and fetches that rate for
   every currency in use (`get_active_tickers`); `price_service.to_eur` logs a missing rate once.
 - `balance_currency` (non-EUR chain) only follows rows whose currency's money really moved
-  (`_tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
+  (`transaction_balances.tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
 - LIQUIDITE.* rows are excluded from holdings and positions everywhere (`cash_ticker_clause`),
   and they are the external flows of performance and IRR (every currency, in EUR; see
   "Performance measures the whole portfolio" below).
 
 **Transaction ledger logic lives in `app/services/transaction_service.py`, not the router**
-(`git log --grep 'extract transaction ledger'`). `create_transaction_core`/
+(`git log --grep 'extract transaction ledger'`). It is the routers' single entry point; the steps
+it runs live in `transaction_balances.py` (running-balance chains), `transaction_fees.py` (linked
+fees) and `transaction_update_steps.py` (the steps of an edit). `create_transaction_core`/
 `update_transaction_core`/`delete_transaction_core` hold everything each mutating endpoint does
 up to (not including) commit/refresh/snapshot-trigger; the router's own endpoint functions are
 thin wrappers: fetch-or-404, call the `*_core` function, commit/refresh,
 `trigger_snapshot_recompute`. The list endpoint calls `list_transactions` (filters, ordering,
 pagination). `TransactionCreate`/`TransactionUpdate` (including
-`TransactionCreate`'s derived-field validator) live in the service module alongside the logic
-that consumes them, to avoid a router-imports-service / service-imports-router cycle;
+`TransactionCreate`'s derived-field validator) live in `transaction_schemas.py`, imported by
+`transaction_service` (routers import them from there), to avoid a router-imports-service /
+service-imports-router cycle;
 `TransactionOut` (the response schema) stays in the router, since it's a pure FastAPI output
 contract with nothing the service needs.
 
@@ -432,7 +435,7 @@ etc. all have `category='Actif', instrument_type='Cash'`. There is no separate "
 category value.
 
 **Linked fees are fee lines, each entered in its own currency (issue #173).** A transaction
-carries `fees: list[FeeLine{ticker, amount}]` (`transaction_service.py`), replacing the old
+carries `fees: list[FeeLine{ticker, amount}]` (`transaction_schemas.py`, logic in `transaction_fees.py`), replacing the old
 `courtage_eur`/`ttf_eur` fields. Rules:
 - A line's currency is its fee product's currency, which must be EUR or the transaction's own
   currency. Its EUR equivalent is `amount × tx.exchange_rate`, so a broker's USD fee is typed
@@ -647,38 +650,38 @@ IBKR's has always been accurate and Revolut's is now individually corrected.
 
 **Known bug, fixed (`git log --grep 'propagate fee delta'`): an auto-linked courtage/TTF `Frais`
 row never shifted the running balance of transactions already recorded at a later date.**
-`_create_fee_transaction` computed the fee's own `balance_eur` but never called
-`_propagate_balance_eur_delta` — the fee's cash impact reached the account balance correctly, but
+`create_fee_transaction` computed the fee's own `balance_eur` but never called
+`propagate_balance_eur_delta` — the fee's cash impact reached the account balance correctly, but
 never the "Contrevaleur solde EUR" display of a transaction entered earlier and dated later (the
 normal case when backfilling a past trade after more recent ones already exist). A second,
-related gap in the same function: `_propagate_balance_eur_delta` only updated `balance_eur`,
+related gap in the same function: `propagate_balance_eur_delta` only updated `balance_eur`,
 never `balance_currency` — for an EUR row the two must always be equal, so a propagated shift
-silently made them diverge (visible as the two columns disagreeing on one row). Both fixed in
-`transaction_service.py`. Affected real data on `auCoffre.com`/Portfolio 1 (7 transactions,
+silently made them diverge (visible as the two columns disagreeing on one row). Both fixed (now in
+`transaction_fees.py`/`transaction_balances.py`). Affected real data on `auCoffre.com`/Portfolio 1 (7 transactions,
 2026-09-01 through 2026-10-12) was corrected with a one-time, verified `UPDATE` per row, cross-
 checked against the account's own cash balance — same discipline as the corrections above,
 safe here because this account is 100% EUR with no forex activity.
 
-**An edit reconciles the wallets once, after both branches** (`_move_wallet_after_update`), so
+**An edit reconciles the wallets once, after both branches** (`transaction_update_steps.move_wallet_after_update`), so
 editing date and amount together keeps the amount's cash impact (the `date_changed` branch once
 dropped it silently).
 
 **A running balance starts from zero only when its chain has no earlier row at all** (issue
-#209, `_prev_balance`): a new account's first row, or a backfill dated before its first row.
+#209, `transaction_balances._prev_balance`): a new account's first row, or a backfill dated before its first row.
 When earlier rows exist but none carries a balance (legacy history), the row stays NULL ("—")
 rather than restarting from zero. Attributions are never part of a chain, and the
 `balance_currency` chain only counts rows whose money moved in that currency.
 
-**Every new row goes through `_enter_running_balances`**, a trade and each of its fractional
+**Every new row goes through `transaction_balances.enter_running_balances`**, a trade and each of its fractional
 executions alike: it sets the row's balances and shifts every later row's by its amount. The
 extra executions once skipped the shift, so a backfilled multi-execution order moved later
 balances by its first execution only.
 
-**Edits and deletes keep both chains in line** (issue #213): `_sync_currency_chain` moves a
+**Edits and deletes keep both chains in line** (issue #213): `transaction_update_steps.sync_currency_chain` moves a
 non-EUR row's amount through its currency chain on edit, the counterpart of the `balance_eur`
-logic, and `_remove_row` takes a deleted row (and its fees and fractional executions) out of
+logic, and `transaction_balances.remove_row` takes a deleted row (and its fees and fractional executions) out of
 both chains. An edit that changes nothing affecting a chain never rewrites a stored balance.
-`_propagate_balance_eur_delta` sets an EUR row's `balance_currency` to its `balance_eur`, so a
+`propagate_balance_eur_delta` sets an EUR row's `balance_currency` to its `balance_eur`, so a
 backdated row realigns legacy EUR rows whose two columns disagreed.
 
 ## Health check endpoint

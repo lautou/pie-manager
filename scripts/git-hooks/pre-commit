@@ -1,8 +1,8 @@
 #!/bin/bash
 # Blocks a commit that would introduce known real personal/financial data into
 # this public repo. See CLAUDE.md's "Security / secrets and personal data"
-# section. This is a denylist of already-confirmed-real identifiers plus a
-# file-extension check — not a general PII/secret scanner.
+# section: a denylist of already-confirmed-real identifiers, a file-extension
+# check, and real_data_scan.py (values matching the local dev database).
 #
 # The denylisted identifiers are stored as SHA-256 hashes, never as plaintext,
 # so this protective script itself can never become another copy of the real
@@ -46,6 +46,18 @@ if [ -n "$forbidden_files" ]; then
     echo "Staged file(s):" >&2
     echo "$forbidden_files" >&2
     exit 1
+fi
+
+# Values copied from real transactions, prices or balances, checked against the local dev
+# database at commit time (real_data_scan.py holds no data itself). Skipped with a warning
+# when python3 or the database isn't available.
+if command -v python3 >/dev/null; then
+    scan="$(git rev-parse --show-toplevel)/scripts/git-hooks/real_data_scan.py"
+    if ! git diff --cached -U0 -- . ':(exclude)scripts/git-hooks/pre-commit' | python3 "$scan"; then
+        exit 1
+    fi
+else
+    echo "real-data check skipped: python3 not found" >&2
 fi
 
 exit 0

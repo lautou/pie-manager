@@ -17,8 +17,9 @@ import { SufficiencyBanner, HybridBanner } from './rebalancing/SimulationBanners
 import PoolSimulationCard from './rebalancing/PoolSimulationCard';
 import {
   afterTotalFor, summarizeSimulation,
-  type RebalMode, type RebalancingSimulation,
+  type RebalMode,
 } from './rebalancing/rebalancing.utils';
+import type { RebalancingResult } from '../types';
 import './portfolio.css';
 
 const DEFAULT_TOLERANCE_OK_PCT = 1;
@@ -32,7 +33,7 @@ export default function RebalancingPage() {
   const [injection, setInjection] = useState(0);
   const [commissionPct, setCommissionPct] = useState(0);
   const [commissionMin, setCommissionMin] = useState(0);
-  const [rebalData, setRebalData] = useState<RebalancingSimulation | null>(null);
+  const [rebalData, setRebalData] = useState<RebalancingResult | null>(null);
   const [rebalLoading, setRebalLoading] = useState(false);
   const rebalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -96,7 +97,7 @@ export default function RebalancingPage() {
   if (dashLoading) return renderLoadingState(t('rebalancing.loadingSimulator'));
   if (dashError || !dashboard) return renderErrorState(t('error.loadingRebalancing'));
 
-  const renderSimulation = (sim: RebalancingSimulation) => {
+  const renderSimulation = (sim: RebalancingResult) => {
     const summary = summarizeSimulation(sim);
     const showFees = commissionPct > 0 || commissionMin > 0;
     // Always name the total capital being distributed on its own line — liquidity already

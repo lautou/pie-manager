@@ -6,8 +6,9 @@ import { STRATEGY_COLORS } from '../../theme/chartPalette';
 import { ui } from '../../theme/uiColors';
 import {
   barPosition, poolSimulationView, severityLabelKey,
-  type RebalMode, type RebalancingSimulationPool, type SeverityLevel,
+  type RebalMode, type SeverityLevel,
 } from './rebalancing.utils';
+import type { RebalancingPoolResult } from '../../types';
 
 const SEVERITY_BAR_COLOR: Record<SeverityLevel, string> = { ok: ui.status.success, warning: ui.status.warning, danger: ui.status.danger };
 const SEVERITY_TEXT_COLOR: Record<SeverityLevel, string> = { ok: ui.text.success, warning: ui.text.warning, danger: ui.text.danger };
@@ -46,7 +47,7 @@ function AllocationBarRow({ label, variant, pct, targetPct, level, gap, gapLabel
 }
 
 interface PoolSimulationCardProps {
-  pool: RebalancingSimulationPool;
+  pool: RebalancingPoolResult;
   mode: RebalMode;
   afterTotal: number;
   showFees: boolean;

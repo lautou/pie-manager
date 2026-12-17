@@ -59,6 +59,8 @@ export interface Dashboard {
   last_updated: string | null;
 }
 
+/** One pool of a rebalancing simulation (backend `PoolRebalanceOut`). `target_pct` is a 0-1
+ * fraction, `current_pct` already a percentage. Each mode has its own amount/fee/net triple. */
 export interface RebalancingPoolResult {
   id: number;
   name: string;
@@ -78,11 +80,23 @@ export interface RebalancingPoolResult {
   hybrid_net: number;
 }
 
+/** A pool with no target that still holds value (backend `PoolBlockingOut`). */
+export interface RebalancingBlockingPool {
+  id: number;
+  name: string;
+  current_value: number;
+}
+
+/** Response of `POST /api/dashboard/rebalancing` (backend `RebalancingOut`,
+ * backend/app/api/routers/rebalancing.py, filled by `compute_rebalancing`). */
 export interface RebalancingResult {
   total_current: number;
   total_apport: number;
   total_after: number;
   liquidity_available: number;
   external_injection: number;
+  /** null: even an unlimited injection can't reach every target without selling. */
+  injection_total_needed: number | null;
+  injection_blocking_pools: RebalancingBlockingPool[];
   pools: RebalancingPoolResult[];
 }

@@ -2,56 +2,16 @@
 /**
  * Types and pure computations of the rebalancing simulator (RebalancingPage).
  *
- * The response types mirror the backend's `RebalancingOut`/`PoolRebalanceOut`/`PoolBlockingOut`
- * (backend/app/api/routers/rebalancing.py), filled by `compute_rebalancing` in
- * rebalancing_service.py. The backend always sends every field; the `??` fallbacks below are the
+ * The response types (`RebalancingResult`, `RebalancingPoolResult`) live in types/performance.ts.
+ * The backend always sends every field; the `??` fallbacks below are the
  * page's long-standing tolerance of a partial response, kept as they were.
  */
+
+import type { RebalancingBlockingPool, RebalancingPoolResult, RebalancingResult } from '../../types';
 
 export type RebalMode = 'contribution' | 'hybrid' | 'hard';
 
 export type SeverityLevel = 'ok' | 'warning' | 'danger';
-
-/** One pool of the simulation (backend `PoolRebalanceOut`). `target_pct` is a 0-1 fraction,
- * `current_pct` already a percentage. Each mode has its own amount/fee/net triple. */
-export interface RebalancingSimulationPool {
-  id: number;
-  name: string;
-  strategy: string;
-  target_pct: number;
-  current_value: number;
-  current_pct: number;
-  target_value_after: number;
-  injection_amount: number;
-  rebalance_amount: number;
-  hybrid_amount: number;
-  injection_fee: number;
-  rebalance_fee: number;
-  hybrid_fee: number;
-  injection_net: number;
-  rebalance_net: number;
-  hybrid_net: number;
-}
-
-/** A pool with no target that still holds value (backend `PoolBlockingOut`). */
-export interface RebalancingBlockingPool {
-  id: number;
-  name: string;
-  current_value: number;
-}
-
-/** Response of `POST /api/dashboard/rebalancing` (backend `RebalancingOut`). */
-export interface RebalancingSimulation {
-  total_current: number;
-  total_apport: number;
-  total_after: number;
-  liquidity_available: number;
-  external_injection: number;
-  /** null: even an unlimited injection can't reach every target without selling. */
-  injection_total_needed: number | null;
-  injection_blocking_pools: RebalancingBlockingPool[];
-  pools: RebalancingSimulationPool[];
-}
 
 /** Severity of a gap (in percentage points) on the configured absolute-value scale. */
 export function severityLevel(gapPct: number, okPct: number, warningPct: number): SeverityLevel {
@@ -70,7 +30,7 @@ export function severityLabelKey(level: SeverityLevel): 'onTargetLabel' | 'warni
 /** What the banners need from a simulation, independent of the selected mode. */
 export interface SimulationSummary {
   /** Pools with a target (target_pct > 0): the only ones shown as cards. */
-  pools: RebalancingSimulationPool[];
+  pools: RebalancingPoolResult[];
   /** Total capital distributed: liquidity plus the typed injection. */
   budget: number;
   totalCurrent: number;
@@ -81,7 +41,7 @@ export interface SimulationSummary {
   blockingNames: string;
 }
 
-export function summarizeSimulation(sim: RebalancingSimulation): SimulationSummary {
+export function summarizeSimulation(sim: RebalancingResult): SimulationSummary {
   const pools = (sim.pools ?? []).filter((p) => p.target_pct > 0);
   const budget = (sim.total_apport ?? 0);
   // injection_total_needed is computed server-side (single source of truth, shared with the
@@ -105,7 +65,7 @@ export function summarizeSimulation(sim: RebalancingSimulation): SimulationSumma
 }
 
 /** Euros still missing, after the hybrid trades, to bring every pool up to its target. */
-export function hybridResidualGap(pools: RebalancingSimulationPool[], totalAfter: number): number {
+export function hybridResidualGap(pools: RebalancingPoolResult[], totalAfter: number): number {
   return pools.reduce((sum, p) => {
     const afterValue = p.current_value + p.hybrid_amount;
     const targetValue = totalAfter * p.target_pct;
@@ -118,7 +78,7 @@ export function isHybridSufficient(residualGap: number): boolean {
 }
 
 /** The selected mode's trade amount, fee and net for one pool. */
-export function modeTrade(p: RebalancingSimulationPool, mode: RebalMode): { amount: number; fee: number; net: number } {
+export function modeTrade(p: RebalancingPoolResult, mode: RebalMode): { amount: number; fee: number; net: number } {
   if (mode === 'contribution') {
     return { amount: p.injection_amount, fee: p.injection_fee ?? 0, net: p.injection_net ?? 0 };
   }
@@ -155,7 +115,7 @@ export interface PoolSimulationView {
 }
 
 export function poolSimulationView(
-  p: RebalancingSimulationPool,
+  p: RebalancingPoolResult,
   mode: RebalMode,
   afterTotal: number,
   okPct: number,

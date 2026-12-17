@@ -3,10 +3,10 @@ import { describe, it, expect } from 'vitest';
 import {
   afterTotalFor, barPosition, hybridResidualGap, isHybridSufficient, modeTrade,
   poolSimulationView, severityLabelKey, severityLevel, summarizeSimulation,
-  type RebalancingSimulation, type RebalancingSimulationPool,
 } from './rebalancing.utils';
+import type { RebalancingPoolResult, RebalancingResult } from '../../types';
 
-function pool(overrides: Partial<RebalancingSimulationPool> = {}): RebalancingSimulationPool {
+function pool(overrides: Partial<RebalancingPoolResult> = {}): RebalancingPoolResult {
   return {
     id: 1, name: 'Pool A', strategy: 'Offensive', target_pct: 0.25,
     current_value: 25000, current_pct: 25, target_value_after: 27500,
@@ -17,7 +17,7 @@ function pool(overrides: Partial<RebalancingSimulationPool> = {}): RebalancingSi
   };
 }
 
-function simulation(overrides: Partial<RebalancingSimulation> = {}): RebalancingSimulation {
+function simulation(overrides: Partial<RebalancingResult> = {}): RebalancingResult {
   return {
     total_current: 100000, total_apport: 10000, total_after: 110000,
     liquidity_available: 1000, external_injection: 9000,
@@ -81,7 +81,7 @@ describe('summarizeSimulation', () => {
   });
 
   it('falls back to empty values for a partial response', () => {
-    const s = summarizeSimulation({ total_after: 100 } as unknown as RebalancingSimulation);
+    const s = summarizeSimulation({ total_after: 100 } as unknown as RebalancingResult);
     expect(s).toEqual({
       pools: [], budget: 0, totalCurrent: 0, totalNeeded: null, isFullyRebalanced: false,
       blockingPools: [], blockingAmount: 0, blockingNames: '',
@@ -116,10 +116,10 @@ describe('modeTrade', () => {
   });
 
   it.each(['contribution', 'hybrid', 'hard'] as const)('%s defaults a missing fee and net to 0', (mode) => {
-    const partial = { ...pool() } as Partial<RebalancingSimulationPool>;
+    const partial = { ...pool() } as Partial<RebalancingPoolResult>;
     delete partial.injection_fee; delete partial.hybrid_fee; delete partial.rebalance_fee;
     delete partial.injection_net; delete partial.hybrid_net; delete partial.rebalance_net;
-    const { fee, net } = modeTrade(partial as RebalancingSimulationPool, mode);
+    const { fee, net } = modeTrade(partial as RebalancingPoolResult, mode);
     expect(fee).toBe(0);
     expect(net).toBe(0);
   });

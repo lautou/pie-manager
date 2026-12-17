@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo, useEffect, useEffectEvent, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useBrokers,
@@ -18,7 +18,7 @@ import {
   type FeeLine, COURTAGE_FEE_TICKER, TTF_FEE_TICKER, setFeeAmount, eligibleFeeProducts,
 } from '../utils/feeLines';
 import {
-  type ExecutionRow, type FormState, type OperationType, type Direction,
+  type FormState, type OperationType, type Direction,
   DEPOSIT_WITHDRAWAL_TYPE, MONTHLY_LIMIT_FX_TICKER, emptyForm,
   formFromTransaction, initialOperationType, editDirection,
   tradeDefaultFees, estimateTradeFees, cashMovements, withdrawalFeeAutoFill, clearsWithdrawalFee,
@@ -82,43 +82,61 @@ export function useTransactionForm(
     });
   }, []);
 
-  // Reset form whenever modal opens or editingTx changes
-  useEffect(() => {
-    // TransactionsPage only mounts the modal while it is open, so isOpen is always true here
-    // and needs no guard.
+  // Each auto-fill below is an effect whose dependency array lists exactly what triggers it;
+  // every other value it needs is read through an effect event (useEffectEvent), so a list
+  // refetching (accounts, products, linked fees) never re-runs it and overwrites the user's
+  // input. Adding a value to a dependency array changes when that effect fires.
+
+  // Reset the form when the modal opens or the edited transaction changes. Reads the
+  // accounts/products/linked fees as they are then.
+  const resetForm = useEffectEvent((tx: Transaction | null) => {
     setError(null);
-    if (editingTx) {
-      const product = products.find((p) => p.ticker === editingTx.ticker);
-      const account = accounts.find((a) => a.id === editingTx.account_id);
-      setDirection(editDirection(editingTx, product, account));
-      setOperationType(initialOperationType(editingTx));
-      setForm(formFromTransaction(editingTx, linkedFees));
+    if (tx) {
+      const product = products.find((p) => p.ticker === tx.ticker);
+      const account = accounts.find((a) => a.id === tx.account_id);
+      setDirection(editDirection(tx, product, account));
+      setOperationType(initialOperationType(tx));
+      setForm(formFromTransaction(tx, linkedFees));
     } else {
       setDirection('deposit');
       setOperationType('buy');
       setForm(emptyForm());
     }
-  }, [isOpen, editingTx]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  // TransactionsPage only mounts the modal while it is open, so isOpen is always true here and
+  // needs no guard; it stays a trigger so the reset fires exactly as before if it ever changes.
+  useEffect(() => { resetForm(editingTx); }, [isOpen, editingTx]);
 
   // Auto-compute courtage + TTF on total amount (all executions combined)
   const { data: ttfSetting } = useSystemSetting('ttf_rate');
   const ttfRate = resolveTtfRate(ttfSetting?.value);
 
-  const recomputeFees = useCallback((
-    qty: number,
-    price: number,
-    rate: number,
-    opType: OperationType,
-    accId: string,
-    type: string,
-    ticker: string,
-    extraExecs: ExecutionRow[],
-  ) => {
+  // Do not recalculate in edit mode (fees are managed via initFees)
+  // and never for a fractional sibling (it has no fees of its own)
+  const isFractionalTx = isEditing && !!editingTx?.fractional_parent_id;
+  // A new trade starts from the broker's default fee lines (amounts to fill in). Declared
+  // before the estimate below so the estimate fills those lines rather than being wiped.
+  // Triggers: the account and the type. Reads the accounts and edit mode as they are then.
+  const applyDefaultFees = useEffectEvent((accountId: string, type: string) => {
+    const broker = accounts.find((a) => a.id === Number(accountId)) ?? null;
+    const fees = tradeDefaultFees(isEditing, type, broker);
+    if (fees) setForm((prev) => ({ ...prev, fees }));
+  });
+  useEffect(() => { applyDefaultFees(form.account_id, form.type); }, [form.account_id, form.type]);
+
+  // Courtage/TTF estimate, all executions combined. Triggers: the trade's amount fields,
+  // operation type, account, type and ticker. Reads the accounts, products, TTF rate and
+  // edit mode as they are then (none of them re-estimates on its own).
+  const estimateFees = useEffectEvent((trade: Pick<FormState,
+    'quantity' | 'unit_price' | 'exchange_rate' | 'account_id' | 'type' | 'ticker' | 'additional_executions'
+  >, opType: OperationType) => {
+    if (isEditing || isFractionalTx) return;
     const estimate = estimateTradeFees({
-      quantity: qty, unitPrice: price, exchangeRate: rate, operationType: opType, type,
-      additionalExecutions: extraExecs,
-      broker: accounts.find((a) => a.id === Number(accId)),
-      product: products.find((p) => p.ticker === ticker),
+      quantity: trade.quantity, unitPrice: trade.unit_price, exchangeRate: trade.exchange_rate,
+      operationType: opType, type: trade.type,
+      additionalExecutions: trade.additional_executions,
+      broker: accounts.find((a) => a.id === Number(trade.account_id)),
+      product: products.find((p) => p.ticker === trade.ticker),
       ttfRate,
     });
     if (!estimate) return;
@@ -126,25 +144,12 @@ export function useTransactionForm(
     // always typed as the broker shows it.
     applyFeeAmount(COURTAGE_FEE_TICKER, estimate.courtage);
     applyFeeAmount(TTF_FEE_TICKER, estimate.ttf);
-  }, [accounts, products, applyFeeAmount, ttfRate]);
-
-  // Do not recalculate in edit mode (fees are managed via initFees)
-  // and never for a fractional sibling (it has no fees of its own)
-  const isFractionalTx = isEditing && !!editingTx?.fractional_parent_id;
-  // A new trade starts from the broker's default fee lines (amounts to fill in). Declared
-  // before the estimate below so the estimate fills those lines rather than being wiped.
+  });
+  const { quantity, unit_price, exchange_rate, account_id, type, ticker, additional_executions } = form;
   useEffect(() => {
-    const broker = accounts.find((a) => a.id === Number(form.account_id)) ?? null;
-    const fees = tradeDefaultFees(isEditing, form.type, broker);
-    if (fees) setForm((prev) => ({ ...prev, fees }));
-  }, [form.account_id, form.type]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (isEditing || isFractionalTx) return;
-    recomputeFees(form.quantity, form.unit_price, form.exchange_rate,
-      operationType, form.account_id, form.type, form.ticker, form.additional_executions);
-  }, [form.quantity, form.unit_price, form.exchange_rate, operationType,
-      form.account_id, form.type, form.ticker, form.additional_executions]); // eslint-disable-line react-hooks/exhaustive-deps
+    estimateFees(
+      { quantity, unit_price, exchange_rate, account_id, type, ticker, additional_executions }, operationType);
+  }, [quantity, unit_price, exchange_rate, operationType, account_id, type, ticker, additional_executions]);
 
   // Selected product and account info — declared early (used by fees and filteredProducts)
   const selectedProduct = useMemo(
@@ -173,18 +178,28 @@ export function useTransactionForm(
   // Auto-fill retrait fee when conditions change
   // Never in edit mode: a recorded fee is what the broker charged, and this month's
   // withdrawal count says nothing about an older withdrawal.
-  useEffect(() => {
+  // Triggers: the withdrawal flag, the account id, this month's withdrawals (async data; a
+  // fresh [] on every render until they load) and the selected account object (a new object
+  // whenever the accounts refetch). Reads edit mode and the wallets as they are then.
+  const fillWithdrawalFee = useEffectEvent((
+    isWithdrawal: boolean, accountId: string, monthCashMovements: Transaction[], broker: typeof selectedAccount,
+  ) => {
     const fee = withdrawalFeeAutoFill({
-      isEditing, isWithdrawal: isRetrait, broker: selectedAccount, accountId: form.account_id,
-      monthCashMovements: monthWithdrawals, wallets,
+      isEditing, isWithdrawal, broker, accountId, monthCashMovements, wallets,
     });
     if (fee !== null) applyFeeAmount(COURTAGE_FEE_TICKER, fee);
-  }, [isRetrait, form.account_id, monthWithdrawals, selectedAccount]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    fillWithdrawalFee(isRetrait, form.account_id, monthWithdrawals, selectedAccount);
+  }, [isRetrait, form.account_id, monthWithdrawals, selectedAccount]);
 
   // Switching a new withdrawal back to a deposit drops the auto-filled withdrawal fee.
-  useEffect(() => {
-    if (clearsWithdrawalFee(isEditing, form.type, direction)) applyFeeAmount(COURTAGE_FEE_TICKER, 0);
-  }, [direction]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Trigger: the direction only (the toggle lives in child components, which call
+  // setDirection directly). Reads edit mode and the type as they are then.
+  const clearWithdrawalFee = useEffectEvent((dir: Direction) => {
+    if (clearsWithdrawalFee(isEditing, form.type, dir)) applyFeeAmount(COURTAGE_FEE_TICKER, 0);
+  });
+  useEffect(() => { clearWithdrawalFee(direction); }, [direction]);
 
   // Generic monthly-limit FX: any account with monthly_free_eur set + forex ticker
   const isRevolutFX = isMonthlyLimitFx(selectedAccount, form.ticker);
@@ -198,14 +213,21 @@ export function useTransactionForm(
   // Auto-fill Revolut FX commission
   // Never in edit mode: re-saving must keep the recorded fee, and this month's FX volume
   // says nothing about an older conversion.
-  useEffect(() => {
+  // Triggers: the monthly-limit FX flag, the amount fields and this month's FX rows (async
+  // data; a fresh [] on every render until they load). Reads edit mode and the selected
+  // account as they are then: an accounts refetch alone never re-fills it.
+  const fillMonthlyLimitFxFee = useEffectEvent((
+    isMonthlyLimitFx: boolean, qty: number, unitPrice: number, exchangeRate: number, monthFxTxs: Transaction[],
+  ) => {
     const fee = monthlyLimitFxFeeAutoFill({
-      isMonthlyLimitFx: isRevolutFX, isEditing,
-      quantity: form.quantity, unitPrice: form.unit_price, exchangeRate: form.exchange_rate,
-      monthFxTxs: monthFXTxs, broker: selectedAccount, now: new Date(),
+      isMonthlyLimitFx, isEditing, quantity: qty, unitPrice, exchangeRate,
+      monthFxTxs, broker: selectedAccount, now: new Date(),
     });
     if (fee !== null) applyFeeAmount(COURTAGE_FEE_TICKER, fee);
-  }, [isRevolutFX, form.quantity, form.unit_price, form.exchange_rate, monthFXTxs]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    fillMonthlyLimitFxFee(isRevolutFX, quantity, unit_price, exchange_rate, monthFXTxs);
+  }, [isRevolutFX, quantity, unit_price, exchange_rate, monthFXTxs]);
 
   // Derived: products filtered by type and by account whitelist
   const filteredProducts = useMemo(

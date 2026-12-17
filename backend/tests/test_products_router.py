@@ -159,6 +159,22 @@ async def test_create_product_minimal(client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_create_product_duplicate_ticker_returns_409(client, db_session):
+    """A second product with an existing ticker → 409 with a coded error, not a 500."""
+    ticker = f"DUP.{id(db_session)}"
+    await _create(client, ticker)
+    r = await client.post("/api/products/", json={
+        "ticker": ticker, "name": "Again", "category": "Actif",
+    })
+    assert r.status_code == 409
+    assert r.json()["detail"] == {
+        "code": "product.ticker_exists",
+        "message": f"A product with ticker {ticker} already exists",
+        "params": {"ticker": ticker},
+    }
+
+
+@pytest.mark.asyncio
 async def test_create_product_all_fields(client, db_session):
     """POST with all optional fields populated → 201, all fields returned."""
     ticker = f"FULL.{id(db_session)}"

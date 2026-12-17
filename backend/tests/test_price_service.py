@@ -264,9 +264,7 @@ async def test_upsert_price_returns_stored_row(db_session):
 
     first = await upsert_price(db_session, ticker, date(2025, 4, 1), 10.0, "EUR")
     assert (first.ticker, first.price, first.source) == (ticker, 10.0, "yfinance")
-    # A row already in the session's identity map is returned as is, not refreshed: start
-    # from an empty map, as a fresh request session does.
-    db_session.expunge_all()
+    # `first` is still in the session's identity map: the returned row must carry the new values.
     second = await upsert_price(db_session, ticker, date(2025, 4, 1), 12.0, "EUR", source="manual")
 
     assert second.id == first.id

@@ -5,7 +5,7 @@
  * Shared setup: tests/utils/global-config-broker-mocks.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -40,6 +40,31 @@ const setupBrokerMocks = () => setupBrokerHookMocks(queriesMock);
 
 import GlobalConfigPage from './GlobalConfigPage';
 
+type User = ReturnType<typeof userEvent.setup>;
+
+const editorPanel = () => document.querySelector('.gc-row-editor') as HTMLElement | null;
+const column = (i: number) => editorPanel()!.querySelectorAll('.gc-tickers-col')[i] as HTMLElement;
+const listedTickers = (i: number) =>
+  Array.from(column(i).querySelectorAll('.gc-tickers-item')).map(el => el.firstChild!.textContent!.trim());
+const availableTickers = () => listedTickers(0);
+const allowedTickers = () => listedTickers(1);
+const allowedHeading = () => column(1).querySelector('.gc-tickers-heading')!.textContent;
+const item = (i: number, ticker: string) =>
+  Array.from(column(i).querySelectorAll('.gc-tickers-item')).find(el => el.firstChild!.textContent!.trim() === ticker) as HTMLElement;
+
+const renderWithAllowed = (allowed: string[] | null) => {
+  mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: allowed }]));
+  const user = userEvent.setup({ delay: null });
+  render(<GlobalConfigPage />);
+  return user;
+};
+/** Opens the row editor on its Commission tab, then switches to its Produits tab. */
+const openTickersTab = async (user: User) => {
+  await user.click(screen.getByText('Commission'));
+  await user.click(within(editorPanel()!).getByText('Produits'));
+};
+const saveEditor = (user: User) => user.click(within(editorPanel()!).getByRole('button', { name: 'Enregistrer' }));
+
 describe('GlobalConfigPage — CommissionManager edit panel: Produits tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,218 +73,117 @@ describe('GlobalConfigPage — CommissionManager edit panel: Produits tab', () =
 
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('switches to Produits tab in commission editor', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    expect(screen.getByText(/Disponibles/i)).toBeInTheDocument();
+  it('the editor\'s Produits tab lists the available products left and the allowed ones right', async () => {
+    const user = renderWithAllowed(['AAPL']);
+    await openTickersTab(user);
+    expect(availableTickers()).toEqual(['OR']);
+    expect(allowedTickers()).toEqual(['AAPL']);
+    expect(allowedHeading()).toBe('Autorisés (1)');
   }, 10000);
 
-  it('clicking row-level Produits button opens editor directly in tickers mode', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('the row-level Produits button opens the editor directly in tickers mode', async () => {
+    const user = renderWithAllowed(['AAPL']);
     await user.click(screen.getByText('Produits'));
-    expect(screen.getByText(/Disponibles/i)).toBeInTheDocument();
+    expect(availableTickers()).toEqual(['OR']);
+    expect(allowedTickers()).toEqual(['AAPL']);
   }, 10000);
 
-  it('clicking row-level Produits button on a broker with no allowed_tickers falls back to []', async () => {
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: null }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('a broker with no allowed_tickers starts with nothing allowed ("Aucun — tous autorisés")', async () => {
+    const user = renderWithAllowed(null);
     await user.click(screen.getByText('Produits'));
-    expect(screen.getByText(/Disponibles/i)).toBeInTheDocument();
+    expect(allowedTickers()).toEqual([]);
+    expect(availableTickers()).toEqual(['AAPL', 'OR']);
+    expect(within(column(1)).getByText('Aucun — tous autorisés')).toBeInTheDocument();
+    expect(allowedHeading()).toBe('Autorisés (0)');
   }, 10000);
 
-  it('in Produits tab: can filter left panel', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    const filterInputs = screen.getAllByPlaceholderText(/Filtrer/i);
-    await user.type(filterInputs[0], 'AAPL');
-    expect(screen.getByText(/Disponibles/i)).toBeInTheDocument();
+  it('the left filter narrows the available products by ticker or name, or says nothing matches', async () => {
+    const user = renderWithAllowed([]);
+    await openTickersTab(user);
+    const filter = within(column(0)).getByPlaceholderText('Filtrer…');
+    await user.type(filter, 'apple');
+    expect(availableTickers()).toEqual(['AAPL']);
+    await user.clear(filter);
+    await user.type(filter, 'zzz');
+    expect(availableTickers()).toEqual([]);
+    expect(within(column(0)).getByText('Aucun résultat')).toBeInTheDocument();
   }, 10000);
 
-  it('in Produits tab: can filter right panel', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    const filterInputs = screen.getAllByPlaceholderText(/Filtrer/i);
-    await user.type(filterInputs[1], 'AAPL');
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
+  it('the right filter narrows the allowed products, unknown tickers included', async () => {
+    const user = renderWithAllowed(['AAPL', 'OR', 'UNKNOWN_XYZ']);
+    await openTickersTab(user);
+    const filter = within(column(1)).getByPlaceholderText('Filtrer…');
+    await user.type(filter, 'aapl');
+    expect(allowedTickers()).toEqual(['AAPL']);
+    await user.clear(filter);
+    await user.type(filter, 'unk');
+    expect(allowedTickers()).toEqual(['UNKNOWN_XYZ']);
   }, 10000);
 
-  it('in Produits tab: clicking available product adds it to allowed list', async () => {
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: [] }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    // click AAPL in left panel
-    const aaplItems = screen.getAllByText(/AAPL/);
-    if (aaplItems.length > 0) await user.click(aaplItems[0]);
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
+  it('clicking an available product moves it to the allowed list', async () => {
+    const user = renderWithAllowed([]);
+    await openTickersTab(user);
+    await user.click(item(0, 'AAPL'));
+    expect(allowedTickers()).toEqual(['AAPL']);
+    expect(availableTickers()).toEqual(['OR']);
+    expect(allowedHeading()).toBe('Autorisés (1)');
   }, 10000);
 
-  it('in Produits tab: clicking allowed product removes it', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    // AAPL is in allowed_tickers
-    const allowedDiv = screen.getAllByText(/AAPL/);
-    if (allowedDiv.length > 0) await user.click(allowedDiv[allowedDiv.length - 1]);
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
+  it('clicking an allowed product ("Clic pour retirer") moves it back to the available list', async () => {
+    const user = renderWithAllowed(['AAPL']);
+    await openTickersTab(user);
+    const allowed = item(1, 'AAPL');
+    expect(allowed).toHaveAttribute('title', 'Clic pour retirer');
+    await user.click(allowed);
+    expect(allowedTickers()).toEqual([]);
+    expect(availableTickers()).toEqual(['AAPL', 'OR']);
   }, 10000);
 
-  it('in Produits tab: Tout autoriser → moves all products to allowed', async () => {
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: [] }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    await user.click(screen.getByText(/Tout autoriser/i));
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
+  it('"Tout autoriser" moves every product to the allowed list', async () => {
+    const user = renderWithAllowed([]);
+    await openTickersTab(user);
+    await user.click(within(column(0)).getByText(/Tout autoriser/));
+    expect(allowedTickers()).toEqual(['AAPL', 'OR']);
+    expect(within(column(0)).getByText('Tous autorisés')).toBeInTheDocument();
   }, 10000);
 
-  it('in Produits tab: Tout retirer → clears allowed list', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    await user.click(screen.getByText(/← Tout retirer/i));
-    expect(screen.getByText(/Aucun — tous autorisés/i)).toBeInTheDocument();
+  it('"Tout retirer" clears the allowed list', async () => {
+    const user = renderWithAllowed(['AAPL']);
+    await openTickersTab(user);
+    await user.click(within(column(1)).getByText(/← Tout retirer/));
+    expect(allowedTickers()).toEqual([]);
+    expect(screen.getByText('Aucun — tous autorisés')).toBeInTheDocument();
   }, 10000);
 
-  it('clicking an unknown ticker in Produits tab calls removeTicker', async () => {
-    // UNKNOWN_XYZ is in allowed_tickers but NOT in products → shows as "inconnu"
-    // Clicking it calls () => removeTicker(t) → fn70 at line 365
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    // UNKNOWN_XYZ shows in right panel as "inconnu"
-    const unknownEl = screen.queryByText('UNKNOWN_XYZ');
-    if (unknownEl) {
-      await user.click(unknownEl); // calls removeTicker('UNKNOWN_XYZ') → fn70
-    }
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
+  it('an allowed ticker missing from the products shows as "inconnu", and clicking it removes it', async () => {
+    const user = renderWithAllowed(['AAPL', 'UNKNOWN_XYZ']);
+    await openTickersTab(user);
+    const unknown = item(1, 'UNKNOWN_XYZ');
+    expect(within(unknown).getByText('inconnu')).toBeInTheDocument();
+    await user.click(unknown);
+    expect(allowedTickers()).toEqual(['AAPL']);
+    expect(allowedHeading()).toBe('Autorisés (1)');
   }, 10000);
 
-  it('in Produits tab: shows unknown ticker label', async () => {
-    // MOCK_BROKER.allowed_tickers = ['AAPL'] but MOCK_PRODUCTS has both AAPL and OR
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    expect(screen.getByText('inconnu')).toBeInTheDocument();
-  }, 10000);
-
-  it('in Produits tab: filtering the right panel also matches unknown allowed tickers', async () => {
-    // Need tickerFilterRight to be non-empty to cover `t.includes(tickerFilterRight.toUpperCase())`
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: ['AAPL', 'UNKNOWN_XYZ'] }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    // Type in the right filter to trigger the include() branch for unknown tickers
-    const filterInputs = screen.getAllByPlaceholderText(/Filtrer/i);
-    if (filterInputs.length > 1) {
-      await user.type(filterInputs[1], 'UNKNOWN'); // covers the t.includes() branch (line 364)
-    }
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
-  }, 10000);
-
-  it('in Produits tab: can save tickers selection', async () => {
+  it.each([
+    ['the allowed tickers', false, ['AAPL']],
+    ['null once every product was removed', true, null],
+  ])('saving sends %s and closes the editor', async (_case, removeAll, expected) => {
     const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(putSpy).toHaveBeenCalled();
-    putSpy.mockRestore();
+    const user = renderWithAllowed(['AAPL']);
+    await openTickersTab(user);
+    if (removeAll) await user.click(within(column(1)).getByText(/← Tout retirer/));
+    await saveEditor(user);
+    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/allowed-tickers', { allowed_tickers: expected });
+    await waitFor(() => expect(editorPanel()).toBeNull());
   }, 10000);
 
-  it('in Produits tab: save with empty selectedTickers sends null', async () => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    await user.click(screen.getByText(/← Tout retirer/i));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(putSpy).toHaveBeenCalled();
-    putSpy.mockRestore();
-  }, 10000);
-
-  it('in Produits tab: putAllowedTickers fetch error is caught by handleSave', async () => {
-    // putAllowedTickers: when res.ok=false → throw new Error(await res.text()) — line 50
-    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Tickers error'));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-    putSpy.mockRestore();
-  }, 10000);
-
-  it('clicking allowed product via its "Clic pour retirer" element calls removeTicker', async () => {
-    // AAPL is in allowed_tickers → appears in right panel → clicking removes it → removeTicker called
-    // This covers: onClick={() => removeTicker(p.ticker)} at line 360 (fn67)
-    // AND: setSelectedTickers(s => s.filter(x => x !== t)) at line 128 (fn24, fn25)
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    // After switching to Produits tab with AAPL in allowed_tickers:
-    // The right panel shows "Autorisés (1)" and AAPL as a clickable item
-    // Find AAPL in the allowed section by looking for the text "AAPL" in a div that has a title attribute
-    // The allowed tickers divs have title="Clic pour retirer"
-    const allowedAaplDivs = document.querySelectorAll('div[title="Clic pour retirer"]');
-    if (allowedAaplDivs.length > 0) {
-      await user.click(allowedAaplDivs[0] as HTMLElement); // onClick={() => removeTicker(p.ticker)} at line 360
-    } else {
-      // Fallback: click AAPL text
-      const aaplEls = screen.getAllByText(/AAPL/);
-      if (aaplEls.length > 0) await user.click(aaplEls[aaplEls.length - 1]);
-    }
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
-  }, 10000);
-
-  it('addTicker appends the clicked ticker via a functional setState update', async () => {
-    // addTicker: (t: string) => setSelectedTickers(s => [...s, t])
-    // The inner fn (s => [...s, t]) is fn23
-    mockUseAllAccounts.mockReturnValue({
-      data: [{ ...MOCK_BROKER, allowed_tickers: [] }], // no allowed tickers
-      isLoading: false,
-    });
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    // Click AAPL in left panel (available) → addTicker('AAPL') → setSelectedTickers(s => [...s, 'AAPL'])
-    const aaplEls = screen.getAllByText(/AAPL/);
-    if (aaplEls.length > 0) await user.click(aaplEls[0]);
-    expect(screen.getAllByText(/Autorisés/i).length).toBeGreaterThan(0);
-  }, 10000);
-
-  it('Produits tab with null allowed_tickers uses [] fallback for selectedTickers', async () => {
-    // When allowed_tickers is null, clicking Produits sets selectedTickers to []
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, allowed_tickers: null }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Produits'));
-    // selectedTickers = null ?? [] = [] → no allowed tickers shown
-    expect(screen.getByText(/Aucun — tous autorisés/i)).toBeInTheDocument();
+  it('a failed save shows the API error and keeps the editor open', async () => {
+    vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Tickers error'));
+    const user = renderWithAllowed(['AAPL']);
+    await openTickersTab(user);
+    await saveEditor(user);
+    expect(await screen.findByText('Tickers error')).toBeInTheDocument();
+    expect(editorPanel()).not.toBeNull();
   }, 10000);
 });

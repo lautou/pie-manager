@@ -9,7 +9,7 @@
  * hoisting context.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -136,8 +136,9 @@ const positionAAP = makeHolding({
   quantity: 10, last_price: 150, last_price_source: 'yahoo', value_eur: 1500, currency: 'USD',
 });
 
+// Its product name sorts before AAPL's, so the default (name) order is TSLA, AAPL.
 const positionTSLA = makeHolding({
-  ticker: 'TSLA', product_name: 'Tesla', pool_id: 1, pool_name: 'Asie',
+  ticker: 'TSLA', product_name: 'Alpha Tesla', pool_id: 1, pool_name: 'Asie',
   quantity: 5, last_price: 200, last_price_source: 'yahoo', value_eur: 3000, currency: 'USD',
 });
 
@@ -196,202 +197,99 @@ function setup(
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('PoolPositionsTable sorting — branch coverage', () => {
+/** The unrealized gain and gain ratio cells of a ticker's row. */
+function pvCells(ticker: string): HTMLElement[] {
+  const row = screen.getByText(ticker, { selector: 'strong *, strong' }).closest('tr') as HTMLElement;
+  return within(row).getAllByRole('cell').slice(-2);
+}
+
+const pvSpan = (cell: HTMLElement) => cell.querySelector('span') as HTMLElement;
+
+describe('PoolPositionsTable — gain colours and sorting', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  // ── pvColor branches ──────────────────────────────────────────────────────
-
-  it('pvColor: negative unrealized_pv renders red (danger token) span', () => {
+  it('colours a gain green and a loss red, in both the value and ratio cells', () => {
     setup();
     render(<HoldingsPage />);
-    // TSLA has unrealized_pv = -250 → pvColor(-250) → ui.text.danger
-    const redSpans = Array.from(
-      document.querySelectorAll('span[style]'),
-    ).filter((el) => (el as HTMLElement).style.color === ui.text.danger);
-    expect(redSpans.length).toBeGreaterThan(0);
+    const [aaplPv, aaplPct] = pvCells('AAPL');
+    const [tslaPv, tslaPct] = pvCells('TSLA');
+    expect(aaplPv).toHaveTextContent('+100.00 €');
+    expect(pvSpan(aaplPv).style.color).toBe(ui.text.success);
+    expect(pvSpan(aaplPct).style.color).toBe(ui.text.success);
+    expect(tslaPv).toHaveTextContent('-250.00 €');
+    expect(tslaPct).toHaveTextContent('-20.00 %');
+    expect(pvSpan(tslaPv).style.color).toBe(ui.text.danger);
+    expect(pvSpan(tslaPct).style.color).toBe(ui.text.danger);
   });
 
-  it('pvColor: zero unrealized_pv renders grey span', () => {
-    const capitalGainsWithZero = {
+  it('shows a zero gain unsigned and grey, with no ratio without cost basis', () => {
+    setup([positionAAP], {
+      ...capitalGainsBothPositive,
+      tickers: [{ ...capitalGainsBothPositive.tickers[0], unrealized_pv: 0, cost_basis_eur: 0 }],
+    });
+    render(<HoldingsPage />);
+    const [pv, pct] = pvCells('AAPL');
+    expect(pv.textContent).toBe('0.00 €');
+    expect(pvSpan(pv).style.color).toBe(ui.text.subtle);
+    expect(pct.textContent).toBe('—');
+  });
+
+  // AAPL: value 1500 (33 % of the pool), gain 100 on 1400 (7.1 %)
+  // TSLA: value 3000 (67 % of the pool), loss 250 on 1250 (-20 %)
+  it.each([
+    ['ticker', 0, ['AAPL', 'TSLA']],
+    ['% pool', 6, ['AAPL', 'TSLA']],
+    ['unrealized gain', 8, ['TSLA', 'AAPL']],
+    ['unrealized gain ratio', 9, ['TSLA', 'AAPL']],
+  ])('sorts by %s ascending, then descending', async (_label, col, ascending) => {
+    const user = setup();
+    render(<HoldingsPage />);
+    await user.click(screen.getByTestId(`sort-col-${col}`));
+    expect(renderedTickers()).toEqual(ascending);
+    await user.click(screen.getByTestId(`sort-col-${col}`));
+    expect(renderedTickers()).toEqual([...ascending].reverse());
+  });
+
+  // Each case is run with the special ticker on either side, so both operands of the
+  // comparator take the fallback.
+  it.each([
+    // A missing ticker sorts above a loss and below a gain, on either comparator side.
+    // AAPL +100 (7.1 %), TSLA no data → 0
+    ['TSLA', 'gain', [capitalGainsBothPositive.tickers[0]], ['TSLA', 'AAPL']],
+    // TSLA +100 (8 %), AAPL no data → 0
+    ['AAPL', 'gain', [{ ...capitalGainsBothPositive.tickers[1], unrealized_pv: 100 }], ['AAPL', 'TSLA']],
+    // AAPL -50 (-3.6 %), TSLA no data → 0
+    ['TSLA', 'loss', [{ ...capitalGainsBothPositive.tickers[0], unrealized_pv: -50 }], ['AAPL', 'TSLA']],
+    // TSLA -250 (-20 %), AAPL no data → 0
+    ['AAPL', 'loss', [capitalGainsBothPositive.tickers[1]], ['TSLA', 'AAPL']],
+  ])('sorts %s, missing from the capital gains, as a 0 gain and a 0 ratio against a %s', async (_missing, _other, tickers, ascending) => {
+    const user = setup(twoPositions, { ...capitalGainsBothPositive, tickers });
+    render(<HoldingsPage />);
+    await user.click(screen.getByTestId('sort-col-8'));
+    expect(renderedTickers()).toEqual(ascending);
+    await user.click(screen.getByTestId('sort-col-0'));
+    await user.click(screen.getByTestId('sort-col-0')); // TSLA, AAPL
+    await user.click(screen.getByTestId('sort-col-9'));
+    expect(renderedTickers()).toEqual(ascending);
+  });
+
+  it.each([
+    // AAPL: -100 on no cost basis → 0 %; TSLA: -50 on 1250 → -4 %
+    ['AAPL', { cost_basis_eur: 0, unrealized_pv: -100 }, { cost_basis_eur: 1250, unrealized_pv: -50 }, ['TSLA', 'AAPL']],
+    // TSLA: -100 on no cost basis → 0 %; AAPL: -50 on 1400 → -3.6 %
+    ['TSLA', { cost_basis_eur: 1400, unrealized_pv: -50 }, { cost_basis_eur: 0, unrealized_pv: -100 }, ['AAPL', 'TSLA']],
+  ])('sorts a loss on %s with no cost basis as a 0 %% ratio, not an infinite loss', async (_ticker, aapl, tsla, ascending) => {
+    const user = setup(twoPositions, {
       ...capitalGainsBothPositive,
       tickers: [
-        { ...capitalGainsBothPositive.tickers[0], unrealized_pv: 0, cost_basis_eur: 0 },
+        { ...capitalGainsBothPositive.tickers[0], ...aapl },
+        { ...capitalGainsBothPositive.tickers[1], ...tsla },
       ],
-    };
-    setup([positionAAP], capitalGainsWithZero);
+    });
     render(<HoldingsPage />);
-    // pvColor(0) returns 'var(--pf-t--global--text--color--subtle)' — verify render doesn't crash
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    // The "0.00 €" PV value should be present and not red or green
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('0.00 €');
-  });
-
-  // ── sort switch cases ─────────────────────────────────────────────────────
-
-  it('sort by Ticker (col 0) ASC — AAPL before TSLA', async () => {
-    const user = setup();
-    render(<HoldingsPage />);
-
-    const tickerHeader = screen.getByTestId('sort-col-0');
-    await user.click(tickerHeader); // → asc by ticker
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('AAPL')).toBeLessThan(tickers.indexOf('TSLA'));
-  });
-
-  it('sort by Ticker (col 0) DESC — TSLA before AAPL', async () => {
-    const user = setup();
-    render(<HoldingsPage />);
-
-    const tickerHeader = screen.getByTestId('sort-col-0');
-    await user.click(tickerHeader); // → asc
-    await user.click(tickerHeader); // → desc (sortDir === 'asc' false path)
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('TSLA')).toBeLessThan(tickers.indexOf('AAPL'));
-  });
-
-  it('sort by PV latente (col 8) ASC — TSLA (-250) before AAPL (100)', async () => {
-    const user = setup();
-    render(<HoldingsPage />);
-
-    const pvHeader = screen.getByTestId('sort-col-8');
-    await user.click(pvHeader); // → asc by pvLatente
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('TSLA')).toBeLessThan(tickers.indexOf('AAPL'));
-  });
-
-  it('sort by PV latente (col 8) DESC — AAPL (100) before TSLA (-250)', async () => {
-    const user = setup();
-    render(<HoldingsPage />);
-
-    const pvHeader = screen.getByTestId('sort-col-8');
-    await user.click(pvHeader); // → asc
-    await user.click(pvHeader); // → desc
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('AAPL')).toBeLessThan(tickers.indexOf('TSLA'));
-  });
-
-  it('sort by PV latente when pvMap has no entry for ticker — falls back to 0', async () => {
-    // TSLA not in capital gains → pvMap.get('TSLA') = undefined → ?? 0
-    const capitalGainsAaplOnly = {
-      ...capitalGainsBothPositive,
-      tickers: [capitalGainsBothPositive.tickers[0]], // only AAPL
-    };
-    const user = setup(twoPositions, capitalGainsAaplOnly);
-    render(<HoldingsPage />);
-
-    const pvHeader = screen.getByTestId('sort-col-8');
-    await user.click(pvHeader); // → asc; TSLA gets pvA=0, AAPL=100 → TSLA first
-
-    // Should not crash
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-    const tickers = renderedTickers();
-    // TSLA (0) < AAPL (100) when asc
-    expect(tickers.indexOf('TSLA')).toBeLessThan(tickers.indexOf('AAPL'));
-  });
-
-  it('sort by % pool (col 6) when poolTotal === 0 — ternary false path', async () => {
-    // Make both positions have value_eur = 0 so poolTotal = 0
-    const zeroValuePositions = [
-      { ...positionAAP, value_eur: 0 },
-      { ...positionTSLA, value_eur: 0 },
-    ];
-    const user = setup(zeroValuePositions);
-    render(<HoldingsPage />);
-
-    const pctHeader = screen.getByTestId('sort-col-6');
-    await user.click(pctHeader); // → asc; poolTotal=0 → pctA=pctB=0
-
-    // Should not crash; both get pct=0
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-  });
-
-  it('sort by % pool (col 6) when poolTotal > 0 — lines 98-99 true branch', async () => {
-    // Both positions have value_eur > 0 → poolTotal > 0 → lines 98-99 true branch fires
-    // AAPL value_eur=1500, TSLA value_eur=3000 → poolTotal=4500
-    // pctA = 1500/4500 = 33.3%, pctB = 3000/4500 = 66.7%
-    // ASC: AAPL (33.3%) before TSLA (66.7%)
-    const user = setup();
-    render(<HoldingsPage />);
-
-    const pctHeader = screen.getByTestId('sort-col-6');
-    await user.click(pctHeader); // → asc
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('AAPL')).toBeLessThan(tickers.indexOf('TSLA'));
-  });
-
-  it('sort by pvLatente (col 8) with both tickers absent from pvMap — lines 103-104 ?? 0 both fire', async () => {
-    // Empty pvMap → both pvA and pvB resolve to undefined → ?? 0 fires on both lines 103 AND 104
-    const user = setup(twoPositions, { ...capitalGainsBothPositive, tickers: [] });
-    render(<HoldingsPage />);
-
-    const pvHeader = screen.getByTestId('sort-col-8');
-    await user.click(pvHeader); // → asc; pvA=0, pvB=0 → no reorder
-
-    // Should not crash; both get pv=0
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-  });
-
-  it('sort by PV latente % (col 9) when cost_basis_eur === 0 — ternary false path', async () => {
-    const capitalGainsZeroCost = {
-      ...capitalGainsBothPositive,
-      tickers: [
-        { ...capitalGainsBothPositive.tickers[0], cost_basis_eur: 0, unrealized_pv: 100 },
-        { ...capitalGainsBothPositive.tickers[1], cost_basis_eur: 0, unrealized_pv: -50 },
-      ],
-    };
-    const user = setup(twoPositions, capitalGainsZeroCost);
-    render(<HoldingsPage />);
-
-    const pvPctHeader = screen.getByTestId('sort-col-9');
-    await user.click(pvPctHeader); // → asc; cost_basis=0 → pctA=pctB=0
-
-    // Should not crash
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-  });
-
-  it('sort by PV latente % (col 9) when pvMap has no entry for ticker — short-circuit false path', async () => {
-    // Neither AAPL nor TSLA in capital gains → pvMap.get → undefined → dA && ... = false → 0
-    const user = setup(twoPositions, { ...capitalGainsBothPositive, tickers: [] });
-    render(<HoldingsPage />);
-
-    const pvPctHeader = screen.getByTestId('sort-col-9');
-    await user.click(pvPctHeader); // → asc; dA=undefined → pctA=0, dB=undefined → pctB=0
-
-    // Should not crash
-    expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
-  });
-
-  it('sort by PV latente % (col 9) ASC — TSLA (-20%) before AAPL (7.1%)', async () => {
-    // AAPL: unrealized_pv=100, cost=1400 → 7.14%
-    // TSLA: unrealized_pv=-250, cost=1250 → -20%
-    const user = setup();
-    render(<HoldingsPage />);
-
-    const pvPctHeader = screen.getByTestId('sort-col-9');
-    await user.click(pvPctHeader); // → asc
-
-    const tickers = renderedTickers();
-    expect(tickers.indexOf('TSLA')).toBeLessThan(tickers.indexOf('AAPL'));
-  });
-
-  it('sort DESC after ASC — sortDir desc path covered for pvLatentePct', async () => {
-    const user = setup();
-    render(<HoldingsPage />);
-
-    const pvPctHeader = screen.getByTestId('sort-col-9');
-    await user.click(pvPctHeader); // → asc
-    await user.click(pvPctHeader); // → desc (line 88: sortDir === 'asc' false branch)
-
-    const tickers = renderedTickers();
-    // desc: AAPL (7.14%) before TSLA (-20%)
-    expect(tickers.indexOf('AAPL')).toBeLessThan(tickers.indexOf('TSLA'));
+    await user.click(screen.getByTestId('sort-col-9'));
+    expect(renderedTickers()).toEqual(ascending);
   });
 });

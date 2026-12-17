@@ -150,7 +150,7 @@ describe('api/queries — fiscal carry-forward hooks', () => {
       await result.current.mutateAsync({ portfolio_id: 1, tax_year: 2023, amount_eur: -5000 });
 
       expect(mockPost).toHaveBeenCalledWith('/api/fiscal/carry-forward/', expect.objectContaining({ tax_year: 2023 }));
-      expect(invalidateSpy).toHaveBeenCalled();
+      expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['fiscal-carry-forward', '1'] }]]);
     });
   });
 
@@ -167,7 +167,7 @@ describe('api/queries — fiscal carry-forward hooks', () => {
       await result.current.mutateAsync({ id: 1, portfolio_id: 1, amount_eur: -3000 });
 
       expect(mockPut).toHaveBeenCalledWith('/api/fiscal/carry-forward/1', { amount_eur: -3000 });
-      expect(invalidateSpy).toHaveBeenCalled();
+      expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['fiscal-carry-forward', '1'] }]]);
     });
   });
 
@@ -183,7 +183,7 @@ describe('api/queries — fiscal carry-forward hooks', () => {
       await result.current.mutateAsync({ id: 1, portfolio_id: 1 });
 
       expect(mockDelete).toHaveBeenCalledWith('/api/fiscal/carry-forward/1');
-      expect(invalidateSpy).toHaveBeenCalled();
+      expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['fiscal-carry-forward', '1'] }]]);
     });
   });
 });
@@ -271,7 +271,7 @@ describe('api/queries — system settings hooks', () => {
       await result.current.mutateAsync({ key: 'ttf_rate', value: '0.003' });
 
       expect(mockPut).toHaveBeenCalledWith('/api/admin/settings/ttf_rate', { value: '0.003' });
-      expect(invalidateSpy).toHaveBeenCalled();
+      expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['system-setting', 'ttf_rate'] }]]);
     });
   });
 
@@ -287,7 +287,7 @@ describe('api/queries — system settings hooks', () => {
       await result.current.mutateAsync('ttf_rate');
 
       expect(mockDelete).toHaveBeenCalledWith('/api/admin/settings/ttf_rate');
-      expect(invalidateSpy).toHaveBeenCalled();
+      expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['system-setting', 'ttf_rate'] }]]);
     });
   });
 });

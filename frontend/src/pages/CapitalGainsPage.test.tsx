@@ -3,8 +3,7 @@
  * Tests for PVPage (Plus-values / Capital Gains)
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
@@ -18,26 +17,7 @@ vi.mock('react-router-dom', () => ({
 // Mock PatternFly core
 vi.mock('@patternfly/react-core', () => pfCoreStubs);
 
-// Mock PatternFly table — override Th to toggle sort direction on each click
-const pvThClickCount: Record<string, number> = {};
-vi.mock('@patternfly/react-table', () => ({
-  ...pfTableStubs,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  Th: ({ children, sort }: any) => (
-    <th
-      onClick={() => {
-        if (sort?.onSort) {
-          const key = String(sort.columnIndex);
-          pvThClickCount[key] = (pvThClickCount[key] ?? 0) + 1;
-          const dir = pvThClickCount[key] % 2 === 1 ? 'asc' : 'desc';
-          sort.onSort({} as MouseEvent, sort.columnIndex, dir);
-        }
-      }}
-    >
-      {children}
-    </th>
-  ),
-}));
+vi.mock('@patternfly/react-table', () => pfTableStubs);
 
 // Mock format utils
 vi.mock('../utils/format', async (importOriginal) => ({
@@ -111,291 +91,195 @@ const mockCapitalGainsData = {
 };
 
 import CapitalGainsPage from './CapitalGainsPage';
+import { ui } from '../theme/uiColors';
+
+type CapitalGainsData = typeof mockCapitalGainsData;
+
+function renderWith(data: unknown = mockCapitalGainsData) {
+  mockUseCapitalGains.mockReturnValue(queryResult(data));
+  render(<CapitalGainsPage />);
+}
+
+/** Body rows of a table, each as its list of cell texts. */
+function rowsOf(tableName: string): string[][] {
+  const table = screen.getByRole('table', { name: tableName });
+  return within(table).getAllByRole('row').slice(1)
+    .map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent ?? ''));
+}
+
+const summaryRows = () => rowsOf('Récapitulatif par titre');
+const historyRows = () => rowsOf('Historique des cessions');
+
+/** The KPI card whose title is `title` (title and body share the card element). */
+function kpiCard(title: string): HTMLElement {
+  return screen.getByText(title).parentElement as HTMLElement;
+}
+
+/** The large figure of a KPI card. */
+function kpiValue(title: string): HTMLElement {
+  return kpiCard(title).querySelector('.pt-kpi-large') as HTMLElement;
+}
+
+function withTotals(totals: Partial<CapitalGainsData>): CapitalGainsData {
+  return { ...mockCapitalGainsData, ...totals };
+}
 
 describe('CapitalGainsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.keys(pvThClickCount).forEach(k => delete pvThClickCount[k]);
   });
 
-  // ── Loading state ─────────────────────────────────────────────────────────
+  // ── Loading and error states ──────────────────────────────────────────────
 
-  it('shows spinner when loading', () => {
+  it('shows a spinner while loading', () => {
     mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: true, isError: false });
     render(<CapitalGainsPage />);
     expect(screen.getByTestId('spinner')).toBeInTheDocument();
+    expect(screen.queryByText('Plus-values')).toBeNull();
   });
 
-  // ── Error state ───────────────────────────────────────────────────────────
-
-  it('shows error message when query fails', () => {
-    mockUseCapitalGains.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+  it.each([
+    ['the query fails', { data: undefined, isLoading: false, isError: true }],
+    ['the query returns no data', queryResult(undefined)],
+  ])('shows the loading error when %s', (_label, result) => {
+    mockUseCapitalGains.mockReturnValue(result);
     render(<CapitalGainsPage />);
     expect(screen.getByText(/Erreur lors du chargement des plus-values/i)).toBeInTheDocument();
+    expect(screen.queryByText('Plus-values')).toBeNull();
   });
 
-  it('shows error when data is undefined (no error flag)', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(undefined));
-    render(<CapitalGainsPage />);
-    expect(screen.getByText(/Erreur lors du chargement des plus-values/i)).toBeInTheDocument();
+  it('requests the capital gains of the portfolio in the URL', () => {
+    renderWith();
+    expect(mockUseCapitalGains).toHaveBeenCalledWith('1');
   });
 
-  // ── Page title ────────────────────────────────────────────────────────────
+  // ── Page layout ───────────────────────────────────────────────────────────
 
-  it('renders page title "Plus-values"', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
+  it('renders the page title and both section titles', () => {
+    renderWith();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Plus-values');
+    expect(screen.getByText('Récapitulatif par titre')).toBeInTheDocument();
+    expect(screen.getByText('Historique des cessions')).toBeInTheDocument();
   });
 
   // ── Section A — Summary table ─────────────────────────────────────────────
 
-  it('renders summary table header columns', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // "Ticker" appears in both summary and history table headers
-    expect(screen.getAllByText('Ticker').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Nom').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('CUMP')).toBeInTheDocument();
-    expect(screen.getByText('Valeur actuelle')).toBeInTheDocument();
-    expect(screen.getByText('Coût de revient')).toBeInTheDocument();
-    // "PV latente" appears in both summary col and KPI card title
-    expect(screen.getAllByText('PV latente').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('PV latente %')).toBeInTheDocument();
-    // "PV réalisée" appears in summary col and KPI card
-    expect(screen.getAllByText('PV réalisée').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('PV globale')).toBeInTheDocument();
+  it('renders the summary table header columns in order', () => {
+    renderWith();
+    const table = screen.getByRole('table', { name: 'Récapitulatif par titre' });
+    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Ticker', 'Nom', 'CUMP', 'Valeur actuelle', 'Coût de revient',
+      'PV latente', 'PV latente %', 'PV réalisée', 'PV globale',
+    ]);
   });
 
-  it('renders tickers with qty_held > 0 in summary', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // AAPL appears in summary table and in history table
-    expect(screen.getAllByText('AAPL').length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders tickers with realized_pv_total != 0 even if qty_held = 0', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // MSFT appears in summary table and in history table
-    expect(screen.getAllByText('MSFT').length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('excludes tickers with qty_held=0 AND realized_pv_total=0', () => {
-    const dataWithZeroTicker = {
+  it('lists tickers with an open position or a realized gain, and hides the others', () => {
+    renderWith({
       ...mockCapitalGainsData,
       tickers: [
         ...mockCapitalGainsData.tickers,
         makeTickerCapitalGains({ ticker: 'ZZZZ', product_name: 'Zero ticker', qty_held: 0, realized_pv_total: 0 }),
       ],
-    };
-    mockUseCapitalGains.mockReturnValue(queryResult(dataWithZeroTicker));
-    render(<CapitalGainsPage />);
+    });
+    // AAPL: open position; MSFT: no position but a realized loss; ZZZZ: neither
+    expect(summaryRows().map((row) => row[0])).toEqual(['AAPL', 'MSFT']);
     expect(screen.queryByText('ZZZZ')).toBeNull();
   });
 
-  it('shows "Aucune position ni cession" when no visible tickers', () => {
-    const emptyData = {
-      ...mockCapitalGainsData,
-      tickers: [],
-    };
-    mockUseCapitalGains.mockReturnValue(queryResult(emptyData));
-    render(<CapitalGainsPage />);
+  it('renders each ticker row with its figures, signed gains and gain ratio', () => {
+    renderWith();
+    expect(summaryRows()).toEqual([
+      // unrealized 100 / cost 1400 = 7.1 %; net = 100 + 50
+      ['AAPL', 'Apple Inc', '140.00 €', '1500.00 €', '1400.00 €', '+100.00 €', '+7.1 %', '+50.00 €', '+150.00 €'],
+      // no cost basis → no ratio; net = 0 - 30
+      ['MSFT', 'Microsoft Corp', '280.00 €', '0.00 €', '0.00 €', '0.00 €', '—', '-30.00 €', '-30.00 €'],
+    ]);
+  });
+
+  it('shows "Aucune position ni cession" when no ticker is visible', () => {
+    renderWith({ ...mockCapitalGainsData, tickers: [] });
     expect(screen.getByText(/Aucune position ni cession/i)).toBeInTheDocument();
-  });
-
-  it('renders AAPL unrealized_pv value', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // AAPL unrealized_pv = 100 → "+100.00 €"
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('+100.00 €');
-  });
-
-  it('renders MSFT negative realized_pv_total', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // MSFT realized_pv_total = -30
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('-30.00 €');
+    expect(screen.queryByRole('table', { name: 'Récapitulatif par titre' })).toBeNull();
   });
 
   // ── Section B — KPI cards ─────────────────────────────────────────────────
 
-  it('renders KPI card titles', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
+  it('renders exactly the two KPI cards, unrealized and realized', () => {
+    renderWith();
     expect(screen.getByText('PV latente totale')).toBeInTheDocument();
     expect(screen.getByText('PV réalisée totale')).toBeInTheDocument();
-    // "PV nette totale" card removed — only 2 KPI cards now
     expect(screen.queryByText('PV nette totale')).toBeNull();
   });
 
-  it('shows total_unrealized_pv in KPI card', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // total_unrealized_pv = 100 → "+100.00 €"
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('+100.00 €');
+  it('shows the signed totals, the gain ratio on the visible cost basis and the earliest disposal date', () => {
+    renderWith({
+      ...mockCapitalGainsData,
+      tickers: [
+        ...mockCapitalGainsData.tickers,
+        // hidden (no position, no realized gain): its cost basis stays out of the ratio
+        makeTickerCapitalGains({ ticker: 'ZZZZ', qty_held: 0, realized_pv_total: 0, cost_basis_eur: 1000 }),
+      ],
+    });
+    expect(kpiValue('PV latente totale')).toHaveTextContent(/^\+100\.00 €$/);
+    // total_unrealized_pv 100 / visible cost basis 1400 = 7.1 % (4.2 % if ZZZZ counted)
+    expect(kpiCard('PV latente totale')).toHaveTextContent('+7.1 % sur coût de revient');
+    expect(kpiValue('PV réalisée totale')).toHaveTextContent(/^\+20\.00 €$/);
+    // MSFT sold on 2024-03-10, before AAPL's 2024-06-15
+    expect(kpiCard('PV réalisée totale')).toHaveTextContent('Depuis le 10/03/2024');
   });
 
-  it('shows percentage on unrealized KPI card when cost_basis > 0', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // cost_basis_eur = 1400 (only AAPL is visible with qty_held > 0 or realized)
-    // unrealized / cost = 100/1400 * 100 = 7.1%
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('sur coût de revient');
+  it.each([
+    ['negative', -500, -200, '-500.00 €', '-200.00 €', ui.text.danger],
+    ['zero', 0, 0, '0.00 €', '0.00 €', ui.text.subtle],
+    ['positive', 100, 20, '+100.00 €', '+20.00 €', ui.text.success],
+  ])('KPI totals: a %s total gets the matching sign and colour', (_label, unrealized, realized, unrealizedText, realizedText, colour) => {
+    renderWith(withTotals({ total_unrealized_pv: unrealized, total_realized_pv: realized }));
+    expect(kpiValue('PV latente totale').textContent).toBe(unrealizedText);
+    expect(kpiValue('PV réalisée totale').textContent).toBe(realizedText);
+    expect(kpiValue('PV latente totale').style.color).toBe(colour);
+    expect(kpiValue('PV réalisée totale').style.color).toBe(colour);
   });
 
-  // ── Section C — Historique des cessions ───────────────────────────────────
-
-  it('renders history table header columns', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    expect(screen.getByText('Date')).toBeInTheDocument();
-    expect(screen.getByText('Nom produit')).toBeInTheDocument();
-    expect(screen.getByText('Qté vendue')).toBeInTheDocument();
-    expect(screen.getByText('CUMP à la vente')).toBeInTheDocument();
-    expect(screen.getByText('Prix de cession')).toBeInTheDocument();
+  it('omits the gain ratio when the visible tickers have no cost basis', () => {
+    renderWith({
+      ...mockCapitalGainsData,
+      tickers: [mockCapitalGainsData.tickers[1]],
+    });
+    expect(kpiCard('PV latente totale')).not.toHaveTextContent('sur coût de revient');
   });
 
-  it('renders sell events from history', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // AAPL event date 2024-06-15 → formatted as 15/06/2024
-    expect(screen.getByText('15/06/2024')).toBeInTheDocument();
+  it('omits the "Depuis le" date when no sell event exists', () => {
+    renderWith({
+      ...mockCapitalGainsData,
+      tickers: mockCapitalGainsData.tickers.map((t) => ({ ...t, events: [] })),
+    });
+    expect(kpiCard('PV réalisée totale')).not.toHaveTextContent('Depuis le');
   });
 
-  it('shows "Aucune cession" when no events', () => {
-    const noEvents = {
+  // ── Section C — Disposal history ──────────────────────────────────────────
+
+  it('renders the history table header columns in order', () => {
+    renderWith();
+    const table = screen.getByRole('table', { name: 'Historique des cessions' });
+    expect(within(table).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Date', 'Ticker', 'Nom produit', 'Qté vendue', 'CUMP à la vente', 'Prix de cession', 'PV réalisée',
+    ]);
+  });
+
+  it('lists every sell event, latest first, with its signed realized gain', () => {
+    renderWith();
+    expect(historyRows()).toEqual([
+      ['15/06/2024', 'AAPL', 'Apple Inc', '5', '135.00 €', '750.00 €', '+50.00 €'],
+      ['10/03/2024', 'MSFT', 'Microsoft Corp', '2', '290.00 €', '560.00 €', '-30.00 €'],
+    ]);
+  });
+
+  it('shows "Aucune cession enregistrée" when no event exists', () => {
+    renderWith({
       ...mockCapitalGainsData,
       tickers: [{ ...mockCapitalGainsData.tickers[0], events: [] }],
-    };
-    mockUseCapitalGains.mockReturnValue(queryResult(noEvents));
-    render(<CapitalGainsPage />);
+    });
     expect(screen.getByText(/Aucune cession enregistrée/i)).toBeInTheDocument();
-  });
-
-  it('renders "Historique des cessions" section title', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    expect(screen.getByText('Historique des cessions')).toBeInTheDocument();
-  });
-
-  it('renders "Récapitulatif par titre" section title', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    expect(screen.getByText('Récapitulatif par titre')).toBeInTheDocument();
-  });
-
-  // ── Sorting ───────────────────────────────────────────────────────────────
-
-  it('summary table columns are clickable for sort', async () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-
-    // Click on "PV latente" column header — should not crash
-    const pvHeader = screen.getByText('PV latente');
-    await user.click(pvHeader);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('history table sort column click does not crash', async () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-
-    const dateHeader = screen.getByText('Date');
-    await user.click(dateHeader);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-});
-
-// ── Additional PVPage branch coverage ────────────────────────────────────────
-
-describe('CapitalGainsPage — additional branch coverage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    Object.keys(pvThClickCount).forEach(k => delete pvThClickCount[k]);
-  });
-
-  it('KPI card omits the + prefix when total_unrealized_pv is negative', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult({
-      ...mockCapitalGainsData,
-      total_unrealized_pv: -500,
-      total_realized_pv: -200,
-    }));
-    render(<CapitalGainsPage />);
-    const body = document.body.textContent ?? '';
-    // totalUnrealized=-500 → > 0 is false → no '+' prefix
-    expect(body).toContain('-500.00 €');
-  });
-
-  it('KPI card omits the + prefix when total_realized_pv is zero', () => {
-    mockUseCapitalGains.mockReturnValue(queryResult({
-      ...mockCapitalGainsData,
-      total_unrealized_pv: 0,
-      total_realized_pv: 0,
-    }));
-    render(<CapitalGainsPage />);
-    const body = document.body.textContent ?? '';
-    // totalRealized=0 → > 0 is false → no '+' prefix
-    expect(body).toContain('0.00 €');
-  });
-
-  it('clicking all summary column headers exercises all sortTickers switch cases', async () => {
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<CapitalGainsPage />);
-
-    // Click every th in the page to exercise all switch cases in sortTickers
-    const ths = Array.from(container.querySelectorAll('th'));
-    for (const th of ths) {
-      await user.click(th as HTMLElement);
-    }
-    // Also click twice on some headers to exercise desc direction (dir=-1)
-    for (const th of ths.slice(0, 3)) {
-      await user.click(th as HTMLElement);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  }, 10000);
-
-  it('sortTickers falls back to a 0% ratio when cost_basis_eur is 0', async () => {
-    // MSFT has cost_basis_eur: 0 → pctA = 0 (false branch of !== 0)
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<CapitalGainsPage />);
-
-    // Click "PV latente %" header (index 6) to sort by unrealized_pv_pct
-    // → sortTickers uses pctA/pctB where MSFT has cost_basis_eur=0
-    const ths = Array.from(container.querySelectorAll('th'));
-    // Summary table has 9 Ths (indices 0-8); the 7th (index 6) is "PV latente %"
-    if (ths.length > 6) {
-      await user.click(ths[6] as HTMLElement);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  }, 10000);
-
-  it('KPI card shows the earliest event date when sell events exist', () => {
-    // earliestEventDate is non-null → {earliestEventDate && ...} shows "Depuis le" date
-    mockUseCapitalGains.mockReturnValue(queryResult(mockCapitalGainsData));
-    render(<CapitalGainsPage />);
-    // Events exist → earliestEventDate = sorted date → renders "Depuis le 10/03/2024"
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('Depuis le');
-  });
-
-  it('KPI card omits the "Depuis le" date when no sell events exist', () => {
-    const noEventsData = {
-      ...mockCapitalGainsData,
-      tickers: mockCapitalGainsData.tickers.map(t => ({ ...t, events: [] })),
-    };
-    mockUseCapitalGains.mockReturnValue(queryResult(noEventsData));
-    render(<CapitalGainsPage />);
-    // earliestEventDate = null → no "Depuis le" text
-    const body = document.body.textContent ?? '';
-    expect(body).not.toContain('Depuis le');
+    expect(screen.queryByRole('table', { name: 'Historique des cessions' })).toBeNull();
   });
 });

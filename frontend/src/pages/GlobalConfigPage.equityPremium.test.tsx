@@ -298,4 +298,38 @@ describe('GlobalConfigPage — EquityPremiumManager (Premium action)', () => {
     await user.click(screen.getByText('Supprimer'));
     await rtlWaitFor(() => expect(screen.getByText(/Erreur lors de la suppression/i)).toBeInTheDocument());
   }, 10000);
+
+  it('lists each equity premium country with every field in its column order, under its own count', () => {
+    render(<GlobalConfigPage />);
+    const row = screen.getByRole('button', { name: 'Modifier prime de' }).closest('tr')!;
+    expect(Array.from(row.querySelectorAll('td')).map((td) => td.textContent).slice(0, -1)).toEqual(['de', 'Allemagne', 'Actions allemandes (EWG)', 'EWG', 'Bund (EXX6.DE)', 'EXX6.DE']);
+    const manager = row.closest('table')!.parentElement!.parentElement!;
+    expect(within(manager).getByText('2 pays')).toBeInTheDocument();
+  });
+
+  it('saving an edited equity premium country refreshes the list and closes the modal', async () => {
+    const refetch = vi.fn();
+    mockUseEquityPremiumConfigs.mockReturnValue({ data: MOCK_EQUITY_PREMIUM_COUNTRIES, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Modifier prime de' }));
+    await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
+  }, 10000);
+
+  it('deleting a equity premium country asks to confirm with its code and name, then refreshes the list and closes', async () => {
+    const { deleteEquityPremiumConfig } = await import('../api/queries');
+    const refetch = vi.fn();
+    mockUseEquityPremiumConfigs.mockReturnValue({ data: MOCK_EQUITY_PREMIUM_COUNTRIES, refetch });
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: 'Supprimer prime ch' }));
+    const confirm = screen.getByTestId('modal');
+    expect(within(confirm).getByText('Supprimer le pays "ch — Suisse" ?')).toBeInTheDocument();
+    await user.click(within(confirm).getByText('Supprimer'));
+    expect(deleteEquityPremiumConfig).toHaveBeenCalledWith('ch');
+    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('modal')).toBeNull();
+  }, 10000);
 });

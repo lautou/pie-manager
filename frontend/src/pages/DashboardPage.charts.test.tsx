@@ -6,19 +6,20 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeHolding, makePoolDashboard } from '../../tests/utils/factories';
 import {
   mockUseDashboard, mockUseHoldings, mockDashboard, mockPositions, resetDashboardMocks,
 } from '../../tests/utils/dashboard-page-mocks';
+import { DEFAULT_SERIES_COLOR, POOL_COLORS, POOL_LIGHT } from '../theme/chartPalette';
+import { ui } from '../theme/uiColors';
 
 vi.mock('react-router-dom', async () => (await import('../../tests/utils/dashboard-page-mocks')).routerMock());
 vi.mock('@patternfly/react-core', async () => (await import('../../tests/utils/dashboard-page-mocks')).coreMock());
 vi.mock('@patternfly/react-table', async () => (await import('../../tests/utils/dashboard-page-mocks')).tableMock());
 vi.mock('@patternfly/react-charts/victory', async () => (await import('../../tests/utils/dashboard-page-mocks')).chartsMock());
-vi.mock('recharts', async () => (await import('../../tests/utils/dashboard-page-mocks')).rechartsMock());
+vi.mock('recharts', async () => (await import('../../tests/utils/dashboard-page-mocks')).rechartsMockWithData());
 vi.mock('../components/SyncBadge', async () => (await import('../../tests/utils/dashboard-page-mocks')).syncBadgeMock());
 vi.mock('../utils/format', async (importOriginal) =>
   (await import('../../tests/utils/dashboard-page-mocks')).formatMock(await importOriginal<typeof import('../utils/format')>()));
@@ -28,265 +29,137 @@ import DashboardPage from './DashboardPage';
 import TreemapContent from './dashboard/TreemapContent';
 import { getPoolColor } from './dashboard/dashboard.utils';
 
+const asie = (overrides: Record<string, unknown> = {}) =>
+  makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0, ...overrides });
+
+/** Renders the dashboard with `pools` (default: mockDashboard's) and `holdings`. */
+function renderDashboard(holdings: unknown[] = [], pools?: unknown[]) {
+  mockUseDashboard.mockReturnValue(queryResult(pools ? { ...mockDashboard, pools } : mockDashboard));
+  mockUseHoldings.mockReturnValue({ data: holdings });
+  render(<DashboardPage />);
+}
+
+/** The treemap data, reduced to each node's name, value and (for assets) pct. */
+function treemapNodes(): { name: string; children: { name: string; value: number; pct: number }[] }[] {
+  const data = JSON.parse(screen.getByTestId('treemap-data').textContent!);
+  return data.map((pool: any) => ({
+    name: pool.name,
+    children: pool.children.map((c: any) => ({ name: c.name, value: c.value, pct: c.pct })),
+  }));
+}
+
 describe('DashboardPage — allocation charts', () => {
   beforeEach(resetDashboardMocks);
 
-  it('shows chart-donut (pool donut chart)', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    render(<DashboardPage />);
-    expect(screen.getByTestId('chart-donut')).toBeInTheDocument();
+  it('the donut has one labelled slice per pool, with its share and value', () => {
+    renderDashboard();
+    expect(screen.getByTestId('chart-donut')).toHaveAttribute(
+      'data-labels', 'Asie (25.0 %)\n25000.00 €|Or (25.0 %)\n25000.00 €');
   });
 
-  it('shows treemap chart', () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue({ data: mockPositions });
-    render(<DashboardPage />);
-    expect(screen.getByTestId('treemap')).toBeInTheDocument();
+  it('the treemap nests each pool positions under it, their pct relative to invested assets', () => {
+    renderDashboard([
+      ...mockPositions,
+      makeHolding({ ticker: 'MSFT', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, value_eur: 990, currency: 'USD' }),
+    ]);
+    expect(treemapNodes()).toEqual([
+      // 1500 / 99000 invested and 990 / 99000
+      { name: 'Asie', children: [
+        { name: 'AAPL', value: 1500, pct: 1500 / 99000 * 100 },
+        { name: 'MSFT', value: 990, pct: 1 },
+      ] },
+      // Or holds no position: a single node for the pool itself
+      { name: 'Or', children: [{ name: 'Or', value: 25000, pct: 25 }] },
+    ]);
   });
 
-  it('renders the treemap and donut chart when a pool holds multiple positions', () => {
-    // Render without mocking recharts (use real Treemap stub but pass positions)
-    // The TreemapContent component is used directly via recharts Treemap content prop
-    // We test it by rendering DashboardPage with positions so the treemapData has children
-    const dashWithPositions = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 3 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashWithPositions));
-    mockUseHoldings.mockReturnValue({
-      data: [
-        makeHolding({ ticker: 'AAPL', product_name: 'Apple', pool_id: 1, pool_name: 'Asie', quantity: 10, last_price: 150, value_eur: 1500, currency: 'USD' }),
-        makeHolding({ ticker: 'MSFT', product_name: 'Microsoft', pool_id: 1, pool_name: 'Asie', quantity: 5, last_price: 300, last_price_date: null, value_eur: 1500, currency: 'USD' }),
-      ],
-    });
-    render(<DashboardPage />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
-    // The treemap and donut should render
-    expect(screen.getByTestId('treemap')).toBeInTheDocument();
-  });
-
-  it('treemapData with pool having no positions uses fallback node', () => {
-    const dashNoPositions = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashNoPositions));
-    mockUseHoldings.mockReturnValue({ data: [] }); // No positions → fallback node used
-    render(<DashboardPage />);
-    expect(screen.getByTestId('treemap')).toBeInTheDocument();
-  });
-
-  it('hovering a donut segment triggers its onMouseOver and onMouseOut handlers', async () => {
-    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
-    mockUseHoldings.mockReturnValue({ data: [] });
-
-    const user = userEvent.setup({ delay: null });
-    render(<DashboardPage />);
-
-    const segments = screen.queryAllByTestId(/donut-segment-/);
-    if (segments.length > 0) {
-      await user.hover(segments[0]);
-      await user.unhover(segments[0]);
-      // Page should still render
-      expect(screen.getByText('Dashboard')).toBeInTheDocument();
-    }
-  });
-
-  it('treemap data excludes pools with zero current value', () => {
-    const dashWithZeroPool = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 0, current_pct: 0, gap_pct: 0 }),
-        makePoolDashboard({ id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashWithZeroPool));
-    render(<DashboardPage />);
-    // Asie has current_value_eur=0 → filtered from treemapData
-    // treemapData.length > 0 so the <TextContent>loading</TextContent> branch is NOT shown
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+  it('leaves pools with zero current value out of the treemap', () => {
+    renderDashboard([], [
+      asie({ current_value_eur: 0, current_pct: 0 }),
+      makePoolDashboard({ id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0 }),
+    ]);
+    expect(treemapNodes().map((n) => n.name)).toEqual(['Or']);
   });
 
   it('shows loading text when every pool has zero value and the treemap has nothing to render', () => {
-    const dashAllZero = {
-      ...mockDashboard,
-      pools: [
-        makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 0, current_pct: 0, gap_pct: 0 }),
-      ],
-    };
-    mockUseDashboard.mockReturnValue(queryResult(dashAllZero));
-    render(<DashboardPage />);
-    // All pools have 0 value → treemapData=[] → true branch: shows loading text
-    const body = document.body.textContent ?? '';
-    expect(body).toContain('Chargement');
+    renderDashboard([], [asie({ current_value_eur: 0, current_pct: 0 })]);
+    expect(screen.getByText('Chargement…')).toBeInTheDocument();
+    expect(screen.queryByTestId('treemap')).toBeNull();
   });
 });
 
 describe('TreemapContent and getPoolColor — direct unit tests', () => {
-  it('getPoolColor uses pool.color when set (DB color takes priority)', () => {
-    const color = getPoolColor('Asie', [{ name: 'Asie', color: '#AABBCC' }]);
-    expect(color).toBe('#AABBCC');
+  it.each([
+    ['uses pool.color when set (DB color takes priority)', 'Asie', [{ name: 'Asie', color: '#AABBCC' }], '#AABBCC'],
+    ['uses POOL_COLORS when pool.color is null', 'Asie', [{ name: 'Asie', color: null }], POOL_COLORS.Asie],
+    ['uses the default gray when the name is unknown and not in the list', 'Unknown', [{ name: 'Asie', color: '#AABBCC' }], DEFAULT_SERIES_COLOR],
+    ['uses POOL_COLORS when there is no pool list', 'Or', undefined, POOL_COLORS.Or],
+  ])('getPoolColor %s', (_name, poolName, pools, expected) => {
+    expect(getPoolColor(poolName, pools)).toBe(expected);
   });
 
-  it('getPoolColor uses POOL_COLORS fallback when pool.color is null', () => {
-    const color = getPoolColor('Asie', [{ name: 'Asie', color: null }]);
-    expect(color).toBe('#0066CC'); // POOL_COLORS['Asie']
-  });
+  /** Asserts the cell's fill (a design token is kept as written, a hex is normalised by jsdom). */
+  function expectFill(rect: Element | null, fill: string) {
+    if (fill.startsWith('var(')) expect(rect!.getAttribute('style')).toContain(`fill: ${fill}`);
+    else expect(rect).toHaveStyle({ fill });
+  }
 
-  it('getPoolColor uses #6A6E73 when name is unknown and pool not in list', () => {
-    const color = getPoolColor('Unknown', [{ name: 'Asie', color: '#AABBCC' }]);
-    expect(color).toBe('#6A6E73');
-  });
-
-  it('getPoolColor with no pools list uses POOL_COLORS then fallback', () => {
-    const color = getPoolColor('Or', undefined);
-    expect(color).toBe('#B8860B'); // POOL_COLORS['Or']
-  });
-
-  it('renders TreemapContent depth=1 (pool node, large area)', () => {
+  /** Renders one treemap cell and returns its rect fill and label texts. */
+  function renderCell(props: Partial<Parameters<typeof TreemapContent>[0]>) {
     const { container } = render(
       <svg>
-        <TreemapContent
-          x={0} y={0} width={200} height={100}
-          name="Asie" value={25000} depth={1}
-          pool="Asie" pct={25} index={0}
-        />
-      </svg>
+        <TreemapContent x={0} y={0} width={200} height={100} name="Asie" value={25000} depth={1} index={0} {...props} />
+      </svg>,
     );
-    expect(container.querySelector('rect')).toBeInTheDocument();
-    // depth=1 → renders text with 'bold' fontWeight
-    const texts = container.querySelectorAll('text');
-    expect(texts.length).toBeGreaterThan(0);
+    const rect = container.querySelector('rect');
+    return {
+      group: container.querySelector('g'),
+      rect,
+      cursor: rect ? (rect as SVGRectElement).style.cursor : null,
+      texts: Array.from(container.querySelectorAll('text')).map((t) => t.textContent),
+    };
+  }
+
+  it.each([
+    ['a pool node is filled with its given colour and labelled in bold',
+      { pool: 'Asie', poolColor: '#123456' }, '#123456', ['Asie']],
+    ['a pool node falls back to POOL_COLORS without a given colour',
+      { pool: 'Asie' }, POOL_COLORS.Asie, ['Asie']],
+    ['a pool node of an unknown pool falls back to the default gray',
+      { name: 'SomePool', pool: 'UnknownPool' }, DEFAULT_SERIES_COLOR, ['SomePool']],
+    ['a pool node with no pool name falls back to the default gray',
+      { name: 'Root' }, DEFAULT_SERIES_COLOR, ['Root']],
+  ])('TreemapContent: %s', (_name, props, fill, texts) => {
+    const cell = renderCell(props);
+    expectFill(cell.rect, fill);
+    expect(cell.cursor).toBe('default');
+    expect(cell.texts).toEqual(texts);
   });
 
-  it('renders TreemapContent depth=2 with pct (asset node, large area)', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={10} y={10} width={150} height={80}
-          name="AAPL" value={1500} depth={2}
-          pool="Asie" poolColor="#0066CC" pct={15} index={0}
-        />
-      </svg>
-    );
-    // depth=2 with height>36 → renders pct text
-    expect(container.querySelector('rect')).toBeInTheDocument();
+  it.each([
+    ['shows its pct under the name', { pct: 15 }, POOL_LIGHT.Asie[0], ['AAPL', '15.0']],
+    ['shows its EUR value when it has no pct', { pct: undefined }, POOL_LIGHT.Asie[0], ['AAPL', '1500.00 €']],
+    ['takes the light colour of its index', { pct: 15, index: 1 }, POOL_LIGHT.Asie[1], ['AAPL', '15.0']],
+    ['of an unknown pool is subtle gray', { pct: 15, pool: 'UnknownPool' }, ui.text.subtle, ['AAPL', '15.0']],
+  ])('TreemapContent: an asset node %s', (_name, props, fill, texts) => {
+    const cell = renderCell({ x: 10, y: 10, width: 150, height: 80, name: 'AAPL', value: 1500, depth: 2, pool: 'Asie', poolColor: '#0066CC', ...props });
+    expectFill(cell.rect, fill);
+    expect(cell.cursor).toBe('pointer');
+    expect(cell.texts).toEqual(texts);
   });
 
-  it('renders TreemapContent depth=2 without pct (uses formatEUR value)', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={10} y={10} width={150} height={80}
-          name="AAPL" value={1500} depth={2}
-          pool="Asie" poolColor="#0066CC" pct={undefined} index={0}
-        />
-      </svg>
-    );
-    // pct is undefined → renders formatEUR(value) branch
-    expect(container.querySelector('rect')).toBeInTheDocument();
+  it('TreemapContent renders nothing when the cell is narrower than 10px', () => {
+    expect(renderCell({ width: 5, height: 5, name: 'X', value: 0 }).group).toBeNull();
   });
 
-  it('TreemapContent with width < 10 returns null', () => {
-    // width<10 → returns null immediately
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={0} y={0} width={5} height={5}
-          name="X" value={0} depth={1}
-          pool="Asie" index={0}
-        />
-      </svg>
-    );
-    // null is rendered as empty SVG
-    expect(container.querySelector('g')).toBeNull();
-  });
-
-  it('TreemapContent depth=1 falls back to POOL_COLORS when no poolColor prop is given', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={0} y={0} width={200} height={100}
-          name="Asie" value={25000} depth={1}
-          pool="Asie" pct={25} index={0}
-          // propPoolColor not set → uses POOL_COLORS['Asie']
-        />
-      </svg>
-    );
-    expect(container.querySelector('rect')).toBeInTheDocument();
-  });
-
-  it('TreemapContent falls back to the default gray when the pool name is not in POOL_COLORS', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={0} y={0} width={200} height={100}
-          name="SomePool" value={1000} depth={1}
-          pool="UnknownPool" index={0}
-          // No propPoolColor, pool not in POOL_COLORS → #6A6E73
-        />
-      </svg>
-    );
-    expect(container.querySelector('rect')).toBeInTheDocument();
-  });
-
-  it('TreemapContent depth=1 falls back to the default gray when no pool name is given', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={0} y={0} width={200} height={100}
-          name="Root" value={100000} depth={1}
-          index={0}
-          // No pool → POOL_LIGHT['undefined'] is undefined → ['AAA']
-        />
-      </svg>
-    );
-    expect(container.querySelector('rect')).toBeInTheDocument();
-  });
-
-  it('TreemapContent shows the full label when width is above the truncation threshold', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={0} y={0} width={65} height={50}
-          name="VeryLongTickerName" value={500} depth={2}
-          pool="Asie" poolColor="#0066CC" pct={5} index={0}
-          // width=65 > 60 → show full name; width=45 <= 60 → truncate
-        />
-      </svg>
-    );
-    expect(container.querySelector('rect')).toBeInTheDocument();
-  });
-
-  it('TreemapContent truncates the label when width is at or below the truncation threshold', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={0} y={0} width={50} height={30}
-          name="ABCDEFGHIJ" value={500} depth={2}
-          pool="Asie" poolColor="#0066CC" pct={5} index={0}
-          // width=50 <= 60 → name.slice(0, ...) branch; height=30 < 36 → pct not shown
-        />
-      </svg>
-    );
-    expect(container.querySelector('rect')).toBeInTheDocument();
-  });
-
-  it('TreemapContent renders the rect but skips the label when the area is too small', () => {
-    const { container } = render(
-      <svg>
-        <TreemapContent
-          x={0} y={0} width={15} height={15}
-          name="X" value={100} depth={2}
-          pool="Asie" poolColor="#0066CC" pct={1} index={0}
-          // width=15 > 10 and height=15 > 10 (renders) but width<=40 → no text
-        />
-      </svg>
-    );
-    expect(container.querySelector('rect')).toBeInTheDocument();
+  it.each([
+    ['shows the full label above the truncation width', { width: 65, height: 50, name: 'VeryLongTickerName' }, ['VeryLongTickerName', '5.0']],
+    // 50px wide → first 7 characters; 30px tall → no pct line
+    ['truncates the label at or below the truncation width', { width: 50, height: 30, name: 'ABCDEFGHIJ' }, ['ABCDEFG']],
+    ['skips the label when the area is too small', { width: 15, height: 15, name: 'X' }, []],
+  ])('TreemapContent %s', (_name, props, texts) => {
+    const cell = renderCell({ x: 0, y: 0, value: 500, depth: 2, pool: 'Asie', poolColor: '#0066CC', pct: 5, ...props });
+    expect(cell.group).toBeInTheDocument();
+    expect(cell.texts).toEqual(texts);
   });
 });

@@ -61,16 +61,10 @@ describe('RefreshBanner', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders the banner when at least one fetch is in flight (isFetching === 1)', () => {
-    mockUseIsFetching.mockReturnValue(1);
+  it.each([1, 3])('renders the banner while %i fetches are in flight', (count) => {
+    mockUseIsFetching.mockReturnValue(count);
     render(<RefreshBanner />);
-    expect(screen.getByText(/Actualisation des données en cours/i)).toBeDefined();
-  });
-
-  it('renders the banner when multiple fetches are in flight (isFetching === 3)', () => {
-    mockUseIsFetching.mockReturnValue(3);
-    render(<RefreshBanner />);
-    expect(screen.getByText(/Actualisation des données en cours/i)).toBeDefined();
+    expect(screen.getByText(/Actualisation des données en cours/i)).toBeInTheDocument();
   });
 
   it('is fixed at top of viewport (position: fixed, top: 0)', () => {

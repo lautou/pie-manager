@@ -530,6 +530,14 @@ helper across modules, and never import a router from a service):
   live or at a past date; `accounts_summary_service.build_accounts_summary`: the Comptes page.
   Routers only parse parameters, call these and map the result to their response schema.
 
+**No router touches the database directly.** Every query and write lives in a service
+(`broker_service`, `product_service`, `portfolio_service`, `pool_service`, `fiscal_service`,
+`snapshot_service`, `settings_service`, `health_service`, `price_service`, `transaction_service`,
+`macro_indicators_service`...). A router keeps parameter parsing, the 404 (a service lookup
+returning `None`, then `api_error(404, ...)`), the transaction boundary (`commit`/`refresh`, and an
+`except IntegrityError` → 400 where one exists) and the mapping to its response schema. A service
+raises `ApiError` for a business-rule refusal, never `HTTPException`, and never imports a router.
+
 ## Performance measures the whole portfolio, cash included — critical business rule
 
 IRR (`tri_service`) and the whole-portfolio TWRR (`twrr_service.portfolio_twrr`, also the

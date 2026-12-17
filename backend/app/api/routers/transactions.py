@@ -10,7 +10,7 @@ from datetime import date as Date
 from app.core.database import get_db
 from app.core.pgq import get_pgq_queries
 from app.models import Transaction
-from app.api.deps import get_or_404
+from app.core.errors import api_error
 from app.services import transaction_service
 from app.services.transaction_service import (
     TransactionCreate,
@@ -93,6 +93,14 @@ async def create_transaction(
     return tx
 
 
+
+async def _get_transaction_or_404(db: AsyncSession, transaction_id: int) -> Transaction:
+    tx = await transaction_service.get_transaction(db, transaction_id)
+    if tx is None:
+        raise api_error(404, "transaction.not_found", "Transaction not found")
+    return tx
+
+
 @router.put("/{transaction_id}", response_model=TransactionOut)
 async def update_transaction(
     transaction_id: int,
@@ -100,7 +108,7 @@ async def update_transaction(
     db: AsyncSession = Depends(get_db),
     queries: Queries = Depends(get_pgq_queries),
 ):
-    tx = await get_or_404(db, Transaction.id, transaction_id, "transaction.not_found", "Transaction not found")
+    tx = await _get_transaction_or_404(db, transaction_id)
     tx = await update_transaction_core(tx, body, db)
     await db.commit()
     await db.refresh(tx)
@@ -114,7 +122,7 @@ async def delete_transaction(
     db: AsyncSession = Depends(get_db),
     queries: Queries = Depends(get_pgq_queries),
 ):
-    tx = await get_or_404(db, Transaction.id, transaction_id, "transaction.not_found", "Transaction not found")
+    tx = await _get_transaction_or_404(db, transaction_id)
     portfolio_id, tx_date = await delete_transaction_core(tx, db)
     await db.commit()
     await trigger_snapshot_recompute(portfolio_id, tx_date, queries)

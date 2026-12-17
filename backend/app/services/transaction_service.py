@@ -8,7 +8,7 @@ Extracted from app.api.routers.transactions, which used to hold this ~450-line l
 directly — every other domain in this app (pv_service, rebalancing_service, snapshot_service,
 macro_indicators_service...) already has a dedicated service module; transactions, the most
 business-critical, highest-risk domain, was the one exception. The router now only does
-request validation (via Depends/get_or_404), calls the *_core functions (and
+request validation (via Depends and get_transaction), calls the *_core functions (and
 list_transactions for its listing) below, and owns
 commit/refresh/snapshot-trigger — the same split create_transaction_core already established
 for the bulk-import feature (app.services.import_service), now applied consistently to
@@ -98,6 +98,13 @@ class TransactionUpdate(BaseModel):
     # When provided, the linked fees are synced to this list (unchanged lines are left
     # untouched, see _sync_linked_fees); None leaves them as they are.
     fees: Optional[list[FeeLine]] = None
+
+
+
+async def get_transaction(db: AsyncSession, transaction_id: int) -> Optional[Transaction]:
+    """The transaction with this id, or None."""
+    result = await db.execute(select(Transaction).where(Transaction.id == transaction_id))
+    return result.scalar_one_or_none()
 
 
 async def list_transactions(

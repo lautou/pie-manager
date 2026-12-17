@@ -37,7 +37,10 @@ function renderDashboard(overrides: Record<string, unknown> = {}) {
 }
 
 /** The gap cell (last cell) of the pool table row of `poolName`. */
-const gapCell = (poolName: string) => within(poolRow(poolName)).getAllByRole('cell').at(-1) as HTMLElement;
+const gapCell = (poolName: string) => {
+  const cells = within(poolRow(poolName)).getAllByRole('cell');
+  return cells[cells.length - 1];
+};
 
 describe('DashboardPage', () => {
   beforeEach(resetDashboardMocks);

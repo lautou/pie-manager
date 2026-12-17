@@ -132,7 +132,7 @@ export function queriesMock() {
 
 /** A ResizeObserver that does nothing (jsdom has none). */
 export class NoopResizeObserver {
-  observe() {}
+  observe(_el: Element) {}
   unobserve() {}
   disconnect() {}
 }

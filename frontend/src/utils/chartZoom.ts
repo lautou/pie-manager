@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * Shared drag-to-zoom helpers for custom time-series Victory charts (mirrors
- * PerformancePage.tsx's makeAxisStyle/clampZoom). Extracted so every future chart pulls in
+ * pages/performance/performance.utils.ts's makeAxisStyle/clampZoom). Extracted so every future chart pulls in
  * the same, already-correct tick granularity instead of re-deriving it — see CLAUDE.md's
  * "Drag-to-zoom chart checklist" for the full list of gotchas this encodes.
  */

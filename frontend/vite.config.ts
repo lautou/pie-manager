@@ -29,7 +29,7 @@ export default defineConfig({
     // Without this, the test run hangs for 16+ minutes after ~50s of tests.
     reporters: process.env.VITEST_WATCH
       ? ['default']
-      : ['dot', './tests/utils/coverage-ignore-reporter.ts'],
+      : ['dot'],
     globalSetup: './tests/utils/global-setup.ts',
     pool: 'forks',
     poolOptions: {

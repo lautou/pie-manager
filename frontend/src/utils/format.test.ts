@@ -257,7 +257,7 @@ describe('formatUnitPrice', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Solo+accumulate legend filter logic (matches PerformancePage.tsx soloToggle)
+// Solo+accumulate legend filter logic (matches components/indexChart.utils.ts)
 // ---------------------------------------------------------------------------
 
 function soloToggle(

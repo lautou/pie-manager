@@ -543,7 +543,32 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     expect(screen.getByText('Performance')).toBeInTheDocument();
   });
 
-  // --- Covers line 171: ResizeObserver callback (chartWidth update) ---
+  it('observes the chart container once loading finishes', () => {
+    const observed: Element[] = [];
+    (globalThis as any).ResizeObserver = class {
+      observe(el: Element) { observed.push(el); }
+      unobserve() {}
+      disconnect() {}
+    };
+    mockUseDailySnapshots.mockReturnValue({ ...queryResult([]), isLoading: true });
+    mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+    mockUseTWRR.mockReturnValue(queryResult(mockTWRR));
+
+    const { rerender } = render(<PerformancePage />);
+    expect(observed).toHaveLength(0);
+
+    mockUseDailySnapshots.mockReturnValue(queryResult([]));
+    rerender(<PerformancePage />);
+    expect(observed).toHaveLength(1);
+
+    (globalThis as any).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+
+  // --- ResizeObserver callback (chartWidth update) ---
   it('chart width updates when the ResizeObserver callback fires', () => {
     // Replace the polyfill with a version that immediately calls the callback
     let capturedResizeCallback: ((entries: any[]) => void) | null = null;

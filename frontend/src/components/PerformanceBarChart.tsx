@@ -89,7 +89,7 @@ export default function PerformanceBarChart({ title, data, isLoading, colorBySig
   // Victory's own callback type declares `datum` optional (CallbackArgs), but it is always
   // present for a real ChartBar render — the non-null assertion avoids an untestable defensive
   // branch for a case that never happens in practice.
-  // Gains/losses use the same red/green convention as the other signed values (PerformancePage.tsx,
+  // Gains/losses use the same red/green convention as the other signed values (pages/performance/PeriodGrid.tsx,
   // AccountsSummaryPage.tsx), from BAR_COLORS.
   const barFill: StringOrNumberOrCallback = colorBySign
     ? ({ datum }: { datum?: { y: number } }) => (datum!.y >= 0 ? BAR_COLORS.positive : BAR_COLORS.negative)

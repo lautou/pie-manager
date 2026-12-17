@@ -1,0 +1,121 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Dashboard page (pages/DashboardPage.tsx and pages/dashboard/*). Colours are PatternFly 6
+   tokens, see .claude/rules/ui-colors.md. */
+
+.dash-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.dash-mb-1 {
+  margin-bottom: 1rem;
+}
+
+.dash-row {
+  margin-bottom: 1.5rem;
+}
+
+.dash-onboarding-import {
+  margin-top: 1rem;
+}
+
+/* KPI cards */
+.dash-kpi-value {
+  font-size: 1.3rem;
+  font-weight: bold;
+}
+
+.dash-kpi-value--big {
+  font-size: 1.6rem;
+}
+
+.dash-kpi-sub {
+  margin-left: 8px;
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: 0.9rem;
+}
+
+/* Allocation charts */
+.dash-chart-card {
+  height: 320px;
+}
+
+.dash-donut-body {
+  display: flex;
+  justify-content: center;
+}
+
+.dash-treemap-body {
+  padding-top: 4px;
+}
+
+.dash-treemap-label {
+  pointer-events: none;
+}
+
+.dash-treemap-label--pool {
+  fill: var(--pf-t--global--text--color--on-brand--default);
+}
+
+.dash-treemap-label--asset {
+  fill: var(--pf-t--global--text--color--regular);
+}
+
+/* Pool table and pool popup */
+.dash-clickable-row {
+  cursor: pointer;
+}
+
+.dash-pool-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.dash-price-date {
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.dash-pool-summary {
+  margin-top: 1rem;
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+  display: flex;
+  gap: 2rem;
+}
+
+/* Ticker detail popup */
+.dash-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem 2rem;
+  font-size: 0.9rem;
+}
+
+.dash-field-label {
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: 0.78rem;
+  margin-bottom: 2px;
+}
+
+.dash-detail-share {
+  margin-left: 6px;
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: 0.82rem;
+}
+
+.dash-detail-date {
+  margin-left: 4px;
+  color: var(--pf-t--global--text--color--subtle);
+  font-size: 0.78rem;
+}
+
+.dash-pv-pct {
+  margin-left: 4px;
+  font-size: 0.82rem;
+}

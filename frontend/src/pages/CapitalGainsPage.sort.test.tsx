@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Sort-coverage tests for PVPage — covers lines 60-68 (sortTickers switch cases)
- * and lines 195-200 (sortEvents switch cases).
+ * Tests for CapitalGainsPage: sorting the summary and disposal history tables by every column.
  *
- * The Th mock calls sort.onSort(event, columnIndex, 'asc') on every click,
- * triggering each case in the switch statements.
+ * The Th mock flips the direction on a click on the sorted column and sorts any other column
+ * descending first, so each test checks the row order after one (or two) header clicks.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs } from '../../tests/utils/patternfly-mocks';
@@ -56,61 +55,49 @@ vi.mock('../api/queries', () => ({
   useCapitalGains: (...args: any[]) => mockUseCapitalGains(...args),
 }));
 
-// Two tickers so that sort comparators actually execute comparisons (non-trivial results)
-const mockData = {
-  portfolio_id: 1,
+const event = (ticker: string, date: string, qty_sold: number, cump_at_sell: number, sell_price_eur: number, realized_pv: number) =>
+  ({ date, ticker, product_name: `Product ${ticker}`, qty_sold, cump_at_sell, sell_price_eur, realized_pv, account_id: 1 });
+
+// Three tickers whose order differs from column to column. Ticker ascending (the default) is
+// AAA, BBB, CCC; each comment gives the descending order of a column.
+const mockData = makeCapitalGains({
   tickers: [
-    {
-      ticker: 'MSFT',
-      product_name: 'Microsoft Corp',
-      cump: 300.0,
-      qty_held: 5,
-      cost_basis_eur: 1500,
-      current_value_eur: 1600,
-      unrealized_pv: 100,
-      realized_pv_total: 80,
-      events: [
-        {
-          date: '2024-06-15',
-          ticker: 'MSFT',
-          product_name: 'Microsoft Corp',
-          qty_sold: 3,
-          cump_at_sell: 290.0,
-          sell_price_eur: 900,
-          realized_pv: 80,
-          account_id: 1,
-        },
-      ],
-    },
-    {
-      ticker: 'AAPL',
-      product_name: 'Apple Inc',
-      cump: 140.0,
-      qty_held: 10,
-      cost_basis_eur: 1400,
-      current_value_eur: 1500,
-      unrealized_pv: 200,
-      realized_pv_total: 50,
-      events: [
-        {
-          date: '2024-03-10',
-          ticker: 'AAPL',
-          product_name: 'Apple Inc',
-          qty_sold: 5,
-          cump_at_sell: 135.0,
-          sell_price_eur: 750,
-          realized_pv: 50,
-          account_id: 1,
-        },
-      ],
-    },
+    makeTickerCapitalGains({
+      ticker: 'AAA', product_name: 'Product AAA', qty_held: 1, cump: 200, current_value_eur: 100,
+      cost_basis_eur: 100, unrealized_pv: 40, realized_pv_total: 50,
+      events: [event('AAA', '2024-03-10', 5, 135, 950, 95)],
+    }),
+    makeTickerCapitalGains({
+      ticker: 'BBB', product_name: 'Product BBB', qty_held: 1, cump: 100, current_value_eur: 300,
+      cost_basis_eur: 300, unrealized_pv: 60, realized_pv_total: 1,
+      events: [event('BBB', '2024-06-15', 3, 290, 900, 80)],
+    }),
+    makeTickerCapitalGains({
+      ticker: 'CCC', product_name: 'Product CCC', qty_held: 1, cump: 300, current_value_eur: 200,
+      cost_basis_eur: 200, unrealized_pv: -5, realized_pv_total: 70,
+      events: [event('CCC', '2024-01-05', 8, 200, 600, 90)],
+    }),
   ],
-  total_unrealized_pv: 300,
-  total_realized_pv: 130,
-  total_pv: 430,
-};
+});
 
 import CapitalGainsPage from './CapitalGainsPage';
+
+/** The ticker column of a table's body rows, in display order. */
+function tickerOrder(tableName: string, tickerCol: number): string[] {
+  const table = screen.getByRole('table', { name: tableName });
+  return within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[tickerCol].textContent!);
+}
+
+/** Clicks the header of column `col` of a table `times` times. */
+async function clickHeader(user: ReturnType<typeof userEvent.setup>, tableName: string, col: number, times = 1) {
+  const table = screen.getByRole('table', { name: tableName });
+  const th = table.querySelector(`th[data-col-index="${col}"]`) as HTMLElement;
+  expect(th).toBeInTheDocument();
+  for (let i = 0; i < times; i++) await user.click(th);
+}
+
+const SUMMARY = 'Récapitulatif par titre';
+const HISTORY = 'Historique des cessions';
 
 describe('CapitalGainsPage — sorting the summary and history tables by every column', () => {
   beforeEach(() => {
@@ -118,184 +105,66 @@ describe('CapitalGainsPage — sorting the summary and history tables by every c
     mockUseCapitalGains.mockReturnValue(queryResult(mockData));
   });
 
-  // ── Summary table sort cases (lines 60-68) ──────────────────────────────────
-
-  it('sorts the summary table by Ticker', async () => {
-    const user = userEvent.setup({ delay: null });
+  it('lists the summary by ticker ascending and the history by date descending by default', () => {
     render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col0 = ths.find(th => th.getAttribute('data-col-index') === '0');
-    expect(col0).toBeInTheDocument();
-    await user.click(col0 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
+    expect(tickerOrder(SUMMARY, 0)).toEqual(['AAA', 'BBB', 'CCC']);
+    expect(tickerOrder(HISTORY, 1)).toEqual(['BBB', 'AAA', 'CCC']);
   });
 
-  it('sorts the summary table by CUMP', async () => {
+  it.each([
+    [0, 'Ticker', ['CCC', 'BBB', 'AAA']],
+    [1, 'Nom (sorts like the ticker)', ['CCC', 'BBB', 'AAA']],
+    [2, 'CUMP', ['CCC', 'AAA', 'BBB']],
+    [3, 'Valeur actuelle', ['BBB', 'CCC', 'AAA']],
+    [4, 'Coût de revient', ['BBB', 'CCC', 'AAA']],
+    [5, 'PV latente', ['BBB', 'AAA', 'CCC']],
+    // 40/100 = 40 %, 60/300 = 20 %, -5/200 = -2.5 %
+    [6, 'PV latente %', ['AAA', 'BBB', 'CCC']],
+    [7, 'PV réalisée', ['CCC', 'AAA', 'BBB']],
+    // 90, 65, 61
+    [8, 'PV globale', ['AAA', 'CCC', 'BBB']],
+  ])('sorts the summary table by column %i (%s)', async (col, _label, expected) => {
     const user = userEvent.setup({ delay: null });
     render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col2 = ths.find(th => th.getAttribute('data-col-index') === '2');
-    expect(col2).toBeInTheDocument();
-    await user.click(col2 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
+    await clickHeader(user, SUMMARY, col);
+    expect(tickerOrder(SUMMARY, 0)).toEqual(expected);
   });
 
-  it('sorts the summary table by Valeur actuelle', async () => {
+  it.each([
+    [1, 'Ticker', ['CCC', 'BBB', 'AAA']],
+    [2, 'Nom (sorts like the ticker)', ['CCC', 'BBB', 'AAA']],
+    [3, 'Qté vendue', ['CCC', 'AAA', 'BBB']],
+    [4, 'CUMP à la vente', ['BBB', 'CCC', 'AAA']],
+    [5, 'Prix de cession', ['AAA', 'BBB', 'CCC']],
+    [6, 'PV réalisée', ['AAA', 'CCC', 'BBB']],
+  ])('sorts the history table by column %i (%s)', async (col, _label, expected) => {
     const user = userEvent.setup({ delay: null });
     render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col3 = ths.find(th => th.getAttribute('data-col-index') === '3');
-    expect(col3).toBeInTheDocument();
-    await user.click(col3 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
+    await clickHeader(user, HISTORY, col);
+    expect(tickerOrder(HISTORY, 1)).toEqual(expected);
   });
 
-  it('sorts the summary table by Coût de revient', async () => {
+  it('sorts the history table by date ascending, then descending again', async () => {
     const user = userEvent.setup({ delay: null });
     render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col4 = ths.find(th => th.getAttribute('data-col-index') === '4');
-    expect(col4).toBeInTheDocument();
-    await user.click(col4 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
+    await clickHeader(user, HISTORY, 0);
+    expect(tickerOrder(HISTORY, 1)).toEqual(['CCC', 'AAA', 'BBB']);
+    await clickHeader(user, HISTORY, 0);
+    expect(tickerOrder(HISTORY, 1)).toEqual(['BBB', 'AAA', 'CCC']);
   });
 
-  it('sorts the summary table by PV latente', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col5 = ths.find(th => th.getAttribute('data-col-index') === '5');
-    expect(col5).toBeInTheDocument();
-    await user.click(col5 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the summary table by PV latente %', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col6 = ths.find(th => th.getAttribute('data-col-index') === '6');
-    expect(col6).toBeInTheDocument();
-    await user.click(col6 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the summary table by PV réalisée', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col7 = ths.find(th => th.getAttribute('data-col-index') === '7');
-    expect(col7).toBeInTheDocument();
-    await user.click(col7 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the summary table by PV globale', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const ths = Array.from(document.querySelectorAll('th[data-col-index]'));
-    const col8 = ths.find(th => th.getAttribute('data-col-index') === '8');
-    expect(col8).toBeInTheDocument();
-    await user.click(col8 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  // ── History table sort cases (lines 195-200) ────────────────────────────────
-  // EVENT_COLS column indices: date=0, ticker=1, nom=2, qty=3, cump=4, prix=5, pv=6
-
-  it('sorts the history table by Ticker', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    // History table Th elements have col-index 0-6; find index 1 (ticker)
-    // Summary table has indices 0-8, history table has indices 0-6; both render
-    // We need the history-table Th with index=1; find all th[data-col-index="1"]
-    // and click one that corresponds to 'Ticker' label in history
-    const allThIndex1 = Array.from(document.querySelectorAll('th[data-col-index="1"]'));
-    // The last one belongs to the history table (rendered later in DOM)
-    if (allThIndex1.length > 0) {
-      await user.click(allThIndex1[allThIndex1.length - 1]);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the history table by Qté vendue', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const allThIndex3 = Array.from(document.querySelectorAll('th[data-col-index="3"]'));
-    if (allThIndex3.length > 0) {
-      await user.click(allThIndex3[allThIndex3.length - 1]);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the history table by CUMP à la vente', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const allThIndex4 = Array.from(document.querySelectorAll('th[data-col-index="4"]'));
-    if (allThIndex4.length > 0) {
-      await user.click(allThIndex4[allThIndex4.length - 1]);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the history table by Prix de cession', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const allThIndex5 = Array.from(document.querySelectorAll('th[data-col-index="5"]'));
-    if (allThIndex5.length > 0) {
-      await user.click(allThIndex5[allThIndex5.length - 1]);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the history table by PV réalisée', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const allThIndex6 = Array.from(document.querySelectorAll('th[data-col-index="6"]'));
-    if (allThIndex6.length > 0) {
-      await user.click(allThIndex6[allThIndex6.length - 1]);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the history table by Date in both ascending and descending direction', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<CapitalGainsPage />);
-    const allThIndex0 = Array.from(document.querySelectorAll('th[data-col-index="0"]'));
-    // Click twice: first → desc, second → asc — covers both directions
-    if (allThIndex0.length > 0) {
-      await user.click(allThIndex0[allThIndex0.length - 1]);
-      await user.click(allThIndex0[allThIndex0.length - 1]);
-    }
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
-  });
-
-  it('sorts the summary table by PV latente % when a ticker has zero cost basis', async () => {
-    // One ticker has cost_basis_eur=0 → pctB = 0 (false branch of !== 0 ? ... : 0)
-    const dataWithZeroCost = makeCapitalGains({
+  it('sorts a ticker with zero cost basis as a 0 % unrealized gain', async () => {
+    mockUseCapitalGains.mockReturnValue(queryResult(makeCapitalGains({
       tickers: [
-        makeTickerCapitalGains({
-          ticker: 'AAA', product_name: 'Asset A', cump: 100, qty_held: 10,
-          cost_basis_eur: 1000, current_value_eur: 1200, unrealized_pv: 200, realized_pv_total: 0,
-        }),
-        makeTickerCapitalGains({
-          ticker: 'BBB', product_name: 'Asset B', cump: 50, qty_held: 0,
-          cost_basis_eur: 0, // triggers pctB = 0 fallback
-          current_value_eur: 0, unrealized_pv: 0, realized_pv_total: 100,
-        }),
+        makeTickerCapitalGains({ ticker: 'AAA', qty_held: 10, cost_basis_eur: 1000, unrealized_pv: -100 }),
+        makeTickerCapitalGains({ ticker: 'BBB', qty_held: 0, cost_basis_eur: 0, unrealized_pv: 50, realized_pv_total: 100 }),
+        makeTickerCapitalGains({ ticker: 'CCC', qty_held: 10, cost_basis_eur: 1000, unrealized_pv: 200 }),
       ],
-      total_unrealized_pv: 200,
-      total_realized_pv: 100,
-      total_pv: 300,
-    });
-    mockUseCapitalGains.mockReturnValue(queryResult(dataWithZeroCost));
-
+    })));
     const user = userEvent.setup({ delay: null });
     render(<CapitalGainsPage />);
-    // Click col 6 (PV latente %) — triggers sortTickers with col='unrealized_pv_pct'
-    // comparator uses pctA and pctB; pctB = b.cost_basis_eur !== 0 ? ... : 0
-    const col6 = Array.from(document.querySelectorAll('th[data-col-index="6"]'))[0];
-    if (col6) await user.click(col6 as HTMLElement);
-    expect(screen.getByText('Plus-values')).toBeInTheDocument();
+    // CCC 20 %, BBB 0 % (no cost basis, even with a 50 € gain), AAA -10 %
+    await clickHeader(user, SUMMARY, 6);
+    expect(tickerOrder(SUMMARY, 0)).toEqual(['CCC', 'BBB', 'AAA']);
   });
 });

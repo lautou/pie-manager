@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Shared skeleton of the background refresh tasks (prices, ETF holdings, equity premium,
+Shared skeleton of the background refresh tasks (prices, ETF holdings, macro indicators, equity premium,
 performance universes, missing snapshots): a short-lived DB session per phase, and the
 sync-status dict every `_run_*_refresh` core returns (later mapped onto a `job_runs` row by
 pgq_app.py's `_run_tracked`).

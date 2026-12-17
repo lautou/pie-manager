@@ -122,8 +122,6 @@ def _accumulate_pool_flows(
 async def fetch_pool_twrr_data(
     db: AsyncSession,
     portfolio_id: int,
-    daily_list: list,
-    snapshot_date_set: set,
     remap_flows,
 ) -> dict:
     """
@@ -367,7 +365,7 @@ async def compute_twrr_report(db: AsyncSession, portfolio_id: int) -> dict:
     def remap(flows: dict[date, float]) -> dict[date, float]:
         return remap_flows(flows, all_dates)
 
-    pool_data = await fetch_pool_twrr_data(db, portfolio_id, daily_list, set(all_dates), remap)
+    pool_data = await fetch_pool_twrr_data(db, portfolio_id, remap)
     pools = pool_data["pools"]
     pool_daily = pool_data["pool_daily"]
     pool_flows = pool_data["pool_flows"]

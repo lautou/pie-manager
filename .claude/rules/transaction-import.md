@@ -13,12 +13,15 @@ paths:
   - "backend/app/services/transaction_update_steps.py"
   - "backend/app/api/routers/holdings.py"
   - "backend/tests/test_transactions_crud.py"
-  - "backend/tests/test_transactions_cash_balance.py"
-  - "backend/tests/test_transactions_balance_branches.py"
+  - "backend/tests/test_transactions_cash_balance_wallet.py"
+  - "backend/tests/test_transactions_balance_eur_auto_calc.py"
+  - "backend/tests/test_transactions_balance_eur_propagation.py"
+  - "backend/tests/test_transactions_balance_currency_create.py"
+  - "backend/tests/test_transactions_balance_update.py"
   - "backend/tests/test_transactions_fees.py"
   - "backend/tests/test_transactions_fractional.py"
   - "backend/tests/test_pv_service.py"
-  - "backend/tests/test_accounts_router.py"
+  - "backend/tests/test_accounts_summary.py"
   - "frontend/src/pages/TransactionImportPage.tsx"
   - "frontend/src/pages/PortfolioSelectPage.tsx"
   - "frontend/src/pages/TransactionsPage.tsx"
@@ -93,11 +96,13 @@ keeps working), but mixing them with "Frais lié" rows in one file is an error; 
 longer has them.
 
 Confirmed against real code/tests before writing this table (not assumed): Attribution's
-`quantity` sign matches Achat's (`test_transactions_cash_balance.py:440-481`, `quantity=-3.0`); Revenu's
-`quantity`/`unit_price` are positive (`test_transactions_cash_balance.py:701-707`,
+`quantity` sign matches Achat's (`test_transactions_cash_balance_wallet.py`'s
+`test_create_attribution_does_not_change_cash_balance_or_get_a_running_balance`, `quantity=-3.0`); Revenu's
+`quantity`/`unit_price` are positive (`test_transactions_balance_eur_auto_calc.py`'s
+`test_create_transaction_auto_calculates_balance_eur`,
 `test_pv_service.py:255-264`); Or physique's `quantity` is always `±1` with `unit_price`
-holding the total transaction value, never a per-unit price (`test_accounts_router.py:
-209-217`, `holdings.py:122`'s `value_eur = price if instrument_type == "Or physique" else
+holding the total transaction value, never a per-unit price (`test_accounts_summary.py:
+132-143`, `holdings.py:122`'s `value_eur = price if instrument_type == "Or physique" else
 qty * price`). Dépôt and Retrait both accept fee lines (a real broker withdrawal or deposit
 fee — excluding it would silently drop real relevé data), while Attribution, Revenu and Frais
 reject the row with a validation error rather than silently dropping the fee.

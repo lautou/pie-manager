@@ -8,6 +8,7 @@ paths:
   - "frontend/src/components/ChartCrosshair.tsx"
   - "frontend/src/components/RatioIndicatorChart.tsx"
   - "frontend/src/components/IndexChart.tsx"
+  - "frontend/src/components/IndexChart*.tsx"
   - "frontend/src/pages/PerformancePage.tsx"
   - "frontend/src/components/MarketPerformanceSection.tsx"
   - "frontend/src/components/GrowthInflationSection.tsx"
@@ -191,7 +192,7 @@ end-to-end: drag-to-select via raw mouse events with `e.preventDefault()` on mou
 translucent brush overlay, a `MIN_ZOOM_MS` floor, a shared `ChartCrosshair` hover tooltip
 (colored bullet + short series name + value, date header — see `frontend/src/components/
 ChartCrosshair.tsx`, also used by `IndexChart.tsx`), and **both** a preset-period button row
-(1M/3M/1Y/YTD/5Y/10Y/MAX, same set as `PerformancePage.tsx`'s time scale selector) **and** a
+(1M/3M/1Y/YTD/5Y/10Y/MAX, same set as the Performance page's `pages/performance/TimeScaleSelector.tsx`) **and** a
 separate "↺ Réinitialiser zoom" button shown only while a manual drag is active (no preset
 highlighted) — see `.claude/rules/chart-zoom.md`'s "Custom drag-to-zoom chart checklist" for why
 these two controls are not interchangeable. It deliberately has no `containerComponent`/
@@ -242,7 +243,7 @@ This replaced an earlier design where `QuadrantCard` silently inferred a portfol
 `?from=<portfolioId>` URL param (`git log --grep 'quadrant allocation comparison'`) — confusing
 on a page explicitly labeled "Global" with nothing on screen naming which portfolio it
 reflected, and wouldn't scale past a couple of portfolios. The `?from=` param itself is still
-used elsewhere for the page's "Retour" button (see `App.tsx`'s `GlobalLayout`) — only
+used elsewhere for the page's "Retour" button (see `app/GlobalLayout.tsx`) — only
 `QuadrantCard`'s own piggybacking on it was removed.
 
 ## Country market performance leaderboard (portfolio-independent)
@@ -474,7 +475,7 @@ bond convention), one bar per country: `premium_pct = (1/trailingPE − bond_yie
 Green (`>= 0`) means equities look cheap relative to bonds; red means the opposite.
 `EquityPremiumSection.tsx` reuses the same generic `PerformanceBarChart.tsx` as the two
 leaderboards above, via a new opt-in `colorBySign` prop (green `#3E8635`/red `#C9190B`, the
-same signed-value convention already used in `PerformancePage.tsx`/`AccountsSummaryPage.tsx`)
+same signed-value convention already used in `pages/performance/PeriodGrid.tsx`/`AccountsSummaryPage.tsx`)
 — the two existing charts pass nothing and stay on the uniform blue `BAR_COLORS.neutral` (`theme/chartPalette.ts`).
 
 **Structurally the odd one out among the three leaderboard tabs — a point-in-time snapshot,

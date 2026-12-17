@@ -4,6 +4,7 @@ paths:
   - "frontend/src/utils/chartZoom.ts"
   - "frontend/src/hooks/useChartZoom.ts"
   - "frontend/src/pages/PerformancePage.tsx"
+  - "frontend/src/pages/performance/**"
   - "frontend/src/pages/RatioIndicatorChart.tsx"
 ---
 
@@ -16,9 +17,8 @@ doesn't have. All three came from re-deriving IndexChart's behavior from memory 
 reusing/re-reading it. **`frontend/src/utils/chartZoom.ts` (`clampZoomRange`, `timeAxisStyle`)
 now holds the shared, tested logic for #2 and #3 below — import it, don't re-derive it.** The
 period-preset-button row (1M/3M/1Y/YTD/5Y/10Y/MAX) is the other reusable piece; copy its JSX
-shape from `RatioIndicatorChart.tsx` for the next chart. `IndexChart.tsx` itself still has its
-own separate, older copies of this logic (not yet migrated to the shared util — do that the
-next time you touch it, but it isn't broken today so it wasn't done opportunistically here).
+shape from `RatioIndicatorChart.tsx` for the next chart. The Performance page's charts use it
+too, through `pages/performance/performance.utils.ts` (`makeAxisStyle`).
 
 The brush mechanics all three charts (`IndexChart`, `PatrimoineChart`, `RatioIndicatorChart`)
 share live in `frontend/src/hooks/useChartZoom.ts`; reuse it for the next chart:
@@ -55,10 +55,9 @@ Zoom state, crosshair content and what "reset" means stay in each chart.
    the container regardless of the `width` prop) — invisible until something does pixel math
    against the *real* screen size, at which point drag-to-zoom lands on a shifted, wrong date
    range. **Rule:** depend on whatever gates the ref's conditional render (e.g. `[isLoading,
-   hasData]`), never `[]`, unless the ref'd element is unconditionally present on mount. This
-   exact latent bug is still present in `PerformancePage.tsx`'s `chartContainerRef` — not yet
-   fixed there since it wasn't the one reported broken, but do fix it opportunistically if that
-   file is ever touched again.
+   hasData]`), never `[]`, unless the ref'd element is unconditionally present on mount.
+   `PerformancePage.tsx`'s `chartContainerRef` had this bug too; its effect now depends on
+   `loading`.
 
 2. **Native text-selection during the drag.** `victory-zoom-container`'s `onMouseDown` calls
    `evt.preventDefault()` *unconditionally* — even with `allowPan={false} allowZoom={false}`
@@ -83,7 +82,7 @@ Zoom state, crosshair content and what "reset" means stay in each chart.
    in `chartZoom.ts` only ever has two tiers — day-level (`yyyy-mm-dd`, zoomed to < 90 days) or
    month-level (`yyyy-mm`, everything else, including fully unzoomed) — plus `tickCount: 16`,
    `fixLabelOverlap: true`, and 45°-angled right-anchored labels, matching
-   `PerformancePage.tsx`'s `makeAxisStyle` exactly. Use it for any new time-series chart
+   `pages/performance/performance.utils.ts`'s `makeAxisStyle` exactly. Use it for any new time-series chart
    instead of writing a fresh `tickFormat`.
 
 4. **Preset-period buttons and the manual "↺ Réinitialiser zoom" button are both required, and

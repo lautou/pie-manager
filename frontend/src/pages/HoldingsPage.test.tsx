@@ -64,7 +64,7 @@ vi.mock('../hooks/useSyncStatus', () => ({
 }));
 
 // Mock holdings.utils
-vi.mock('./holdings.utils', () => ({
+vi.mock('./holdings/holdings.utils', () => ({
   UNASSIGNED_POOL_KEY: '__unassigned__',
   groupAndSort: (positions: any[], pools: any[]) => {
     const groups = pools.map((pool: any) => ({

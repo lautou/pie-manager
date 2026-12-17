@@ -1,52 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for AdminPage (slim — pools management only)
+ * Tests for AdminPage: the assigned-accounts checkboxes and the pool manager (table, form,
+ * delete confirmation, tickers panel).
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor as rtlWaitFor, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeProduct } from '../../tests/utils/factories';
+import { DEFAULT_ENTITY_COLOR } from '../theme/chartPalette';
 
-// Mock react-router-dom
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
   useNavigate: () => mockNavigate,
 }));
 
-// Mock PatternFly core
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal">
-        <div>{children}</div>
-        <button onClick={onClose}>Close modal</button>
-      </div>
-    ) : null,
+  Modal: ({ children, isOpen }: any) => (isOpen ? <div data-testid="modal">{children}</div> : null),
   ModalHeader: ({ title }: any) => <div data-testid="modal-title">{title}</div>,
   ModalBody: ({ children }: any) => <>{children}</>,
   ModalFooter: ({ children }: any) => <div data-testid="modal-actions">{children}</div>,
 }));
 
-// Mock PatternFly icons
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
 
-// Mock API queries
 const mockUsePools = vi.fn();
 const mockUsePoolProducts = vi.fn();
 const mockUseProducts = vi.fn();
-const mockUseAccounts = vi.fn();
 const mockUseAllBrokers = vi.fn();
 
 vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-mock')).withMutationHooks({
   usePools: (...args: any[]) => mockUsePools(...args),
   usePoolProducts: (...args: any[]) => mockUsePoolProducts(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
   useAllBrokers: (...args: any[]) => mockUseAllBrokers(...args),
   createPool: vi.fn().mockResolvedValue({}),
   updatePool: vi.fn().mockResolvedValue({}),
@@ -54,766 +44,373 @@ vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-m
   addTickerToPool: vi.fn().mockResolvedValue(undefined),
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
   updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
-  updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
 }));
 
-// Mock useAutoRefresh
-vi.mock('../hooks/useAutoRefresh', () => ({
-  REFRESH_KEYS: ['dashboard', 'positions'],
-}));
-
-const mockPool = { id: 1, portfolio_id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, is_active: true };
-
+import {
+  createPool, updatePool, deletePool, addTickerToPool, updateBrokerPortfoliosAPI,
+} from '../api/queries';
 import AdminPage from './AdminPage';
 
-describe('AdminPage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([]));
-  });
+const mockPool = { id: 1, portfolio_id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, is_active: true };
+const orPool = { id: 2, portfolio_id: 1, name: 'Or', strategy: 'Defensive', target_pct: 0.10, is_active: false };
 
-  it('renders page title', () => {
-    render(<AdminPage />);
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-  });
+const refetchPools = vi.fn();
+const refetchProducts = vi.fn();
 
-  it('shows pool management section', () => {
-    render(<AdminPage />);
-    expect(screen.getByText(/Gestion des pools/i)).toBeInTheDocument();
-  });
-
-  it('shows pool in list', () => {
-    render(<AdminPage />);
-    expect(screen.getByText('Asie')).toBeInTheDocument();
-  });
-
-  it('can click on pool row to select it', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    expect(row).toBeInTheDocument();
-    if (row) {
-      await user.click(row);
-      expect(screen.getByText(/Actifs du pool/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('shows nouveau pool button', () => {
-    render(<AdminPage />);
-    expect(screen.getAllByText('Nouveau pool').length).toBeGreaterThan(0);
-  });
-
-  it('clicking nouveau pool shows form', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    expect(nouveauBtn).toBeInTheDocument();
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      expect(screen.getByText('Enregistrer')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('shows ticker search results when pool is selected and ticker is typed', async () => {
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', category: 'Action', currency: 'USD' })], refetch: vi.fn() });
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'AAPL');
-      expect(screen.getAllByText(/Apple/i).length).toBeGreaterThan(0);
-    }
-  }, 10000);
-
-  it('can click edit button on pool row', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const editBtn = btns.find(b => b.textContent?.includes('✏️'));
-    if (editBtn) {
-      await user.click(editBtn);
-      expect(screen.getByText(/Modifier/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('shows validation error when saving pool with empty name', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      const saveBtn = screen.getByText('Enregistrer');
-      await user.click(saveBtn);
-      expect(screen.getByText(/Le nom est requis/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('can cancel pool edit form', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      expect(screen.getByText('Enregistrer')).toBeInTheDocument();
-      await user.click(screen.getByText('Annuler'));
-      expect(screen.queryByText('Enregistrer')).toBeNull();
-    }
-  }, 10000);
-
-  it('can click delete button on pool and see the confirm modal', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const deleteBtn = btns.find(b => b.textContent?.includes('🗑'));
-    if (deleteBtn) {
-      await user.click(deleteBtn);
-      expect(screen.getByTestId('modal')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('can close the pool tickers panel with ✕ button', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      expect(screen.getByText(/Actifs du pool/i)).toBeInTheDocument();
-
-      const closeBtns = screen.getAllByRole('button');
-      const closeBtn = closeBtns.find(b => b.textContent === '✕');
-      if (closeBtn) {
-        await user.click(closeBtn);
-        expect(screen.queryByText(/Actifs du pool/i)).toBeNull();
-      }
-    }
-  }, 10000);
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockUsePools.mockReturnValue({ data: [mockPool], refetch: refetchPools });
+  mockUsePoolProducts.mockReturnValue({ data: [], refetch: refetchProducts });
+  mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', currency: 'USD' })] });
+  mockUseAllBrokers.mockReturnValue(queryResult([]));
 });
 
-// Additional AdminPage coverage tests
-describe('AdminPage — additional coverage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([]));
+type User = ReturnType<typeof userEvent.setup>;
+const setup = () => {
+  const user = userEvent.setup({ delay: null });
+  render(<AdminPage />);
+  return user;
+};
+
+const poolRow = (name: string) => screen.getByText(name).closest('tr')!;
+const poolRowNames = () =>
+  Array.from(document.querySelectorAll('tbody tr td:first-child')).map(td => td.textContent);
+const poolForm = () => document.querySelector('.adm-pool-form') as HTMLElement;
+const tickersPanel = () => document.querySelector('.adm-tickers-panel') as HTMLElement | null;
+const errorText = (detail?: string) => (detail ? { response: { data: { detail } } } : new Error('network'));
+
+const openNewPoolForm = async (user: User) => {
+  await user.click(screen.getByRole('button', { name: /Nouveau pool/ }));
+  return poolForm();
+};
+
+const fillNewPool = async (user: User, name: string, target: string) => {
+  const form = await openNewPoolForm(user);
+  await user.type(within(form).getByRole('textbox'), name);
+  const pct = within(form).getByRole('spinbutton');
+  await user.clear(pct);
+  await user.type(pct, target);
+  await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+};
+
+const openDeleteModal = async (user: User, name = 'Asie') => {
+  await user.click(within(poolRow(name)).getByRole('button', { name: '🗑' }));
+  return screen.getByTestId('modal');
+};
+
+const searchTicker = async (user: User, text: string) => {
+  await user.click(poolRow('Asie'));
+  await user.type(screen.getByPlaceholderText('Rechercher un actif'), text);
+};
+
+describe('AdminPage — layout', () => {
+  it('renders the title, both cards and the pool count', () => {
+    setup();
+    expect(screen.getByRole('heading', { name: 'Paramètres' })).toBeInTheDocument();
+    expect(screen.getByText('🔗 Comptes assignés')).toBeInTheDocument();
+    expect(screen.getByText('⚖️ Gestion des pools')).toBeInTheDocument();
+    expect(screen.getByText('1 pool(s)')).toBeInTheDocument();
   });
-
-  it('shows pool tickers panel with products when pool has products', async () => {
-    mockUsePoolProducts.mockReturnValue({
-      data: [{ pool_id: 1, ticker: 'AAPL' }],
-      refetch: vi.fn(),
-    });
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0);
-    }
-  }, 10000);
-
-  it('can remove ticker from pool with × button', async () => {
-    const mockRefetchProducts = vi.fn();
-    mockUsePoolProducts.mockReturnValue({
-      data: [{ pool_id: 1, ticker: 'AAPL' }],
-      refetch: mockRefetchProducts,
-    });
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const xBtns = screen.getAllByRole('button').filter(b => b.textContent === '×');
-      if (xBtns.length > 0) {
-        await user.click(xBtns[0]);
-        expect(screen.getByText('Paramètres')).toBeInTheDocument();
-      }
-    }
-  }, 10000);
-
-  it('shows no available products message when search yields no results', async () => {
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([]));
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'ZZZZNOTFOUND');
-      expect(screen.getByText(/Aucun actif disponible/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('can save new pool with valid data', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      const textInputs = screen.getAllByRole('textbox');
-      const nameInput = textInputs[0];
-      await user.clear(nameInput);
-      await user.type(nameInput, 'TestPool');
-      await user.click(screen.getByText('Enregistrer'));
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
-  }, 10000);
 });
 
-// Coverage-boosting tests for uncovered branches in AdminPage
-describe('AdminPage — coverage for uncovered branches', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([]));
+describe('AdminPage — pools table', () => {
+  it('shows each pool with its strategy, target percentage and active state', () => {
+    mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
+    setup();
+    const asie = poolRow('Asie');
+    expect(within(asie).getByText('Offensive')).toHaveClass('adm-strategy-offensive');
+    expect(within(asie).getByText('25%')).toBeInTheDocument();
+    expect(within(asie).getByText('✅')).toBeInTheDocument();
+    const or = poolRow('Or');
+    expect(within(or).getByText('Defensive')).toHaveClass('adm-strategy-defensive');
+    expect(within(or).getByText('10%')).toBeInTheDocument();
+    expect(within(or).getByText('⏸️')).toBeInTheDocument();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it.each([
+    ['Nom', 1, ['Or', 'Asie']],
+    ['Stratégie', 1, ['Or', 'Asie']],
+    ['Stratégie', 2, ['Asie', 'Or']],
+    ['Cible (%)', 1, ['Or', 'Asie']],
+    ['Cible (%)', 2, ['Asie', 'Or']],
+    ['Actif', 1, ['Or', 'Asie']],
+    ['Actif', 2, ['Asie', 'Or']],
+  ])('clicking the "%s" header %i time(s) sorts the rows as %j', async (header, clicks, expected) => {
+    mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
+    const user = setup();
+    expect(poolRowNames()).toEqual(['Asie', 'Or']);
+    const th = screen.getAllByRole('columnheader').find(h => h.textContent?.startsWith(header))!;
+    for (let i = 0; i < clicks; i++) await user.click(th);
+    expect(poolRowNames()).toEqual(expected);
+  });
+});
+
+describe('AdminPage — pool form', () => {
+  it('opens a blank "Nouveau pool" form with the default strategy, target and colour', async () => {
+    const user = setup();
+    const form = await openNewPoolForm(user);
+    expect(within(form).getByText('Nouveau pool')).toBeInTheDocument();
+    expect(within(form).getByRole('textbox')).toHaveValue('');
+    expect(within(form).getByRole('combobox')).toHaveValue('Offensive');
+    expect(within(form).getByRole('spinbutton')).toHaveValue(25);
+    expect(within(form).getByText(DEFAULT_ENTITY_COLOR)).toBeInTheDocument();
   });
 
-  it('savePool: edit existing pool calls updatePool', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
+  it('the edit button fills the form with the pool and saving sends updatePool', async () => {
+    const user = setup();
+    await user.click(within(poolRow('Asie')).getByRole('button', { name: '✏️' }));
+    const form = poolForm();
+    expect(within(form).getByText('Modifier le pool — Asie')).toBeInTheDocument();
+    expect(within(form).getByRole('textbox')).toHaveValue('Asie');
+    expect(within(form).getByRole('spinbutton')).toHaveValue(25);
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(updatePool).toHaveBeenCalledWith(1, {
+      name: 'Asie', strategy: 'Offensive', target_pct: 0.25, color: DEFAULT_ENTITY_COLOR,
+    }));
+    expect(createPool).not.toHaveBeenCalled();
+    expect(refetchPools).toHaveBeenCalled();
+    expect(poolForm()).toBeNull();
+  });
 
-    const { updatePool } = await import('../api/queries');
-    const editBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('✏️'));
-    await user.click(editBtn!);
-    await user.click(screen.getByText('Enregistrer'));
-    await rtlWaitFor(() => expect(updatePool).toHaveBeenCalled());
-  }, 10000);
-
-  const fillNewPool = async (user: ReturnType<typeof userEvent.setup>, target: string) => {
-    await user.click(screen.getByRole('button', { name: /Nouveau pool/ }));
-    await user.type(screen.getAllByRole('textbox')[0], 'ValidName');
-    const pct = screen.getAllByRole('spinbutton')[0];
+  it('creating a pool sends the typed name, strategy, target and colour, then closes the form', async () => {
+    const user = setup();
+    const form = await openNewPoolForm(user);
+    await user.type(within(form).getByRole('textbox'), '  TestPool ');
+    await user.selectOptions(within(form).getByRole('combobox'), 'Defensive');
+    const pct = within(form).getByRole('spinbutton');
     await user.clear(pct);
-    await user.type(pct, target);
-    await user.click(screen.getByText('Enregistrer'));
-  };
+    await user.type(pct, '40');
+    fireEvent.change(form.querySelector('input[type="color"]')!, { target: { value: '#ff0000' } });
+    expect(within(form).getByText('#ff0000')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(createPool).toHaveBeenCalledWith({
+      portfolio_id: 1, name: 'TestPool', strategy: 'Defensive', target_pct: 0.4, is_active: true, color: '#ff0000',
+    }));
+    expect(refetchPools).toHaveBeenCalled();
+    expect(poolForm()).toBeNull();
+  });
 
-  it('savePool: a target outside 0-100% shows an error and saves nothing', async () => {
-    const { createPool } = await import('../api/queries');
-    vi.mocked(createPool).mockClear();
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-    await fillNewPool(user, '150');
+  it('an empty name shows "Le nom est requis" and saves nothing', async () => {
+    const user = setup();
+    const form = await openNewPoolForm(user);
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+    expect(within(form).getByText('Le nom est requis')).toBeInTheDocument();
+    expect(createPool).not.toHaveBeenCalled();
+  });
+
+  it('a target outside 0-100% shows an error and saves nothing', async () => {
+    const user = setup();
+    await fillNewPool(user, 'ValidName', '150');
     expect(screen.getByText('Cible invalide (0–100%)')).toBeInTheDocument();
     expect(createPool).not.toHaveBeenCalled();
-  }, 10000);
+  });
 
-  it('savePool: a 0% target is valid (a pool kept at 0%, like a legacy one)', async () => {
-    const { createPool } = await import('../api/queries');
-    vi.mocked(createPool).mockClear();
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-    await fillNewPool(user, '0');
+  it('a 0% target is valid (a pool kept at 0%, like a legacy one)', async () => {
+    const user = setup();
+    await fillNewPool(user, 'ValidName', '0');
     expect(screen.queryByText('Cible invalide (0–100%)')).not.toBeInTheDocument();
     expect(createPool).toHaveBeenCalledWith(expect.objectContaining({ name: 'ValidName', target_pct: 0 }));
-  }, 10000);
+  });
 
-  it('savePool: API error shows error message', async () => {
-    const { createPool } = await import('../api/queries');
-    vi.mocked(createPool).mockRejectedValueOnce({
-      response: { data: { detail: 'Pool already exists' } },
-    });
+  it.each([
+    ['the API detail', 'Pool already exists', 'Pool already exists'],
+    ['"Erreur" when the error has no detail', undefined, 'Erreur'],
+  ])('a failed save keeps the form open and shows %s', async (_case, detail, expected) => {
+    vi.mocked(createPool).mockRejectedValueOnce(errorText(detail));
+    const user = setup();
+    await fillNewPool(user, 'DuplicatePool', '25');
+    expect(await within(poolForm()).findByText(expected)).toHaveClass('adm-error');
+    expect(refetchPools).not.toHaveBeenCalled();
+  });
 
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      const textInputs = screen.getAllByRole('textbox');
-      await user.type(textInputs[0], 'DuplicatePool');
-      await user.click(screen.getByText('Enregistrer'));
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('handleDelete: confirm in modal calls deletePool', async () => {
-    const { deletePool } = await import('../api/queries');
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const deleteBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('🗑'));
-    await user.click(deleteBtn!);
-    await user.click(screen.getByText('Supprimer'));
-    expect(deletePool).toHaveBeenCalled();
-  }, 10000);
-
-  it('handleDelete: cancel in modal does not call deletePool', async () => {
-    const { deletePool } = await import('../api/queries');
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const deleteBtn = btns.find(b => b.textContent?.includes('🗑'));
-    if (deleteBtn) {
-      await user.click(deleteBtn);
-      await user.click(screen.getByText('Annuler'));
-      expect(deletePool).not.toHaveBeenCalled();
-    }
-  }, 10000);
-
-  it('handleDelete: delete throws shows an Alert', async () => {
-    const { deletePool } = await import('../api/queries');
-    vi.mocked(deletePool).mockRejectedValueOnce({
-      response: { data: { detail: 'Cannot delete pool with positions' } },
-    });
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const deleteBtn = btns.find(b => b.textContent?.includes('🗑'));
-    if (deleteBtn) {
-      await user.click(deleteBtn);
-      await user.click(screen.getByText('Supprimer'));
-      await rtlWaitFor(() => expect(screen.getByText('Cannot delete pool with positions')).toBeInTheDocument());
-    }
-  }, 10000);
-
-  it('handleAddTicker: click product in search results adds to pool', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'AAPL');
-      const results = screen.queryAllByText(/Apple/i);
-      if (results.length > 0) {
-        await user.click(results[results.length - 1]);
-      }
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('clicking pool row again deselects it (toggle)', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      expect(screen.getByText(/Actifs du pool/i)).toBeInTheDocument();
-      await user.click(row);
-      expect(screen.queryByText(/Actifs du pool/i)).toBeNull();
-    }
-  }, 10000);
-
-  it('handleDelete: deletes selected pool and clears selection', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const btns = screen.getAllByRole('button');
-      const deleteBtn = btns.find(b => b.textContent?.includes('🗑'));
-      if (deleteBtn) {
-        await user.click(deleteBtn);
-        await user.click(screen.getByText('Supprimer'));
-        expect(screen.getByText('Paramètres')).toBeInTheDocument();
-      }
-    }
-  }, 10000);
-
-  it('handleAddTicker: addTickerToPool throws shows an Alert', async () => {
-    const { addTickerToPool } = await import('../api/queries');
-    vi.mocked(addTickerToPool).mockRejectedValueOnce({
-      response: { data: { detail: 'Ticker already assigned' } },
-    });
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'AAPL');
-      const results = screen.queryAllByText(/Apple/i);
-      if (results.length > 0) {
-        await user.click(results[results.length - 1]);
-      }
-    }
-    await rtlWaitFor(() => expect(screen.getByText('Ticker already assigned')).toBeInTheDocument());
-  }, 10000);
-
-  it('change strategy select in pool form', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      const strategySelect = screen.getByDisplayValue('Offensive');
-      await user.selectOptions(strategySelect, 'Defensive');
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('ticker search result onMouseEnter and onMouseLeave', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'AAPL');
-      const results = screen.queryAllByText(/Apple/i);
-      if (results.length > 0) {
-        await user.hover(results[results.length - 1]);
-        await user.unhover(results[results.length - 1]);
-      }
-    }
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-  }, 10000);
+  it('cancel closes the form without saving', async () => {
+    const user = setup();
+    const form = await openNewPoolForm(user);
+    await user.click(within(form).getByRole('button', { name: 'Annuler' }));
+    expect(poolForm()).toBeNull();
+    expect(createPool).not.toHaveBeenCalled();
+  });
 });
 
-// Direct state-rendering tests
-describe('AdminPage — direct state rendering coverage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD', is_ttf_eligible: false })], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([]));
+describe('AdminPage — pool deletion', () => {
+  it('the delete button asks for confirmation naming the pool', async () => {
+    const user = setup();
+    const modal = await openDeleteModal(user);
+    expect(within(modal).getByText(/Supprimer le pool "Asie" \?/)).toBeInTheDocument();
+    expect(deletePool).not.toHaveBeenCalled();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it('confirming deletes the pool, refetches the pools and closes the modal', async () => {
+    const user = setup();
+    const modal = await openDeleteModal(user);
+    await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
+    expect(deletePool).toHaveBeenCalledWith(1);
+    expect(refetchPools).toHaveBeenCalled();
+    expect(screen.queryByTestId('modal')).toBeNull();
   });
 
-  it('pool strategy Defensive renders E6F4EA background', () => {
-    const defensivePool = { id: 2, portfolio_id: 1, name: 'Or', strategy: 'Defensive', target_pct: 0.25, is_active: true };
-    mockUsePools.mockReturnValue({ data: [mockPool, defensivePool], refetch: vi.fn() });
-    render(<AdminPage />);
-    expect(screen.getByText('Asie')).toBeInTheDocument();
-    expect(screen.getByText('Or')).toBeInTheDocument();
-    expect(screen.getByText('Defensive')).toBeInTheDocument();
+  it('deleting the selected pool also closes its tickers panel', async () => {
+    const user = setup();
+    await user.click(poolRow('Asie'));
+    expect(tickersPanel()).not.toBeNull();
+    const modal = await openDeleteModal(user);
+    await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
+    await waitFor(() => expect(tickersPanel()).toBeNull());
   });
 
-  it('pool is_active false shows ⏸️', () => {
-    const inactivePool = { id: 3, portfolio_id: 1, name: 'Yen', strategy: 'Defensive', target_pct: 0.25, is_active: false };
-    mockUsePools.mockReturnValue({ data: [inactivePool], refetch: vi.fn() });
-    render(<AdminPage />);
-    expect(screen.getByText('⏸️')).toBeInTheDocument();
+  it('deleting another pool keeps the selected pool\'s tickers panel open', async () => {
+    mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
+    const user = setup();
+    await user.click(poolRow('Asie'));
+    const modal = await openDeleteModal(user, 'Or');
+    await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
+    expect(deletePool).toHaveBeenCalledWith(2);
+    await waitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
+    expect(tickersPanel()).not.toBeNull();
   });
 
-  it('savePool: API error without detail falls back to "Erreur"', async () => {
-    const { createPool } = await import('../api/queries');
-    vi.mocked(createPool).mockRejectedValueOnce(new Error('Plain network error'));
+  it('cancel closes the modal without deleting', async () => {
+    const user = setup();
+    const modal = await openDeleteModal(user);
+    await user.click(within(modal).getByRole('button', { name: 'Annuler' }));
+    expect(deletePool).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('modal')).toBeNull();
+  });
 
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-      const textInputs = screen.getAllByRole('textbox');
-      await user.type(textInputs[0], 'TestPool');
-      await user.click(screen.getByText('Enregistrer'));
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('handleDelete: delete throws without detail → Alert uses ?? fallback', async () => {
-    const { deletePool } = await import('../api/queries');
-    vi.mocked(deletePool).mockRejectedValueOnce(new Error('Generic error'));
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const btns = screen.getAllByRole('button');
-    const deleteBtn = btns.find(b => b.textContent?.includes('🗑'));
-    if (deleteBtn) {
-      await user.click(deleteBtn);
-      await user.click(screen.getByText('Supprimer'));
-      await rtlWaitFor(() => expect(screen.getByText('Erreur suppression')).toBeInTheDocument());
-    }
-  }, 10000);
-
-  it('handleAddTicker: addTickerToPool throws without detail → Alert uses ?? fallback', async () => {
-    const { addTickerToPool } = await import('../api/queries');
-    vi.mocked(addTickerToPool).mockRejectedValueOnce(new Error('Generic add error'));
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'AAPL');
-      const results = screen.queryAllByText(/Apple/i);
-      if (results.length > 0) {
-        await user.click(results[results.length - 1]);
-      }
-    }
-    await rtlWaitFor(() => expect(screen.getAllByText('Erreur').length).toBeGreaterThan(0));
-  }, 10000);
-
-  it('handleAddTicker: error without detail falls back to "Erreur" (bare object)', async () => {
-    const { addTickerToPool } = await import('../api/queries');
-    vi.mocked(addTickerToPool).mockReset();
-    vi.mocked(addTickerToPool).mockRejectedValueOnce({});
-
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'AAPL');
-      await rtlWaitFor(() => expect(screen.getAllByText(/\+ Ajouter/i).length).toBeGreaterThan(0));
-      const addBtn = screen.getAllByText(/\+ Ajouter/i)[0];
-      await user.click(addBtn);
-    }
-
-    await rtlWaitFor(() => expect(screen.getAllByText('Erreur').length).toBeGreaterThan(0));
-  }, 10000);
-
-  it('ticker search result onMouseLeave resets search result background', async () => {
-    const { fireEvent: fe } = await import('@testing-library/react');
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    if (row) {
-      await user.click(row);
-      const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-      await user.type(searchInput, 'AAPL');
-
-      const results = screen.queryAllByText(/\+ Ajouter/i);
-      if (results.length > 0) {
-        const resultDiv = results[0].closest('div') ?? results[0].parentElement;
-        if (resultDiv) {
-          fe.mouseEnter(resultDiv);
-          fe.mouseLeave(resultDiv);
-          expect(screen.getByText('Paramètres')).toBeInTheDocument();
-        }
-      }
-    }
-  }, 10000);
+  it.each([
+    ['the API detail', 'Cannot delete pool with positions', 'Cannot delete pool with positions'],
+    ['"Erreur suppression" when the error has no detail', undefined, 'Erreur suppression'],
+  ])('a failed delete shows %s in an alert', async (_case, detail, expected) => {
+    vi.mocked(deletePool).mockRejectedValueOnce(errorText(detail));
+    const user = setup();
+    const modal = await openDeleteModal(user);
+    await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+    expect(refetchPools).not.toHaveBeenCalled();
+  });
 });
 
-// ─── PoolManager sort headers (lines 111-114) and color input (line 159) ─────
-
-describe('AdminPage — PoolManager sort headers and color input', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([]));
+describe('AdminPage — pool tickers panel', () => {
+  it('clicking a row opens the pool\'s tickers panel, clicking it again closes it', async () => {
+    const user = setup();
+    await user.click(poolRow('Asie'));
+    expect(within(tickersPanel()!).getByText('Actifs du pool Asie')).toBeInTheDocument();
+    expect(poolRow('Asie')).toHaveClass('adm-pool-row-selected');
+    expect(mockUsePoolProducts).toHaveBeenLastCalledWith(1);
+    await user.click(poolRow('Asie'));
+    expect(tickersPanel()).toBeNull();
   });
 
-  it('clicking pool table column headers calls togglePool', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<AdminPage />);
+  it('the ✕ button closes the tickers panel', async () => {
+    const user = setup();
+    await user.click(poolRow('Asie'));
+    await user.click(within(tickersPanel()!).getByRole('button', { name: '✕' }));
+    expect(tickersPanel()).toBeNull();
+  });
 
-    // Click all sortable Th headers (name, strategy, target_pct, is_active)
-    const ths = Array.from(container.querySelectorAll('th'));
-    for (const th of ths.slice(0, 4)) {
-      await user.click(th as HTMLElement);
-    }
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-  }, 10000);
+  it('lists the pool\'s tickers, or says it has none', async () => {
+    const user = setup();
+    await user.click(poolRow('Asie'));
+    expect(within(tickersPanel()!).getByText('Aucune position dans ce pool.')).toBeInTheDocument();
 
-  it('clicking each pool column header sorts by target_pct, is_active, and name/strategy fallback with 2 pools', async () => {
-    // With 2+ pools the sort comparator actually calls getValue for comparison.
-    // Clicking each column header exercises each branch of the getValue ternary chain:
-    //   col='target_pct' → p.target_pct branch
-    //   col='is_active'  → (p.is_active ? 1 : 0) branch (both true and false sub-branches)
-    //   col='name'/'strategy' → String(p[col] ?? '') branch
-    const pool2 = { id: 2, portfolio_id: 1, name: 'Or', strategy: 'Defensive', target_pct: 0.10, is_active: false };
-    mockUsePools.mockReturnValue({ data: [mockPool, pool2], refetch: vi.fn() });
+    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: refetchProducts });
+    await user.click(poolRow('Asie'));
+    await user.click(poolRow('Asie'));
+    const chip = within(tickersPanel()!).getByText('AAPL');
+    expect(chip).toHaveClass('adm-chip');
+    expect(within(tickersPanel()!).queryByText('Aucune position dans ce pool.')).toBeNull();
+  });
 
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<AdminPage />);
+  it('typing a search lists the matching products not yet in the pool', async () => {
+    const user = setup();
+    await searchTicker(user, 'apple');
+    const result = within(tickersPanel()!).getByText('AAPL').closest('.adm-result')!;
+    expect(result).toHaveTextContent('AAPL — Apple Inc');
+    expect(result).toHaveTextContent('+ Ajouter');
+  });
 
-    // Click all 4 column headers to exercise each branch of getValue
-    const ths = Array.from(container.querySelectorAll('th'));
-    for (const th of ths.slice(0, 4)) {
-      await user.click(th as HTMLElement);
-    }
-    // Click twice on first column to also exercise sort direction toggle
-    if (ths.length > 0) {
-      await user.click(ths[0] as HTMLElement);
-    }
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-  }, 10000);
+  it('a search with no match says no product is available for it', async () => {
+    const user = setup();
+    await searchTicker(user, 'ZZZZNOTFOUND');
+    expect(screen.getByText('Aucun actif disponible pour "ZZZZNOTFOUND".')).toBeInTheDocument();
+    expect(tickersPanel()!.querySelector('.adm-result')).toBeNull();
+  });
 
-  it('color picker input onChange calls setNewColor', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<AdminPage />);
+  it.each([
+    ['the API detail', 'Ticker already assigned', 'Ticker already assigned'],
+    ['"Erreur" when the error has no detail', undefined, 'Erreur'],
+  ])('a failed add shows %s in an alert and keeps the search', async (_case, detail, expected) => {
+    vi.mocked(addTickerToPool).mockRejectedValueOnce(errorText(detail));
+    const user = setup();
+    await searchTicker(user, 'AAPL');
+    await user.click(screen.getByText('+ Ajouter'));
+    expect(addTickerToPool).toHaveBeenCalledWith(1, 'AAPL');
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Rechercher un actif')).toHaveValue('AAPL');
+    expect(refetchProducts).not.toHaveBeenCalled();
+  });
 
-    // Open new pool form
-    const btns = screen.getAllByRole('button');
-    const nouveauBtn = btns.find(b => b.textContent?.includes('Nouveau pool'));
-    if (nouveauBtn) {
-      await user.click(nouveauBtn);
-
-      // Find the color input (type="color")
-      const colorInput = container.querySelector('input[type="color"]') as HTMLInputElement | null;
-      if (colorInput) {
-        fireEvent.change(colorInput, { target: { value: '#ff0000' } });
-        expect(colorInput.value).toBe('#ff0000');
-      }
-    }
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-  }, 10000);
+  it('hovering a search result highlights it, leaving clears the highlight', async () => {
+    const user = setup();
+    await searchTicker(user, 'AAPL');
+    const result = screen.getByText('+ Ajouter').closest('.adm-result') as HTMLElement;
+    fireEvent.mouseEnter(result);
+    expect(result.style.background).not.toBe('');
+    fireEvent.mouseLeave(result);
+    expect(result.style.background).toBe('');
+  });
 });
 
-// ─── AccountAssignmentManager coverage (lines 229-280) ───────────────────────
+describe('AdminPage — account assignment', () => {
+  const degiro = { id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1], color: null };
+  const ibkr = { id: 2, name: 'IBKR', currency: 'USD', portfolio_ids: [], color: '#ff0000' };
+  const accountLabel = (name: string) => screen.getByText(name).closest('label')!;
 
-// mockUseAccounts is already defined above and controls useAllBrokers return value
-
-describe('AdminPage — AccountAssignmentManager coverage', () => {
-  afterEach(() => { vi.restoreAllMocks(); });
-
-  it('shows "Aucun" + a "Configuration générale" button when allAccounts is empty, navigating to /config on click', async () => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([]));
-
-    render(<AdminPage />);
+  it('shows "Aucun" + a "Configuration générale" button when there is no account, navigating to /config on click', async () => {
+    const user = setup();
     expect(screen.getByText('Aucun')).toBeInTheDocument();
-    const configBtn = screen.getByText('Configuration générale');
-    await userEvent.click(configBtn);
+    await user.click(screen.getByText('Configuration générale'));
     expect(mockNavigate).toHaveBeenCalledWith('/config?from=1');
-  }, 10000);
+  });
 
-  it('AccountAssignmentManager shows a loading indicator while broker data is loading', () => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
+  it('shows a loading indicator, no checkbox, while broker data is loading', () => {
     mockUseAllBrokers.mockReturnValue({ data: [], isLoading: true });
+    setup();
+    expect(screen.getByText('Chargement…')).toBeInTheDocument();
+    expect(screen.queryByText('Aucun')).toBeNull();
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+  });
 
-    render(<AdminPage />);
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-  }, 10000);
+  it('renders one checkbox per account, checked when it is assigned to this portfolio', () => {
+    mockUseAllBrokers.mockReturnValue(queryResult([degiro, ibkr]));
+    setup();
+    expect(within(accountLabel('Degiro')).getByRole('checkbox')).toBeChecked();
+    expect(accountLabel('Degiro')).toHaveClass('adm-account-assigned');
+    expect(within(accountLabel('Degiro')).getByText('EUR')).toBeInTheDocument();
+    expect(within(accountLabel('IBKR')).getByRole('checkbox')).not.toBeChecked();
+    expect(accountLabel('IBKR')).not.toHaveClass('adm-account-assigned');
+    expect(within(accountLabel('IBKR')).getByText('USD')).toBeInTheDocument();
+  });
 
-  it('renders account checkboxes when accounts exist', () => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([
-      { id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1], color: null },
-      { id: 2, name: 'IBKR', currency: 'USD', portfolio_ids: [], color: '#ff0000' },
-    ]));
+  it.each([
+    ['an assigned account removes the portfolio', degiro, []],
+    ['an unassigned account adds the portfolio', ibkr, [1]],
+  ])('clicking %s', async (_case, broker, expectedIds) => {
+    mockUseAllBrokers.mockReturnValue(queryResult([broker]));
+    const user = setup();
+    await user.click(screen.getByRole('checkbox'));
+    expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(broker.id, expectedIds);
+  });
 
-    render(<AdminPage />);
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    expect(screen.getAllByText('Degiro').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('IBKR').length).toBeGreaterThan(0);
-  }, 10000);
-
-  it('clicking account checkbox calls updateBrokerPortfoliosAPI', async () => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([
-      { id: 1, name: 'Degiro', currency: 'EUR', portfolio_ids: [1], color: null },
-    ]));
-
-    const { updateBrokerPortfoliosAPI } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    await user.click(screen.getAllByRole('checkbox')[0]);
-    expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(1, []);
-  }, 10000);
-
-  it('clicking an unassigned account checkbox adds the portfolio id to its assignment list', async () => {
-    // portfolio_ids: [] → isAssigned=false → toggle adds pid to array [...acc.portfolio_ids, pid]
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseAccounts.mockReturnValue({ data: [] });
-    mockUseAllBrokers.mockReturnValue(queryResult([{ id: 2, name: 'IBKR', currency: 'USD', portfolio_ids: [], color: null }]));
-
-    const { updateBrokerPortfoliosAPI } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-
-    const checkboxes = screen.getAllByRole('checkbox');
-    if (checkboxes.length > 0) {
-      await user.click(checkboxes[0]);
-      // toggle called with unassigned broker → newIds = [...[], 1] = [1]
-      expect(updateBrokerPortfoliosAPI).toHaveBeenCalled();
-    }
-  }, 10000);
+  it('disables the account\'s checkbox while its assignment is saving', async () => {
+    let resolve!: () => void;
+    vi.mocked(updateBrokerPortfoliosAPI).mockReturnValueOnce(new Promise(r => { resolve = () => r({} as any); }));
+    mockUseAllBrokers.mockReturnValue(queryResult([degiro]));
+    const user = setup();
+    await user.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    expect(accountLabel('Degiro')).toHaveClass('adm-account-saving');
+    resolve();
+    await waitFor(() => expect(screen.getByRole('checkbox')).toBeEnabled());
+  });
 });

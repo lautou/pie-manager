@@ -1,808 +1,359 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for SystemAdminPage
+ * Tests for SystemAdminPage: price sync, backup / restore and snapshot recompute cards.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
-import { makeProduct } from '../../tests/utils/factories';
+import { localDateStr } from '../utils/format';
 
-// Mock react-router-dom
-const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
   useParams: () => ({}),
-  useNavigate: () => mockNavigate,
+  useNavigate: () => vi.fn(),
 }));
 
-// Mock @tanstack/react-query
+const mockInvalidateQueries = vi.fn();
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({
-    invalidateQueries: vi.fn(),
-  }),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 
-// Mock PatternFly core — extend shared stubs with a Modal that also renders its actions
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
-  Modal: ({ children, isOpen, actions, onClose, title }: any) =>
-    isOpen ? (
-      <div data-testid="modal">
-        <div data-testid="modal-title">{title}</div>
-        <div>{children}</div>
-        <div data-testid="modal-actions">{actions}</div>
-        <button onClick={onClose}>Close modal</button>
-      </div>
-    ) : null,
+  Modal: ({ children, isOpen }: any) => (isOpen ? <div data-testid="modal">{children}</div> : null),
   ModalVariant: { medium: 'medium', large: 'large', small: 'small' },
 }));
 
-// Mock PatternFly icons
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
 
-// Mock FrDatePicker
 vi.mock('../components/FrDatePicker', () => ({
   default: ({ value, onChange }: any) => (
-    <input
-      type="date"
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
+    <input type="date" value={value} onChange={(e) => onChange?.(e.target.value)} />
   ),
 }));
 
-// Mock apiClient
 vi.mock('../api/client', () => ({
   default: {
-    get: vi.fn().mockResolvedValue({ data: new Blob(), headers: {} }),
+    get: vi.fn(),
     post: vi.fn().mockResolvedValue({ data: {} }),
     put: vi.fn(),
     delete: vi.fn(),
   },
 }));
 
-// Mock API queries
 const mockTriggerRecompute = vi.fn();
 const mockGetTaskStatus = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseSystemSetting = vi.fn();
-const mockUseSetSystemSetting = vi.fn();
-const mockUseDeleteSystemSetting = vi.fn();
-
 vi.mock('../api/queries', async (importOriginal) => ({
-  // Real API functions (simulateRebalancing, refreshPrices, restoreBackup...) on the mocked apiClient.
+  // Real API functions (refreshPrices, restoreBackup, invalidateLiveData) on the mocked apiClient.
   ...(await importOriginal<object>()),
   triggerRecompute: (...args: any[]) => mockTriggerRecompute(...args),
   getTaskStatus: (...args: any[]) => mockGetTaskStatus(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  createProduct: vi.fn().mockResolvedValue({}),
-  updateProduct: vi.fn().mockResolvedValue({}),
-  deleteProduct: vi.fn().mockResolvedValue(undefined),
-  REFRESH_KEYS: [],
-  useSystemSetting: (...args: any[]) => mockUseSystemSetting(...args),
-  useSetSystemSetting: (...args: any[]) => mockUseSetSystemSetting(...args),
 }));
 
-// Mock useSyncStatus hook
 const mockUseSyncStatus = vi.fn();
 vi.mock('../hooks/useSyncStatus', () => ({
   useSyncStatus: (...args: any[]) => mockUseSyncStatus(...args),
   formatSyncDateTime: () => '10:00',
 }));
 
-// Mock useAutoRefresh
-vi.mock('../hooks/useAutoRefresh', () => ({
-  REFRESH_KEYS: ['dashboard', 'positions'],
-}));
-
+import apiClient from '../api/client';
 import SystemAdminPage from './SystemAdminPage';
 
-describe('SystemAdminPage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' })], refetch: vi.fn() });
-    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5 } });
-    mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });
-    mockUseDeleteSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue(undefined) });
-    mockNavigate.mockReset();
-  });
-
-  it('renders page title', () => {
-    render(<SystemAdminPage />);
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  });
-
-  it('shows page title', () => {
-    render(<SystemAdminPage />);
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  });
-
-  it('shows manual sync section', () => {
-    render(<SystemAdminPage />);
-    expect(screen.getByText(/Synchronisation des prix/i)).toBeInTheDocument();
-  });
-
-  it('shows backup/restore section', () => {
-    render(<SystemAdminPage />);
-    expect(screen.getByText(/Sauvegarde et restauration/i)).toBeInTheDocument();
-  });
-
-  it('shows recompute section', () => {
-    render(<SystemAdminPage />);
-    expect(screen.getByText(/Recalcul des snapshots/i)).toBeInTheDocument();
-  });
-
-  it('shows backup section', () => {
-    render(<SystemAdminPage />);
-    expect(screen.getByText(/Sauvegarde et restauration/i)).toBeInTheDocument();
-  });
-
-  it('shows sync status info', () => {
-    render(<SystemAdminPage />);
-    expect(screen.getByText(/Dernière synchro/i)).toBeInTheDocument();
-  });
-
-  it('can click sync button', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-    const syncBtn = screen.getByText('Synchroniser maintenant');
-    await user.click(syncBtn);
-    expect(true).toBeTruthy();
-  });
-
-  it('can click backup button', async () => {
-    (globalThis as any).URL.createObjectURL = vi.fn().mockReturnValue('blob:test');
-    (globalThis as any).URL.revokeObjectURL = vi.fn();
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    const backupBtn = screen.getByText(/Télécharger une sauvegarde/i);
-    await user.click(backupBtn);
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  });
-
-  it('clicking lancer le recalcul calls triggerRecompute', async () => {
-    mockTriggerRecompute.mockResolvedValue('task-123');
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-123', state: 'SUCCESS', current: 10, total: 10 });
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    const runBtn = screen.getByText('Lancer le recalcul');
-    await user.click(runBtn);
-    expect(mockTriggerRecompute).toHaveBeenCalled();
-  }, 10000);
-
-  it('shows sync status with failed tickers', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: { status: 'partial', failed_tickers: ['AAPL', 'TSLA'], started_at: null, finished_at: '2026-01-01T10:00:00Z', total_tickers: 5, succeeded: 3 },
-    });
-    render(<SystemAdminPage />);
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  });
-
-  it('shows task status PENDING after triggering recompute', async () => {
-    mockTriggerRecompute.mockResolvedValue('task-456');
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-456', state: 'PENDING', current: 0, total: 10 });
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    const runBtn = screen.getByText('Lancer le recalcul');
-    await user.click(runBtn);
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
-
-  it('shows progress during PROGRESS state', async () => {
-    mockTriggerRecompute.mockResolvedValue('task-789');
-    mockGetTaskStatus
-      .mockResolvedValueOnce({ task_id: 'task-789', state: 'PROGRESS', current: 5, total: 10, date: '2024-01-15' })
-      .mockResolvedValue({ task_id: 'task-789', state: 'SUCCESS', current: 10, total: 10 });
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    await user.click(screen.getByText('Lancer le recalcul'));
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-    // Wait for the first poll so its queued PROGRESS status is consumed here, not by a later test.
-    expect(await screen.findByText(/Traitement : 2024-01-15 \(5\/10\)/, {}, { timeout: 3000 })).toBeInTheDocument();
-  }, 10000);
-
-  it('shows error when triggerRecompute throws', async () => {
-    mockTriggerRecompute.mockRejectedValue(new Error('Network error'));
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    await user.click(screen.getByText('Lancer le recalcul'));
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
-
-  it('renders FrDatePicker for start and end dates', () => {
-    render(<SystemAdminPage />);
-    const dateInputs = screen.getAllByDisplayValue(/\d{4}-\d{2}-\d{2}/);
-    expect(dateInputs.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('changing start date updates value', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-    const dateInputs = screen.getAllByDisplayValue(/\d{4}-\d{2}-\d{2}/);
-    await user.clear(dateInputs[0]);
-    await user.type(dateInputs[0], '2024-06-01');
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  });
-
-  it('end date picker: setting date <= yesterday updates endDate', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    const dateInputs = screen.getAllByDisplayValue(/\d{4}-\d{2}-\d{2}/);
-    if (dateInputs.length >= 2) {
-      await user.clear(dateInputs[1]);
-      await user.type(dateInputs[1], '2024-01-01');
-      await user.clear(dateInputs[1]);
-      await user.type(dateInputs[1], '2099-12-31');
-    }
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
-
-  it('clicking Restaurer button triggers file input', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    const restaurerBtn = screen.getByText(/Restaurer une sauvegarde/i);
-    expect(restaurerBtn).toBeInTheDocument();
-    await user.click(restaurerBtn);
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
+const syncStatus = (overrides: Record<string, unknown> = {}) => ({
+  data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5, ...overrides },
 });
 
-// Additional SystemAdminPage coverage tests
-describe('SystemAdminPage — additional coverage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' })], refetch: vi.fn() });
-    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5 } });
-    mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });
-    mockUseDeleteSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue(undefined) });
+beforeEach(() => {
+  vi.clearAllMocks();
+  // Drop any one-time value a previous test queued but never consumed.
+  vi.mocked(apiClient.post).mockReset().mockResolvedValue({ data: {} });
+  mockUseSyncStatus.mockReturnValue(syncStatus());
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Advances fake time (0 = none), then lets pending promise callbacks (mock resolutions,
+ *  awaits in handlers) run, all inside act(). */
+const flush = async (ms = 0) => {
+  await act(async () => {
+    if (ms) vi.advanceTimersByTime(ms);
+    for (let i = 0; i < 6; i++) await Promise.resolve();
   });
+};
 
-  afterEach(() => {
-    vi.restoreAllMocks();
+const fileInput = (container: HTMLElement) => container.querySelector('input[type="file"]') as HTMLInputElement;
+const chooseFile = (container: HTMLElement, file: File | null) => {
+  Object.defineProperty(fileInput(container), 'files', {
+    value: file ? { 0: file, length: 1, item: () => file } : { length: 0, item: () => null },
+    configurable: true,
   });
+  fireEvent.change(fileInput(container));
+};
+const backupFile = () => new File(['-- SQL backup'], 'backup.dump', { type: 'application/octet-stream' });
+const restoreCalls = () => vi.mocked(apiClient.post).mock.calls.filter(c => c[0] === '/api/admin/restore');
 
-  it('handleRestoreFile: file selected, confirm in modal → calls apiClient.post restore', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    (globalThis as any).URL.createObjectURL = vi.fn().mockReturnValue('blob:test');
-    (globalThis as any).URL.revokeObjectURL = vi.fn();
+const dateInputs = () => document.querySelectorAll('input[type="date"]') as NodeListOf<HTMLInputElement>;
+const syncButton = () => screen.getByText(/Synchroniser maintenant|Synchronisation en cours…/).closest('button')!;
+const runButton = () => screen.getByText(/Lancer le recalcul|Chargement…/).closest('button')!;
+/** Clicks "Lancer le recalcul" under fake timers and runs the first status poll (1s later). */
+const runRecomputeAndPoll = async () => {
+  vi.useFakeTimers();
+  render(<SystemAdminPage />);
+  fireEvent.click(screen.getByText('Lancer le recalcul'));
+  await flush();
+  await flush(1000);
+};
 
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<SystemAdminPage />);
-
-    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-    expect(fileInput).toBeInTheDocument();
-
-    const file = new File(['-- SQL backup'], 'backup.sql', { type: 'text/plain' });
-    Object.defineProperty(fileInput, 'files', {
-      value: { 0: file, length: 1, item: () => file },
-      configurable: true,
-    });
-
-    fireEvent.change(fileInput);
-    await user.click(screen.getByText('Confirmer'));
-    expect(apiClientMock.post).toHaveBeenCalledWith(
-      '/api/admin/restore', expect.any(FormData), expect.anything()
-    );
-  }, 10000);
-
-  it('handleRestoreFile: file selected, cancel in modal → does not call restore', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<SystemAdminPage />);
-    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-    expect(fileInput).toBeInTheDocument();
-
-    const file = new File(['-- SQL backup'], 'backup.sql', { type: 'text/plain' });
-    Object.defineProperty(fileInput, 'files', {
-      value: { 0: file, length: 1, item: () => file },
-      configurable: true,
-    });
-
-    fireEvent.change(fileInput);
-    await user.click(screen.getByText('Annuler'));
-    expect(apiClientMock.post).not.toHaveBeenCalledWith('/api/admin/restore', expect.anything(), expect.anything());
-  }, 10000);
-
-  it('handleRestoreFile: restore API throws error → shows danger alert', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.post).mockRejectedValueOnce({
-      response: { data: { detail: 'DB restore failed' } },
-    });
-
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<SystemAdminPage />);
-    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-    expect(fileInput).toBeInTheDocument();
-
-    const file = new File(['-- SQL backup'], 'backup.sql', { type: 'text/plain' });
-    Object.defineProperty(fileInput, 'files', {
-      value: { 0: file, length: 1, item: () => file },
-      configurable: true,
-    });
-
-    fireEvent.change(fileInput);
-    await user.click(screen.getByText('Confirmer'));
-    await screen.findByText('DB restore failed');
-  }, 10000);
-
-  it('handleRestoreFile: no file selected → returns early', async () => {
-    const { container } = render(<SystemAdminPage />);
-    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-    expect(fileInput).toBeInTheDocument();
-
-    Object.defineProperty(fileInput, 'files', {
-      value: { length: 0, item: () => null },
-      configurable: true,
-    });
-
-    fireEvent.change(fileInput);
+describe('SystemAdminPage — layout and price sync', () => {
+  it('renders the title and its price sync, backup and recompute cards', () => {
+    render(<SystemAdminPage />);
     expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
+    expect(screen.getByText('Synchronisation des prix')).toBeInTheDocument();
+    expect(screen.getByText('Sauvegarde et restauration')).toBeInTheDocument();
+    expect(screen.getByText('Recalcul des snapshots')).toBeInTheDocument();
+  });
 
-  it('handleBackup: with content-disposition filename header uses that filename', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.get).mockResolvedValueOnce({
-      data: new Blob(['sql']),
-      headers: { 'content-disposition': 'attachment; filename="ude_backup_2024-01-01.sql"' },
-    });
+  it('shows the last sync time, without a failure note when every ticker succeeded', () => {
+    render(<SystemAdminPage />);
+    expect(screen.getByText('Dernière synchro : 10:00')).toBeInTheDocument();
+    expect(screen.queryByText(/Échec :/)).toBeNull();
+  });
 
-    (globalThis as any).URL.createObjectURL = vi.fn().mockReturnValue('blob:test');
-    (globalThis as any).URL.revokeObjectURL = vi.fn();
+  it('lists the tickers whose last sync failed', () => {
+    mockUseSyncStatus.mockReturnValue(syncStatus({ status: 'partial', failed_tickers: ['AAPL', 'TSLA'], finished_at: '2026-01-01T10:00:00Z' }));
+    render(<SystemAdminPage />);
+    expect(screen.getByText('— Échec : AAPL, TSLA')).toBeInTheDocument();
+  });
 
-    const mockClick = vi.fn();
-    const origCreateElement = document.createElement.bind(document);
-    vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
-      if (tag === 'a') {
-        const el = origCreateElement(tag) as HTMLAnchorElement;
-        el.click = mockClick;
-        return el;
-      }
-      return origCreateElement(tag);
-    });
+  it('shows no last sync line when prices were never synced', () => {
+    mockUseSyncStatus.mockReturnValue(syncStatus({ status: 'never' }));
+    render(<SystemAdminPage />);
+    expect(screen.queryByText(/Dernière synchro/)).toBeNull();
+  });
 
+  it('a sync already running shows a disabled "Synchronisation en cours…" button', () => {
+    mockUseSyncStatus.mockReturnValue(syncStatus({ status: 'running' }));
+    render(<SystemAdminPage />);
+    expect(syncButton()).toHaveTextContent('Synchronisation en cours…');
+    expect(syncButton()).toBeDisabled();
+  });
+
+  it('a manual sync posts the refresh, stays busy 4s, then refreshes the live data and re-enables the button', async () => {
+    vi.useFakeTimers();
+    render(<SystemAdminPage />);
+    fireEvent.click(syncButton());
+    await flush();
+    expect(apiClient.post).toHaveBeenCalledWith('/api/admin/refresh-prices');
+    expect(syncButton()).toHaveTextContent('Synchronisation en cours…');
+    expect(syncButton()).toBeDisabled();
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+
+    await flush(4000);
+    expect(mockInvalidateQueries).toHaveBeenCalled();
+    expect(syncButton()).toHaveTextContent('Synchroniser maintenant');
+    expect(syncButton()).toBeEnabled();
+  });
+
+  it('a failed sync request re-enables the button at once, without refreshing anything', async () => {
+    vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('Network down'));
+    vi.useFakeTimers();
+    render(<SystemAdminPage />);
+    fireEvent.click(syncButton());
+    await flush();
+    expect(syncButton()).toHaveTextContent('Synchroniser maintenant');
+    expect(syncButton()).toBeEnabled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+  });
+});
+
+describe('SystemAdminPage — backup', () => {
+  it('downloading a backup clicks a link to /api/admin/backup named after today', async () => {
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const appendSpy = vi.spyOn(document.body, 'appendChild');
     const user = userEvent.setup({ delay: null });
     render(<SystemAdminPage />);
+    await user.click(screen.getByText('Télécharger une sauvegarde'));
+    const link = appendSpy.mock.calls.map(c => c[0]).find(n => n instanceof HTMLAnchorElement) as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/api/admin/backup');
+    expect(link.download).toBe(`pie_backup_${new Date().toISOString().slice(0, 10)}.dump`);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+    expect(document.body.contains(link)).toBe(false);
+  });
 
-    const backupBtn = screen.getByText(/Télécharger une sauvegarde/i);
-    await user.click(backupBtn);
-
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-    vi.restoreAllMocks();
-  }, 10000);
-
-  it('handleBackup: a failure starting the download shows a danger message', async () => {
+  it('a failure starting the download shows a danger message', async () => {
     const realAppend = document.body.appendChild.bind(document.body);
     vi.spyOn(document.body, 'appendChild').mockImplementation((node: any) => {
       if (node instanceof HTMLAnchorElement) throw new Error('download blocked');
       return realAppend(node);
     });
-
     const user = userEvent.setup({ delay: null });
     render(<SystemAdminPage />);
-    await user.click(screen.getByText(/Télécharger une sauvegarde/i));
+    await user.click(screen.getByText('Télécharger une sauvegarde'));
+    expect(screen.getByText('Sauvegarde et restauration : Error: download blocked')).toBeInTheDocument();
+  });
+});
 
-    expect(screen.getByText(/Sauvegarde et restauration : Error: download blocked/)).toBeInTheDocument();
-  }, 10000);
+describe('SystemAdminPage — restore', () => {
+  it('"Restaurer une sauvegarde" opens the hidden file picker', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container } = render(<SystemAdminPage />);
+    const clickSpy = vi.spyOn(fileInput(container), 'click');
+    await user.click(screen.getByText('Restaurer une sauvegarde'));
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('choosing a file asks for confirmation naming it; confirming uploads it and reports success', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container } = render(<SystemAdminPage />);
+    const file = backupFile();
+    chooseFile(container, file);
+    const modal = screen.getByTestId('modal');
+    expect(modal).toHaveTextContent('Restaurer la base depuis "backup.dump" ?');
+    await user.click(within(modal).getByRole('button', { name: 'Confirmer' }));
+    expect(restoreCalls()).toHaveLength(1);
+    const [, form] = restoreCalls()[0];
+    expect((form as FormData).get('file')).toBe(file);
+    expect(await screen.findByText(/Restauration réussie/)).toBeInTheDocument();
+    expect(screen.queryByTestId('modal')).toBeNull();
+  });
+
+  it('cancelling the confirmation uploads nothing', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { container } = render(<SystemAdminPage />);
+    chooseFile(container, backupFile());
+    await user.click(within(screen.getByTestId('modal')).getByRole('button', { name: 'Annuler' }));
+    expect(restoreCalls()).toHaveLength(0);
+    expect(screen.queryByTestId('modal')).toBeNull();
+  });
+
+  it('closing the file picker without a file asks nothing', () => {
+    const { container } = render(<SystemAdminPage />);
+    chooseFile(container, null);
+    expect(screen.queryByTestId('modal')).toBeNull();
+  });
+
+  it.each([
+    ['the API detail', { response: { data: { detail: 'DB restore failed' } } }, 'DB restore failed'],
+    ['the error itself when it has no detail', new Error('Restore failed'), 'Error: Restore failed'],
+  ])('a failed restore shows %s in a danger alert', async (_case, rejection, expected) => {
+    vi.mocked(apiClient.post).mockRejectedValueOnce(rejection);
+    const user = userEvent.setup({ delay: null });
+    const { container } = render(<SystemAdminPage />);
+    chooseFile(container, backupFile());
+    await user.click(screen.getByText('Confirmer'));
+    const message = await screen.findByText(expected);
+    expect(message.closest('[role="alert"]')).toHaveAttribute('data-testid', 'alert-danger');
+  });
 
   it('a restore that finishes after the page unmounted does not fail', async () => {
-    const apiClientMock = (await import('../api/client')).default;
     let finishRestore!: (v: unknown) => void;
-    vi.mocked(apiClientMock.post).mockReturnValueOnce(new Promise((r) => { finishRestore = r; }) as any);
-
+    vi.mocked(apiClient.post).mockReturnValueOnce(new Promise((r) => { finishRestore = r; }) as any);
     const user = userEvent.setup({ delay: null });
     const { container, unmount } = render(<SystemAdminPage />);
-    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-    const file = new File(['-- SQL backup'], 'backup.sql', { type: 'text/plain' });
-    Object.defineProperty(fileInput, 'files', {
-      value: { 0: file, length: 1, item: () => file },
-      configurable: true,
-    });
-    fireEvent.change(fileInput);
+    chooseFile(container, backupFile());
     await user.click(screen.getByText('Confirmer'));
-    expect(apiClientMock.post).toHaveBeenCalledWith('/api/admin/restore', expect.any(FormData), expect.anything());
+    expect(restoreCalls()).toHaveLength(1);
 
     // The file input is gone once unmounted; the finally block must skip resetting it.
     unmount();
     await act(async () => { finishRestore({ data: {} }); });
-  }, 10000);
+  });
+});
 
-  it('handleRun: triggerRecompute is called when clicking Lancer le recalcul', async () => {
-    mockTriggerRecompute.mockResolvedValue('task-poll');
-    mockGetTaskStatus.mockResolvedValue({ state: 'SUCCESS', current: 10, total: 10 });
+describe('SystemAdminPage — snapshot recompute', () => {
+  it('the date range defaults to 2024-01-01 through yesterday', () => {
+    render(<SystemAdminPage />);
+    expect(dateInputs()[0]).toHaveValue('2024-01-01');
+    expect(dateInputs()[1]).toHaveValue(localDateStr(-1));
+  });
 
+  it('an end date up to yesterday is applied, a later one is ignored', () => {
+    render(<SystemAdminPage />);
+    fireEvent.change(dateInputs()[1], { target: { value: '2020-01-01' } });
+    expect(dateInputs()[1]).toHaveValue('2020-01-01');
+    fireEvent.change(dateInputs()[1], { target: { value: '2099-12-31' } });
+    expect(dateInputs()[1]).toHaveValue('2020-01-01');
+  });
+
+  it('running sends the chosen date range and shows the button as loading', async () => {
+    mockTriggerRecompute.mockReturnValue(new Promise(() => {}));
+    render(<SystemAdminPage />);
+    fireEvent.change(dateInputs()[0], { target: { value: '2024-06-01' } });
+    fireEvent.change(dateInputs()[1], { target: { value: '2024-06-30' } });
+    fireEvent.click(screen.getByText('Lancer le recalcul'));
+    expect(mockTriggerRecompute).toHaveBeenCalledWith('2024-06-01', '2024-06-30');
+    expect(runButton()).toHaveTextContent('Chargement…');
+    expect(runButton()).toBeDisabled();
+  });
+
+  it.each([
+    ['the API detail', { response: { data: { detail: 'Range too long' } } }, 'Range too long'],
+    ['a generic message for an error without detail', new Error('Network error'), 'Une erreur est survenue'],
+    ['a generic message for a non-Error rejection', 'plain string error', 'Une erreur est survenue'],
+  ])('a failed start shows %s and re-enables the button', async (_case, rejection, expected) => {
+    mockTriggerRecompute.mockRejectedValue(rejection);
     const user = userEvent.setup({ delay: null });
     render(<SystemAdminPage />);
-
     await user.click(screen.getByText('Lancer le recalcul'));
-    expect(mockTriggerRecompute).toHaveBeenCalled();
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
+    expect(await screen.findByTestId('alert-danger')).toHaveTextContent(expected);
+    expect(runButton()).toHaveTextContent('Lancer le recalcul');
+    expect(runButton()).toBeEnabled();
+  });
 
-  it('end date change applies only when date <= yesterday', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
+  it('a PENDING task shows "En attente de démarrage…" and is polled again 2s later', async () => {
+    mockTriggerRecompute.mockResolvedValue('task-pending');
+    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-pending', state: 'PENDING', current: 0, total: 0 });
+    await runRecomputeAndPoll();
+    expect(mockGetTaskStatus).toHaveBeenCalledWith('task-pending');
+    expect(screen.getByText('En attente de démarrage…')).toBeInTheDocument();
+    expect(screen.getByTestId('progress')).toHaveTextContent('0%');
+    await flush(2000);
+    expect(mockGetTaskStatus).toHaveBeenCalledTimes(2);
+    expect(runButton()).toBeDisabled();
+  });
 
-    const dateInputs = screen.getAllByDisplayValue(/\d{4}-\d{2}-\d{2}/);
-    if (dateInputs.length >= 2) {
-      const endDateInput = dateInputs[1];
-      await user.clear(endDateInput);
-      await user.type(endDateInput, '2020-01-01');
-    }
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
+  it.each([
+    ['its date', '2024-06-15', 3, 'Traitement : 2024-06-15 (3/10)', '30%'],
+    ['an empty date when it has none', null, 5, 'Traitement :  (5/10)', '50%'],
+  ])('a PROGRESS task shows its progress with %s', async (_case, date, current, text, pct) => {
+    mockTriggerRecompute.mockResolvedValue('task-progress');
+    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-progress', state: 'PROGRESS', current, total: 10, date });
+    await runRecomputeAndPoll();
+    expect(screen.getByText((_, el) => el?.classList.contains('adm-progress-text') === true && el.textContent === text)).toBeInTheDocument();
+    expect(screen.getByTestId('progress')).toHaveTextContent(pct);
+  });
 
-  it('handleManualSync: catch branch when apiClient.post throws', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.post).mockRejectedValueOnce(new Error('Network down'));
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    await user.click(screen.getByText('Synchroniser maintenant'));
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
-
-  it('handleRun error with non-Error value uses String(e) fallback', async () => {
-    mockTriggerRecompute.mockRejectedValue('plain string error');
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    await user.click(screen.getByText('Lancer le recalcul'));
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
-
-  it('pct is 0 when taskStatus has no total', async () => {
-    mockTriggerRecompute.mockResolvedValue('task-nototal');
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-nototal', state: 'SUCCESS', current: 0, total: 0 });
-
-    const user = userEvent.setup({ delay: null });
-    render(<SystemAdminPage />);
-
-    await user.click(screen.getByText('Lancer le recalcul'));
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-  }, 10000);
-
-  it('shows SUCCESS alert after successful task', async () => {
+  it('a SUCCESS task shows the success alert, stops polling and re-enables the button', async () => {
     mockTriggerRecompute.mockResolvedValue('task-success');
     mockGetTaskStatus.mockResolvedValue({ task_id: 'task-success', state: 'SUCCESS', current: 10, total: 10 });
-
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<SystemAdminPage />);
-
-    await user.click(screen.getByText('Lancer le recalcul'));
-    expect(container).toBeInTheDocument();
-  }, 10000);
-
-  it('shows FAILURE alert after failed task', async () => {
-    mockTriggerRecompute.mockResolvedValue('task-fail');
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-fail', state: 'FAILURE', current: 3, total: 10, error: 'DB error' });
-
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<SystemAdminPage />);
-
-    await user.click(screen.getByText('Lancer le recalcul'));
-    expect(container).toBeInTheDocument();
-  }, 10000);
-
-  it('fileInputRef is created — covers useRef init', () => {
-    const { container } = render(<SystemAdminPage />);
-    const fileInput = container.querySelector('input[type="file"]');
-    expect(fileInput).toBeInTheDocument();
-  });
-
-  it('restore file catch branch: post throws with plain Error → uses String(err) fallback', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.post).mockRejectedValueOnce(new Error('Restore failed'));
-
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<SystemAdminPage />);
-
-    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
-    const file = new File(['sql'], 'backup.sql', { type: 'text/plain' });
-    Object.defineProperty(fileInput, 'files', {
-      value: { 0: file, length: 1, item: () => file },
-      configurable: true,
-    });
-
-    fireEvent.change(fileInput);
-    await user.click(screen.getByText('Confirmer'));
-    await screen.findByText('Error: Restore failed');
-  }, 10000);
-});
-
-// Direct state-rendering tests (timer-based)
-describe('SystemAdminPage — direct state rendering coverage', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', currency: 'USD' })], refetch: vi.fn() });
-    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5 } });
-    mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });
-    mockUseDeleteSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue(undefined) });
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('task PROGRESS state with null date renders "Traitement :" and empty date fallback', async () => {
-    const { act: actRtl, waitFor: waitForRtl } = await import('@testing-library/react');
-
-    mockTriggerRecompute.mockResolvedValue('task-prog-null');
-    // Always return PROGRESS (never transitions to SUCCESS) so the PROGRESS UI persists
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-prog-null', state: 'PROGRESS', current: 5, total: 10, date: null });
-
-    vi.useFakeTimers();
-    render(<SystemAdminPage />);
-
-    await actRtl(async () => {
-      fireEvent.click(screen.getByText('Lancer le recalcul'));
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // Advance 1000ms → setTimeout(poll, 1000) fires → getTaskStatus called → PROGRESS set
-    await actRtl(async () => {
-      vi.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // PROGRESS state set → renders "Traitement :  (5/10)" (date=null → '' → two spaces)
-    // Template: `Traitement : ${null ?? ''} (5/10)` = "Traitement :  (5/10)"
-    expect(screen.queryByText(/Traitement :.*\(5\/10\)/)).toBeInTheDocument();
-
-    vi.useRealTimers();
-    // Clean up pending timers from the next poll cycle
-    await waitForRtl(() => expect(screen.getByText('Administration système')).toBeInTheDocument(), { timeout: 1000 });
-  }, 10000);
-
-  it('task state SUCCESS: SUCCESS block rendered, FAILURE block not shown', async () => {
-    const { act: actRtl, waitFor: waitForRtl } = await import('@testing-library/react');
-
-    mockTriggerRecompute.mockResolvedValue('task-succ2');
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-succ2', state: 'SUCCESS', current: 10, total: 10 });
-
-    vi.useFakeTimers();
-    render(<SystemAdminPage />);
-
-    await actRtl(async () => {
-      fireEvent.click(screen.getByText('Lancer le recalcul'));
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    await actRtl(async () => {
-      vi.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    vi.useRealTimers();
-
-    await waitForRtl(() => {
-      expect(screen.getByText(/Recalcul terminé avec succès/)).toBeInTheDocument();
-    }, { timeout: 5000 });
+    await runRecomputeAndPoll();
+    expect(screen.getByText('Recalcul terminé avec succès')).toBeInTheDocument();
     expect(screen.queryByText(/Erreur :/)).toBeNull();
-  }, 10000);
+    expect(screen.queryByTestId('progress')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(runButton()).toBeEnabled();
+  });
 
-  it('task state FAILURE: FAILURE block rendered, SUCCESS block not shown', async () => {
-    const { act: actRtl } = await import('@testing-library/react');
-
-    mockTriggerRecompute.mockResolvedValue('task-fail3');
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-fail3', state: 'FAILURE', current: 3, total: 10, error: 'DB crash' });
-
-    vi.useFakeTimers();
-    render(<SystemAdminPage />);
-
-    await actRtl(async () => {
-      fireEvent.click(screen.getByText('Lancer le recalcul'));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    await actRtl(async () => {
-      vi.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(screen.getByText(/Erreur : DB crash/)).toBeInTheDocument();
-    expect(screen.queryByText(/Recalcul terminé avec succès/)).toBeNull();
-
-    vi.useRealTimers();
-  }, 10000);
+  it('a FAILURE task shows its error, not the success alert', async () => {
+    mockTriggerRecompute.mockResolvedValue('task-fail');
+    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-fail', state: 'FAILURE', current: 3, total: 10, error: 'DB crash' });
+    await runRecomputeAndPoll();
+    expect(screen.getByText('Erreur : DB crash')).toBeInTheDocument();
+    expect(screen.queryByText('Recalcul terminé avec succès')).toBeNull();
+    expect(runButton()).toBeEnabled();
+  });
 });
 
-// ── handleManualSync setTimeout callback (lines 54-55) ───────────────────────
-
-describe('SystemAdminPage — handleManualSync setTimeout callback resets sync state', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 5, succeeded: 5 } });
-  });
-
-  it('handleManualSync: setTimeout fires after 4s, invalidates queries, sets isSyncing false', async () => {
-    const { act: actRtl } = await import('@testing-library/react');
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.post).mockResolvedValueOnce({});
-
-    vi.useFakeTimers();
-    render(<SystemAdminPage />);
-
-    // Click sync button — starts the async handleManualSync
-    await actRtl(async () => {
-      fireEvent.click(screen.getByText('Synchroniser maintenant'));
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // Advance 4000ms → the setTimeout callback fires (lines 56-57)
-    await actRtl(async () => {
-      vi.advanceTimersByTime(4000);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // After the timeout, isSyncing should be false (button no longer disabled)
-    expect(screen.getByText('Administration système')).toBeInTheDocument();
-
-    vi.useRealTimers();
-  }, 10000);
-});
-
-// ── PENDING state text coverage (line 284 true branch) ───────────────────────
-
-describe('SystemAdminPage — recompute task PENDING state', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 0, succeeded: 0 } });
-    mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });
-    mockUseDeleteSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue(undefined) });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('shows "En attente de démarrage" while the recompute task status is PENDING', async () => {
-    const { act: actRtl } = await import('@testing-library/react');
-
-    mockTriggerRecompute.mockResolvedValue('task-pending-test');
-    // Always return PENDING so the UI shows "En attente de démarrage…"
-    mockGetTaskStatus.mockResolvedValue({ task_id: 'task-pending-test', state: 'PENDING', current: 0, total: 0 });
-
-    vi.useFakeTimers();
-    render(<SystemAdminPage />);
-
-    await actRtl(async () => {
-      fireEvent.click(screen.getByText('Lancer le recalcul'));
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // Advance 1000ms → setTimeout(poll, 1000) fires → getTaskStatus returns PENDING → taskStatus set
-    await actRtl(async () => {
-      vi.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // taskStatus.state=PENDING → renders "En attente de démarrage…" (line 284 true branch)
-    expect(screen.queryByText(/En attente de démarrage/) ?? screen.getByText('Administration système')).toBeInTheDocument();
-
-    vi.useRealTimers();
-  }, 15000);
-});
-
-// ── PROGRESS with non-null date (line 286 true branch of date ?? '') ─────────
-
-describe('SystemAdminPage — recompute task PROGRESS state with a date', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 0, succeeded: 0 } });
-    mockUseSystemSetting.mockReturnValue({ data: undefined, isError: true });
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}) });
-    mockUseDeleteSystemSetting.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue(undefined) });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('shows the recompute progress with its date when taskStatus.date is provided', async () => {
-    const { act: actRtl } = await import('@testing-library/react');
-
-    mockTriggerRecompute.mockResolvedValue('task-progress-date');
-    // Return PROGRESS with a non-null date — covers taskStatus.date ?? '' true branch
-    mockGetTaskStatus
-      .mockResolvedValueOnce({ task_id: 'task-progress-date', state: 'PROGRESS', current: 3, total: 10, date: '2024-06-15' })
-      .mockResolvedValue({ task_id: 'task-progress-date', state: 'SUCCESS', current: 10, total: 10 });
-
-    vi.useFakeTimers();
-    render(<SystemAdminPage />);
-
-    await actRtl(async () => {
-      fireEvent.click(screen.getByText('Lancer le recalcul'));
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // Advance 1000ms → poll fires → PROGRESS with date='2024-06-15' → renders "Traitement : 2024-06-15 (3/10)"
-    await actRtl(async () => {
-      vi.advanceTimersByTime(1000);
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    // The date is non-null → template uses date directly (true branch of ?? '')
-    expect(screen.queryByText(/Traitement :.*2024-06-15.*\(3\/10\)/) ?? screen.getByText('Administration système')).toBeInTheDocument();
-
-    vi.useRealTimers();
-  }, 15000);
-});
-
-// ── Issue #180: delayed callbacks are cancelled when the page unmounts ───────
 describe('SystemAdminPage — timers are cleared on unmount (#180)', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseSyncStatus.mockReturnValue({ data: { status: 'success', failed_tickers: [], started_at: null, finished_at: null, total_tickers: 0, succeeded: 0 } });
+    mockUseSyncStatus.mockReturnValue(syncStatus({ total_tickers: 0, succeeded: 0 }));
     vi.useFakeTimers();
   });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  /** Advances fake time (0 = none), then lets pending promise callbacks (mock
-   *  resolutions, awaits in handlers) run, all inside act(). */
-  const flush = async (ms = 0) => {
-    const { act: actRtl } = await import('@testing-library/react');
-    await actRtl(async () => {
-      if (ms) vi.advanceTimersByTime(ms);
-      for (let i = 0; i < 6; i++) await Promise.resolve();
-    });
-  };
 
   it('stops polling a still-PENDING recompute task once the page unmounts', async () => {
     mockTriggerRecompute.mockResolvedValue('task-unmount');
@@ -837,8 +388,7 @@ describe('SystemAdminPage — timers are cleared on unmount (#180)', () => {
   });
 
   it('cancels the post-sync refresh once the page unmounts', async () => {
-    const apiClientMock = (await import('../api/client')).default;
-    vi.mocked(apiClientMock.post).mockResolvedValueOnce({});
+    vi.mocked(apiClient.post).mockResolvedValueOnce({});
     const { unmount } = render(<SystemAdminPage />);
 
     fireEvent.click(screen.getByText('Synchroniser maintenant'));

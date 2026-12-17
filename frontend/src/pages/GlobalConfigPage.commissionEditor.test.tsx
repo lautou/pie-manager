@@ -40,6 +40,23 @@ const setupBrokerMocks = () => setupBrokerHookMocks(queriesMock);
 
 import GlobalConfigPage from './GlobalConfigPage';
 
+type User = ReturnType<typeof userEvent.setup>;
+
+const editorPanel = () => document.querySelector('.gc-row-editor') as HTMLElement | null;
+const tierRows = () => Array.from(editorPanel()!.querySelectorAll('tbody .gc-tier-row')) as HTMLElement[];
+const tierInputs = (row: HTMLElement) => row.querySelectorAll('input, select') as NodeListOf<HTMLInputElement>;
+const tierValues = () => tierRows().map(row => Array.from(tierInputs(row)).map(el => el.value));
+const fxInputs = () => within(editorPanel()!.querySelector('.gc-fx-editor') as HTMLElement).getAllByRole('spinbutton');
+const renderBroker = (overrides: Record<string, unknown> = {}) => {
+  mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, ...overrides }]));
+  const user = userEvent.setup({ delay: null });
+  render(<GlobalConfigPage />);
+  return user;
+};
+const saveEditor = (user: User) => user.click(within(editorPanel()!).getByRole('button', { name: 'Enregistrer' }));
+const mockPut = () => vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
+const MOCK_SCHEDULE_ROWS = [['1000', 'flat', '2'], ['', 'percent', '0.1']];
+
 describe('GlobalConfigPage — CommissionManager edit panel: Commission tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,141 +65,87 @@ describe('GlobalConfigPage — CommissionManager edit panel: Commission tab', ()
 
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('clicking Commission button opens inline commission editor', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('the Commission button opens the inline editor with one row per tier of the schedule', async () => {
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
-    expect(screen.getByText(/Jusqu'à/i)).toBeInTheDocument();
+    expect(within(editorPanel()!).getByText("Jusqu'à (€)")).toBeInTheDocument();
+    expect(tierValues()).toEqual(MOCK_SCHEDULE_ROWS);
+    expect(tierRows().map(row => row.querySelector('.gc-tier-unit')!.textContent)).toEqual(['€', '%']);
   }, 10000);
 
-  it('commission editor shows tier rows', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('the × button deletes its tier row', async () => {
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
-    // 2 tier rows exist (from MOCK_BROKER.commission_schedule)
-    const delBtns = screen.getAllByText('×');
-    expect(delBtns.length).toBeGreaterThan(0);
+    await user.click(within(tierRows()[0]).getByText('×'));
+    expect(tierValues()).toEqual([MOCK_SCHEDULE_ROWS[1]]);
   }, 10000);
 
-  it('can delete a tier row', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    const delBtns = screen.getAllByText('×');
-    await user.click(delBtns[0]);
-    // Still renders
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('can add a tier row', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('"+ Ajouter une tranche" appends an empty flat tier', async () => {
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
     await user.click(screen.getByText('+ Ajouter une tranche'));
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
+    expect(tierValues()).toEqual([...MOCK_SCHEDULE_ROWS, ['', 'flat', '']]);
   }, 10000);
 
-  it('shows "Grille vide" message when no tiers', async () => {
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_schedule: [] }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it.each([[[]], [null]])('a schedule of %j shows the "Grille vide" message and no tier', async (schedule) => {
+    const user = renderBroker({ commission_schedule: schedule });
     await user.click(screen.getByText('Commission'));
     expect(screen.getByText(/Grille vide → commission = 0/i)).toBeInTheDocument();
+    expect(tierRows()).toHaveLength(0);
   }, 10000);
 
-  it('can change tier type to percent via select', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('saving an unchanged grid sends the broker\'s schedule back and closes the editor', async () => {
+    const putSpy = mockPut();
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
-    const selects = screen.getAllByRole('combobox');
-    if (selects.length > 0) {
-      await user.selectOptions(selects[0], 'percent');
-      expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-    }
+    await saveEditor(user);
+    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/commission', { commission_schedule: MOCK_BROKER.commission_schedule });
+    await rtlWaitFor(() => expect(editorPanel()).toBeNull());
   }, 10000);
 
-  it('can save commission schedule (calls fetch PUT)', async () => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('editing a tier\'s threshold, type and amount sends them, a percent as a fraction', async () => {
+    const putSpy = mockPut();
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(putSpy).toHaveBeenCalled();
-    putSpy.mockRestore();
+    const [upTo, type, value] = Array.from(tierInputs(tierRows()[0]));
+    fireEvent.change(upTo, { target: { value: '500' } });
+    await user.selectOptions(type, 'percent');
+    fireEvent.change(value, { target: { value: '0.2' } });
+    expect(tierRows()[0].querySelector('.gc-tier-unit')).toHaveTextContent('%');
+    await saveEditor(user);
+    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/commission', {
+      commission_schedule: [{ up_to: 500, type: 'percent', value: 0.002 }, { up_to: null, type: 'percent', value: 0.001 }],
+    });
   }, 10000);
 
-  it('save commission error shows error message', async () => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Bad data'));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it.each([
+    ['the API error', apiError('Bad data'), 'Bad data'],
+    ['"Valeur invalide" for a non-Error rejection', { code: 42 }, 'Valeur invalide'],
+  ])('a failed save shows %s and keeps the editor open', async (_case, rejection, expected) => {
+    vi.spyOn(apiClient, 'put').mockRejectedValueOnce(rejection);
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-    putSpy.mockRestore();
+    await saveEditor(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(expected);
+    expect(editorPanel()).not.toBeNull();
   }, 10000);
 
-  it('can cancel commission editor', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('cancel closes the commission editor without saving', async () => {
+    const putSpy = vi.spyOn(apiClient, 'put');
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
-    const cancelBtns = screen.getAllByText('Annuler');
-    await user.click(cancelBtns[cancelBtns.length - 1]);
-    expect(screen.queryByText(/Ajouter une tranche/i)).toBeNull();
+    await user.click(within(editorPanel()!).getByRole('button', { name: 'Annuler' }));
+    expect(editorPanel()).toBeNull();
+    expect(putSpy).not.toHaveBeenCalled();
   }, 10000);
 
-  it('tier input up_to: onFocus triggers text selection', async () => {
-    render(<GlobalConfigPage />);
-    fireEvent.click(screen.getByText('Commission'));
-    // After opening Commission, tier rows are shown with number inputs
-    const numberInputs = screen.getAllByRole('spinbutton');
-    // The up_to input for the first tier
-    if (numberInputs.length > 0) {
-      const upToInput = numberInputs[0] as HTMLInputElement;
-      const selectSpy = vi.spyOn(upToInput, 'select');
-      fireEvent.focus(upToInput);
-      expect(selectSpy).toHaveBeenCalled();
-    }
-  }, 10000);
-
-  it('tier input value: onFocus triggers select and onChange updates the tier value', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it.each([['threshold', 0], ['amount', 2]])('focusing a tier\'s %s input selects its text', async (_case, index) => {
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
-    // Number inputs in commission editor: up_to and value for each tier
-    const numberInputs = screen.getAllByRole('spinbutton');
-    // Fire focus and change on value inputs (second input of each tier)
-    for (const inp of numberInputs) {
-      const el = inp as HTMLInputElement;
-      vi.spyOn(el, 'select');
-      fireEvent.focus(el);
-      fireEvent.change(el, { target: { value: '2.5' } });
-      // Don't need to assert each spy, just verify no crash
-    }
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('tiersFromSchedule with null commission_schedule uses [] fallback', async () => {
-    // Open commission editor for a broker with null commission_schedule
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, commission_schedule: null }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    // With null schedule → tiersFromSchedule(null) → (null ?? []) uses [] → no tiers
-    expect(screen.getByText(/Grille vide → commission = 0/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('handleSave catch with a non-Error rejection uses "Valeur invalide" fallback', async () => {
-    // Throw a non-Error object to cover e instanceof Error ? e.message : 'Valeur invalide'
-    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce({ code: 42 });
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    await rtlWaitFor(() => expect(screen.getByText('Valeur invalide')).toBeInTheDocument());
-    putSpy.mockRestore();
+    const input = tierInputs(tierRows()[0])[index];
+    const selectSpy = vi.spyOn(input, 'select');
+    fireEvent.focus(input);
+    expect(selectSpy).toHaveBeenCalled();
   }, 10000);
 });
 
@@ -194,142 +157,70 @@ describe('GlobalConfigPage — CommissionManager edit panel: Change FX tab', () 
 
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('clicking row-level Change FX button opens editor directly in fx mode', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('the row-level Change FX button opens the editor in fx mode, filled from the broker (rates in %)', async () => {
+    const user = renderBroker();
     await user.click(screen.getByText('Change FX'));
-    expect(screen.getByText(/Plafond mensuel gratuit/i)).toBeInTheDocument();
+    expect(within(editorPanel()!).getByText(/Plafond mensuel gratuit/i)).toBeInTheDocument();
+    expect(fxInputs().map(el => (el as HTMLInputElement).value)).toEqual(['1000', '1.00', '1.50']);
   }, 10000);
 
-  it('clicking row-level Change FX button on a broker with null FX fields falls back to empty strings', async () => {
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Change FX'));
-    expect(screen.getByText(/Plafond mensuel gratuit/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('switches to Change FX tab in commission editor', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('a broker with null/zero FX fields opens the FX tab with every field empty', async () => {
+    const user = renderBroker({ monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null });
     await user.click(screen.getByText('Commission'));
     await user.click(screen.getByText('Change FX'));
-    expect(screen.getByText(/Plafond mensuel/i)).toBeInTheDocument();
+    expect(fxInputs().map(el => (el as HTMLInputElement).value)).toEqual(['', '', '']);
   }, 10000);
 
-  it('in Change FX tab: can save FX commission', async () => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('switching from the Change FX tab back to Commission shows the tiers again', async () => {
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
     await user.click(screen.getByText('Change FX'));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(putSpy).toHaveBeenCalled();
-    putSpy.mockRestore();
+    expect(within(editorPanel()!).queryByText("Jusqu'à (€)")).toBeNull();
+    await user.click(screen.getByText('Commission'));
+    expect(tierValues()).toEqual(MOCK_SCHEDULE_ROWS);
   }, 10000);
 
-  it('in Change FX tab: putFXCommission fetch error is caught by handleSave', async () => {
-    // putFXCommission: when res.ok=false → throw new Error(await res.text()) — line 35
-    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('FX error'));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
+  it('saving sends the FX fields as typed and closes the editor', async () => {
+    const putSpy = mockPut();
+    const user = renderBroker();
     await user.click(screen.getByText('Change FX'));
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    // Error is caught by handleSave try/catch → sets error state
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-    putSpy.mockRestore();
-  }, 10000);
-
-  it('in Change FX tab: save with empty monthly free sends null', async () => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    await user.click(screen.getByText('Change FX'));
-    // Clear the monthly free input
-    const numberInputs = screen.getAllByRole('spinbutton');
-    if (numberInputs.length > 0) {
-      await user.clear(numberInputs[0]);
+    const values = ['2000', '0.5', '0.8'];
+    for (const [i, input] of fxInputs().entries()) {
+      await user.clear(input);
+      await user.type(input, values[i]);
     }
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
-    expect(putSpy).toHaveBeenCalled();
-    putSpy.mockRestore();
+    await saveEditor(user);
+    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/fx-commission', { monthly_free_eur: 2000, above_monthly_rate: 0.5, weekend_rate: 0.8 });
+    await rtlWaitFor(() => expect(editorPanel()).toBeNull());
   }, 10000);
 
-  it('in Change FX tab: saving with every FX field cleared sends null/0/null', async () => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
+  it('saving with every FX field cleared sends null/0/null', async () => {
+    const putSpy = mockPut();
+    const user = renderBroker();
     await user.click(screen.getByText('Commission'));
     await user.click(screen.getByText('Change FX'));
-    const fxPanel = screen.getByText(/Laisser vide pour désactiver/i).parentElement as HTMLElement;
-    for (const inp of within(fxPanel).getAllByRole('spinbutton')) await user.clear(inp);
-    const saveBtns = screen.getAllByText('Enregistrer');
-    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
+    for (const inp of fxInputs()) await user.clear(inp);
+    await saveEditor(user);
     expect(putSpy).toHaveBeenCalledWith(
       `/api/brokers/${MOCK_BROKER.id}/fx-commission`,
       { monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null },
     );
-    putSpy.mockRestore();
   }, 10000);
 
-  it('in Change FX tab: typing in each FX input calls its onChange handler', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
+  it('a failed FX save shows the API error and keeps the editor open', async () => {
+    vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('FX error'));
+    const user = renderBroker();
     await user.click(screen.getByText('Change FX'));
-    // Type in the number inputs to trigger onChange for each FX field.
-    // Scoped to the FX panel itself (not a position-based slice) so it isn't thrown off by
-    // unrelated spinbuttons elsewhere on the page (e.g. the macro "Durée MM" setting).
-    const fxPanel = screen.getByText(/Laisser vide pour désactiver/i).parentElement as HTMLElement;
-    const numberInputs = within(fxPanel).getAllByRole('spinbutton');
-    expect(numberInputs).toHaveLength(3); // monthly_free, above_rate, weekend_rate
-    for (const inp of numberInputs) {
-      await user.clear(inp);
-      await user.type(inp, '1.5');
-    }
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
+    await saveEditor(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('FX error');
+    expect(editorPanel()).not.toBeNull();
   }, 10000);
 
-  it('in Change FX tab: onFocus on the monthly-free input triggers text selection', async () => {
-    render(<GlobalConfigPage />);
-    fireEvent.click(screen.getByText('Commission'));
-    fireEvent.click(screen.getByText('Change FX'));
-    // Scoped to the FX panel itself, not a position-based slice of every spinbutton on
-    // the page — a page-wide index silently drifts onto an unrelated field (e.g. the
-    // macro "Durée MM" or rebalancing tolerance settings) whenever a new numeric
-    // SettingField is added elsewhere on the page. See the identical fix two tests above.
-    const fxPanel = screen.getByText(/Laisser vide pour désactiver/i).parentElement as HTMLElement;
-    const numberInputs = within(fxPanel).getAllByRole('spinbutton');
-    const firstInput = numberInputs[0] as HTMLInputElement;
-    const selectSpy = vi.spyOn(firstInput, 'select');
-    fireEvent.focus(firstInput);
-    expect(selectSpy).toHaveBeenCalled();
-  }, 10000);
-
-  it('switching to Change FX tab falls back to empty strings for null/zero FX fields', async () => {
-    // Cover ternary false branches: monthly_free_eur=null → '', above_monthly_rate=0 → '', weekend_rate=null → ''
-    mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null }]));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
+  it('focusing an FX input selects its text', async () => {
+    const user = renderBroker();
     await user.click(screen.getByText('Change FX'));
-    // With null monthly_free_eur → setFxMonthlyFree(''); above_monthly_rate=0 → ''; weekend_rate=null → ''
-    expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('switching from Change FX tab back to Commission tab', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByText('Commission'));
-    // Switch to FX
-    await user.click(screen.getByText('Change FX'));
-    // Switch back to Commission (line 285)
-    await user.click(screen.getByText('Commission'));
-    expect(screen.getByText(/Jusqu'à/i)).toBeInTheDocument();
+    const selectSpies = fxInputs().map(input => vi.spyOn(input as HTMLInputElement, 'select'));
+    fxInputs().forEach(input => fireEvent.focus(input));
+    selectSpies.forEach(spy => expect(spy).toHaveBeenCalled());
   }, 10000);
 });

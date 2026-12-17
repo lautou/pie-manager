@@ -7,115 +7,34 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeTransaction, makeBroker } from '../../tests/utils/factories';
+import {
+  frDatePickerMock,
+  mockTransactionsPage,
+  transactionsFormatOverrides,
+  transactionsPfCoreMock,
+  transactionsQueriesMock,
+  transactionsRouterMock,
+  txQueries,
+} from '../../tests/utils/transactions-page-mocks';
 
-// Mock react-router-dom
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-}));
-
-// Mock PatternFly core — override Pagination (TransactionsPage uses Page 2 / Per Page 20 buttons)
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  // Modal overridden (needs role="dialog" + footer slot)
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal" role="dialog">
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div>{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalFooter: ({ children }: any) => <div>{children}</div>,
-  Alert: ({ title, children }: any) => (
-    <div data-testid="alert" role="alert">
-      <span>{title}</span>
-      {children}
-    </div>
-  ),
-  Pagination: ({ onSetPage, onPerPageSelect }: any) => (
-    <div data-testid="pagination">
-      <button onClick={() => onSetPage(null, 2)}>Page 2</button>
-      <button onClick={() => onPerPageSelect?.(null, 20)}>Per Page 20</button>
-    </div>
-  ),
-  // Override NumberInput to pass inputProps.onFocus to the actual <input>
-  // so anonymous functions like (e) => e.currentTarget.select() can be invoked
-  NumberInput: ({ value, onMinus, onPlus, onChange, min, isDisabled, inputProps }: any) => (
-    <div>
-      <button onClick={onMinus} disabled={isDisabled}>-</button>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        onChange={onChange}
-        disabled={isDisabled}
-        onFocus={inputProps?.onFocus}
-      />
-      <button onClick={onPlus} disabled={isDisabled}>+</button>
-    </div>
-  ),
-}));
-
-// Mock PatternFly table
+vi.mock('react-router-dom', () => transactionsRouterMock);
+vi.mock('@patternfly/react-core', () => transactionsPfCoreMock);
 vi.mock('@patternfly/react-table', () => pfTableStubs);
-
-// Mock PatternFly icons
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
-
-// Mock FrDatePicker
-vi.mock('../components/FrDatePicker', () => ({
-  default: ({ value, onChange, id }: any) => (
-    <input
-      id={id}
-      type="date"
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
-}));
-
-// Mock format utils
+vi.mock('../components/FrDatePicker', () => frDatePickerMock);
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
-  localDateStr: (_offset?: number) => '2026-01-01',
-  dateToLocalStr: (_d?: Date) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatEUR3: (val: number) => `${val.toFixed(3)} €`,
-  formatQty: (val: number) => val.toString(),
-  formatNativeCurrency: (val: number) => val.toString(),
-  formatDate: (iso: string) => iso,
+  ...transactionsFormatOverrides,
 }));
-
-// Mock API queries
-const mockUseTransactions = vi.fn();
-// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
-const mockSystemSettings: Record<string, string> = {};
-const mockUseAccounts = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseCreateTransaction = vi.fn();
-const mockUseUpdateTransaction = vi.fn();
-const mockUseDeleteTransaction = vi.fn();
-
 vi.mock('../api/queries', () => ({
-  useTransactions: (...args: any[]) => mockUseTransactions(...args),
-  // The edited transaction's fees come from the same mocked list, as the API would return them
-  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
-  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
-    ? { data: undefined, isPending: true }
-    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  useCreateTransaction: () => mockUseCreateTransaction(),
-  useUpdateTransaction: () => mockUseUpdateTransaction(),
-  useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => queryResult(undefined),
+  ...transactionsQueriesMock(),
   fetchEcbRate: () => Promise.resolve({ currency: 'USD', rate: 0.8, ecb_value: 1.25, ecb_date: '2026-02-27' }),
 }));
+
+const { useTransactions: mockUseTransactions, useUpdateTransaction: mockUseUpdateTransaction } = txQueries;
 
 import TransactionsPage from './TransactionsPage';
 
@@ -146,13 +65,7 @@ describe('TransactionsPage — deposits and withdrawals per wallet', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    create = vi.fn().mockResolvedValue({});
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    mockUseAccounts.mockReturnValue({ data: [multiAccount, usdAccount] });
-    mockUseProducts.mockReturnValue({ data: [] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: create, isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    ({ create } = mockTransactionsPage({ brokers: [multiAccount, usdAccount] }));
   });
 
   it('deposits into the USD wallet with the typed rate', async () => {

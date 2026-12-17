@@ -237,6 +237,15 @@ def test_r2_half_up_always_rounds_away_from_zero():
     assert r2(0.145) == 0.15   # banker: 0.14 (rounds to even 4)
     assert r2(20857.425) == 20857.43  # banker: 20857.42
 
+@pytest.mark.parametrize("val, expected", [
+    (3 * 20857.425, 62572.28),   # 62572.274999999994 as a float
+    (0.1 + 0.2 + 0.005, 0.31),   # 0.30500000000000005, already above the half cent
+    (-3 * 20857.425, -62572.28),  # half up means away from zero for a debit too
+    (1.00499999, 1.0),            # a real value below the half cent keeps rounding down
+])
+def test_r2_rounds_a_float_product_by_its_intended_half_cent(val, expected):
+    assert r2(val) == expected
+
 def test_r2_normal_cases_unchanged():
     assert r2(41503.624) == 41503.62
     assert r2(41503.626) == 41503.63

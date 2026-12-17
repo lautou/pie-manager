@@ -40,7 +40,7 @@ export const formatEUR = (val: number): string => numberFormat(EUR).format(val);
 
 /**
  * Format unit prices: 3 decimal places normally, up to 6 for very small values (e.g. JPY rates).
- * 48.824 → "48,824 €"  |  0.00577 → "0,005770 €"
+ * 52.317 → "52,317 €"  |  0.00577 → "0,005770 €"
  */
 export const formatEUR3 = (val: number): string => {
   if (val !== 0 && Math.abs(val) < 0.01) {
@@ -61,17 +61,17 @@ export const formatPct2 = (val: number, withSign = false): string => {
   return withSign && val > 0 ? `+${s}` : s;
 };
 
-/** Format integer: 5 716 538 */
+/** Format integer: 4 830 216 */
 export const formatInt = (val: number): string => numberFormat({ maximumFractionDigits: 0 }).format(val);
 
-/** Format quantity with sign: +3 637 or −6 776 953,854 */
+/** Format quantity with sign: +2 418 or −4 512 806,375 */
 export const formatQty = (val: number, maxDecimals = 6): string => {
   const fmt = numberFormat({ maximumFractionDigits: maxDecimals });
   const abs = fmt.format(Math.abs(val));
   return val >= 0 ? `+${abs}` : `−${abs}`;  // use proper minus sign −
 };
 
-/** Format a number in native currency (e.g. 387 420,93 JPY).
+/** Format a number in native currency (e.g. 254 310,75 JPY).
  *  maxDecimals = upper bound; minDecimals defaults to maxDecimals (pass 0 for significant-only). */
 export const formatNativeCurrency = (val: number, currency: string, maxDecimals = 3, minDecimals?: number): string => {
   const fmt = numberFormat({

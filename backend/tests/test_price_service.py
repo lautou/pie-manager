@@ -248,8 +248,8 @@ def test_r2_rounds_a_float_product_by_its_intended_half_cent(val, expected):
     assert r2(val) == expected
 
 def test_r2_normal_cases_unchanged():
-    assert r2(41503.624) == 41503.62
-    assert r2(41503.626) == 41503.63
+    assert r2(4052.624) == 4052.62
+    assert r2(4052.626) == 4052.63
     assert r2(0.0) == 0.0
     assert r2(100.0) == 100.0
 

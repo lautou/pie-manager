@@ -28,7 +28,7 @@ async def test_create_transaction_updates_cash_balance(client, db_session):
     """
     from app.models.product import Product
 
-    uid, aid, pa = await add_account(db_session, f"CashCreate-{id(db_session)}", "PEA", eur_balance=507.83)
+    uid, aid, pa = await add_account(db_session, f"CashCreate-{id(db_session)}", "PEA", eur_balance=418.36)
 
     db_session.add(Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
     await db_session.flush()
@@ -42,7 +42,7 @@ async def test_create_transaction_updates_cash_balance(client, db_session):
     assert r.status_code == 201
 
     await db_session.refresh(pa)
-    assert (await eur_cash(db_session, pa)) == pytest.approx(507.83 + 40.0, abs=0.01)
+    assert (await eur_cash(db_session, pa)) == pytest.approx(418.36 + 40.0, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -145,8 +145,8 @@ async def test_create_forex_position_buy_does_not_change_cash_balance(client, db
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.006102,
-        "quantity": 117333.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.006215,
+        "quantity": 98400.0, "unit_price": 1.0,
     })
     assert r.status_code == 201
 
@@ -167,8 +167,8 @@ async def test_create_forex_position_sell_does_not_change_cash_balance(client, d
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.005387,
-        "quantity": -10145.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.005463,
+        "quantity": -8760.0, "unit_price": 1.0,
     })
     assert r.status_code == 201
 
@@ -189,10 +189,10 @@ async def test_fractional_sibling_forex_position_does_not_change_cash_balance(cl
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.006102,
+        "currency": "JPY", "exchange_rate": 0.006215,
         "quantity": 50000.0, "unit_price": 1.0,
         "additional_executions": [
-            {"date": _TODAY, "quantity": 67333.0, "unit_price": 1.0, "exchange_rate": 0.006105},
+            {"date": _TODAY, "quantity": 67333.0, "unit_price": 1.0, "exchange_rate": 0.006218},
         ],
     })
     assert r.status_code == 201
@@ -221,8 +221,8 @@ async def test_fee_linked_to_forex_position_still_changes_cash_balance(client, d
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.006102,
-        "quantity": 117333.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.006215,
+        "quantity": 98400.0, "unit_price": 1.0,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 5.0}],
     })
     assert r.status_code == 201
@@ -254,8 +254,8 @@ async def test_delete_forex_position_transaction_is_noop_on_cash_balance(client,
     r_create = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.006102,
-        "quantity": 117333.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.006215,
+        "quantity": 98400.0, "unit_price": 1.0,
     })
     assert r_create.status_code == 201
     tx_id = r_create.json()["id"]
@@ -282,7 +282,7 @@ async def test_update_forex_position_transaction_does_not_change_cash_balance(cl
     r_create = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.006102,
+        "currency": "JPY", "exchange_rate": 0.006215,
         "quantity": 100000.0, "unit_price": 1.0,
     })
     assert r_create.status_code == 201

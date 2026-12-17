@@ -236,7 +236,7 @@ def _apply_sell(
     # unit_price_eur is stored rounded to 2 decimals while the real broker
     # execution price can have 3+ decimals — on a large-quantity sale this
     # rounding, multiplied by quantity, produces a real, non-negligible
-    # error (confirmed live: 0.38€ off on a real 380-unit sale). See
+    # error (e.g. 0.75€ off on a 250-unit sale). See
     # `.claude/rules/capital-gains.md`.
     qty_sold = abs(tx.quantity)
     proceeds = abs(tx.total_amount_eur)

@@ -24,7 +24,7 @@ def r2(val: float) -> float:
     """Round to 2 decimal places using ROUND_HALF_UP (financial standard).
 
     Python's built-in round() uses banker's rounding (IEEE 754 half-to-even),
-    which rounds 41503.625 → 41503.62 instead of 41503.63.
+    which rounds 4052.625 → 4052.62 instead of 4052.63.
     This function always rounds .5 away from zero, as expected for monetary amounts.
 
     A float product can land just below a true half cent (3 x 20857.425 is

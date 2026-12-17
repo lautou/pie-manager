@@ -295,14 +295,14 @@ async def test_resending_unchanged_amounts_does_not_rewrite_stored_eur_values(cl
     with a rounded unit_price_eur must not be recomputed (it would shift later balances)."""
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
-    r = await client.post("/api/transactions/", json=_trade(pid, b, share, -3, 8.367, currency="EUR", rate=1.0))
+    r = await client.post("/api/transactions/", json=_trade(pid, b, share, -3, 9.413, currency="EUR", rate=1.0))
     tx = (await db_session.execute(select(Transaction).where(Transaction.id == r.json()["id"]))).scalar_one()
-    tx.unit_price_eur, tx.total_amount_eur = 8.37, -25.1  # as historical data stores them
+    tx.unit_price_eur, tx.total_amount_eur = 9.41, -28.24  # as historical data stores them
     await db_session.flush()
-    r = await client.put(f"/api/transactions/{tx.id}", json={"quantity": -3, "unit_price": 8.367, "exchange_rate": 1.0})
+    r = await client.put(f"/api/transactions/{tx.id}", json={"quantity": -3, "unit_price": 9.413, "exchange_rate": 1.0})
     assert r.status_code == 200
     await db_session.refresh(tx)
-    assert (tx.unit_price_eur, tx.total_amount_eur) == (8.37, -25.1)
+    assert (tx.unit_price_eur, tx.total_amount_eur) == (9.41, -28.24)
 
 
 @pytest.mark.asyncio

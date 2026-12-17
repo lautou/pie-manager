@@ -25,8 +25,8 @@ describe('format follows the UI language', () => {
   it('switches to English separators, symbol position, % and month names', async () => {
     await i18n.changeLanguage('en');
     expect(formatEUR(1234.5)).toBe('€1,234.50');
-    expect(formatEUR3(0.005771)).toBe('€0.005771');
-    expect(formatInt(5716538)).toBe('5,716,538');
+    expect(formatEUR3(0.005842)).toBe('€0.005842');
+    expect(formatInt(4830216)).toBe('4,830,216');
     expect(formatNumber(1234.5678, { maximumFractionDigits: 2 })).toBe('1,234.57');
     expect(formatPct1(27.6, true)).toBe('+27.6%');
     expect(formatPct2(-8.444)).toBe('-8.44%');

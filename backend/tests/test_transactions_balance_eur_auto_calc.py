@@ -25,13 +25,13 @@ async def test_create_transaction_auto_calculates_balance_eur(client, db_session
     When balance_eur is not provided, the backend auto-calculates it from the
     most recent known balance for the same account + total_amount_eur.
 
-    Scenario: BourseDirect PEA last known balance = 507.83€ (from SU.PA dividend).
-    Adding +40€ LIQUIDITE.EURO → balance_eur = 507.83 + 40 = 547.83€.
+    Scenario: BourseDirect PEA last known balance = 418.36€ (from SU.PA dividend).
+    Adding +40€ LIQUIDITE.EURO → balance_eur = 418.36 + 40 = 458.36€.
     This populates the 'Contrevaleur solde EUR' column in the transactions list.
     """
     from app.models.product import Product
 
-    uid, aid, _ = await add_account(db_session, f"BalEur-{id(db_session)}", "PEA", eur_balance=507.83)
+    uid, aid, _ = await add_account(db_session, f"BalEur-{id(db_session)}", "PEA", eur_balance=418.36)
 
     # Previous transaction with a known balance (e.g. imported from Sheets)
     db_session.add(Product(ticker="SU.PA.BAL", name="Schneider", category="Actif", currency="EUR"))
@@ -43,8 +43,8 @@ async def test_create_transaction_auto_calculates_balance_eur(client, db_session
         "portfolio_id": uid, "account_id": aid,
         "date": _LAST_WEEK, "type": "Revenu", "ticker": "SU.PA.BAL",
         "currency": "EUR", "exchange_rate": 1.0,
-        "quantity": 27.0, "unit_price": 4.2,
-        "balance_currency": 507.83, "balance_eur": 507.83,
+        "quantity": 24.0, "unit_price": 3.9,
+        "balance_currency": 418.36, "balance_eur": 418.36,
     })
     assert r1.status_code == 201
 
@@ -58,12 +58,12 @@ async def test_create_transaction_auto_calculates_balance_eur(client, db_session
     assert r2.status_code == 201
     data = r2.json()
 
-    # total_amount_eur = 40 × 1 × 1 = 40€ → balance_eur = 507.83 + 40 = 547.83
-    assert data["balance_eur"] == pytest.approx(507.83 + 40.0, abs=0.01), (
-        f"Expected balance_eur=547.83, got {data['balance_eur']}. "
+    # total_amount_eur = 40 × 1 × 1 = 40€ → balance_eur = 418.36 + 40 = 458.36
+    assert data["balance_eur"] == pytest.approx(418.36 + 40.0, abs=0.01), (
+        f"Expected balance_eur=458.36, got {data['balance_eur']}. "
         "Auto-calculation of Contrevaleur solde EUR failed."
     )
-    assert data["balance_currency"] == pytest.approx(547.83, abs=0.01)
+    assert data["balance_currency"] == pytest.approx(458.36, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -73,10 +73,10 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
     leak balance_eur between them when computing the running balance.
 
     Scenario (real bug): Degiro used by both Portfolio 1 and Portfolio 2.
-    Portfolio 1's most recent transaction has balance_eur=35.56€.
-    Portfolio 2's own last known balance is 0.94€. Depositing 2210€ into
-    Portfolio 2's Degiro account must yield 0.94 + 2210 = 2210.94€ — NOT
-    35.56 + 2210 = 2245.56€ (Portfolio 1's balance leaking into Portfolio 2).
+    Portfolio 1's most recent transaction has balance_eur=41.27€.
+    Portfolio 2's own last known balance is 1.38€. Depositing 1850€ into
+    Portfolio 2's Degiro account must yield 1.38 + 1850 = 1851.38€ — NOT
+    41.27 + 1850 = 1891.27€ (Portfolio 1's balance leaking into Portfolio 2).
     """
     from app.models.portfolio import Portfolio
     from app.models.broker import Broker
@@ -104,19 +104,19 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
 
     # Portfolio A (Portfolio-1-like): larger, more recent balance on the shared broker
     db_session.add(TxModel(
-        portfolio_id=pid_a, account_id=aid, date=date(2026, 6, 3), type="Frais",
+        portfolio_id=pid_a, account_id=aid, date=date(2026, 6, 10), type="Frais",
         ticker="FRAIS.COURTAGE.EUR", currency="EUR", exchange_rate=1.0,
         quantity=-1, unit_price=3.0, unit_price_eur=3.0,
         total_amount=-3.0, total_amount_eur=-3.0,
-        balance_eur=35.56, balance_currency=35.56,
+        balance_eur=41.27, balance_currency=41.27,
     ))
     # Portfolio B (Portfolio-2-like): smaller, older balance on the SAME broker
     db_session.add(TxModel(
-        portfolio_id=pid_b, account_id=aid, date=date(2026, 3, 16), type="Frais",
+        portfolio_id=pid_b, account_id=aid, date=date(2026, 3, 23), type="Frais",
         ticker="FRAIS.COURTAGE.EUR", currency="EUR", exchange_rate=1.0,
         quantity=-1, unit_price=3.0, unit_price_eur=3.0,
         total_amount=-3.0, total_amount_eur=-3.0,
-        balance_eur=0.94, balance_currency=0.94,
+        balance_eur=1.38, balance_currency=1.38,
     ))
     await db_session.flush()
 
@@ -124,14 +124,14 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
         "portfolio_id": pid_b, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "LIQUIDITE.EURO",
         "currency": "EUR", "exchange_rate": 1.0,
-        "quantity": 2210.0, "unit_price": 1.0,
+        "quantity": 1850.0, "unit_price": 1.0,
     })
     assert r.status_code == 201
     data = r.json()
 
-    # Must use portfolio B's own 0.94€ baseline, not portfolio A's 35.56€
-    assert data["balance_eur"] == pytest.approx(2210.94, abs=0.01), (
-        f"Expected balance_eur=2210.94 (0.94 + 2210, scoped to portfolio B), "
+    # Must use portfolio B's own 1.38€ baseline, not portfolio A's 41.27€
+    assert data["balance_eur"] == pytest.approx(1851.38, abs=0.01), (
+        f"Expected balance_eur=1851.38 (1.38 + 1850, scoped to portfolio B), "
         f"got {data['balance_eur']} — balance_eur is leaking across portfolios "
         f"sharing the same broker."
     )
@@ -233,7 +233,7 @@ async def test_update_transaction_auto_calculates_balance_eur_when_null(client, 
     """
     from app.models.product import Product
 
-    uid, aid, _ = await add_account(db_session, f"UpdBalEur-{id(db_session)}", "PEA", eur_balance=507.83)
+    uid, aid, _ = await add_account(db_session, f"UpdBalEur-{id(db_session)}", "PEA", eur_balance=418.36)
 
     db_session.add(Product(ticker="SU.PA.UPD", name="Schneider", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
@@ -243,8 +243,8 @@ async def test_update_transaction_auto_calculates_balance_eur_when_null(client, 
     await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _LAST_WEEK, "type": "Revenu", "ticker": "SU.PA.UPD",
-        "currency": "EUR", "exchange_rate": 1.0, "quantity": 27.0, "unit_price": 4.2,
-        "balance_eur": 507.83, "balance_currency": 507.83,
+        "currency": "EUR", "exchange_rate": 1.0, "quantity": 24.0, "unit_price": 3.9,
+        "balance_eur": 418.36, "balance_currency": 418.36,
     })
 
     # Transaction created with balance_eur=null (before the auto-calc fix)
@@ -271,9 +271,9 @@ async def test_update_transaction_auto_calculates_balance_eur_when_null(client, 
     assert r_update.status_code == 200
     data = r_update.json()
 
-    # balance_eur should now be calculated: 507.83 + 40 = 547.83
-    assert data["balance_eur"] == pytest.approx(547.83, abs=0.01), (
-        f"Expected balance_eur=547.83 after edit-save, got {data['balance_eur']}"
+    # balance_eur should now be calculated: 418.36 + 40 = 458.36
+    assert data["balance_eur"] == pytest.approx(458.36, abs=0.01), (
+        f"Expected balance_eur=458.36 after edit-save, got {data['balance_eur']}"
     )
 
 
@@ -296,11 +296,11 @@ async def test_update_non_eur_transaction_auto_calculates_balance_currency(clien
 
     # Anchor: first JPY purchase with known balance_currency
     anchor = TxModel(
-        portfolio_id=uid, account_id=aid, date=date(2025, 5, 14), type="Actif",
-        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006102,
-        quantity=117333.0, unit_price=1.0, unit_price_eur=0.006102,
-        total_amount=117333.0, total_amount_eur=716.0,
-        balance_currency=5716779.0, balance_eur=34885.44,
+        portfolio_id=uid, account_id=aid, date=date(2025, 5, 21), type="Actif",
+        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.006215,
+        quantity=98400.0, unit_price=1.0, unit_price_eur=0.006215,
+        total_amount=98400.0, total_amount_eur=611.56,
+        balance_currency=4823150.0, balance_eur=29760.18,
     )
     db_session.add(anchor)
     await db_session.flush()
@@ -308,10 +308,10 @@ async def test_update_non_eur_transaction_auto_calculates_balance_currency(clien
     # Later withdrawal — balance_currency was null (created before the fix)
     withdrawal = TxModel(
         portfolio_id=uid, account_id=aid, date=date(2026, 5, 25), type="Actif",
-        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.005387,
-        quantity=-10145.0, unit_price=1.0, unit_price_eur=0.005387,
-        total_amount=-10145.0, total_amount_eur=-54.65,
-        balance_currency=None, balance_eur=34830.79,
+        ticker="JPYEUR=X", currency="JPY", exchange_rate=0.005463,
+        quantity=-8760.0, unit_price=1.0, unit_price_eur=0.005463,
+        total_amount=-8760.0, total_amount_eur=-47.86,
+        balance_currency=None, balance_eur=29712.32,
     )
     db_session.add(withdrawal)
     await db_session.flush()
@@ -321,10 +321,10 @@ async def test_update_non_eur_transaction_auto_calculates_balance_currency(clien
     r = await client.put(f"/api/transactions/{tx_id}", json={
         "portfolio_id": uid, "account_id": aid,
         "date": "2026-05-25", "type": "Actif", "ticker": "JPYEUR=X",
-        "currency": "JPY", "exchange_rate": 0.005387,
-        "quantity": -10145.0, "unit_price": 1.0,
+        "currency": "JPY", "exchange_rate": 0.005463,
+        "quantity": -8760.0, "unit_price": 1.0,
     })
     assert r.status_code == 200
 
-    # balance_currency = 5716779 + (-10145) = 5706634 JPY
-    assert r.json()["balance_currency"] == pytest.approx(5706634.0, abs=0.01)
+    # balance_currency = 4823150 + (-8760) = 4814390 JPY
+    assert r.json()["balance_currency"] == pytest.approx(4814390.0, abs=0.01)

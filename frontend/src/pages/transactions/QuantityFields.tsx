@@ -49,7 +49,6 @@ export function QuantityField({ form, setField, direction, setDirection, isCashD
       style={{ marginBottom: '1rem' }}
     >
       {
-        /* v8 ignore next 28 -- @preserve */
         form.type === 'Actif' && isCashDirectDeposit ? (
         <>
           <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>

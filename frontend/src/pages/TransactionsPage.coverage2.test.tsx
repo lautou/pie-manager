@@ -146,8 +146,8 @@ describe('TransactionsPage — coverage2: defaultExecRow date fallback', () => {
   // The || right branch fires when f.date is ''. This happens when the form is
   // in its initial emptyForm() state and fractional_order is toggled on.
   // emptyForm() sets date = localDateStr() so it won't be empty in normal use.
-  // The || fallback is a pure null-safety guard — mark as ignored.
-  // (No test needed; handled via v8 ignore in source.)
+  // The || fallback is tested directly in utils/transactionFormRules.test.ts
+  // ("falls back to today when the order has no date").
   it('renders the transactions page as a smoke test for the unreachable date-fallback guard', () => {
     mockUseTransactions.mockReturnValue(queryResult([]));
     mockUseAccounts.mockReturnValue({ data: [mockAccount] });

@@ -328,7 +328,6 @@ export default function HoldingsPage() {
 
         const poolTotal = group.holdings.reduce((sum, h) => sum + h.value_eur, 0);
         // Translate the unassigned sentinel key to a UI label
-        /* v8 ignore next -- @preserve */
         const displayName = group.poolName === UNASSIGNED_POOL_KEY
           ? t('holdings.unassigned')
           : group.poolName;

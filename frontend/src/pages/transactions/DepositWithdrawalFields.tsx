@@ -93,7 +93,6 @@ export function DepositAmountField({
         <div style={{ fontSize: '0.78rem', color: '#0066CC', marginTop: '0.25rem' }}>
           {monthWithdrawals.filter(tx => tx.quantity < 0).length === 0
             ? t('transactions.firstWithdrawalFree')
-            /* v8 ignore next -- @preserve */
             : t('transactions.subsequentWithdrawal')
           }
         </div>

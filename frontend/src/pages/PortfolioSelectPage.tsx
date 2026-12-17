@@ -72,7 +72,6 @@ export default function PortfolioSelectPage() {
   };
 
   const handleDelete = async () => {
-    /* v8 ignore next -- @preserve */
     if (!deleteTarget || deleteConfirmName !== deleteTarget.name) return;
     await deletePortfolio.mutateAsync(deleteTarget.id);
     setDeleteTarget(null);
@@ -221,7 +220,6 @@ export default function PortfolioSelectPage() {
       >
         <TextInput value={renameTarget?.name ?? ''}
           onChange={(_e, v) => setRenameTarget(
-            /* v8 ignore next -- @preserve */
             t => t ? { ...t, name: v } : t,
           )}
           onKeyDown={(e) => e.key === 'Enter' && handleRename()} />

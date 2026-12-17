@@ -141,7 +141,6 @@ function AccountDetailCard({
                   case ACC_COL.totalEur: return a.value_eur - b.value_eur;
                   case ACC_COL.pvEur:    return pvA - pvB;
                   case ACC_COL.pvPct:    return pctA - pctB;
-                  /* v8 ignore next -- @preserve */
                   default: return 0;
                 }
               }, accSortCol, accSortDir).map((pos, idx) => {
@@ -239,7 +238,6 @@ export default function AccountsSummaryPage() {
         const pB = grandTotal > 0 ? b.total_eur / grandTotal : 0;
         return pA - pB;
       }
-      /* v8 ignore next -- @preserve */
       default: return 0; // TypeScript exhaustive switch — unreachable
     }
   };

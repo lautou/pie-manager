@@ -84,9 +84,8 @@ export function useTransactionForm(
 
   // Reset form whenever modal opens or editingTx changes
   useEffect(() => {
-    // TransactionsPage only mounts the modal while it is open, so isOpen is always true here.
-    /* v8 ignore next -- @preserve */
-    if (!isOpen) return;
+    // TransactionsPage only mounts the modal while it is open, so isOpen is always true here
+    // and needs no guard.
     setError(null);
     if (editingTx) {
       const product = products.find((p) => p.ticker === editingTx.ticker);

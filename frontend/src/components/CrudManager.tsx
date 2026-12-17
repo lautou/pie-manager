@@ -101,12 +101,10 @@ export default function CrudManager<T extends { code: string; label: string }>({
         for (const field of fields) (body as any)[field.key] = buildValue(field);
         await onCreate(body);
       } else {
-        /* v8 ignore next -- @preserve */
-        if (editingItem) {
-          const body = {} as Omit<T, 'code'>;
-          for (const field of fields) (body as any)[field.key] = buildValue(field);
-          await onUpdate(editingItem.code, body);
-        }
+        // Edit mode: openEdit always sets editingItem together with modalMode.
+        const body = {} as Omit<T, 'code'>;
+        for (const field of fields) (body as any)[field.key] = buildValue(field);
+        await onUpdate(editingItem!.code, body);
       }
       closeModal(); onMutated();
     } catch (e) {
@@ -117,15 +115,15 @@ export default function CrudManager<T extends { code: string; label: string }>({
   const handleDelete = (item: T) => { setDeleteError(null); setDeleteTarget(item); };
 
   const handleConfirmDelete = async () => {
-    /* v8 ignore next -- @preserve */
-    if (!deleteTarget) return;
+    // The confirm modal is only open (and its button only clickable) while deleteTarget is set.
+    const target = deleteTarget!;
     setIsDeleting(true);
     try {
-      await onDelete(deleteTarget.code);
+      await onDelete(target.code);
       onMutated();
       setDeleteTarget(null);
     } catch (e) {
-      setDeleteError({ code: deleteTarget.code, message: extractApiErrorMessage(e, t('error.deleteError')) });
+      setDeleteError({ code: target.code, message: extractApiErrorMessage(e, t('error.deleteError')) });
     } finally { setIsDeleting(false); }
   };
 

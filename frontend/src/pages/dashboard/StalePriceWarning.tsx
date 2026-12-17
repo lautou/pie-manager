@@ -47,7 +47,6 @@ export default function StalePriceWarning({ manuelProducts }: { manuelProducts: 
   // filter() always returns a new array ref even when unchanged, causing
   // ManuelProductStalenessCheck's useEffect to re-fire on every render.
   const handleStale = useCallback((name: string) => {
-    /* v8 ignore next -- @preserve */
     setStaleNames((prev) => prev.includes(name) ? prev : [...prev, name]);
   }, []);
 

@@ -524,6 +524,23 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
     putSpy.mockRestore();
   }, 10000);
 
+  it('in Change FX tab: saving with every FX field cleared sends null/0/null', async () => {
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByText('Commission'));
+    await user.click(screen.getByText('Change FX'));
+    const fxPanel = screen.getByText(/Laisser vide pour désactiver/i).parentElement as HTMLElement;
+    for (const inp of within(fxPanel).getAllByRole('spinbutton')) await user.clear(inp);
+    const saveBtns = screen.getAllByText('Enregistrer');
+    await user.click(saveBtns[1]); // index 0 = TTF card's save button, index 1 = Commission panel's
+    expect(putSpy).toHaveBeenCalledWith(
+      `/api/brokers/${MOCK_BROKER.id}/fx-commission`,
+      { monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null },
+    );
+    putSpy.mockRestore();
+  }, 10000);
+
   it('in Change FX tab: typing in each FX input calls its onChange handler', async () => {
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
@@ -661,6 +678,21 @@ describe('GlobalConfigPage — CommissionManager edit panel', () => {
       await user.click(nameTh as HTMLElement);
       expect(screen.getByText(/Gérer les brokers/i)).toBeInTheDocument();
     }
+  }, 10000);
+
+  it('the broker table is sorted by name, and clicking its header reverses the order', async () => {
+    mockUseAllAccounts.mockReturnValue(queryResult([
+      { ...MOCK_BROKER, id: 1, name: 'Beta' },
+      { ...MOCK_BROKER, id: 2, name: 'Alpha' },
+    ]));
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    const nameTh = screen.getByRole('columnheader', { name: /^Broker/ });
+    const table = nameTh.closest('table') as HTMLElement;
+    const names = () => within(table).getAllByText(/^(Alpha|Beta)$/).map(el => el.textContent);
+    expect(names()).toEqual(['Alpha', 'Beta']);
+    await user.click(nameTh);
+    expect(names()).toEqual(['Beta', 'Alpha']);
   }, 10000);
 });
 

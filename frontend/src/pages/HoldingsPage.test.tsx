@@ -67,11 +67,16 @@ vi.mock('../hooks/useSyncStatus', () => ({
 vi.mock('./holdings.utils', () => ({
   UNASSIGNED_POOL_KEY: '__unassigned__',
   groupAndSort: (positions: any[], pools: any[]) => {
-    return pools.map((pool: any) => ({
+    const groups = pools.map((pool: any) => ({
       pool,
       poolName: pool.name,
       holdings: positions.filter((p: any) => p.pool_name === pool.name),
     }));
+    // Like the real helper, holdings with no pool land in a trailing unassigned group.
+    const unassigned = positions.filter((p: any) => p.pool_name == null);
+    return unassigned.length > 0
+      ? [...groups, { pool: null, poolName: '__unassigned__', holdings: unassigned }]
+      : groups;
   },
 }));
 
@@ -220,6 +225,7 @@ describe('HoldingsPage', () => {
     render(<HoldingsPage />);
     // Page should still render
     expect(screen.getByText('Positions actuelles')).toBeInTheDocument();
+    expect(screen.getByText('Non assigné')).toBeInTheDocument();
   });
 
   it('Manuel category: shows "—" for Quantité and Dernier prix, date under Total EUR', () => {

@@ -33,12 +33,18 @@ Former hex value → interface token (`ui.*`, or the `var(--pf-t--global--*)` na
 | `#f5f5f5`, `#fafafa`, `#f9f9f9`, `#f0f0f0`, `#eee` background | `ui.background.secondary` |
 | `#d4d4d4`, `#d2d2d2`, `#ccc`, `#ddd`, `#bbb`, `#e0e0e0` border | `ui.border.default` |
 | `#e8e8e8`, `#f0f0f0`, `#eee` border (very light separators) | `ui.border.subtle` |
+| `#aaa`, `#999` as a border that must stay visible (dashed "editable" underline) | `ui.border.strong` (`border--color--200`) |
 | `#FAEAE8` background (danger tint) | `ui.background.danger` |
 | `#e8f0fe`, `#E3F2FD`, `#f0f8ff`, `#E8F4FD`, `#E7F3FF`, `#F0F7FF`, `#F0F4FF`, `#B3D4FF` background (selected / info tint) | `ui.background.info` |
 | `#FFF3E0`, `#FFF7E6`, `#FFF3CD`, `#FFFDE7` background (warning tint) | `ui.background.warning` |
 | `#E6F4EA`, `#D4EDDA` background (success tint) | `ui.background.success` |
 | `#1b1d21` background (dark masthead, sidebar, switcher), with white text | `ui.background.inverse` + `ui.text.onBrand` |
 | `#34A853`, `#E65100`, `#D93025`, `#C9190B` as a solid fill (indicator bar, status dot) | `ui.status.success` / `.warning` / `.danger` (`color--status--*--default`) |
+
+The four tints (`ui.background.danger/info/warning/success`) come from PatternFly's base palette
+(`--pf-t--color--{red,blue,orange,green}--10`), since PatternFly 6 has no semantic token that
+light: its `color--nonstatus--*--100` step is visibly more saturated than the former tints. In
+CSS, write the same `var(--pf-t--color--blue--10)` names.
 
 A hex value not in this table: pick the token with the same role, and list it in your report.
 

@@ -119,7 +119,7 @@ tr > td.pt-cell-ticker {
 }
 
 .pt-subtotal-row {
-  background-color: var(--pf-t--global--color--nonstatus--blue--100);
+  background-color: var(--pf-t--color--blue--10);
   font-weight: bold;
 }
 
@@ -145,12 +145,12 @@ div.pt-rb-card {
 }
 
 .pt-rb-mode-desc--contribution {
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   border-left: 4px solid var(--pf-t--global--border--color--brand--default);
 }
 
 .pt-rb-mode-desc--selling {
-  background: var(--pf-t--global--color--nonstatus--orange--100);
+  background: var(--pf-t--color--orange--10);
   border-left: 4px solid var(--pf-t--global--border--color--status--warning--default);
 }
 
@@ -214,7 +214,7 @@ div.pt-rb-card {
 
 .pt-rb-preset--selected {
   border: 2px solid var(--pf-t--global--border--color--brand--default);
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   color: var(--pf-t--global--text--color--link--default);
   font-weight: bold;
 }
@@ -264,12 +264,12 @@ div.pt-rb-card {
 }
 
 .pt-rb-banner--ok {
-  background: var(--pf-t--global--color--nonstatus--green--100);
+  background: var(--pf-t--color--green--10);
   border: 1px solid var(--pf-t--global--border--color--status--success--default);
 }
 
 .pt-rb-banner--warning {
-  background: var(--pf-t--global--color--nonstatus--orange--100);
+  background: var(--pf-t--color--orange--10);
   border: 1px solid var(--pf-t--global--border--color--status--warning--default);
 }
 
@@ -311,12 +311,12 @@ div.pt-rb-card {
 }
 
 .pt-rb-strategy--offensive {
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   color: var(--pf-t--global--text--color--link--default);
 }
 
 .pt-rb-strategy--defensive {
-  background: var(--pf-t--global--color--nonstatus--green--100);
+  background: var(--pf-t--color--green--10);
   color: var(--pf-t--global--text--color--status--success--default);
 }
 

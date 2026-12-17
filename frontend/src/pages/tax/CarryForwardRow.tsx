@@ -120,7 +120,7 @@ export default function CarryForwardRow({
             data-testid="amount-display"
             onClick={expired ? undefined : startEdit}
             title={expired ? undefined : t('taxation.clickToEdit')}
-            style={{ cursor: expired ? 'default' : 'pointer', borderBottom: expired ? undefined : `1px dashed ${ui.border.default}` }}
+            style={{ cursor: expired ? 'default' : 'pointer', borderBottom: expired ? undefined : `1px dashed ${ui.border.strong}` }}
           >
             {displayAmount}
           </span>

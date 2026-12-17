@@ -5,6 +5,8 @@
 // See .claude/rules/ui-colors.md for which token replaces which former hex value.
 
 const token = (name: string) => `var(--pf-t--global--${name})`;
+// PatternFly 6 has no semantic token for a very light tint, so those come from its base palette.
+const paletteToken = (name: string) => `var(--pf-t--color--${name})`;
 
 export const ui = {
   text: {
@@ -20,16 +22,18 @@ export const ui = {
   background: {
     primary: token('background--color--primary--default'),
     secondary: token('background--color--secondary--default'),
-    danger: token('color--nonstatus--red--100'),
-    info: token('color--nonstatus--blue--100'),
-    warning: token('color--nonstatus--orange--100'),
-    success: token('color--nonstatus--green--100'),
+    danger: paletteToken('red--10'),
+    info: paletteToken('blue--10'),
+    warning: paletteToken('orange--10'),
+    success: paletteToken('green--10'),
     // Dark app chrome (masthead, sidebar, switcher), paired with text.onBrand.
     inverse: token('background--color--inverse--default'),
   },
   border: {
     default: token('border--color--default'),
     subtle: token('border--color--subtle'),
+    // A visible mid-grey line (e.g. a dashed 'editable' underline), close to the former #aaa.
+    strong: token('border--color--200'),
     brand: token('border--color--brand--default'),
     danger: token('border--color--status--danger--default'),
     success: token('border--color--status--success--default'),

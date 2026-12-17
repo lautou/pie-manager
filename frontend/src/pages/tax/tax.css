@@ -60,7 +60,7 @@
 }
 
 .tax-badge--expiring {
-  background: var(--pf-t--global--color--nonstatus--orange--100);
+  background: var(--pf-t--color--orange--10);
   color: var(--pf-t--global--text--color--regular);
 }
 
@@ -106,7 +106,7 @@
 .tax-simulation {
   margin-top: 1.5rem;
   padding: 1rem;
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   border-radius: 6px;
   border: 1px solid var(--pf-t--global--border--color--default);
 }
@@ -150,12 +150,12 @@
 }
 
 .tax-alert--taxable {
-  background: var(--pf-t--global--color--nonstatus--orange--100);
+  background: var(--pf-t--color--orange--10);
   color: var(--pf-t--global--text--color--status--warning--default);
 }
 
 .tax-alert--loss-stock {
-  background: var(--pf-t--global--color--nonstatus--green--100);
+  background: var(--pf-t--color--green--10);
   color: var(--pf-t--global--text--color--status--success--default);
 }
 

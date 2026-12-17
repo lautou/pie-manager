@@ -34,7 +34,7 @@
   left: 0;
   right: 0;
   z-index: 9999;
-  background-color: var(--pf-t--global--color--nonstatus--blue--100);
+  background-color: var(--pf-t--color--blue--10);
   border-bottom: 2px solid var(--pf-t--global--color--nonstatus--blue--300);
   padding: 4px 16px;
   display: flex;

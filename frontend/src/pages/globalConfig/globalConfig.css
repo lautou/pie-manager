@@ -261,7 +261,7 @@
   font-size: 0.75rem;
 }
 .gc-tier-add {
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   border: 1px solid var(--pf-t--global--border--color--brand--default);
   color: var(--pf-t--global--text--color--link--default);
   border-radius: 4px;
@@ -319,8 +319,8 @@
   border-bottom: 1px solid var(--pf-t--global--border--color--subtle);
   user-select: none;
 }
-.gc-tickers-item-allowed { background: var(--pf-t--global--color--nonstatus--blue--100); }
-.gc-tickers-item-unknown { background: var(--pf-t--global--color--nonstatus--red--100); }
+.gc-tickers-item-allowed { background: var(--pf-t--color--blue--10); }
+.gc-tickers-item-unknown { background: var(--pf-t--color--red--10); }
 .gc-tickers-item-name {
   color: var(--pf-t--global--text--color--subtle);
   font-family: sans-serif;
@@ -350,7 +350,7 @@
 .gc-icon-btn-delete,
 .gc-broker-btn-delete,
 .gc-tier-remove {
-  background: var(--pf-t--global--color--nonstatus--red--100);
+  background: var(--pf-t--color--red--10);
   border: 1px solid var(--pf-t--global--border--color--status--danger--default);
   color: var(--pf-t--global--text--color--status--danger--default);
 }

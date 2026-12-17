@@ -92,7 +92,7 @@
   margin-top: 0.25rem;
 }
 .tx-fractional-banner {
-  background: var(--pf-t--global--color--nonstatus--orange--100);
+  background: var(--pf-t--color--orange--10);
   border: 1px solid var(--pf-t--global--border--color--status--warning--default);
   border-radius: 6px;
   padding: 0.5rem 0.75rem;
@@ -213,7 +213,7 @@
   font-style: italic;
 }
 .tx-exec-remove {
-  background: var(--pf-t--global--color--nonstatus--red--100);
+  background: var(--pf-t--color--red--10);
   border: 1px solid var(--pf-t--global--border--color--status--danger--default);
   color: var(--pf-t--global--text--color--status--danger--default);
   border-radius: 4px;
@@ -223,7 +223,7 @@
 }
 .tx-exec-add {
   margin-top: 0.25rem;
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   border: 1px solid var(--pf-t--global--border--color--brand--default);
   color: var(--pf-t--global--text--color--link--default);
   border-radius: 4px;

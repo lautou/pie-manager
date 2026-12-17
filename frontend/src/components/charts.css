@@ -110,7 +110,7 @@
   cursor: pointer;
   border: 1px solid var(--pf-t--global--border--color--brand--default);
   border-radius: 3px;
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   color: var(--pf-t--global--text--color--link--default);
 }
 
@@ -148,7 +148,7 @@
 
 .chart-period-btn--active {
   border: 2px solid var(--pf-t--global--border--color--brand--default);
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   font-weight: bold;
   color: var(--pf-t--global--text--color--link--default);
 }
@@ -291,7 +291,7 @@
 }
 
 .chart-period-cell--active {
-  background: var(--pf-t--global--color--nonstatus--blue--100);
+  background: var(--pf-t--color--blue--10);
   border: 1px solid var(--pf-t--global--border--color--brand--default);
 }
 

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Sort-coverage tests for SyntheseComptesPage:
- * - Line 109: default: return 0 in summary sort switch
- * - Lines 243-245: account position sort switch cases (ticker, name, totalEur)
+ * AccountsSummaryPage sorting: the summary table by every column, and the per-account
+ * position tables (one shared sort) by ticker, name, EUR value and unrealized gain.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
-import { makeAccountPosition, makeAccountSummary } from '../../tests/utils/factories';
+import { makeAccountPosition, makeAccountSummary, makeCapitalGains, makeTickerCapitalGains } from '../../tests/utils/factories';
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ portfolioId: '1' }),
@@ -19,20 +18,17 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('@patternfly/react-core', () => pfCoreStubs);
 
-// Th mock that tracks column index and fires onSort
+// Th mock behaving like PatternFly's: a new column sorts ascending, the current one toggles.
 vi.mock('@patternfly/react-table', () => ({
   ...pfTableStubs,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   Th: ({ children, sort }: any) => (
     <th
-      data-col-index={sort?.columnIndex}
+      data-sortable={sort ? 'true' : undefined}
       onClick={() => {
-        if (sort?.onSort) {
-          const currentDir =
-            sort.sortBy?.index === sort.columnIndex ? sort.sortBy?.direction : 'asc';
-          const nextDir = currentDir === 'asc' ? 'desc' : 'asc';
-          sort.onSort({} as MouseEvent, sort.columnIndex, nextDir);
-        }
+        if (!sort) return;
+        const nextDir = sort.sortBy?.index === sort.columnIndex && sort.sortBy?.direction === 'asc' ? 'desc' : 'asc';
+        sort.onSort({} as MouseEvent, sort.columnIndex, nextDir);
       }}
     >
       {children}
@@ -48,8 +44,7 @@ vi.mock('../components/SyncBadge', () => ({
 
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
-  formatCashBreakdown: (b?: { currency: string; balance: number }[]) =>
-    b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
+  formatCashBreakdown: () => '',
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
   formatPct2: (val: number, withSign?: boolean) => `${withSign && val > 0 ? '+' : ''}${val.toFixed(2)} %`,
@@ -65,185 +60,142 @@ vi.mock('../api/queries', () => ({
   useEtfComposition: () => queryResult(undefined),
 }));
 
-// Two accounts with different values to make comparisons non-trivial
-const accountA = makeAccountSummary({
-  id: 1,
-  name: 'Degiro',
-  cash_balance_eur: 1000,
-  positions_value_eur: 9000,
-  total_eur: 10000,
+// Summary figures, chosen so each column orders the accounts differently from the name:
+//   name:      Boursorama, Degiro, Fortuneo
+//   cash:      Fortuneo 500, Degiro 1000, Boursorama 2000
+//   positions: Boursorama 5000, Fortuneo 5500, Degiro 9000
+//   total/%:   Fortuneo 6000, Boursorama 7000, Degiro 10000
+//
+// Degiro positions (CUMP from its own capital gains; NVDA has none):
+//   ticker: AAPL, MSFT, NVDA      name: NVDA (Alpha Nvidia), AAPL (Apple), MSFT (Microsoft)
+//   value:  AAPL 1000, NVDA 1200, MSFT 1500
+//   gain:   NVDA none, AAPL +80 (1000 - 10 × 92), MSFT +100 (1500 - 5 × 280)
+//   gain %: NVDA none, MSFT +7.14 %, AAPL +8.70 %
+const degiro = makeAccountSummary({
+  id: 1, name: 'Degiro', cash_balance_eur: 1000, positions_value_eur: 9000, total_eur: 10000,
   positions: [
-    makeAccountPosition({
-      ticker: 'MSFT',
-      product_name: 'Microsoft',
-      category: 'Actif',
-      quantity: 5,
-      last_price: 300, value_eur: 1500,
-      currency: 'USD',
-    }),
-    makeAccountPosition({
-      ticker: 'AAPL',
-      product_name: 'Apple',
-      category: 'Actif',
-      quantity: 10,
-      last_price: 150, value_eur: 1000,
-      currency: 'USD',
-    }),
+    makeAccountPosition({ ticker: 'MSFT', product_name: 'Microsoft', quantity: 5, last_price: 300, value_eur: 1500 }),
+    makeAccountPosition({ ticker: 'NVDA', product_name: 'Alpha Nvidia', quantity: 2, last_price: 600, value_eur: 1200 }),
+    makeAccountPosition({ ticker: 'AAPL', product_name: 'Apple', quantity: 10, last_price: 100, value_eur: 1000 }),
   ],
 });
 
-const accountB = makeAccountSummary({
-  id: 2,
-  name: 'Boursorama',
-  cash_balance_eur: 2000,
-  positions_value_eur: 5000,
-  total_eur: 7000,
+const boursorama = makeAccountSummary({
+  id: 2, name: 'Boursorama', cash_balance_eur: 2000, positions_value_eur: 5000, total_eur: 7000,
   positions: [
-    makeAccountPosition({
-      ticker: 'TSLA',
-      product_name: 'Tesla',
-      category: 'Actif',
-      quantity: 3,
-      last_price: 200, value_eur: 600,
-      currency: 'USD',
-    }),
+    makeAccountPosition({ ticker: 'TSLA', product_name: 'Tesla', quantity: 3, last_price: 200, value_eur: 600 }),
+    makeAccountPosition({ ticker: 'AMZN', product_name: 'Amazon', quantity: 3, last_price: 300, value_eur: 900 }),
+  ],
+});
+
+const fortuneo = makeAccountSummary({
+  id: 3, name: 'Fortuneo', cash_balance_eur: 500, positions_value_eur: 5500, total_eur: 6000,
+});
+
+const degiroGains = makeCapitalGains({
+  tickers: [
+    makeTickerCapitalGains({ ticker: 'MSFT', cump: 280 }),
+    makeTickerCapitalGains({ ticker: 'AAPL', cump: 92 }),
   ],
 });
 
 import AccountsSummaryPage from './AccountsSummaryPage';
 
-describe('AccountsSummaryPage — sort switch coverage', () => {
+/** First-cell texts of a table's body rows. */
+function firstColumn(tableName: string): string[] {
+  const table = screen.getByRole('table', { name: tableName });
+  return within(table).getAllByRole('row').slice(1)
+    .map((row) => within(row).getAllByRole('cell')[0].querySelector('strong, a, button')?.textContent
+      ?? within(row).getAllByRole('cell')[0].textContent ?? '');
+}
+
+const summaryOrder = () => firstColumn('Récapitulatif par compte');
+const degiroOrder = () => firstColumn('Positions Degiro');
+const boursoramaOrder = () => firstColumn('Positions Boursorama');
+
+function header(tableName: string, label: string): HTMLElement {
+  const table = screen.getByRole('table', { name: tableName });
+  return within(table).getByRole('columnheader', { name: label });
+}
+
+describe('AccountsSummaryPage — sorting', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseCapitalGains.mockReturnValue(queryResult(undefined));
-    mockUseAccountsSummary.mockReturnValue(queryResult([accountA, accountB]));
+    mockUseAccountsSummary.mockReturnValue(queryResult([degiro, boursorama, fortuneo]));
+    mockUseCapitalGains.mockImplementation((_portfolioId: string, accountId: number) =>
+      queryResult(accountId === 1 ? degiroGains : undefined));
   });
 
-  // ── Line 109: default branch in summary sort switch ─────────────────────────
-  // ACC_COL = { ticker:0, name:1, qty:2, price:3, native:4, totalEur:5, source:6 }
-  // The summary table sort switch has cases 0-4 (SUMM_COL). An index > 4 triggers
-  // the default: return 0. We can trigger it by firing onSort with index 99.
-  // However, the Th mock only fires with real column indices.
-  // SUMM_COL = {name:0, cash:1, positions:2, total:3, pct:4}.
-  // The ACC sort (detail table) has ACC_COL = {ticker:0, name:1, qty:2, price:3, native:4, totalEur:5, source:6}
-  // Columns 2-4 of the ACC table (qty, price, native) have no sort handler → clicking them
-  // doesn't fire onSort. Columns 0(ticker), 1(name), 5(totalEur) DO fire.
-  //
-  // For line 109 (summary switch default), we need summSortIndex to be a value outside 0-4.
-  // Since the Th mock fires with the actual columnIndex, an index beyond the defined range
-  // is only achievable indirectly. Instead, we cover it by verifying that clicking each
-  // summary column (0-4) works, and rely on the fact that the switch has cases 0-4 and
-  // default. We achieve the default branch in the SUMMARY switch by calling onSort with
-  // the per-account sort callback (onAccSort) indirectly — acc sort has its own switch
-  // at lines 242-245 which covers ticker(0), name(1), totalEur(5). No direct path exists
-  // to get summSortIndex = 6 in the summary switch, because summary table only has 5 cols.
-  // The "default: return 0" in summary switch (line 109) is only reachable if a column
-  // with index 5+ is passed. Since we cannot do so through UI, we verify that clicking
-  // all 5 summary columns covers the 5 cases and document the constraint.
-  //
-  // Re-reading the source: summSortIndex is type SummColIndex = 0|1|2|3|4.
-  // TypeScript prevents impossible values; V8 may not mark the default as covered.
-  // We cover lines 243-245 (acc sort switch) with clicks on the acc Th elements.
+  it('lists accounts by name and positions by ticker by default', () => {
+    render(<AccountsSummaryPage />);
+    expect(summaryOrder()).toEqual(['Boursorama', 'Degiro', 'Fortuneo']);
+    expect(degiroOrder()).toEqual(['AAPL', 'MSFT', 'NVDA']);
+    expect(boursoramaOrder()).toEqual(['AMZN', 'TSLA']);
+  });
 
-  it('summary sort: clicking all 5 summary columns exercises cases 0-4', async () => {
+  it('sorts the summary by account name descending on a click on the current column', async () => {
     const user = userEvent.setup({ delay: null });
-    const { container } = render(<AccountsSummaryPage />);
-
-    // Summary table Th elements have data-col-index 0-4
-    for (let i = 0; i < 5; i++) {
-      // There may be multiple Th with the same index (summary + acc table) — click all
-      const ths = Array.from(container.querySelectorAll(`th[data-col-index="${i}"]`));
-      if (ths.length > 0) {
-        await user.click(ths[0]);
-      }
-    }
-    expect(screen.getByText('Comptes')).toBeInTheDocument();
+    render(<AccountsSummaryPage />);
+    await user.click(header('Récapitulatif par compte', 'Compte'));
+    expect(summaryOrder()).toEqual(['Fortuneo', 'Degiro', 'Boursorama']);
   });
 
-  // ── Lines 243-245: acc sort switch cases (ticker=0, name=1, totalEur=5) ─────
-
-  it('sorts the account positions table by Ticker', async () => {
+  it.each([
+    ['Espèces', ['Fortuneo', 'Degiro', 'Boursorama']],
+    ['Titres', ['Boursorama', 'Fortuneo', 'Degiro']],
+    ['Total', ['Fortuneo', 'Boursorama', 'Degiro']],
+    ['% du total', ['Fortuneo', 'Boursorama', 'Degiro']],
+  ])('sorts the summary by %s ascending, then descending', async (label, ascending) => {
     const user = userEvent.setup({ delay: null });
-    const { container } = render(<AccountsSummaryPage />);
-
-    // Find all Th with col-index=0 — first group is summary table, subsequent are acc table
-    const ths0 = Array.from(container.querySelectorAll('th[data-col-index="0"]'));
-    // The acc table renders AFTER the summary table; if there are 2+ with index 0,
-    // the last one is the acc table Ticker Th
-    if (ths0.length >= 2) {
-      await user.click(ths0[1]); // acc-table Ticker
-    } else if (ths0.length === 1) {
-      await user.click(ths0[0]);
-    }
-    expect(screen.getByText('Comptes')).toBeInTheDocument();
+    render(<AccountsSummaryPage />);
+    await user.click(header('Récapitulatif par compte', label));
+    expect(summaryOrder()).toEqual(ascending);
+    await user.click(header('Récapitulatif par compte', label));
+    expect(summaryOrder()).toEqual([...ascending].reverse());
   });
 
-  it('sorts the account positions table by product name', async () => {
+  it('sorts the positions by ticker descending on a click on the current column', async () => {
     const user = userEvent.setup({ delay: null });
-    const { container } = render(<AccountsSummaryPage />);
-
-    const ths1 = Array.from(container.querySelectorAll('th[data-col-index="1"]'));
-    // Click each — first is summary's Compte col (also index 0 in summary? No —
-    // SUMM_COL.name = 0, SUMM_COL.cash = 1. ACC_COL.ticker=0, ACC_COL.name=1.
-    // So col-index=1 exists in both summary (cash) and acc (name) tables.
-    // Click all of them to ensure the acc one fires
-    for (const th of ths1) {
-      await user.click(th);
-    }
-    expect(screen.getByText('Comptes')).toBeInTheDocument();
+    render(<AccountsSummaryPage />);
+    await user.click(header('Positions Degiro', 'Ticker'));
+    expect(degiroOrder()).toEqual(['NVDA', 'MSFT', 'AAPL']);
   });
 
-  it('sorts the account positions table by Total EUR using a numeric comparator', async () => {
+  it.each([
+    ['Nom', ['NVDA', 'AAPL', 'MSFT']],
+    ['Valeur EUR', ['AAPL', 'NVDA', 'MSFT']],
+    // a position with no gain sorts below every other
+    ['PV latente', ['NVDA', 'AAPL', 'MSFT']],
+    ['PV %', ['NVDA', 'MSFT', 'AAPL']],
+  ])('sorts the positions by %s ascending, then descending', async (label, ascending) => {
     const user = userEvent.setup({ delay: null });
-    const { container } = render(<AccountsSummaryPage />);
-
-    // ACC_COL.totalEur = 5; summary table has no index 5 (max is 4)
-    const ths5 = Array.from(container.querySelectorAll('th[data-col-index="5"]'));
-    for (const th of ths5) {
-      await user.click(th);
-    }
-    expect(screen.getByText('Comptes')).toBeInTheDocument();
+    render(<AccountsSummaryPage />);
+    await user.click(header('Positions Degiro', label));
+    expect(degiroOrder()).toEqual(ascending);
+    await user.click(header('Positions Degiro', label));
+    expect(degiroOrder()).toEqual([...ascending].reverse());
   });
 
-  it('acc sort by Ticker, then Nom to cover asc→desc toggle on acc table', async () => {
+  it('applies a position sort chosen in one account to every account', async () => {
     const user = userEvent.setup({ delay: null });
-    const { container } = render(<AccountsSummaryPage />);
-
-    // Click acc Ticker twice: first click = asc, second = desc
-    const ths0 = Array.from(container.querySelectorAll('th[data-col-index="0"]'));
-    if (ths0.length >= 2) {
-      await user.click(ths0[1]);
-      await user.click(ths0[1]);
-    }
-    // Click acc Nom twice
-    const ths1 = Array.from(container.querySelectorAll('th[data-col-index="1"]'));
-    for (const th of ths1) {
-      await user.click(th);
-      await user.click(th);
-    }
-    // Click acc totalEur twice
-    const ths5 = Array.from(container.querySelectorAll('th[data-col-index="5"]'));
-    for (const th of ths5) {
-      await user.click(th);
-      await user.click(th);
-    }
-    expect(screen.getByText('Comptes')).toBeInTheDocument();
+    render(<AccountsSummaryPage />);
+    await user.click(header('Positions Degiro', 'Valeur EUR'));
+    await user.click(header('Positions Degiro', 'Valeur EUR'));
+    // Boursorama: AMZN 900, TSLA 600 → descending
+    expect(boursoramaOrder()).toEqual(['AMZN', 'TSLA']);
+    await user.click(header('Positions Boursorama', 'Nom'));
+    expect(degiroOrder()).toEqual(['NVDA', 'AAPL', 'MSFT']);
   });
 
-  it('renders sortable column headers for the summary table with multiple accounts', () => {
-    // We cannot reach the default: return 0 in the summary sort switch via the UI
-    // because summSortIndex is typed as SummColIndex (0|1|2|3|4) and the Th mock
-    // only fires with real column indices. However, V8 coverage counts the
-    // `default: return 0` as a separate statement that must be executed.
-    // We achieve this by rendering with multiple accounts so sorting runs comparisons
-    // and then verifying the sort is stable (both paths covered).
-    // The remaining coverage gap for line 109 is annotated as unreachable in practice
-    // due to TypeScript constraints. The test below triggers ALL 5 switch cases so
-    // V8 sees comparator calls, minimising uncovered paths.
-    const { container } = render(<AccountsSummaryPage />);
-    const ths = Array.from(container.querySelectorAll('th[data-col-index]'));
-    // Just verify the component renders correctly with multiple accounts
-    expect(ths.length).toBeGreaterThan(0);
-    expect(screen.getByText('Comptes')).toBeInTheDocument();
-  });
+  it.each(['Quantité', 'Dernier prix', 'Valeur devise', 'Source'])(
+    'the %s position column is not sortable: clicking it keeps the order',
+    async (label) => {
+      const user = userEvent.setup({ delay: null });
+      render(<AccountsSummaryPage />);
+      const th = header('Positions Degiro', label);
+      expect(th).not.toHaveAttribute('data-sortable');
+      await user.click(th);
+      expect(degiroOrder()).toEqual(['AAPL', 'MSFT', 'NVDA']);
+    },
+  );
 });

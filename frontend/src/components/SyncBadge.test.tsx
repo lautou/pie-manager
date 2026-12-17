@@ -10,10 +10,10 @@
  * - Mock PatternFly Tooltip to render its children directly (avoids jsdom issues).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../src/i18n';
-import type { SyncStatus } from '../hooks/useSyncStatus';
+import { formatSyncDateTime, type SyncStatus } from '../hooks/useSyncStatus';
 import SyncBadge from './SyncBadge';
 import { ui } from '../theme/uiColors';
 
@@ -77,116 +77,27 @@ describe('SyncBadge', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('shows the running icon and message when status is "running"', () => {
-    mockUseSyncStatus.mockReturnValue({ data: makeSync({ status: 'running' }) });
-    render(<SyncBadge />);
-    const badge = within(screen.getByTestId('sync-badge'));
-    expect(badge.getByText(/Synchronisation en cours/i)).toBeDefined();
-    expect(badge.getByText(/🔄/)).toBeDefined();
-  });
+  const FINISHED = '2024-03-05T10:30:00Z';
+  const NOTE = "la synchronisation ne s'exécute que lorsque l'application est ouverte";
+  const lastSync = () => `Dernière synchro : ${formatSyncDateTime(makeSync({ finished_at: FINISHED }))}`;
 
-  it('shows "Jamais synchronisé" when status is "never"', () => {
-    mockUseSyncStatus.mockReturnValue({ data: makeSync({ status: 'never' }) });
-    render(<SyncBadge />);
-    const badge = within(screen.getByTestId('sync-badge'));
-    expect(badge.getByText(/Jamais synchronisé/i)).toBeDefined();
-    expect(badge.getByText(/⚪/)).toBeDefined();
-  });
-
-  it('shows green icon and synchro label when status is "success"', () => {
+  it.each([
+    ['running', [], '🔄', () => 'Synchronisation en cours…', ui.text.link, () => 'Synchronisation en cours…'],
+    ['never', [], '⚪', () => 'Jamais synchronisé', ui.text.subtle, () => 'Jamais synchronisé'],
+    ['success', [], '🟢', lastSync, ui.text.success, () => `Prix à jour (${NOTE})`],
+    ['partial', ['AAPL', 'MSFT'], '🟡', lastSync, ui.text.warning, () => 'Échec de la synchronisation : AAPL, MSFT'],
+    ['partial', [], '🟡', lastSync, ui.text.warning, lastSync],
+    ['failed', [], '🔴', lastSync, ui.text.danger, () => 'Échec de la synchronisation'],
+    ['unknown', [], '⚪', lastSync, ui.text.subtle, lastSync],
+  ])('status "%s" (failed tickers %j) shows its icon, label, colour and tooltip', (status, failed, icon, label, color, tooltip) => {
     mockUseSyncStatus.mockReturnValue({
-      data: makeSync({ status: 'success', finished_at: new Date().toISOString() }),
+      data: makeSync({ status: status as SyncStatus['status'], finished_at: FINISHED, failed_tickers: failed as string[] }),
     });
     render(<SyncBadge />);
-    const badge = within(screen.getByTestId('sync-badge'));
-    expect(badge.getByText(/Synchro/i)).toBeDefined();
-    expect(badge.getByText(/🟢/)).toBeDefined();
-  });
-
-  it('shows yellow/orange icon when status is "partial"', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: makeSync({
-        status: 'partial',
-        finished_at: new Date().toISOString(),
-        failed_tickers: ['AAPL'],
-      }),
-    });
-    render(<SyncBadge />);
-    expect(screen.getByText(/🟡/)).toBeDefined();
-  });
-
-  it('shows red icon when status is "failed"', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: makeSync({ status: 'failed', finished_at: new Date().toISOString() }),
-    });
-    render(<SyncBadge />);
-    expect(screen.getByText(/🔴/)).toBeDefined();
-  });
-
-  it('span has a non-default color when status is "success"', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: makeSync({ status: 'success', finished_at: new Date().toISOString() }),
-    });
-    render(<SyncBadge />);
-    // The span containing the badge should have an inline color style
-    const span = screen.getByText(/🟢/).closest('span');
-    expect(span).not.toBeNull();
-    expect(span!.style.color).toBeTruthy();
-  });
-
-  it('span has cursor: default', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: makeSync({ status: 'success', finished_at: new Date().toISOString() }),
-    });
-    render(<SyncBadge />);
-    const span = screen.getByText(/🟢/).closest('span');
-    expect(span).toHaveClass('cmn-sync-badge');
-  });
-
-  it('includes the background-sync note in the tooltip when status is "success" (issue #83)', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: makeSync({ status: 'success', finished_at: new Date().toISOString() }),
-    });
-    render(<SyncBadge />);
-    expect(screen.getByTestId('tooltip-content').textContent).toContain(
-      "la synchronisation ne s'exécute que lorsque l'application est ouverte",
-    );
-  });
-
-  it('does NOT include the background-sync note when status is "failed"', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: makeSync({ status: 'failed', finished_at: new Date().toISOString() }),
-    });
-    render(<SyncBadge />);
-    expect(screen.getByTestId('tooltip-content').textContent).not.toContain(
-      "la synchronisation ne s'exécute que lorsque l'application est ouverte",
-    );
-  });
-
-  it('does NOT include the background-sync note when status is "partial"', () => {
-    mockUseSyncStatus.mockReturnValue({
-      data: makeSync({
-        status: 'partial',
-        finished_at: new Date().toISOString(),
-        failed_tickers: ['AAPL'],
-      }),
-    });
-    render(<SyncBadge />);
-    expect(screen.getByTestId('tooltip-content').textContent).not.toContain(
-      "la synchronisation ne s'exécute que lorsque l'application est ouverte",
-    );
-  });
-
-  it('uses the fallback color and icon for an unrecognized sync status', () => {
-    // An unknown status value triggers STATUS_COLOR[sync.status] ?? ui.text.subtle
-    // and STATUS_ICON[sync.status] ?? '⚪'
-    const unknownSync = makeSync({ status: 'unknown' as any });
-    mockUseSyncStatus.mockReturnValue({ data: unknownSync });
-    render(<SyncBadge />);
-    // Should render with the fallback icon ⚪
-    expect(screen.getByText(/⚪/)).toBeInTheDocument();
-    // The span should have the fallback color
-    const span = screen.getByText(/⚪/).closest('span');
-    expect(span!.style.color).toBe(ui.text.subtle);
+    const badge = screen.getByTestId('sync-badge');
+    expect(badge.textContent).toBe(`${icon} ${label()}`);
+    expect(badge.style.color).toBe(color);
+    expect(badge).toHaveClass('cmn-sync-badge');
+    expect(screen.getByTestId('tooltip-content').textContent).toBe(tooltip());
   });
 });

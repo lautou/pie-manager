@@ -75,6 +75,18 @@ const warningRow = {
   duplicate_of: null,
 };
 
+/** The text of each cell of the preview row for a file row number (the checkbox cell first). */
+function rowCells(container: HTMLElement, rowNumber: number) {
+  const tr = container.querySelector(`#import-include-${rowNumber}`)!.closest('tr')!;
+  return Array.from(tr.querySelectorAll('td')).map((td) => td.textContent);
+}
+
+/** The colour of the status label in the preview row for a file row number. */
+function statusColor(container: HTMLElement, rowNumber: number) {
+  const tr = container.querySelector(`#import-include-${rowNumber}`)!.closest('tr')!;
+  return tr.querySelector('[data-testid="label"]')!.getAttribute('data-color');
+}
+
 function selectFile(input: HTMLInputElement, file: File | null) {
   Object.defineProperty(input, 'files', { value: file ? [file] : [], configurable: true });
   fireEvent.change(input);
@@ -87,11 +99,14 @@ describe('TransactionImportPage', () => {
     mockUseCommitImport.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
   });
 
-  it('renders title, intro, and action buttons', () => {
+  it('renders title and action buttons, with no preview, alert or spinner before a file is chosen', () => {
     render(<TransactionImportPage />);
     expect(screen.getByText('Import de transactions')).toBeInTheDocument();
     expect(screen.getByText('Télécharger le modèle')).toBeInTheDocument();
-    expect(screen.getByText('Sélectionner un fichier Excel (.xlsx)')).toBeInTheDocument();
+    expect(screen.getByText('Sélectionner un fichier Excel (.xlsx)').closest('button')).not.toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Validation en cours…')).toBeNull();
+    expect(screen.queryByText(/Importer les lignes sélectionnées/)).toBeNull();
   });
 
   it('clicking "Télécharger le modèle" creates and clicks a download anchor', () => {
@@ -137,16 +152,37 @@ describe('TransactionImportPage', () => {
     await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(file));
     await waitFor(() => expect(screen.getByText('1 valide(s) / 1 erreur(s) / 2 doublon(s)')).toBeInTheDocument());
 
-    expect(screen.getByText("Sens 'Bourse' invalide.")).toBeInTheDocument();
-    expect(screen.getByText('Doublon de la transaction #42')).toBeInTheDocument();
-    expect(screen.getByText('Doublon de la ligne 2 du fichier')).toBeInTheDocument();
-    expect(screen.getAllByText('Portfolio1').length).toBeGreaterThan(0);
+    expect(rowCells(container, 2)).toEqual([
+      '', '2', 'OK', 'Achat', 'Portfolio1', 'Degiro', 'EXA3.DE', '2026-01-05', '-10', '45.2', 'EUR',
+      'FRAIS.COURTAGE.EUR 2.5 EUR', '',
+    ]);
+    expect(rowCells(container, 3)).toEqual([
+      '', '3', 'Erreur', 'Bourse', '—', '—', '—', '—', '—', '—', '—', '—', "Sens 'Bourse' invalide.",
+    ]);
+    expect(rowCells(container, 4)[12]).toBe('Doublon de la transaction #42');
+    expect(rowCells(container, 4)[11]).toBe('—');
+    expect(rowCells(container, 5)[12]).toBe('Doublon de la ligne 2 du fichier');
+    expect([2, 3, 4, 5].map((n) => statusColor(container, n))).toEqual(['green', 'red', 'orange', 'orange']);
   });
 
-  it('shows a validating spinner while validation is pending', () => {
+  it('a duplicate row without its original shows no detail', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ rows: [{ ...dbDuplicateRow, duplicate_of: null }] });
+    mockUseValidateImport.mockReturnValue({ mutateAsync, isPending: false });
+
+    const { container } = render(<TransactionImportPage />);
+    selectFile(container.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'import.xlsx'));
+
+    await waitFor(() => expect(screen.getByText('0 valide(s) / 0 erreur(s) / 1 doublon(s)')).toBeInTheDocument());
+    expect(rowCells(container, 4)[12]).toBe('');
+  });
+
+  it('shows a validating spinner and disables the file button while validation is pending', () => {
     mockUseValidateImport.mockReturnValue({ mutateAsync: vi.fn(), isPending: true });
     render(<TransactionImportPage />);
     expect(screen.getByText('Validation en cours…')).toBeInTheDocument();
+    const fileButton = screen.getByText('Sélectionner un fichier Excel (.xlsx)').closest('button')!;
+    expect(fileButton).toBeDisabled();
+    expect(fileButton).toHaveAttribute('data-loading', 'true');
   });
 
   it('shows an error alert when validation fails with a structured API error', async () => {
@@ -157,7 +193,27 @@ describe('TransactionImportPage', () => {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     selectFile(input, new File(['x'], 'bad.xlsx'));
 
-    await waitFor(() => expect(screen.getByText('Feuille Transactions introuvable')).toBeInTheDocument());
+    const alert = await screen.findByTestId('alert-danger');
+    expect(alert).toHaveTextContent('Une erreur est survenue');
+    expect(alert).toHaveTextContent('Feuille Transactions introuvable');
+  });
+
+  it('choosing another file clears the previous error and empties the file input', async () => {
+    const mutateAsync = vi.fn()
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce({ rows: [okRow] });
+    mockUseValidateImport.mockReturnValue({ mutateAsync, isPending: false });
+
+    const { container } = render(<TransactionImportPage />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    selectFile(input, new File(['x'], 'bad.xlsx'));
+    await screen.findByText('Error: network down');
+
+    const valueSetter = vi.spyOn(input, 'value', 'set');
+    selectFile(input, new File(['x'], 'good.xlsx'));
+    expect(valueSetter).toHaveBeenCalledWith('');
+    await waitFor(() => expect(screen.getByText('1 valide(s) / 0 erreur(s) / 0 doublon(s)')).toBeInTheDocument());
+    expect(screen.queryByTestId('alert-danger')).toBeNull();
   });
 
   it('shows an error alert with String(err) fallback when the error has no response.data.detail', async () => {
@@ -219,20 +275,6 @@ describe('TransactionImportPage', () => {
     expect(feeBox.checked).toBe(true);
     fireEvent.click(parentBox);
     await waitFor(() => expect(feeBox.checked).toBe(false));
-  });
-
-  it('an ok row with no warnings renders no error-column text', async () => {
-    const mutateAsync = vi.fn().mockResolvedValue({
-      rows: [okRow],
-      summary: { total_rows: 1, ok: 1, errors: 0, duplicates: 0 },
-    });
-    mockUseValidateImport.mockReturnValue({ mutateAsync, isPending: false });
-
-    const { container } = render(<TransactionImportPage />);
-    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    selectFile(input, new File(['x'], 'import.xlsx'));
-
-    await waitFor(() => expect(screen.getByText('1 valide(s) / 0 erreur(s) / 0 doublon(s)')).toBeInTheDocument());
   });
 
   it('checkboxes are pre-checked for ok rows, disabled for errors, unchecked for duplicates', async () => {
@@ -298,11 +340,31 @@ describe('TransactionImportPage', () => {
     await waitFor(() => expect(commitMutate).toHaveBeenCalledWith({ file, includeRows: [2], portfolioId: '1' }));
     await waitFor(() => expect(screen.getByText('1 transaction(s) importée(s) avec succès.')).toBeInTheDocument());
 
+    expect(screen.getByTestId('alert-success')).toHaveTextContent('Import de transactions');
     // The preview table is cleared after a successful commit
-    expect(screen.queryByText('Importer les lignes sélectionnées')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Importer les lignes sélectionnées/)).not.toBeInTheDocument();
+    expect(container.querySelector('#import-include-2')).toBeNull();
   });
 
-  it('shows a commit spinner while committing', async () => {
+  it('commits only the rows still included after toggling', async () => {
+    const validateMutate = vi.fn().mockResolvedValue({ rows: [okRow, dbDuplicateRow, warningRow] });
+    const commitMutate = vi.fn().mockResolvedValue({ status: 'ok', imported_count: 2, created_transaction_ids: [1, 2] });
+    mockUseValidateImport.mockReturnValue({ mutateAsync: validateMutate, isPending: false });
+    mockUseCommitImport.mockReturnValue({ mutateAsync: commitMutate, isPending: false });
+
+    const { container } = render(<TransactionImportPage />);
+    const file = new File(['x'], 'import.xlsx');
+    selectFile(container.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await screen.findByText('Importer les lignes sélectionnées (2)');
+
+    fireEvent.click(container.querySelector('#import-include-4')!);
+    fireEvent.click(container.querySelector('#import-include-6')!);
+    fireEvent.click(screen.getByText('Importer les lignes sélectionnées (2)'));
+
+    await waitFor(() => expect(commitMutate).toHaveBeenCalledWith({ file, includeRows: [2, 4], portfolioId: '1' }));
+  });
+
+  it('shows the confirm button loading and disabled while committing', async () => {
     const validateMutate = vi.fn().mockResolvedValue({
       rows: [okRow],
       summary: { total_rows: 1, ok: 1, errors: 0, duplicates: 0 },
@@ -315,8 +377,9 @@ describe('TransactionImportPage', () => {
     selectFile(input, new File(['x'], 'import.xlsx'));
     await waitFor(() => expect(screen.getByText('1 valide(s) / 0 erreur(s) / 0 doublon(s)')).toBeInTheDocument());
 
-    const commitButton = screen.getByText(/Importer les lignes sélectionnées/) as HTMLButtonElement;
+    const commitButton = screen.getByText('Importer les lignes sélectionnées (1)') as HTMLButtonElement;
     expect(commitButton.disabled).toBe(true);
+    expect(commitButton).toHaveAttribute('data-loading', 'true');
   });
 
   it('shows an error alert when commit fails with a structured API error', async () => {
@@ -335,7 +398,8 @@ describe('TransactionImportPage', () => {
 
     fireEvent.click(screen.getByText('Importer les lignes sélectionnées (1)'));
 
-    await waitFor(() => expect(screen.getByText(/Échec de l'import : Ligne 2 : broker introuvable\./)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Échec de l'import : Ligne 2 : broker introuvable.")).toBeInTheDocument());
+    expect(screen.queryByTestId('alert-success')).toBeNull();
     // The preview table stays interactive after a failed commit — nothing was persisted
     expect(screen.getByText('Importer les lignes sélectionnées (1)')).toBeInTheDocument();
   });

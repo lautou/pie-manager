@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Additional coverage tests for AdminPage — handleAddTicker/handleRemoveTicker paths.
- *
- * Note: ProductManager has been moved to SystemAdminPage. The category guard test
- * (line 95 of the old AdminPage) is now covered in SystemAdminPage.test.tsx.
+ * AdminPage: adding a ticker to the selected pool from the search results, and removing one.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -24,174 +21,81 @@ vi.mock('@patternfly/react-core', () => ({
 
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
 
-vi.mock('../api/client', () => ({
-  default: {
-    get: vi.fn().mockResolvedValue({ data: new Blob(), headers: {} }),
-    post: vi.fn().mockResolvedValue({ data: {} }),
-    put: vi.fn(),
-    delete: vi.fn(),
-  },
-}));
-
 const mockUsePools = vi.fn();
 const mockUsePoolProducts = vi.fn();
 const mockUseProducts = vi.fn();
-const mockUseAccounts = vi.fn();
+const mockRefetchProducts = vi.fn();
 
 vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-mock')).withMutationHooks({
   usePools: (...args: any[]) => mockUsePools(...args),
   usePoolProducts: (...args: any[]) => mockUsePoolProducts(...args),
   useProducts: (...args: any[]) => mockUseProducts(...args),
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
   useAllBrokers: () => queryResult([]),
-  createPool: vi.fn().mockResolvedValue({}),
-  updatePool: vi.fn().mockResolvedValue({}),
-  deletePool: vi.fn().mockResolvedValue(undefined),
   addTickerToPool: vi.fn().mockResolvedValue(undefined),
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
-  updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
-  updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
-}));
-
-vi.mock('../hooks/useAutoRefresh', () => ({
-  REFRESH_KEYS: ['dashboard', 'positions'],
 }));
 
 const mockPool = { id: 1, portfolio_id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, is_active: true };
 
+import { addTickerToPool, removeTickerFromPool } from '../api/queries';
 import AdminPage from './AdminPage';
 
-describe('AdminPage — handleAddTicker success path (lines 340 col 58, col 77)', () => {
+const selectAsieAndSearch = async (user: ReturnType<typeof userEvent.setup>) => {
+  const poolRow = screen.getByText('Asie').closest('tr')!;
+  await user.click(poolRow);
+  await user.type(screen.getByPlaceholderText('Rechercher un actif'), 'AAPL');
+  return { poolRow, result: screen.getByText('+ Ajouter').closest('.adm-result') as HTMLElement };
+};
+
+describe('AdminPage — adding and removing pool tickers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
+    mockUsePoolProducts.mockReturnValue({ data: [], refetch: mockRefetchProducts });
     mockUseProducts.mockReturnValue({
       data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', currency: 'USD' })],
-      refetch: vi.fn(),
     });
-    mockUseAccounts.mockReturnValue({ data: [] });
   });
 
-  it('lines 340 col 58+77: handleAddTicker succeeds → refetchProducts() and setTickerSearch() called', async () => {
-    const { addTickerToPool } = await import('../api/queries');
-    vi.mocked(addTickerToPool).mockResolvedValue(undefined);
-
+  it('clicking a search result adds its ticker to the pool, refetches the pool tickers and clears the search', async () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
-
-    // Step 1: Select pool → selectedPool is set
-    const asieCell = screen.getAllByText('Asie')[0];
-    const row = asieCell.closest('tr');
-    expect(row).toBeInTheDocument();
-    if (!row) return;
-    await user.click(row);
-    expect(screen.getByText(/Actifs du pool/i)).toBeInTheDocument();
-
-    // Step 2: Type in search to show available products
-    const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-    await user.type(searchInput, 'AAPL');
-
-    // Step 3: Wait for search results to appear and click the "+ Ajouter" button
-    const { waitFor } = await import('@testing-library/react');
-    await waitFor(() => {
-      const addBtns = screen.queryAllByText(/\+ Ajouter/i);
-      expect(addBtns.length).toBeGreaterThan(0);
-    });
-
-    const addBtn = screen.getAllByText(/\+ Ajouter/i)[0];
-    const resultDiv = addBtn.closest('[style*="cursor"]') ?? addBtn.parentElement;
-    if (resultDiv) {
-      await user.click(resultDiv as HTMLElement);
-    } else {
-      await user.click(addBtn);
-    }
-
-    await waitFor(() => {
-      expect(screen.getByText('Paramètres')).toBeInTheDocument();
-    });
+    const { result } = await selectAsieAndSearch(user);
+    await user.click(result);
+    expect(addTickerToPool).toHaveBeenCalledWith(1, 'AAPL');
+    await waitFor(() => expect(mockRefetchProducts).toHaveBeenCalled());
+    expect(screen.getByPlaceholderText('Rechercher un actif')).toHaveValue('');
+    expect(screen.queryByText('+ Ajouter')).toBeNull();
   }, 10000);
 
-  it('lines 339 and 346: early return when selectedPool is null — deselect pool then click stale DOM element', async () => {
-    const { addTickerToPool } = await import('../api/queries');
-    vi.mocked(addTickerToPool).mockResolvedValue(undefined);
-
+  it('a search result left over after the pool is deselected adds nothing', async () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
-
-    // Select pool
-    const asieCell = screen.getAllByText('Asie')[0];
-    const poolRow = asieCell.closest('tr');
-    if (!poolRow) return;
-    await user.click(poolRow);
-    expect(screen.getByText(/Actifs du pool/i)).toBeInTheDocument();
-
-    // Type in search to show results
-    const searchInput = screen.getByPlaceholderText(/Rechercher un actif/i);
-    await user.type(searchInput, 'AAPL');
-
-    // Wait for results to appear
-    const { waitFor: waitForRtl } = await import('@testing-library/react');
-    await waitForRtl(() => expect(screen.queryAllByText(/\+ Ajouter/i).length).toBeGreaterThan(0));
-
-    // Find the search result div
-    const addBtns = screen.getAllByText(/\+ Ajouter/i);
-    const resultDiv = addBtns[0].closest('div[style*="cursor"]') ?? addBtns[0].parentElement;
-
-    // Deselect the pool
+    const { poolRow, result } = await selectAsieAndSearch(user);
     fireEvent.click(poolRow);
-
-    // Click the stale result div
-    if (resultDiv) fireEvent.click(resultDiv as HTMLElement);
-
-    // Let React process updates
-    await waitForRtl(() => expect(screen.getByText('Paramètres')).toBeInTheDocument());
+    expect(screen.queryByPlaceholderText('Rechercher un actif')).toBeNull();
+    fireEvent.click(result);
+    expect(addTickerToPool).not.toHaveBeenCalled();
   }, 10000);
 
   async function removeFirstTicker() {
-    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: vi.fn() });
+    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: mockRefetchProducts });
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
-    await user.click(screen.getAllByText('Asie')[0].closest('tr')!);
-    await user.click(screen.getAllByRole('button').find(b => b.textContent === '×')!);
+    await user.click(screen.getByText('Asie').closest('tr')!);
+    await user.click(screen.getByRole('button', { name: '×' }));
   }
 
-  it('removing a ticker sends the pool and the ticker', async () => {
-    const { removeTickerFromPool } = await import('../api/queries');
-    vi.mocked(removeTickerFromPool).mockResolvedValue(undefined);
+  it('removing a ticker sends the pool and the ticker, then refetches the pool tickers', async () => {
     await removeFirstTicker();
     expect(removeTickerFromPool).toHaveBeenCalledWith(1, 'AAPL');
+    await waitFor(() => expect(mockRefetchProducts).toHaveBeenCalled());
   }, 10000);
 
   it('a failed ticker removal shows the API error instead of an unhandled rejection', async () => {
-    const { removeTickerFromPool } = await import('../api/queries');
     vi.mocked(removeTickerFromPool).mockRejectedValueOnce({ response: { data: { detail: 'Pool locked' } } });
     await removeFirstTicker();
     expect(await screen.findByText('Pool locked')).toBeInTheDocument();
+    expect(mockRefetchProducts).not.toHaveBeenCalled();
   }, 10000);
-});
-
-// ProductManager category guard — now tested via SystemAdminPage, but we keep
-// a pool-only test here to exercise AdminPage-only coverage paths.
-describe('AdminPage — PoolManager coverage complement', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    mockUseProducts.mockReturnValue({
-      data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', currency: 'USD' })],
-      refetch: vi.fn(),
-    });
-    mockUseAccounts.mockReturnValue({ data: [] });
-  });
-
-  it('renders without crashing and shows Pools title', () => {
-    render(<AdminPage />);
-    expect(screen.getByText('Paramètres')).toBeInTheDocument();
-  });
-
-  it('shows pool management card', () => {
-    render(<AdminPage />);
-    expect(screen.getByText(/Gestion des pools/i)).toBeInTheDocument();
-  });
 });

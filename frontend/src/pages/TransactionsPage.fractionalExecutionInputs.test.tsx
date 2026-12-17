@@ -5,20 +5,25 @@
  * Shared setup: tests/utils/transactions-page-mocks.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
-import { queryResult } from '../../tests/utils/queries-mock';
 import { makeProduct, makeBroker } from '../../tests/utils/factories';
 import {
+  formSelect,
   frDatePickerMock,
+  mockTransactionsPage,
+  openNewTransactionForm,
+  submitForm,
   transactionsFormatOverrides,
   transactionsPfCoreMock,
   transactionsQueriesMock,
   transactionsRouterMock,
-  txQueries,
 } from '../../tests/utils/transactions-page-mocks';
+import {
+  execRowDate, execRowInputs, execRows, setExecRow, toggleFractionalOrder,
+} from '../../tests/utils/fractional-order-helpers';
 
 vi.mock('react-router-dom', () => transactionsRouterMock);
 vi.mock('@patternfly/react-core', () => transactionsPfCoreMock);
@@ -31,204 +36,113 @@ vi.mock('../utils/format', async (importOriginal) => ({
 }));
 vi.mock('../api/queries', () => transactionsQueriesMock());
 
-const {
-  useTransactions: mockUseTransactions,
-  useBrokers: mockUseAccounts,
-  useProducts: mockUseProducts,
-  useCreateTransaction: mockUseCreateTransaction,
-  useUpdateTransaction: mockUseUpdateTransaction,
-  useDeleteTransaction: mockUseDeleteTransaction,
-} = txQueries;
-
 const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
-const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
+const usdProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
+const eurProduct = makeProduct({ ticker: 'AIR.PA', name: 'Airbus', category: 'Action', currency: 'EUR' });
+
+type User = ReturnType<typeof userEvent.setup>;
+// A row's EUR amount cell
+const execEur = (row: number) => execRows()[row].querySelector('.tx-exec-eur')!.textContent;
 
 import TransactionsPage from './TransactionsPage';
 
-// Opens the add modal
-const openAddModal = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(screen.getByText('Nouvelle transaction'));
-};
+describe('TransactionsPage — fractional order execution inputs', () => {
+  let create: ReturnType<typeof vi.fn>;
 
-describe('TransactionsPage — fractional order additional executions for a vente', () => {
-  // Line 428: operationType === 'achat' ? -Math.abs(...) : Math.abs(...) — vente branch
-  // Line 430: e.exchange_rate || form.exchange_rate — || fallback when exec.exchange_rate is 0
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue(queryResult([]));
+    ({ create } = mockTransactionsPage({ brokers: [mockAccount], products: [usdProduct, eurProduct] }));
   });
 
-  it('fractional vente order with an additional execution at exchange_rate=0 falls back to the form exchange rate', async () => {
-    const mockCreate = vi.fn().mockResolvedValue({ id: 300 });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
+  /** A new fractional buy of `ticker`, with one added execution row. */
+  async function openOrderWithExtraRow(user: User, ticker = 'AAPL') {
+    const modal = await openNewTransactionForm(user);
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Ticker'), ticker);
+    await toggleFractionalOrder(user);
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
+    return modal;
+  }
 
+  it('a vente sends positive quantities, and an added execution with rate 0 uses the order rate', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await openAddModal(user);
+    const modal = await openNewTransactionForm(user);
+    await user.click(modal.getByRole('button', { name: '📈 Vente' }));
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Ticker'), 'AAPL');
+    await toggleFractionalOrder(user);
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
+    setExecRow(0, { rate: '1.2', quantity: '5', price: '150' });
+    setExecRow(1, { rate: '0', quantity: '3', price: '140' });
+    await submitForm(user);
 
-    const modal = screen.getByTestId('modal');
-
-    // Switch to Vente
-    const venteBtns = Array.from(modal.querySelectorAll('button')).filter(b => b.textContent?.includes('Vente'));
-    if (venteBtns.length > 0) await user.click(venteBtns[0] as HTMLElement);
-
-    // Select account and ticker
-    const accountSelect = modal.querySelector('select[aria-label="Compte"]') as HTMLSelectElement;
-    if (accountSelect) await user.selectOptions(accountSelect, '1');
-    const tickerSelect = modal.querySelector('select[aria-label="Ticker"]') as HTMLSelectElement;
-    if (tickerSelect) await user.selectOptions(tickerSelect, 'AAPL');
-
-    // Enable fractional order
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) await user.click(fractionalCheckbox);
-
-    // Add an additional execution
-    const addBtn = screen.queryByText(/\+ Ajouter une exécution/i);
-    if (addBtn) await user.click(addBtn as HTMLElement);
-
-    // Set first exec quantity and price
-    const numberInputs = Array.from(modal.querySelectorAll('input[type="number"]'));
-    // Set exchange_rate on additional exec to 0 → triggers || form.exchange_rate fallback (line 430)
-    // Additional exec inputs appear after the first exec inputs
-    // Fire change on all to ensure coverage
-    numberInputs.forEach((inp, i) => {
-      if (i === 0) fireEvent.change(inp, { target: { value: '5' } }); // quantity first exec
-      else if (i === 1) fireEvent.change(inp, { target: { value: '150' } }); // price first exec
-      else if (i === 2) fireEvent.change(inp, { target: { value: '0' } }); // exec exchange_rate = 0 → fallback
-      else if (i === 3) fireEvent.change(inp, { target: { value: '3' } }); // exec quantity
-      else fireEvent.change(inp, { target: { value: '150' } }); // exec price
-    });
-
-    // Submit
-    const submitBtn = Array.from(modal.querySelectorAll('button')).find(b => b.textContent === 'Ajouter');
-    if (submitBtn) await user.click(submitBtn as HTMLElement);
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'Vente', quantity: 5, unit_price: 150, exchange_rate: 1.2,
+      additional_executions: [{ date: '2026-01-01', quantity: 3, unit_price: 140, exchange_rate: 1.2 }],
+    }));
   }, 10000);
-});
 
-describe('TransactionsPage — fractional order first-execution row for a non-EUR ticker', () => {
-  // Lines 781-791: !isEurCurrency && <div> showing exchange_rate input in first exec row
-  // Line 786: value={form.exchange_rate || ''}
-  // Line 788: onChange setField('exchange_rate', ...)
-  // Line 799: onFocus e.target.select() on quantity input
-  // Line 809: onFocus e.target.select() on unit_price input
-  const usdProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [usdProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-  });
-
-  it('fractional order with a non-EUR ticker shows the exchange_rate input in the first execution row', async () => {
+  it('each row of a non-EUR order has a rate input, and its EUR amount follows quantity × price × rate', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await openAddModal(user);
+    await openOrderWithExtraRow(user);
+    expect(within(execRows()[0]).getByText('Taux de change')).toBeInTheDocument();
+    expect(within(execRows()[1]).getByText('Taux de change')).toBeInTheDocument();
 
-    const modal = screen.getByTestId('modal');
-
-    // Select account and USD ticker to set isEurCurrency=false
-    const accountSelect = modal.querySelector('select[aria-label="Compte"]') as HTMLSelectElement;
-    if (accountSelect) await user.selectOptions(accountSelect, '1');
-    const tickerSelect = modal.querySelector('select[aria-label="Ticker"]') as HTMLSelectElement;
-    if (tickerSelect) await user.selectOptions(tickerSelect, 'AAPL');
-
-    // Enable fractional order
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) await user.click(fractionalCheckbox);
-
-    // Now the first exec row shows: date, Taux (exchange_rate), Quantité, Prix unit.
-    // isEurCurrency=false → the Taux div is rendered (lines 781-791)
-    const allNumberInputs = Array.from(modal.querySelectorAll('input[type="number"]'));
-    // Exercise all: onFocus, onChange on each number input in the fractional section
-    allNumberInputs.forEach((inp) => {
-      const el = inp as HTMLInputElement;
-      const spy = vi.fn();
-      el.select = spy;
-      fireEvent.focus(el); // triggers e.target.select() (lines 787, 799, 808)
-      fireEvent.change(el, { target: { value: '5' } }); // triggers onChange handlers (lines 788, 799, 809)
-    });
-
-    // Test the || '' fallback for exchange_rate (line 786): set exchange_rate to 0
-    allNumberInputs.forEach((inp) => {
-      fireEvent.change(inp, { target: { value: '0' } }); // exchange_rate || '' branch
-    });
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    setExecRow(0, { rate: '0.5', quantity: '4', price: '10' });
+    setExecRow(1, { rate: '2', quantity: '3', price: '10' });
+    expect(execEur(0)).toBe('20.00 €');
+    expect(execEur(1)).toBe('60.00 €');
   }, 10000);
-});
 
-describe('TransactionsPage — fractional order additional-execution row for a non-EUR ticker', () => {
-  // Line 836: !isEurCurrency && <div> exchange_rate in additional exec row
-  // Line 841: value={exec.exchange_rate || ''}
-  // Line 843-847: onFocus + onChange for exec exchange_rate
-  // Line 860: onChange for exec quantity
-  // Line 874: onChange for exec unit_price
-  // Line 881: exec.exchange_rate || 1 — the || 1 fallback for display
-  const usdProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Action', currency: 'USD' });
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [usdProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-  });
-
-  it('additional execution row for a non-EUR ticker shows the Taux (exchange rate) input', async () => {
+  it("an added row with rate 0 shows its EUR amount at the order's rate", async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await openAddModal(user);
+    await openOrderWithExtraRow(user);
+    setExecRow(0, { rate: '0.5' });
+    setExecRow(1, { rate: '0', quantity: '3', price: '10' });
 
-    const modal = screen.getByTestId('modal');
+    expect(execRowInputs(1)[0]).toHaveValue(0);
+    expect(execEur(1)).toBe('15.00 €');
+  }, 10000);
 
-    // Select account and USD ticker
-    const accountSelect = modal.querySelector('select[aria-label="Compte"]') as HTMLSelectElement;
-    if (accountSelect) await user.selectOptions(accountSelect, '1');
-    const tickerSelect = modal.querySelector('select[aria-label="Ticker"]') as HTMLSelectElement;
-    if (tickerSelect) await user.selectOptions(tickerSelect, 'AAPL');
+  it('a EUR order has no rate input in its rows', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    await openOrderWithExtraRow(user, 'AIR.PA');
+    expect(within(execRows()[0]).queryByText('Taux de change')).not.toBeInTheDocument();
+    expect(within(execRows()[1]).queryByText('Taux de change')).not.toBeInTheDocument();
+    expect(execRowInputs(0)).toHaveLength(2);
+    expect(execRowInputs(1)).toHaveLength(2);
+  }, 10000);
 
-    // Enable fractional order
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) await user.click(fractionalCheckbox);
+  it("typing a row's date sets the order date (first row) or that execution's date", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    await openOrderWithExtraRow(user);
+    fireEvent.change(execRowDate(0), { target: { value: '2024-06-14' } });
+    fireEvent.change(execRowDate(1), { target: { value: '2024-06-15' } });
+    setExecRow(1, { quantity: '1' });
+    await submitForm(user);
 
-    // Add an additional execution
-    const addBtn = screen.queryByText(/\+ Ajouter une exécution/i);
-    if (addBtn) await user.click(addBtn as HTMLElement);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      date: '2024-06-14',
+      additional_executions: [expect.objectContaining({ date: '2024-06-15' })],
+    }));
+  }, 10000);
 
-    // Now the additional exec row shows Taux input (isEurCurrency=false, line 836)
-    // All number inputs in the modal
-    const allNumberInputs = Array.from(modal.querySelectorAll('input[type="number"]'));
+  it.each([0, 1])('focusing any number input of row %i selects its content', async (row) => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    await openOrderWithExtraRow(user);
 
-    // Fire onChange=0 on all to test || '' and || 1 branches (lines 841, 881)
-    allNumberInputs.forEach((inp) => {
-      fireEvent.change(inp, { target: { value: '0' } }); // exchange_rate || '' and || 1
-    });
-
-    // Fire onChange with real values to cover the onChange handlers (lines 845, 860, 874)
-    allNumberInputs.forEach((inp) => {
-      fireEvent.change(inp, { target: { value: '10' } });
-    });
-
-    // Fire onFocus on all to cover e.target.select() (lines 842, 857, 871)
-    allNumberInputs.forEach((inp) => {
-      const el = inp as HTMLInputElement;
-      const spy = vi.fn();
-      el.select = spy;
-      fireEvent.focus(el);
-    });
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    const inputs = execRowInputs(row);
+    expect(inputs).toHaveLength(3);
+    for (const input of inputs) {
+      const selectSpy = vi.spyOn(input, 'select');
+      fireEvent.focus(input);
+      expect(selectSpy).toHaveBeenCalled();
+    }
   }, 10000);
 });

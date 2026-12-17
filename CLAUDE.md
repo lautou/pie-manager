@@ -617,18 +617,19 @@ cannot be safely reconstructed from today's transaction snapshot** (confirmed:
 two contradictory examples below). A currently-wrong account must be corrected with a one-time,
 targeted `UPDATE account_cash_balances SET balance = <verified value>` for that specific
 `(portfolio_id, broker_id, currency)` row — never a formula, never a bulk rewrite. Revolut/
-Portfolio 1 was corrected this way (confirmed real balance: 0,00€). The issue #186 migration
+Portfolio 1 was corrected this way, to the user-confirmed real balance. The issue #186 migration
 copied each old `portfolio_accounts.cash_balance_eur` into its account's EUR wallet unchanged.
 
 **There is no single derived SQL formula that reliably reconstructs the true EUR cash balance
 across brokers — do not assume one, and do not invent one under pressure to "fix" a reported
 gap.** Two formulas were each individually confirmed correct for *different* brokers in the same
 investigation, and each was *wrong* for the other:
-- Revolut/Portfolio 1: real EUR wallet = 0€ (user-confirmed). `cash_balance_eur` said -108.20€
-  (wrong). `SUM(total_amount_eur) WHERE currency='EUR'` gave exactly 0.00€ (right, by luck of
-  Revolut's fully-segregated EUR/JPY wallet architecture).
-- IBKR/Portfolio 1: real EUR balance = 1.74€ (user-confirmed) = `cash_balance_eur` exactly
-  (right, this time). `SUM(total_amount_eur) WHERE currency='EUR'` gave -18.25€ (wrong here).
+- Revolut/Portfolio 1: `cash_balance_eur` was negative (wrong). `SUM(total_amount_eur) WHERE
+  currency='EUR'` matched the user-confirmed real EUR wallet exactly (right, by luck of Revolut's
+  fully-segregated EUR/JPY wallet architecture).
+- IBKR/Portfolio 1: `cash_balance_eur` matched the user-confirmed real EUR balance exactly
+  (right, this time). `SUM(total_amount_eur) WHERE currency='EUR'` was off by tens of euros
+  (wrong here).
 
 This means the two brokers settle currency activity differently in ways this app's data model
 doesn't cleanly capture, and no single query safely tells you which broker behaves which way.
@@ -657,10 +658,10 @@ normal case when backfilling a past trade after more recent ones already exist).
 related gap in the same function: `propagate_balance_eur_delta` only updated `balance_eur`,
 never `balance_currency` — for an EUR row the two must always be equal, so a propagated shift
 silently made them diverge (visible as the two columns disagreeing on one row). Both fixed (now in
-`transaction_fees.py`/`transaction_balances.py`). Affected real data on `auCoffre.com`/Portfolio 1 (7 transactions,
-2026-09-01 through 2026-10-12) was corrected with a one-time, verified `UPDATE` per row, cross-
-checked against the account's own cash balance — same discipline as the corrections above,
-safe here because this account is 100% EUR with no forex activity.
+`transaction_fees.py`/`transaction_balances.py`). The affected real rows were corrected with a
+one-time, verified `UPDATE` per row, cross-checked against the account's own cash balance — same
+discipline as the corrections above, safe here because that account is 100% EUR with no forex
+activity.
 
 **An edit reconciles the wallets once, after both branches** (`transaction_update_steps.move_wallet_after_update`), so
 editing date and amount together keeps the amount's cash impact (the `date_changed` branch once
@@ -794,8 +795,8 @@ paths** is impossible in the current workflow.
 → Do not re-propose an alert for that specific scenario (e.g. a stale-import-vs-UI mismatch).
 
 **This does not mean a stored cash balance can't be wrong.** A single-path *logic* bug can still
-corrupt it — confirmed for real: Revolut/Portfolio 1's balance read -108,20€ against a real
-balance of 0,00€, caused by forex-position transactions contaminating the EUR balance inside the
+corrupt it — confirmed for real: Revolut/Portfolio 1's balance read a negative amount against a
+user-confirmed real balance, caused by forex-position transactions contaminating the EUR balance inside the
 update path itself (see "Transaction running-balance display" above for the fix and the manual
 one-time correction). If a *different* kind of staleness/correctness concern is raised in the
 future (not the two-path desync this decision rejects), evaluate it on its own merits rather than

@@ -225,11 +225,12 @@ async def test_get_price_on_date_future_date_excluded(db_session):
 # r2() — ROUND_HALF_UP regression (Python banker's rounding)
 # ---------------------------------------------------------------------------
 
-def test_r2_ppfb_de_case():
-    """Regression: 547 × 75.875 = 41503.625 must round to 41503.63, not 41503.62.
-    Python's round() uses banker's rounding → 41503.62 (rounds to even).
-    r2() uses ROUND_HALF_UP → 41503.63 (financial standard)."""
-    assert r2(547 * 75.875) == 41503.63
+def test_r2_quantity_times_price_half_cent_rounds_up():
+    """Regression: 321 × 12.625 = 4052.625 must round to 4052.63, not 4052.62.
+    Python's round() uses banker's rounding → 4052.62 (rounds to even).
+    r2() uses ROUND_HALF_UP → 4052.63 (financial standard)."""
+    assert round(321 * 12.625, 2) == 4052.62
+    assert r2(321 * 12.625) == 4052.63
 
 def test_r2_half_up_always_rounds_away_from_zero():
     assert r2(0.125) == 0.13   # banker: 0.12 (rounds to even 2)

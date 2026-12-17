@@ -19,6 +19,9 @@
  * module instance, so its state never leaks into another file).
  */
 import { vi } from 'vitest';
+import { fireEvent, screen, within } from '@testing-library/react';
+import type userEvent from '@testing-library/user-event';
+import type { Broker, Product, Transaction } from '../../src/types';
 import { pfCoreStubs } from './patternfly-mocks';
 import { queryResult } from './queries-mock';
 
@@ -127,4 +130,53 @@ export function transactionsQueriesMock() {
     useDeleteTransaction: () => txQueries.useDeleteTransaction(),
     useEtfComposition: () => queryResult(undefined),
   };
+}
+
+/** The hook results most page tests start from: these rows, brokers and products, and idle
+ *  mutations whose calls the test can assert on. */
+export function mockTransactionsPage({ transactions = [], brokers = [], products = [] }: {
+  transactions?: Transaction[]; brokers?: Broker[]; products?: Product[];
+} = {}) {
+  const create = vi.fn().mockResolvedValue({});
+  const update = vi.fn().mockResolvedValue({});
+  const remove = vi.fn().mockResolvedValue(undefined);
+  txQueries.useTransactions.mockReturnValue(queryResult(transactions));
+  txQueries.useBrokers.mockReturnValue({ data: brokers });
+  txQueries.useProducts.mockReturnValue({ data: products });
+  txQueries.useCreateTransaction.mockReturnValue({ mutateAsync: create, isPending: false });
+  txQueries.useUpdateTransaction.mockReturnValue({ mutateAsync: update, isPending: false });
+  txQueries.useDeleteTransaction.mockReturnValue({ mutateAsync: remove, isPending: false });
+  return { create, update, remove };
+}
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Opens the "new transaction" form and returns queries scoped to it. */
+export async function openNewTransactionForm(user: User) {
+  await user.click(screen.getByRole('button', { name: 'Nouvelle transaction' }));
+  return within(screen.getByTestId('modal'));
+}
+
+/** The table row showing `text` (e.g. its ticker). */
+export const tableRowOf = (text: string) => screen.getByRole('cell', { name: text }).closest('tr')!;
+
+/** Opens the edit form of the only row, or of the row showing `rowText`. */
+export async function openEditForm(user: User, rowText?: string) {
+  const scope = rowText ? within(tableRowOf(rowText)) : within(screen.getByRole('table'));
+  await user.click(scope.getByRole('button', { name: 'edit' }));
+  return within(screen.getByTestId('modal'));
+}
+
+/** Types `value` into the form field with this id. */
+export const fillField = (id: string, value: string) =>
+  fireEvent.change(document.getElementById(id)!, { target: { value } });
+
+/** The form's own selects (the toolbar has an account select with the same label). */
+export const formSelect = (name: 'Type' | 'Compte' | 'Ticker' | 'Espèces') =>
+  within(screen.getByTestId('modal')).getByRole('combobox', { name }) as HTMLSelectElement;
+
+/** Clicks the form's submit button (Ajouter, or Enregistrer when editing). */
+export async function submitForm(user: User) {
+  const modal = within(screen.getByTestId('modal'));
+  await user.click(modal.queryByRole('button', { name: 'Ajouter' }) ?? modal.getByRole('button', { name: 'Enregistrer' }));
 }

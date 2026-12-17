@@ -6,117 +6,39 @@
  * <Page>.<concern>.test.tsx convention. Kept together rather than as 3 separate ~60-line
  * files since none is large enough on its own to justify the extra file.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
+import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
+import {
+  formSelect,
+  frDatePickerMock,
+  mockTransactionsPage,
+  openEditForm,
+  openNewTransactionForm,
+  transactionsFormatOverrides,
+  transactionsPfCoreMock,
+  transactionsQueriesMock,
+  transactionsRouterMock,
+  txQueries,
+} from '../../tests/utils/transactions-page-mocks';
+import * as commissionModule from '../utils/commission';
 
-// Mock react-router-dom
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-}));
-
-// Mock PatternFly core — override Pagination (TransactionsPage uses Page 2 / Per Page 20 buttons)
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  // Modal overridden (needs role="dialog" + footer slot)
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal" role="dialog">
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div>{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalFooter: ({ children }: any) => <div>{children}</div>,
-  Alert: ({ title, children }: any) => (
-    <div data-testid="alert" role="alert">
-      <span>{title}</span>
-      {children}
-    </div>
-  ),
-  Pagination: ({ onSetPage, onPerPageSelect }: any) => (
-    <div data-testid="pagination">
-      <button onClick={() => onSetPage(null, 2)}>Page 2</button>
-      <button onClick={() => onPerPageSelect?.(null, 20)}>Per Page 20</button>
-    </div>
-  ),
-  // Override NumberInput to pass inputProps.onFocus to the actual <input>
-  // so anonymous functions like (e) => e.currentTarget.select() can be invoked
-  NumberInput: ({ value, onMinus, onPlus, onChange, min, isDisabled, inputProps }: any) => (
-    <div>
-      <button onClick={onMinus} disabled={isDisabled}>-</button>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        onChange={onChange}
-        disabled={isDisabled}
-        onFocus={inputProps?.onFocus}
-      />
-      <button onClick={onPlus} disabled={isDisabled}>+</button>
-    </div>
-  ),
-}));
-
-// Mock PatternFly table
+vi.mock('react-router-dom', () => transactionsRouterMock);
+vi.mock('@patternfly/react-core', () => transactionsPfCoreMock);
 vi.mock('@patternfly/react-table', () => pfTableStubs);
-
-// Mock PatternFly icons
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
-
-// Mock FrDatePicker
-vi.mock('../components/FrDatePicker', () => ({
-  default: ({ value, onChange, id }: any) => (
-    <input
-      id={id}
-      type="date"
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
-}));
-
-// Mock format utils
+vi.mock('../components/FrDatePicker', () => frDatePickerMock);
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
-  localDateStr: (_offset?: number) => '2026-01-01',
-  dateToLocalStr: (_d?: Date) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatEUR3: (val: number) => `${val.toFixed(3)} €`,
-  formatQty: (val: number) => val.toString(),
-  formatNativeCurrency: (val: number) => val.toString(),
+  ...transactionsFormatOverrides,
 }));
+vi.mock('../api/queries', () => transactionsQueriesMock());
 
-// Mock API queries
-const mockUseTransactions = vi.fn();
-// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
-const mockSystemSettings: Record<string, string> = {};
-const mockUseAccounts = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseCreateTransaction = vi.fn();
-const mockUseUpdateTransaction = vi.fn();
-const mockUseDeleteTransaction = vi.fn();
-
-vi.mock('../api/queries', () => ({
-  useTransactions: (...args: any[]) => mockUseTransactions(...args),
-  // The edited transaction's fees come from the same mocked list, as the API would return them
-  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
-  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
-    ? { data: undefined, isPending: true }
-    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  useCreateTransaction: () => mockUseCreateTransaction(),
-  useUpdateTransaction: () => mockUseUpdateTransaction(),
-  useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => queryResult(undefined),
-}));
+const { useTransactions: mockUseTransactions, useBrokers: mockUseAccounts, useProducts: mockUseProducts } = txQueries;
 
 const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
@@ -152,24 +74,16 @@ describe('TransactionsPage — editing a transaction with linked fees', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // Both main tx and its linked frais
-    mockUseTransactions.mockReturnValue(queryResult([mainTx, fraisTx1, fraisTx2]));
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockTransactionsPage({ transactions: [mainTx, fraisTx1, fraisTx2], brokers: [mockAccount], products: [mockProduct] });
   });
 
   it('editing a tx loads each linked fee with its own product and native amount, and re-saving sends them back unchanged', async () => {
-    const updateMutate = vi.fn().mockResolvedValue({});
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: updateMutate, isPending: false });
+    const updateMutate = txQueries.useUpdateTransaction().mutateAsync;
     mockUseProducts.mockReturnValue({ data: [mockProduct, courtageEur, taxeEur] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    const editBtn = screen.getAllByRole('button').find(b => b.textContent === 'edit')!;
-    await user.click(editBtn);
+    await openEditForm(user, 'AAPL');
 
     const products = screen.getAllByRole('combobox', { name: 'Produit de frais' }) as HTMLSelectElement[];
     const amounts = screen.getAllByRole('spinbutton', { name: 'Montant du frais' }) as HTMLInputElement[];
@@ -198,80 +112,45 @@ describe('TransactionsPage — isRevolutFX section (Revolut FX commission info p
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue(queryResult([jpyTx]));
-    mockUseAccounts.mockReturnValue({ data: [fxAccount] });
-    mockUseProducts.mockReturnValue({ data: [jpyProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockTransactionsPage({ transactions: [jpyTx], brokers: [fxAccount], products: [jpyProduct] });
   });
 
-  it('opening edit for JPYEUR=X tx with monthly_free_eur account renders the Revolut FX info panel', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("editing a JPYEUR=X row on a weekday shows this month's FX volume against the free allowance", async () => {
+    vi.spyOn(commissionModule, 'isWeekendNewYork').mockReturnValue(false);
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    // Click edit button for jpyTx
-    const editButtons = screen.getAllByRole('button');
-    const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
-    if (editBtn) {
-      await user.click(editBtn);
-      // Now form.ticker='JPYEUR=X', selectedAccount.monthly_free_eur=1000 → isRevolutFX=true
-      // Line 985 should be covered (both branches covered across weekday/weekend runs)
-    }
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    const modal = await openEditForm(user);
+    // This month's conversions come from the same mocked list: the 320 € row
+    expect(modal.getByText(/320€ échangés ce mois \/ 1000€ gratuits/)).toBeInTheDocument();
+    expect(modal.queryByText(/Week-end NY/)).not.toBeInTheDocument();
   }, 10000);
 
-  it('isRevolutFX section renders the weekday commission rate when isWeekendNewYork returns false', async () => {
-    // Import and mock the commission module's isWeekendNewYork to force weekday
-    const commissionModule = await import('../utils/commission');
-    const isWeekendSpy = vi.spyOn(commissionModule, 'isWeekendNewYork').mockReturnValue(false);
-
+  it('editing a JPYEUR=X row on a weekend shows the surcharge at the above-limit rate when no weekend rate is set', async () => {
+    vi.spyOn(commissionModule, 'isWeekendNewYork').mockReturnValue(true);
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    const editButtons = screen.getAllByRole('button');
-    const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
-    if (editBtn) await user.click(editBtn);
-
-    // line 987 (non-weekend) should be rendered
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-    isWeekendSpy.mockRestore();
-  }, 10000);
-
-  it('isRevolutFX section renders the weekend commission rate when isWeekendNewYork returns true', async () => {
-    const commissionModule = await import('../utils/commission');
-    const isWeekendSpy = vi.spyOn(commissionModule, 'isWeekendNewYork').mockReturnValue(true);
-
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    const editButtons = screen.getAllByRole('button');
-    const editBtn = editButtons.find(b => b.textContent?.includes('edit'));
-    if (editBtn) await user.click(editBtn);
-
-    // line 986 (weekend) should be rendered
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-    isWeekendSpy.mockRestore();
+    const modal = await openEditForm(user);
+    expect(modal.getByText(/⚠️ Week-end NY — change payant \(1\.0%\)/)).toBeInTheDocument();
+    expect(modal.queryByText(/échangés ce mois/)).not.toBeInTheDocument();
   }, 10000);
 });
 
 describe('TransactionsPage — linked fee lines', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockTransactionsPage({ brokers: [mockAccount], products: [mockProduct] });
   });
 
   const fill = (id: string, value: string) => fireEvent.change(document.getElementById(id)!, { target: { value } });
 
   it('a new trade starts from the broker default fee lines, estimates only the EUR courtage, and sends each fee in its own currency', async () => {
-    const createMutate = vi.fn().mockResolvedValue({});
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: createMutate, isPending: false });
+    const createMutate = txQueries.useCreateTransaction().mutateAsync;
     mockUseAccounts.mockReturnValue({ data: [{
       ...mockAccount, default_fee_tickers: ['FRAIS.COURTAGE.USD', 'FRAIS.BOURSE.USD'],
       commission_schedule: [{ up_to: null, type: 'flat', value: 2 }],
@@ -279,7 +158,7 @@ describe('TransactionsPage — linked fee lines', () => {
     mockUseProducts.mockReturnValue({ data: [mockProduct, courtageEur, courtageUsd, bourseUsd, courtageJpy] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await user.click(screen.getByText('Nouvelle transaction'));
+    await openNewTransactionForm(user);
     expect(screen.getByText('Aucun frais')).toBeInTheDocument();
 
     await user.selectOptions(within(screen.getByTestId('modal')).getByRole('combobox', { name: 'Compte' }), '1');
@@ -315,7 +194,7 @@ describe('TransactionsPage — linked fee lines', () => {
     mockUseProducts.mockReturnValue({ data: [mockProduct, courtageEur] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await user.click(screen.getByText('Nouvelle transaction'));
+    await openNewTransactionForm(user);
 
     await user.click(screen.getByRole('button', { name: '+ Ajouter un frais' }));
     const product = screen.getByRole('combobox', { name: 'Produit de frais' }) as HTMLSelectElement;
@@ -334,8 +213,7 @@ describe('TransactionsPage — linked fee lines', () => {
   }, 10000);
 
   it('a fractional execution shows its fees read-only and never sends them', async () => {
-    const updateMutate = vi.fn().mockResolvedValue({});
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: updateMutate, isPending: false });
+    const updateMutate = txQueries.useUpdateTransaction().mutateAsync;
     mockUseProducts.mockReturnValue({ data: [mockProduct, courtageEur] });
     const sibling = makeTransaction({
       id: 7, date: '2024-01-01', type: 'Actif', ticker: 'AAPL',
@@ -351,7 +229,7 @@ describe('TransactionsPage — linked fee lines', () => {
     mockUseTransactions.mockReturnValue(queryResult([sibling, fee]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await user.click(screen.getAllByRole('button').find(b => b.textContent === 'edit')!);
+    await openEditForm(user, 'AAPL');
 
     expect((screen.getByRole('spinbutton', { name: 'Montant du frais' }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: '+ Ajouter un frais' })).not.toBeInTheDocument();
@@ -376,50 +254,40 @@ describe('TransactionsPage — linked fee lines', () => {
     mockUseTransactions.mockReturnValue(queryResult([eurTx, jpyFee]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await user.click(screen.getAllByRole('button').find(b => b.textContent === 'edit')!);
+    await openEditForm(user, 'AAPL');
 
     const product = screen.getByRole('combobox', { name: 'Produit de frais' }) as HTMLSelectElement;
     expect(product.value).toBe('FRAIS.COURTAGE.JPY');
     expect(Array.from(product.options).map(o => o.textContent)).toContain('FRAIS.COURTAGE.JPY');
   }, 10000);
 
-  it('shows Coût total with correct formula', async () => {
+  it('shows the total cost: the trade amount plus its fees in EUR', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    // Coût total should be visible
-    expect(screen.getByText(/Coût total/i)).toBeInTheDocument();
+    const modal = await openNewTransactionForm(user);
+    fill('tx-quantity', '3');
+    fill('tx-unit-price', '10');
+    fill('tx-exchange', '2');
+    expect(modal.getByText('Coût total :').querySelector('strong')).toHaveTextContent('60.00 €');
   }, 10000);
 
-  it('shows isRevolutFX info when account has monthly_free_eur and ticker is JPYEUR=X', async () => {
+  it('the FX allowance note only shows for the JPYEUR=X ticker on an account with a monthly allowance', async () => {
     const fxAccount = { ...mockAccount, monthly_free_eur: 1000, above_monthly_rate: 0.01, weekend_rate: null };
     const jpyProduct = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', currency: 'EUR' });
-
     mockUseAccounts.mockReturnValue({ data: [fxAccount] });
     mockUseProducts.mockReturnValue({ data: [mockProduct, jpyProduct] });
-    // The second useTransactions call (for monthFXTxs) also hits mockUseTransactions
-    mockUseTransactions.mockReturnValue(queryResult([]));
+    vi.spyOn(commissionModule, 'isWeekendNewYork').mockReturnValue(false);
 
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openNewTransactionForm(user);
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Ticker'), 'AAPL');
+    expect(modal.queryByText(/gratuits/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    // Select the fxAccount (it has monthly_free_eur set) — there may be multiple "Compte" combos
-    const accountSelects = screen.queryAllByRole('combobox', { name: /Compte/i });
-    if (accountSelects.length > 0) {
-      await user.selectOptions(accountSelects[0], String(fxAccount.id));
-    }
-
-    // Select JPYEUR=X ticker from the ticker dropdown
-    const tickerSelects = screen.queryAllByRole('combobox', { name: /Ticker/i });
-    if (tickerSelects.length > 0) {
-      await user.selectOptions(tickerSelects[0], 'JPYEUR=X');
-      // isRevolutFX = true: should show the FX info line
-    }
-    // Just verify the page still renders without crashing
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    await user.selectOptions(formSelect('Ticker'), 'JPYEUR=X');
+    expect(modal.getByText(/0€ échangés ce mois \/ 1000€ gratuits/)).toBeInTheDocument();
+    vi.restoreAllMocks();
   }, 10000);
 });
 
@@ -433,22 +301,16 @@ describe('TransactionsPage — fee lines on a deposit or withdrawal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    mockUseAccounts.mockReturnValue({ data: [account] });
-    mockUseProducts.mockReturnValue({ data: [cashProduct, courtageEur] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockTransactionsPage({ brokers: [account], products: [cashProduct, courtageEur] });
   });
 
   const amounts = () => (screen.queryAllByRole('spinbutton', { name: 'Montant du frais' }) as HTMLInputElement[]).map(a => a.value);
 
   it('a new withdrawal pre-fills the broker withdrawal fee, and switching back to a deposit zeroes it', async () => {
-    const createMutate = vi.fn().mockResolvedValue({});
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: createMutate, isPending: false });
+    const createMutate = txQueries.useCreateTransaction().mutateAsync;
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await user.click(screen.getByText('Nouvelle transaction'));
+    await openNewTransactionForm(user);
     const modal = within(screen.getByTestId('modal'));
     await user.selectOptions(modal.getByRole('combobox', { name: 'Compte' }), '1');
     await user.selectOptions(modal.getByRole('combobox', { name: 'Type' }), 'Dépôt/Retrait');
@@ -465,8 +327,7 @@ describe('TransactionsPage — fee lines on a deposit or withdrawal', () => {
   }, 10000);
 
   it('editing a withdrawal keeps its recorded fee instead of re-applying the broker default', async () => {
-    const updateMutate = vi.fn().mockResolvedValue({});
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: updateMutate, isPending: false });
+    const updateMutate = txQueries.useUpdateTransaction().mutateAsync;
     const withdrawal = makeTransaction({
       id: 20, date: '2024-03-01', type: 'Actif', ticker: 'LIQUIDITE.EURO',
       currency: 'EUR', exchange_rate: 1, quantity: -100, unit_price: 1, unit_price_eur: 1,
@@ -480,7 +341,7 @@ describe('TransactionsPage — fee lines on a deposit or withdrawal', () => {
     mockUseTransactions.mockReturnValue(queryResult([withdrawal, fee]));
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    await user.click(screen.getAllByRole('button').find(b => b.textContent === 'edit')!);
+    await openEditForm(user, 'LIQUIDITE.EURO');
 
     expect(amounts()).toEqual(['2']);
     await user.click(screen.getByRole('button', { name: 'Enregistrer' }));

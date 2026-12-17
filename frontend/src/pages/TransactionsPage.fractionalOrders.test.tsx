@@ -1,501 +1,266 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for TransactionsPage's fractional order (additional executions) section — split out
- * of TransactionsPage.test.tsx (which grew past 2000 lines) into its own file for an isolated
- * vi.mock() context, matching the existing <Page>.<concern>.test.tsx convention.
+ * Tests for TransactionsPage's fractional order (additional executions) section, the
+ * Achat/Vente/Attribution switch and the ticker list of the trade form. The execution rows'
+ * inputs are tested in TransactionsPage.fractionalExecutionInputs.test.tsx.
+ * Shared setup: tests/utils/transactions-page-mocks.tsx.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
-import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
-import { queryResult } from '../../tests/utils/queries-mock';
+import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { makeProduct, makeBroker } from '../../tests/utils/factories';
+import {
+  fillField,
+  formSelect,
+  frDatePickerMock,
+  mockTransactionsPage,
+  openNewTransactionForm,
+  submitForm,
+  transactionsFormatOverrides,
+  transactionsPfCoreMock,
+  transactionsQueriesMock,
+  transactionsRouterMock,
+  txQueries,
+} from '../../tests/utils/transactions-page-mocks';
+import { execRowInputs, execRows, setExecRow, toggleFractionalOrder } from '../../tests/utils/fractional-order-helpers';
 
-// Mock react-router-dom
-vi.mock('react-router-dom', () => ({
-  useParams: () => ({ portfolioId: '1' }),
-  useNavigate: () => vi.fn(),
-}));
-
-// Mock PatternFly core — override Pagination (TransactionsPage uses Page 2 / Per Page 20 buttons)
-vi.mock('@patternfly/react-core', () => ({
-  ...pfCoreStubs,
-  // Modal overridden (needs role="dialog" + footer slot)
-  Modal: ({ children, isOpen, onClose }: any) =>
-    isOpen ? (
-      <div data-testid="modal" role="dialog">
-        <button onClick={onClose}>Close</button>
-        {children}
-      </div>
-    ) : null,
-  ModalHeader: ({ title }: any) => <div>{title}</div>,
-  ModalBody: ({ children }: any) => <>{children}</>,
-  ModalFooter: ({ children }: any) => <div>{children}</div>,
-  Alert: ({ title, children }: any) => (
-    <div data-testid="alert" role="alert">
-      <span>{title}</span>
-      {children}
-    </div>
-  ),
-  Pagination: ({ onSetPage, onPerPageSelect }: any) => (
-    <div data-testid="pagination">
-      <button onClick={() => onSetPage(null, 2)}>Page 2</button>
-      <button onClick={() => onPerPageSelect?.(null, 20)}>Per Page 20</button>
-    </div>
-  ),
-  // Override NumberInput to pass inputProps.onFocus to the actual <input>
-  // so anonymous functions like (e) => e.currentTarget.select() can be invoked
-  NumberInput: ({ value, onMinus, onPlus, onChange, min, isDisabled, inputProps }: any) => (
-    <div>
-      <button onClick={onMinus} disabled={isDisabled}>-</button>
-      <input
-        type="number"
-        value={value}
-        min={min}
-        onChange={onChange}
-        disabled={isDisabled}
-        onFocus={inputProps?.onFocus}
-      />
-      <button onClick={onPlus} disabled={isDisabled}>+</button>
-    </div>
-  ),
-}));
-
-// Mock PatternFly table
+vi.mock('react-router-dom', () => transactionsRouterMock);
+vi.mock('@patternfly/react-core', () => transactionsPfCoreMock);
 vi.mock('@patternfly/react-table', () => pfTableStubs);
-
-// Mock PatternFly icons
 vi.mock('@patternfly/react-icons', () => pfIconStubs);
-
-// Mock FrDatePicker
-vi.mock('../components/FrDatePicker', () => ({
-  default: ({ value, onChange, id }: any) => (
-    <input
-      id={id}
-      type="date"
-      value={value}
-      onChange={(e) => onChange?.(e.target.value)}
-    />
-  ),
-}));
-
-// Mock format utils
+vi.mock('../components/FrDatePicker', () => frDatePickerMock);
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
-  localDateStr: (_offset?: number) => '2026-01-01',
-  dateToLocalStr: (_d?: Date) => '2026-01-01',
-  formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatEUR3: (val: number) => `${val.toFixed(3)} €`,
-  formatQty: (val: number) => val.toString(),
-  formatNativeCurrency: (val: number) => val.toString(),
+  ...transactionsFormatOverrides,
 }));
-
-// Mock API queries
-const mockUseTransactions = vi.fn();
-// System settings by key (e.g. ttf_rate); unset keys behave as on a fresh install
-const mockSystemSettings: Record<string, string> = {};
-const mockUseAccounts = vi.fn();
-const mockUseProducts = vi.fn();
-const mockUseCreateTransaction = vi.fn();
-const mockUseUpdateTransaction = vi.fn();
-const mockUseDeleteTransaction = vi.fn();
-
-vi.mock('../api/queries', () => ({
-  useTransactions: (...args: any[]) => mockUseTransactions(...args),
-  // The edited transaction's fees come from the same mocked list, as the API would return them
-  useSystemSetting: (key: string) => ({ data: mockSystemSettings[key] === undefined ? undefined : { key, value: mockSystemSettings[key] } }),
-  useLinkedFees: (pid: any, id: number | undefined) => id === undefined
-    ? { data: undefined, isPending: true }
-    : { data: (mockUseTransactions(pid, {}).data ?? []).filter((t: any) => t.linked_transaction_id === id), isPending: false },
-  useBrokers: (...args: any[]) => mockUseAccounts(...args),
-  useProducts: (...args: any[]) => mockUseProducts(...args),
-  useCreateTransaction: () => mockUseCreateTransaction(),
-  useUpdateTransaction: () => mockUseUpdateTransaction(),
-  useDeleteTransaction: () => mockUseDeleteTransaction(),
-  useEtfComposition: () => queryResult(undefined),
-}));
+vi.mock('../api/queries', () => transactionsQueriesMock());
 
 const mockAccount = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR' });
 const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
 
+type User = ReturnType<typeof userEvent.setup>;
+
 import TransactionsPage from './TransactionsPage';
 
-// ─── Coverage for uncovered lines 854-885 (additional_executions) and 933-964 (courtage/TTF/isRevolutFX) ───
+describe('TransactionsPage — fractional order executions', () => {
+  let create: ReturnType<typeof vi.fn>;
 
-describe('TransactionsPage — fractional order executions, operation type switches, and Attribution grants', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct] });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn().mockResolvedValue({}), isPending: false });
-    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    ({ create } = mockTransactionsPage({ brokers: [mockAccount], products: [mockProduct] }));
   });
 
-  it('enabling fractional order shows "1ère exec." label and Add execution button', async () => {
+  /** A new AAPL (USD) buy with the fractional-order switch on. */
+  async function openFractionalOrder(user: User) {
+    const modal = await openNewTransactionForm(user);
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Ticker'), 'AAPL');
+    await toggleFractionalOrder(user);
+    return modal;
+  }
+
+  it('the fractional switch replaces the single date/rate/quantity/price fields with the execution rows', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openFractionalOrder(user);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    // The Switch is mocked as a checkbox with id tx-fractional
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      expect(screen.getByText(/1ère exec\./i)).toBeInTheDocument();
-      expect(screen.getByText(/\+ Ajouter une exécution/i)).toBeInTheDocument();
+    expect(modal.getByText('1ère exec.')).toBeInTheDocument();
+    expect(modal.getByRole('button', { name: '+ Ajouter une exécution' })).toBeInTheDocument();
+    expect(modal.getByText("1 courtage pour l'ensemble des exécutions")).toBeInTheDocument();
+    for (const id of ['tx-date', 'tx-exchange', 'tx-quantity', 'tx-unit-price']) {
+      expect(document.getElementById(id)).toBeNull();
     }
+    expect(execRows()).toHaveLength(1);
   }, 10000);
 
-  it('clicking add execution adds a row with × button', async () => {
+  it("adding an execution adds a removable row starting from the first execution's price and rate", async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openFractionalOrder(user);
+    setExecRow(0, { rate: '1.2', quantity: '2', price: '10' });
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      await user.click(screen.getByText(/\+ Ajouter une exécution/i));
-      // An additional execution row should have a × delete button
-      const delBtns = screen.getAllByText('×');
-      expect(delBtns.length).toBeGreaterThan(0);
-    }
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
+    expect(execRows()).toHaveLength(2);
+    const [rate, quantity, price] = execRowInputs(1);
+    expect([rate.value, quantity.value, price.value]).toEqual(['1.2', '0', '10']);
+    expect(within(execRows()[1]).getByRole('button', { name: '×' })).toBeInTheDocument();
   }, 10000);
 
-  it('clicking × on an additional execution removes the row', async () => {
+  it('clicking × on an additional execution removes its row', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openFractionalOrder(user);
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
+    expect(execRows()).toHaveLength(2);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      await user.click(screen.getByText(/\+ Ajouter une exécution/i));
-      const delBtns = screen.getAllByText('×');
-      if (delBtns.length > 0) {
-        await user.click(delBtns[0]);
-        // Page still renders fine
-        expect(screen.getByText('Transactions')).toBeInTheDocument();
-      }
-    }
+    await user.click(within(execRows()[1]).getByRole('button', { name: '×' }));
+    expect(execRows()).toHaveLength(1);
   }, 10000);
 
-  it('total display shows correct sum for executions', async () => {
+  it('the total line sums every execution in EUR and counts their shares', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openFractionalOrder(user);
+    setExecRow(0, { rate: '1', quantity: '2', price: '10' });
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
+    setExecRow(1, { quantity: '3' });
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      // The total line should appear (multiple "Total :" may exist — just verify at least one)
-      expect(screen.getAllByText(/Total :/i).length).toBeGreaterThan(0);
-    }
+    expect(modal.getByText('Total : 50.00 € · 5 parts')).toBeInTheDocument();
   }, 10000);
 
-  it('disabling fractional order clears additional_executions', async () => {
+  it('turning the fractional switch off drops the added executions', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openFractionalOrder(user);
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      // Enable then disable
-      await user.click(fractionalCheckbox);
-      await user.click(screen.getByText(/\+ Ajouter une exécution/i));
-      await user.click(fractionalCheckbox);
-      // fractional_order=false clears additional_executions
-      expect(screen.queryByText(/1ère exec\./i)).toBeNull();
-    }
+    await toggleFractionalOrder(user);
+    expect(modal.queryByText('1ère exec.')).not.toBeInTheDocument();
+    await toggleFractionalOrder(user);
+    expect(execRows()).toHaveLength(1);
   }, 10000);
 
-  it('changing any execution row\'s date input triggers its onChange handler', async () => {
+  it('submitting a fractional buy sends the added execution, signed like the order', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openFractionalOrder(user);
+    setExecRow(0, { rate: '1.1', quantity: '2', price: '10' });
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
+    setExecRow(1, { quantity: '3', price: '11' });
+    await submitForm(user);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      quantity: -2, unit_price: 10, exchange_rate: 1.1,
+      additional_executions: [{ date: '2026-01-01', quantity: -3, unit_price: 11, exchange_rate: 1.1 }],
+    }));
+  }, 10000);
+});
 
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      // Should now see "+ Ajouter une exécution" button
-      const addBtn = screen.queryByText(/\+ Ajouter une exécution/i);
-      if (addBtn) {
-        await user.click(addBtn);
-        // After adding, there should be 2 date inputs: first exec row + additional exec row
-        const dateInputs = document.querySelectorAll('input[type="date"]');
-        // Fire change on ALL date inputs to cover all date onChange handlers
-        dateInputs.forEach(inp => {
-          fireEvent.change(inp, { target: { value: '2024-06-15' } });
-        });
-        expect(screen.getByText('Transactions')).toBeInTheDocument();
-      }
-    }
+describe('TransactionsPage — operation type switches and Attribution grants', () => {
+  let create: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ({ create } = mockTransactionsPage({ brokers: [mockAccount], products: [mockProduct] }));
+  });
+
+  async function fillTrade(user: User) {
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Ticker'), 'AAPL');
+    fillField('tx-quantity', '4');
+    fillField('tx-unit-price', '10');
+  }
+
+  it('switching the type back to Actif from Frais resets the operation type to Achat', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    const modal = await openNewTransactionForm(user);
+    await user.click(modal.getByRole('button', { name: '📈 Vente' }));
+    await user.selectOptions(formSelect('Type'), 'Frais');
+    await user.selectOptions(formSelect('Type'), 'Actif');
+    await fillTrade(user);
+    await submitForm(user);
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ operation: 'Achat', quantity: -4 }));
   }, 10000);
 
-  it('changing the quantity input in an added execution row triggers its onChange handler', async () => {
+  it('clicking Achat after Vente switches the trade back to a buy', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openNewTransactionForm(user);
+    await user.click(modal.getByRole('button', { name: '📈 Vente' }));
+    await user.click(modal.getByRole('button', { name: '📉 Achat' }));
+    await fillTrade(user);
+    await submitForm(user);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      await user.click(screen.getByText(/\+ Ajouter une exécution/i));
-      // Find all number inputs
-      const numberInputs = document.querySelectorAll('input[type="number"]');
-      // The additional exec row has inputs: exchange_rate (if non-EUR), quantity, unit_price
-      // With EUR currency, no exchange_rate: quantity is after the date input
-      // Just fire change on a number input to trigger the onChange handler
-      if (numberInputs.length > 0) {
-        fireEvent.change(numberInputs[numberInputs.length - 1], { target: { value: '5' } });
-        expect(screen.getByText('Transactions')).toBeInTheDocument();
-      }
-    }
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ operation: 'Achat', quantity: -4 }));
   }, 10000);
 
-  it('firing change and focus events on the execution rows\' number inputs triggers their onChange and onFocus handlers', async () => {
+  it('clicking Attribution switches to grant mode, resets the price to 0 but keeps it editable, and hides the fee lines', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openNewTransactionForm(user);
+    fillField('tx-unit-price', '50');
+    expect(modal.getByText('Frais liés')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      await user.click(screen.getByText(/\+ Ajouter une exécution/i));
-      const numberInputs = document.querySelectorAll('input[type="number"]');
-      // Fire change AND focus on all number inputs to cover onChange + onFocus paths
-      numberInputs.forEach((inp) => {
-        fireEvent.focus(inp);   // covers onFocus handlers (lines 819/834/848)
-        fireEvent.change(inp, { target: { value: '10' } }); // covers onChange handlers
-      });
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('focusing each execution number input calls the onFocus handler that selects its text', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      await user.click(screen.getByText(/\+ Ajouter une exécution/i));
-      // Find number inputs in the additional execution row (not first exec row)
-      const allNumberInputs = Array.from(document.querySelectorAll('input[type="number"]'));
-      // Fire focus on each to trigger e.target.select() - spy on select
-      allNumberInputs.forEach((inp) => {
-        const el = inp as HTMLInputElement;
-        vi.spyOn(el, 'select');
-        fireEvent.focus(el);
-        // Don't assert — just verify the spy was created (function called doesn't throw)
-      });
-      expect(screen.getByText('Transactions')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('shows fractional hint text "1 courtage pour l\'ensemble des exécutions"', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      expect(screen.getByText(/1 courtage pour l'ensemble/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('switching the transaction type back to Actif from Frais resets the operation type to Achat', async () => {
-    mockUseTransactions.mockReturnValue(queryResult([]));
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
-    // First switch to Frais
-    await user.selectOptions(typeSelect, 'Frais');
-    // Then switch back to Actif → triggers: if (value === 'Actif') setOperationType('achat'); (line 357)
-    await user.selectOptions(typeSelect, 'Actif');
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  }, 10000);
-
-  it('clicking the Achat toggle button while already in Achat mode does not break the form', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    // Default operationType is 'achat'. Click the Achat button to trigger onClick handler (line 543)
-    const achatBtn = screen.queryByText(/📉.*Achat/i);
-    if (achatBtn) await user.click(achatBtn as HTMLElement);
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  }, 10000);
-
-  it('clicking Attribution button switches to grant mode, defaults price to 0 but keeps it editable, and hides the fee lines', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-    const grantBtn = screen.getByText(/🎁.*Attribution/i);
-    await user.click(grantBtn);
-
-    // Unit price defaults to 0 (free grant) but remains editable — some
-    // attributions carry a fair-value price the user wants to record
+    await user.click(modal.getByRole('button', { name: '🎁 Attribution' }));
     const unitPriceInput = document.getElementById('tx-unit-price') as HTMLInputElement;
+    expect(unitPriceInput).toHaveValue(0);
     expect(unitPriceInput.disabled).toBe(false);
-    expect(screen.queryByText('Frais liés')).not.toBeInTheDocument();
+    expect(modal.queryByText('Frais liés')).not.toBeInTheDocument();
   }, 10000);
 
-  it('typing a price for an Attribution does not auto-compute courtage from the account commission schedule', async () => {
-    // Regression: recomputeFees used to compute courtage from the amount alone,
-    // ignoring operationType — a free grant with a fair-value price entered
-    // would show a spurious commission estimate even though courtage/TTF are
-    // locked to 0 for a grant.
-    const accountWithCommission = {
-      ...mockAccount,
-      commission_schedule: [{ up_to: null, type: 'flat', value: 2.9 }],
-    };
-    mockUseAccounts.mockReturnValue({ data: [accountWithCommission] });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-
+  it('a priced Attribution is sent with no fees, even on an account with a commission schedule', async () => {
+    // A grant never incurs brokerage (the estimate itself is tested in
+    // utils/transactionFormRules.test.ts: estimateTradeFees returns null for a grant).
+    const accountWithCommission = { ...mockAccount, commission_schedule: [{ up_to: null, type: 'flat' as const, value: 2.9 }] };
+    txQueries.useBrokers.mockReturnValue({ data: [accountWithCommission] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openNewTransactionForm(user);
+    await fillTrade(user);
+    // The buy estimated a courtage line; switching to a grant must not send it
+    expect(modal.getByRole('spinbutton', { name: 'Montant du frais' })).toHaveValue(2.9);
+    await user.click(modal.getByRole('button', { name: '🎁 Attribution' }));
+    fillField('tx-unit-price', '500');
+    await submitForm(user);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-    const tickerSelect = screen.getByRole('combobox', { name: 'Ticker' });
-    await user.selectOptions(tickerSelect, 'AAPL');
-
-    const grantBtn = screen.getByText(/🎁.*Attribution/i);
-    await user.click(grantBtn);
-
-    const unitPriceInput = document.getElementById('tx-unit-price') as HTMLInputElement;
-    fireEvent.change(unitPriceInput, { target: { value: '500' } });
-
-    // No fee line exists in grant mode, so no estimated courtage can be sent.
-    expect(screen.queryByRole('spinbutton', { name: 'Montant du frais' })).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ operation: 'Attribution', fees: [] }));
   }, 10000);
 
-  it('submitting an Attribution grant transaction sends operation="Attribution" with the entered unit price', async () => {
-    const mockCreate = vi.fn().mockResolvedValue({ id: 102, portfolio_id: 1 });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-
+  it('submitting an Attribution grant sends operation="Attribution" with the entered unit price', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    const modal = await openNewTransactionForm(user);
+    await user.click(modal.getByRole('button', { name: '🎁 Attribution' }));
+    await fillTrade(user);
+    fillField('tx-unit-price', '999');
+    await submitForm(user);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-    const modal = screen.getByTestId('modal');
-
-    const grantBtn = screen.getByText(/🎁.*Attribution/i);
-    await user.click(grantBtn);
-
-    // Unit price remains editable for a grant — some attributions carry a
-    // fair-value price the user wants to record, even though it defaults to 0
-    const unitPriceInput = document.getElementById('tx-unit-price') as HTMLInputElement;
-    fireEvent.change(unitPriceInput, { target: { value: '999' } });
-    expect(unitPriceInput.value).toBe('999');
-
-    const allModalBtns = Array.from(modal.querySelectorAll('button'));
-    const modalSubmitBtn = allModalBtns.find(b => b.textContent === 'Ajouter');
-    if (modalSubmitBtn) await user.click(modalSubmitBtn as HTMLElement);
-
-    expect(mockCreate).toHaveBeenCalled();
-    const payload = mockCreate.mock.calls[0][0];
-    expect(payload.operation).toBe('Attribution');
-    expect(payload.unit_price).toBe(999);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ operation: 'Attribution', unit_price: 999, quantity: -4 }));
   }, 10000);
+});
+
+describe('TransactionsPage — ticker list of the trade form', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
   it('Revenu type with a Cash-instrument ticker (JPYEUR=X) shows the plain quantity field, not the Dépôt/Retrait toggle', async () => {
-    // Regression: isCashDirectDeposit is computed purely from the selected product/account,
-    // independent of form.type — the Dépôt/Retrait toggle used to render for Revenu too
-    // whenever a Cash-instrument ticker was selected, even though "deposit/withdrawal"
-    // means nothing for an income transaction (e.g. interest paid in JPY).
+    // Regression: the Dépôt/Retrait toggle used to render for Revenu too whenever a
+    // Cash-instrument ticker was selected (e.g. interest paid in JPY).
     const cashProduct = makeProduct({ ticker: 'JPYEUR=X', name: 'Yen/Euro', category: 'Actif', instrument_type: 'Cash', currency: 'EUR' });
-    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
-    mockUseProducts.mockReturnValue({ data: [cashProduct] });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-
+    mockTransactionsPage({ brokers: [mockAccount], products: [cashProduct] });
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
 
-    await user.click(screen.getByText('Nouvelle transaction'));
-    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
-    await user.selectOptions(typeSelect, 'Revenu');
-    const tickerSelect = screen.getByRole('combobox', { name: 'Ticker' });
-    await user.selectOptions(tickerSelect, 'JPYEUR=X');
+    const modal = await openNewTransactionForm(user);
+    // A EUR account: JPYEUR=X (stored in EUR) would be a direct cash movement on an Actif row
+    await user.selectOptions(formSelect('Compte'), '1');
+    await user.selectOptions(formSelect('Type'), 'Revenu');
+    await user.selectOptions(formSelect('Ticker'), 'JPYEUR=X');
 
-    expect(screen.queryByText('Dépôt')).toBeNull();
-    expect(screen.queryByText('Retrait')).toBeNull();
-    expect(screen.getByText(/Revenu positif/i)).toBeInTheDocument();
+    expect(modal.queryByRole('button', { name: 'Dépôt' })).toBeNull();
+    expect(modal.queryByRole('button', { name: 'Retrait' })).toBeNull();
+    expect(modal.getByText(/Revenu positif/i)).toBeInTheDocument();
     expect(document.getElementById('tx-quantity')).toBeInTheDocument();
   }, 10000);
 
-  it('selecting an account with allowed_tickers filters the ticker options accordingly', async () => {
-    // Account with allowed_tickers set → filteredProducts uses allowedSet (lines 313-314)
-    // filteredProducts is computed inside TransactionModal when selectedAccount.allowed_tickers is set
-    const accountWithAllowed = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR',
-      allowed_tickers: ['AAPL'], // only AAPL allowed
+  it('an account with allowed_tickers restricts the ticker options to them', async () => {
+    const accountWithAllowed = makeBroker({ id: 1, name: 'Degiro', currency: 'EUR', allowed_tickers: ['AAPL'] });
+    mockTransactionsPage({
+      brokers: [accountWithAllowed],
+      products: [mockProduct, makeProduct({ ticker: 'OR', name: 'Or', category: 'Actif', currency: 'EUR' })],
     });
-    mockUseAccounts.mockReturnValue({ data: [accountWithAllowed] });
-    mockUseProducts.mockReturnValue({ data: [mockProduct, makeProduct({ ticker: 'OR', name: 'Or', category: 'Actif', currency: 'EUR' })] });
-    mockUseTransactions.mockReturnValue(queryResult([]));
-
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
+    await openNewTransactionForm(user);
+    const tickerOptions = () => Array.from(formSelect('Ticker').options).map((o) => o.value);
+    expect(tickerOptions()).toEqual(['', 'AAPL', 'OR']);
 
-    // Open modal to access TransactionModal's filteredProducts
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    // Select account with allowed_tickers inside the modal
-    // Both the filter select AND the modal account select have aria-label='Compte'
-    // Find the one inside the modal dialog
-    const modal = screen.queryByRole('dialog');
-    if (modal) {
-      const accountSelects = modal.querySelectorAll('select[aria-label="Compte"]');
-      if (accountSelects.length > 0) {
-        await user.selectOptions(accountSelects[0] as HTMLSelectElement, '1');
-        // Now selectedAccount.allowed_tickers = ['AAPL']
-        // filteredProducts will use allowedSet → lines 313-314 execute
-      }
-    }
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-  }, 10000);
-
-  it('submitting a fractional-order transaction with an added execution row completes without error', async () => {
-    const mockCreate = vi.fn().mockResolvedValue({ id: 100, portfolio_id: 1 });
-    mockUseCreateTransaction.mockReturnValue({ mutateAsync: mockCreate, isPending: false });
-
-    const user = userEvent.setup({ delay: null });
-    render(<TransactionsPage />);
-
-    await user.click(screen.getByText('Nouvelle transaction'));
-
-    // Enable fractional order
-    const fractionalCheckbox = document.getElementById('tx-fractional');
-    if (fractionalCheckbox) {
-      await user.click(fractionalCheckbox);
-      // Add an execution
-      const addBtn = screen.queryByText(/\+ Ajouter une exécution/i);
-      if (addBtn) await user.click(addBtn);
-    }
-
-    // Submit the form
-    const modal = screen.getByTestId('modal');
-    const submitBtn = Array.from(modal.querySelectorAll('button')).find(b => b.textContent === 'Ajouter');
-    if (submitBtn) await user.click(submitBtn as HTMLElement);
-
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
+    await user.selectOptions(formSelect('Compte'), '1');
+    expect(tickerOptions()).toEqual(['', 'AAPL']);
   }, 10000);
 });

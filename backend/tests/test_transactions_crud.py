@@ -4,9 +4,11 @@ Non-regression tests for transaction CRUD endpoints: create, list (incl. filters
 pagination), update, delete, and create/update error paths.
 
 Split out of the former test_transactions.py (3,757 lines) into 5 per-concern files —
-this one (CRUD), test_transactions_cash_balance.py (the EUR cash wallet auto-update, incl.
-forex-position/Attribution exclusions), test_transactions_balance_branches.py (balance_eur/
-balance_currency branch-coverage cluster), test_transactions_fees.py (Courtage+TTF cascade),
+this one (CRUD), the EUR cash wallet auto-update (incl. forex-position/Attribution
+exclusions) and the balance_eur/balance_currency cluster (since split again by behaviour:
+test_transactions_cash_balance_wallet.py, test_transactions_balance_eur_auto_calc.py,
+test_transactions_balance_eur_propagation.py, test_transactions_balance_currency_create.py,
+test_transactions_balance_update.py), test_transactions_fees.py (Courtage+TTF cascade),
 and test_transactions_fractional.py (fractional/multi-execution orders) — mirroring the same
 per-concern split already applied to TransactionsPage.test.tsx/PerformancePage.test.tsx on the
 frontend. Every split file duplicates its own small header (imports, `_TODAY`-style date

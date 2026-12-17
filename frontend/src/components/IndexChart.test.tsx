@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for IndexChart component — crosshair/tooltip and core rendering.
+ * Tests for IndexChart component — view toggles, legend, brush zoom, crosshair/tooltip
+ * (with its IndexChartLegend and IndexChartPlot children rendered for real).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -20,62 +21,69 @@ vi.mock('@patternfly/react-core', () => ({
 }));
 
 vi.mock('@patternfly/react-charts/victory', () => ({
-  Chart: ({ children, containerComponent }: any) => (
-    <div data-testid="chart">
+  Chart: ({ children, containerComponent, ariaDesc, domain, themeColor }: any) => (
+    <div data-testid="chart" data-aria-desc={ariaDesc} data-domain-y={JSON.stringify(domain?.y)} data-theme={themeColor}>
       {containerComponent ?? null}
       {children}
     </div>
   ),
-  ChartLine: () => <div data-testid="chart-line" />,
-  ChartAxis: ({ tickFormat, dependentAxis }: any) => {
-    if (tickFormat && dependentAxis) {
-      try { tickFormat(100); } catch { /* ignore */ }
-    }
-    return null;
-  },
+  // Each line exposes its stroke and the y values it draws.
+  ChartLine: ({ data, style }: any) => (
+    <div data-testid="chart-line" data-stroke={style?.data?.stroke ?? ''} data-ys={(data ?? []).map((d: any) => d.y).join(',')} />
+  ),
+  // The value axis renders sample tick labels so its formatter can be checked.
+  ChartAxis: ({ tickFormat, dependentAxis }: any) => (dependentAxis
+    ? <div data-testid="y-ticks">{[99.6, 125].map((v) => tickFormat(v)).join('|')}</div>
+    : null),
   ChartGroup: ({ children }: any) => <>{children}</>,
   ChartThemeColor: { green: 'green', multi: 'multi' },
 }));
 
+/** The zoom callback Victory's container was given at the last render. */
+let zoomCallback: ((domain: unknown) => void) | undefined;
 vi.mock('victory-zoom-container', () => ({
   VictoryZoomContainer: ({ onZoomDomainChange }: any) => {
-    if (typeof onZoomDomainChange === 'function') {
-      (globalThis as any).__indexZoomCb = onZoomDomainChange;
-    }
+    zoomCallback = onZoomDomainChange;
     return null;
   },
 }));
 
 import IndexChart from './IndexChart';
 import type { BrushState } from './IndexChart';
+import { formatLocaleDate } from '../utils/format';
+import { DEFAULT_SERIES_COLOR, POOL_COLORS, STRATEGY_COLORS, TOTAL_SERIES_COLOR } from '../theme/chartPalette';
 
 const makeDate = (iso: string) => new Date(iso);
+const JAN = makeDate('2024-01-01');
+const JUN = makeDate('2024-06-01');
+const DEC = makeDate('2024-12-01');
 
 const totalIndexData = [
-  { x: makeDate('2024-01-01'), y: 100 },
-  { x: makeDate('2024-06-01'), y: 115 },
-  { x: makeDate('2024-12-01'), y: 130 },
+  { x: JAN, y: 100 },
+  { x: JUN, y: 115 },
+  { x: DEC, y: 130 },
 ];
 const offIndexData = [
-  { x: makeDate('2024-01-01'), y: 100 },
-  { x: makeDate('2024-06-01'), y: 120 },
+  { x: JAN, y: 100 },
+  { x: JUN, y: 120 },
 ];
 const defIndexData = [
-  { x: makeDate('2024-01-01'), y: 100 },
-  { x: makeDate('2024-06-01'), y: 110 },
+  { x: JAN, y: 100 },
+  { x: JUN, y: 110 },
 ];
 const poolSeriesData = {
-  Asie:    [{ x: makeDate('2024-01-01'), y: 100, name: 'Asie' }, { x: makeDate('2024-06-01'), y: 110, name: 'Asie' }],
-  Energie: [{ x: makeDate('2024-01-01'), y: 100, name: 'Energie' }, { x: makeDate('2024-06-01'), y: 105, name: 'Energie' }],
+  Asie:    [{ x: JAN, y: 100, name: 'Asie' }, { x: JUN, y: 110, name: 'Asie' }],
+  Energie: [{ x: JAN, y: 100, name: 'Energie' }, { x: JUN, y: 105, name: 'Energie' }],
 };
 const positionSeriesData = {
-  'CW8.PA': [{ x: makeDate('2024-01-01'), y: 100, ticker: 'CW8.PA' }, { x: makeDate('2024-06-01'), y: 125, ticker: 'CW8.PA' }],
+  'CW8.PA': [{ x: JAN, y: 100, ticker: 'CW8.PA' }, { x: JUN, y: 125, ticker: 'CW8.PA' }],
 };
 const positionColorMap = { 'CW8.PA': '#0066CC' };
+const SCALE_RANGE = { x: [makeDate('2023-12-01'), DEC] as [Date, Date] };
 
 const clampZoom = (domain: any, _minMs: number) => domain;
 const makeAxisStyle = () => ({});
-const scaleToDateRange = (_s: string) => undefined;
+const scaleToDateRange = vi.fn((_s: string) => SCALE_RANGE);
 
 const defaultProps = {
   indexView: 'total' as const,
@@ -110,772 +118,398 @@ const defaultProps = {
   CHART_PADDING_LEFT: 50,
 };
 
+type Props = Partial<Omit<typeof defaultProps, 'indexView'>> & { indexView?: 'total' | 'strategie' | 'pools' | 'positions' };
+
+/** Plot geometry under the default 800px-wide container: 50px left and 10px right padding. */
+const PLOT_W = 800 - 50 - 10;
+/** Date the brush edge at `x` px maps onto across `[from, to]`. */
+const dateAt = (x: number, from: Date, to: Date) =>
+  new Date(from.getTime() + ((x - 50) / PLOT_W) * (to.getTime() - from.getTime()));
+
+const activeBrush = (startX: number, endX: number, chartId: 'index' | 'patrimoine' = 'index'): BrushState =>
+  ({ startX, endX, active: true, chartId });
+
+const plot = () => document.querySelector('.chart-plot') as HTMLElement;
+const crosshairLine = () => screen.queryByTestId('crosshair-line');
+const tooltip = () => screen.queryByTestId('crosshair-tooltip');
+/** The tooltip's series rows as `name: value` text. */
+const tooltipRows = () =>
+  Array.from(tooltip()!.querySelectorAll('.chart-crosshair-row'), (r) => r.textContent);
+const tooltipBullets = () =>
+  Array.from(tooltip()!.querySelectorAll<HTMLElement>('.chart-crosshair-bullet'), (b) => b.style.backgroundColor);
+const lines = () => screen.queryAllByTestId('chart-line').map((l) => [l.getAttribute('data-stroke'), l.getAttribute('data-ys')]);
+/** Hex colour as jsdom serialises it in a style attribute. */
+const rgb = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+};
+
+/** Renders the chart with fresh spies for every setter; returns them. */
+function renderChart(props: Props = {}) {
+  const setters = {
+    setIndexView: vi.fn(), setZoomIndex: vi.fn(), setIsManuallyZoomed: vi.fn(), setBrush: vi.fn(),
+    setVisiblePools: vi.fn(), setVisibleStrats: vi.fn(), setVisibleHoldings: vi.fn(),
+  };
+  render(<IndexChart {...defaultProps} {...setters} {...(props as any)} />);
+  return setters;
+}
+
+/** Moves the pointer over the plot at `clientX`. */
+const hover = (clientX: number) => fireEvent.mouseMove(plot(), { clientX, clientY: 100 });
+
+function mockRect(width: number) {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+    width, height: 340, top: 0, left: 0,
+    bottom: 340, right: width, x: 0, y: 0,
+    toJSON: () => ({}),
+  } as DOMRect);
+}
+
 describe('IndexChart', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (globalThis as any).__indexZoomCb = undefined;
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 800, height: 340, top: 0, left: 0,
-      bottom: 340, right: 800, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
+    zoomCallback = undefined;
+    mockRect(800);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  // ── Basic rendering ────────────────────────────────────────────────────────
+  // ── Header and view toggles ───────────────────────────────────────────────
 
-  it('renders the performance chart card', () => {
-    render(<IndexChart {...defaultProps} />);
-    expect(screen.getByText(/Indice de performance/i)).toBeInTheDocument();
+  it('renders the title and the four view toggles with the current view selected', () => {
+    renderChart({ indexView: 'pools' });
+    expect(screen.getByText('Indice de performance TWRR (base 100)')).toBeInTheDocument();
+    const toggles = ['Total', 'Offensif / Défensif', 'Pools', 'Positions'].map((t) => screen.getByTestId(`toggle-${t}`));
+    expect(toggles.map((t) => t.getAttribute('data-selected'))).toEqual(['false', 'false', 'true', 'false']);
   });
 
-  it('shows reset zoom button when isManuallyZoomed is true', () => {
-    render(<IndexChart {...defaultProps} isManuallyZoomed={true} />);
-    expect(screen.getByText(/↺ Réinitialiser zoom/i)).toBeInTheDocument();
-  });
-
-  it('does not show reset zoom button when isManuallyZoomed is false', () => {
-    render(<IndexChart {...defaultProps} isManuallyZoomed={false} />);
-    expect(screen.queryByText(/↺ Réinitialiser zoom/i)).toBeNull();
-  });
-
-  it('reset zoom button calls setZoomIndex and setIsManuallyZoomed', () => {
-    const setZoomIndex = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    render(<IndexChart {...defaultProps} isManuallyZoomed={true} setZoomIndex={setZoomIndex} setIsManuallyZoomed={setIsManuallyZoomed} />);
-    fireEvent.click(screen.getByText(/↺ Réinitialiser zoom/i));
-    expect(setZoomIndex).toHaveBeenCalled();
+  it.each([
+    ['Total', 'total'],
+    ['Offensif / Défensif', 'strategie'],
+    ['Pools', 'pools'],
+    ['Positions', 'positions'],
+  ])('clicking the %s toggle switches to the %s view and resets the zoom to the time scale', (label, view) => {
+    const { setIndexView, setZoomIndex, setIsManuallyZoomed } = renderChart();
+    fireEvent.click(screen.getByTestId(`toggle-${label}`));
+    expect(setIndexView).toHaveBeenCalledWith(view);
+    expect(setZoomIndex).toHaveBeenCalledWith(SCALE_RANGE);
     expect(setIsManuallyZoomed).toHaveBeenCalledWith(false);
   });
 
-  it('renders strategie toggle buttons', () => {
-    render(<IndexChart {...defaultProps} />);
-    expect(screen.getByTestId('toggle-Total')).toBeInTheDocument();
-    expect(screen.getByTestId('toggle-Offensif / Défensif')).toBeInTheDocument();
-    expect(screen.getByTestId('toggle-Pools')).toBeInTheDocument();
-    expect(screen.getByTestId('toggle-Positions')).toBeInTheDocument();
+  it.each([
+    [true, true],
+    [false, false],
+  ])('the reset zoom button is shown when isManuallyZoomed is %s', (zoomed, shown) => {
+    renderChart({ isManuallyZoomed: zoomed });
+    expect(screen.queryByText(/↺ Réinitialiser zoom/) !== null).toBe(shown);
   });
 
-  it('click on strategie toggle calls setIndexView', () => {
-    const setIndexView = vi.fn();
-    render(<IndexChart {...defaultProps} setIndexView={setIndexView} />);
-    fireEvent.click(screen.getByTestId('toggle-Offensif / Défensif'));
-    expect(setIndexView).toHaveBeenCalledWith('strategie');
+  it('reset zoom goes back to the selected time scale range and clears the manual flag', () => {
+    const { setZoomIndex, setIsManuallyZoomed } = renderChart({ isManuallyZoomed: true });
+    fireEvent.click(screen.getByText(/↺ Réinitialiser zoom/));
+    expect(scaleToDateRange).toHaveBeenCalledWith('1Y');
+    expect(setZoomIndex).toHaveBeenCalledWith(SCALE_RANGE);
+    expect(setIsManuallyZoomed).toHaveBeenCalledWith(false);
   });
 
-  it('click on Pools toggle calls setIndexView with pools', () => {
-    const setIndexView = vi.fn();
-    render(<IndexChart {...defaultProps} setIndexView={setIndexView} />);
-    fireEvent.click(screen.getByTestId('toggle-Pools'));
-    expect(setIndexView).toHaveBeenCalledWith('pools');
+  it.each([
+    ['total', false],
+    ['strategie', true],
+    ['pools', true],
+    ['positions', true],
+  ] as const)('the TWRR footnote in the %s view is shown: %s', (indexView, shown) => {
+    renderChart({ indexView });
+    expect(screen.queryByText(/insensible aux flux externes/) !== null).toBe(shown);
   });
 
-  it('click on Positions toggle calls setIndexView with positions', () => {
-    const setIndexView = vi.fn();
-    render(<IndexChart {...defaultProps} setIndexView={setIndexView} />);
-    fireEvent.click(screen.getByTestId('toggle-Positions'));
-    expect(setIndexView).toHaveBeenCalledWith('positions');
+  // ── Plot ──────────────────────────────────────────────────────────────────
+
+  it('the total view draws one green total line with whole-number value ticks', () => {
+    renderChart();
+    const chart = screen.getByTestId('chart');
+    expect(chart.getAttribute('data-aria-desc')).toBe('Indice de performance base 100');
+    expect(chart.getAttribute('data-theme')).toBe('green');
+    expect(lines()).toEqual([['', '100,115,130']]);
+    expect(screen.getByTestId('y-ticks').textContent).toBe('100|125');
   });
 
-  it('click on Total toggle calls setIndexView with total', () => {
-    const setIndexView = vi.fn();
-    render(<IndexChart {...defaultProps} setIndexView={setIndexView} />);
-    fireEvent.click(screen.getByTestId('toggle-Total'));
-    expect(setIndexView).toHaveBeenCalledWith('total');
+  it.each([
+    ['strategie', null, [[STRATEGY_COLORS.offensive, '100,120'], [STRATEGY_COLORS.defensive, '100,110']]],
+    ['strategie', new Set(['Défensif']), [[STRATEGY_COLORS.defensive, '100,110']]],
+    ['strategie', new Set(['Offensif']), [[STRATEGY_COLORS.offensive, '100,120']]],
+  ] as const)('the %s view draws one line per shown strategy (%j)', (indexView, visibleStrats, expected) => {
+    renderChart({ indexView, visibleStrats: visibleStrats as Set<string> | null });
+    expect(lines()).toEqual(expected);
   });
 
-  // ── Brush interactions ────────────────────────────────────────────────────
-
-  it('mouseDown starts brush on chart div', () => {
-    const setBrush = vi.fn();
-    render(<IndexChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
-    expect(setBrush).toHaveBeenCalledWith(expect.objectContaining({ active: true, chartId: 'index' }));
+  it('the pools view draws the shown pools in their colour, the default colour for an unknown pool', () => {
+    renderChart({
+      indexView: 'pools',
+      activePools: ['Asie', 'Custom', 'Energie'],
+      poolSeriesData: { ...poolSeriesData, Custom: [{ x: JAN, y: 90, name: 'Custom' }] },
+      visiblePools: new Set(['Asie', 'Custom']),
+    });
+    expect(screen.getByTestId('chart').getAttribute('data-aria-desc')).toBe('Indice pools base 100');
+    expect(lines()).toEqual([[POOL_COLORS.Asie, '100,110'], [DEFAULT_SERIES_COLOR, '90']]);
   });
 
-  it('startBrush: getBoundingClientRect returns null → early return', () => {
-    const setBrush = vi.fn();
-    render(<IndexChart {...defaultProps} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    chartDiv.getBoundingClientRect = () => null as any;
-    fireEvent.mouseDown(chartDiv, { clientX: 100, clientY: 50 });
-    expect(setBrush).not.toHaveBeenCalled();
+  it('the positions view draws the shown positions in their mapped colour', () => {
+    renderChart({ indexView: 'positions' });
+    expect(screen.getByTestId('chart').getAttribute('data-aria-desc')).toBe('Indice de performance positions base 100');
+    expect(lines()).toEqual([['#0066CC', '100,125']]);
   });
 
-  it('mouseUp with no active brush → setBrush(null)', () => {
-    const setBrush = vi.fn();
-    render(<IndexChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
+  it.each([
+    ['total', { totalIndexData: [] }],
+    ['strategie', { offIndexData: [], defIndexData: [] }],
+    ['pools', { poolSeriesData: {} }],
+    ['positions', { activeHoldingTickers: [] }],
+  ] as const)('the %s view draws no chart without data', (indexView, props) => {
+    renderChart({ indexView, ...(props as Props) });
+    expect(screen.queryByTestId('chart')).toBeNull();
+  });
+
+  // ── Legend ────────────────────────────────────────────────────────────────
+
+  it.each([
+    ['total', []],
+    ['strategie', ['Offensif', 'Défensif']],
+    ['pools', ['Asie', 'Energie']],
+    ['positions', ['CW8.PA']],
+  ] as const)('the %s view legend lists %j', (indexView, labels) => {
+    renderChart({ indexView });
+    expect(Array.from(document.querySelectorAll('.chart-legend-btn'), (b) => b.textContent)).toEqual(labels);
+  });
+
+  it('a position legend label is cut to 12 characters', () => {
+    renderChart({
+      indexView: 'positions', activeHoldingTickers: ['VERYLONGTICKER.PA'],
+      holdingSeriesData: { 'VERYLONGTICKER.PA': positionSeriesData['CW8.PA'] }, holdingColorMap: {},
+    });
+    expect(document.querySelector('.chart-legend-btn')!.textContent).toBe('VERYLONGTICK…');
+  });
+
+  it('a hidden series is greyed out with a "show" title, a shown one offers "hide"', () => {
+    renderChart({ indexView: 'pools', visiblePools: new Set(['Asie']) });
+    const [asie, energie] = Array.from(document.querySelectorAll<HTMLElement>('.chart-legend-btn'));
+    expect(asie).toHaveAttribute('title', 'Masquer');
+    expect(asie).not.toHaveClass('chart-legend-btn--hidden');
+    expect(energie).toHaveAttribute('title', 'Afficher');
+    expect(energie).toHaveClass('chart-legend-btn--hidden');
+  });
+
+  it.each([
+    ['strategie', 'Offensif', 'setVisibleStrats'],
+    ['pools', 'Asie', 'setVisiblePools'],
+    ['positions', 'CW8.PA', 'setVisibleHoldings'],
+  ] as const)('%s view: clicking %s shows it alone, then toggles it within the selection', (indexView, label, setter) => {
+    const setters = renderChart({ indexView });
+    fireEvent.click(screen.getByText(label));
+    const update = setters[setter].mock.calls[0][0] as (prev: Set<string> | null) => Set<string> | null;
+    expect(update(null)).toEqual(new Set([label]));
+    expect(update(new Set(['other']))).toEqual(new Set(['other', label]));
+    expect(update(new Set([label]))).toBeNull();
+  });
+
+  it.each([
+    ['strategie', { visibleStrats: new Set(['Offensif']) }, 'setVisibleStrats'],
+    ['pools', { visiblePools: new Set(['Asie']) }, 'setVisiblePools'],
+    ['positions', { visibleHoldings: new Set<string>() }, 'setVisibleHoldings'],
+  ] as const)('%s view: "↺ Tout afficher" appears once a series is hidden and shows them all', (indexView, props, setter) => {
+    const setters = renderChart({ indexView, ...(props as Props) });
+    fireEvent.click(screen.getByText(/↺ Tout afficher/));
+    expect(setters[setter]).toHaveBeenCalledWith(null);
+  });
+
+  it.each([
+    ['nothing is filtered', null],
+    ['every series is selected', new Set(['Asie', 'Energie'])],
+  ])('"↺ Tout afficher" is hidden when %s', (_label, visiblePools) => {
+    renderChart({ indexView: 'pools', visiblePools });
+    expect(screen.queryByText(/↺ Tout afficher/)).toBeNull();
+  });
+
+  // ── Brush ─────────────────────────────────────────────────────────────────
+
+  it('mouseDown starts an index brush at the pointer position', () => {
+    const { setBrush } = renderChart();
+    fireEvent.mouseDown(plot(), { clientX: 100, clientY: 50 });
+    expect(setBrush).toHaveBeenCalledWith({ startX: 100, endX: 100, active: true, chartId: 'index' });
+  });
+
+  it('mouseMove extends an active brush to the pointer, keeping a null brush null', () => {
+    const updaters: Array<(prev: BrushState) => BrushState> = [];
+    const setBrush = vi.fn((updater: any) => { updaters.push(updater); });
+    render(<IndexChart {...defaultProps} brush={activeBrush(100, 100)} setBrush={setBrush} />);
+    hover(200);
+    expect(updaters).toHaveLength(1);
+    expect(updaters[0](activeBrush(100, 100))).toEqual(activeBrush(100, 200));
+    expect(updaters[0](null)).toBeNull();
+  });
+
+  it.each([
+    ['no zoom: the total series range', 'total', {}, JAN, DEC],
+    ['no zoom and no total: the offensive series range', 'strategie', { totalIndexData: [] }, JAN, JUN],
+    ['no zoom, total or offensive data: the defensive series range', 'strategie',
+      { totalIndexData: [], offIndexData: [], defIndexData: [{ x: JAN, y: 100 }, { x: DEC, y: 90 }] }, JAN, DEC],
+    ['a zoom: the zoomed range', 'total', { zoomIndex: { x: [JAN, JUN] as [Date, Date] } }, JAN, JUN],
+  ] as const)('mouseUp after a wide drag zooms onto the brushed part of %s', (_label, indexView, props, from, to) => {
+    const { setBrush, setZoomIndex, setIsManuallyZoomed } = renderChart({
+      indexView, brush: activeBrush(600, 100), ...(props as Props),
+    });
+    fireEvent.mouseUp(plot());
+    expect(setZoomIndex).toHaveBeenCalledWith({ x: [dateAt(100, from, to), dateAt(600, from, to)] });
+    expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
     expect(setBrush).toHaveBeenCalledWith(null);
   });
 
-  it('mouseUp with small drag (< 5px) → setBrush(null)', () => {
-    const setBrush = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 103, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
+  it.each([
+    ['no active brush', null, {}],
+    ['a drag narrower than 5px', activeBrush(100, 104), {}],
+    ['fewer than 2 data points', activeBrush(100, 600),
+      { totalIndexData: [{ x: JAN, y: 100 }], offIndexData: [], defIndexData: [] }],
+  ] as const)('mouseUp with %s clears the brush without zooming', (_label, brush, props) => {
+    const { setBrush, setZoomIndex, setIsManuallyZoomed } = renderChart({ brush, ...(props as Props) });
+    fireEvent.mouseUp(plot());
     expect(setBrush).toHaveBeenCalledWith(null);
+    expect(setZoomIndex).not.toHaveBeenCalled();
+    expect(setIsManuallyZoomed).not.toHaveBeenCalled();
   });
 
-  it('mouseUp with large drag and no zoom → uses allData range', () => {
-    const setBrush = vi.fn();
-    const setZoomIndex = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} setIsManuallyZoomed={setIsManuallyZoomed} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    expect(setZoomIndex).toHaveBeenCalled();
+  it('mouseUp on a collapsed plot (width 0) clears the brush without zooming', () => {
+    mockRect(0);
+    const { setBrush, setZoomIndex } = renderChart({ brush: activeBrush(100, 600) });
+    fireEvent.mouseUp(plot());
+    expect(setBrush).toHaveBeenCalledWith(null);
+    expect(setZoomIndex).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['mouseDown', null, []],
+    ['mouseMove', activeBrush(100, 100), []],
+    ['mouseUp', activeBrush(100, 600), [[null]]],
+  ] as const)('%s before the plot is measured (no bounding rect) never zooms', (event, brush, brushCalls) => {
+    const { setBrush, setZoomIndex } = renderChart({ brush });
+    plot().getBoundingClientRect = () => null as any;
+    fireEvent[event](plot(), { clientX: 200, clientY: 50 });
+    expect(setBrush.mock.calls).toEqual(brushCalls);
+    expect(setZoomIndex).not.toHaveBeenCalled();
+    expect(crosshairLine()).toBeNull();
+  });
+
+  it.each([
+    ['clears an active brush', activeBrush(100, 200), [[null]]],
+    ['does nothing without a brush', null, []],
+  ])('mouseLeave %s', (_label, brush, calls) => {
+    const { setBrush } = renderChart({ brush });
+    fireEvent.mouseLeave(plot());
+    expect(setBrush.mock.calls).toEqual(calls);
+  });
+
+  it.each([
+    ['index', 1],
+    ['patrimoine', 0],
+  ] as const)('an active %s brush draws %i overlay on this chart', (chartId, count) => {
+    renderChart({ brush: activeBrush(100, 200, chartId) });
+    expect(document.querySelectorAll('.chart-zoom-brush')).toHaveLength(count);
+  });
+
+  it('Victory zoom changes apply the clamped domain and mark the chart as manually zoomed', () => {
+    const { setZoomIndex, setIsManuallyZoomed } = renderChart();
+    expect(zoomCallback).toBeTypeOf('function');
+    zoomCallback!({ x: [JAN, JUN] });
+    expect(setZoomIndex).toHaveBeenCalledWith({ x: [JAN, JUN] });
     expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
   });
 
-  it('mouseUp with large drag and < 2 data points → early return', () => {
-    const setBrush = vi.fn();
-    const setZoomIndex = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
-    render(
-      <IndexChart
-        {...defaultProps}
-        totalIndexData={[{ x: makeDate('2024-01-01'), y: 100 }]}
-        offIndexData={[]}
-        defIndexData={[]}
-        brush={activeBrush}
-        setBrush={setBrush}
-        setZoomIndex={setZoomIndex}
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
+  it('Victory zoom changes are ignored while a brush drag is active', () => {
+    const { setZoomIndex, setIsManuallyZoomed } = renderChart({ brush: activeBrush(100, 200) });
+    expect(zoomCallback).toBeTypeOf('function');
+    zoomCallback!({ x: [JAN, JUN] });
     expect(setZoomIndex).not.toHaveBeenCalled();
+    expect(setIsManuallyZoomed).not.toHaveBeenCalled();
   });
 
-  it('mouseUp with an empty total series zooms on the strategy series (strategy view)', () => {
-    const setZoomIndex = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="strategie"
-        totalIndexData={[]}
-        brush={activeBrush}
-        setZoomIndex={setZoomIndex}
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    expect(setZoomIndex).toHaveBeenCalledTimes(1);
-    const [start, end] = setZoomIndex.mock.calls[0][0].x as [Date, Date];
-    // The brush maps onto the Offensif series' range (2024-01-01 to 2024-06-01).
-    expect(start.getTime()).toBeGreaterThan(offIndexData[0].x.getTime());
-    expect(end.getTime()).toBeLessThan(offIndexData[1].x.getTime());
-    expect(start.getTime()).toBeLessThan(end.getTime());
+  // ── Crosshair ─────────────────────────────────────────────────────────────
+
+  it.each([
+    ['total, left edge', 'total', {}, 60, JAN, ['Total: 100.00'], [TOTAL_SERIES_COLOR]],
+    ['total, middle', 'total', {}, 300, JUN, ['Total: 115.00'], [TOTAL_SERIES_COLOR]],
+    ['strategies', 'strategie', {}, 300, JUN, ['Offensif: 120.00', 'Défensif: 110.00'],
+      [STRATEGY_COLORS.offensive, STRATEGY_COLORS.defensive]],
+    ['strategies, Défensif hidden', 'strategie', { visibleStrats: new Set(['Offensif']) }, 300, JUN,
+      ['Offensif: 120.00'], [STRATEGY_COLORS.offensive]],
+    ['strategies, no offensive data', 'strategie', { offIndexData: [] }, 300, JUN,
+      ['Défensif: 110.00'], [STRATEGY_COLORS.defensive]],
+    ['pools', 'pools', {}, 300, JUN, ['Asie: 110.00', 'Energie: 105.00'], [POOL_COLORS.Asie, POOL_COLORS.Energie]],
+    ['pools, Energie hidden', 'pools', { visiblePools: new Set(['Asie']) }, 300, JUN, ['Asie: 110.00'], [POOL_COLORS.Asie]],
+    ['pools, unknown pool colour', 'pools', {
+      activePools: ['CustomPool'],
+      poolSeriesData: { CustomPool: [{ x: JAN, y: 100, name: 'CustomPool' }, { x: JUN, y: 110, name: 'CustomPool' }] },
+    }, 300, JUN, ['CustomPool: 110.00'], [DEFAULT_SERIES_COLOR]],
+    ['positions', 'positions', {}, 300, JUN, ['CW8.PA: 125.00'], ['#0066CC']],
+    ['positions, unmapped colour', 'positions', { holdingColorMap: {} }, 300, JUN, ['CW8.PA: 125.00'], [DEFAULT_SERIES_COLOR]],
+    ['a zoomed total', 'total', { zoomIndex: { x: [makeDate('2024-11-20'), DEC] as [Date, Date] } }, 60, DEC,
+      ['Total: 130.00'], [TOTAL_SERIES_COLOR]],
+  ] as const)('crosshair over %s shows the nearest date and series values', (_label, indexView, props, clientX, date, rows, colors) => {
+    renderChart({ indexView, ...(props as Props) });
+    hover(clientX);
+    expect(crosshairLine()).toHaveStyle({ left: `${clientX}px` });
+    expect(tooltip()!.querySelector('.chart-crosshair-date')!.textContent).toBe(formatLocaleDate(date));
+    expect(tooltipRows()).toEqual(rows);
+    expect(tooltipBullets()).toEqual(colors.map(rgb));
   });
 
-  it('mouseUp with large drag and zoom.x set → uses zoom range', () => {
-    const setBrush = vi.fn();
-    const setZoomIndex = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
-    const zoom = { x: [makeDate('2024-01-01'), makeDate('2024-06-01')] as [Date, Date] };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} zoomIndex={zoom} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseUp(chartDiv);
-    expect(setZoomIndex).toHaveBeenCalled();
+  it('a shown crosshair is hidden as soon as a brush drag becomes active', () => {
+    const { rerender } = render(<IndexChart {...defaultProps} />);
+    hover(300);
+    expect(crosshairLine()).toBeInTheDocument();
+    rerender(<IndexChart {...defaultProps} brush={activeBrush(100, 200)} />);
+    expect(crosshairLine()).toBeNull();
+    expect(tooltip()).toBeNull();
   });
 
-  it('mouseUp: getBoundingClientRect null → setBrush(null) early return', () => {
-    const setBrush = vi.fn();
-    const setZoomIndex = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    chartDiv.getBoundingClientRect = () => null as any;
-    fireEvent.mouseUp(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
-    expect(setZoomIndex).not.toHaveBeenCalled();
+  it('crosshair disappears on mouseLeave', () => {
+    renderChart();
+    hover(300);
+    expect(crosshairLine()).toBeInTheDocument();
+    fireEvent.mouseLeave(plot());
+    expect(crosshairLine()).toBeNull();
+    expect(tooltip()).toBeNull();
   });
 
-  it('mouseUp: plotW <= 0 → setBrush(null) early return', () => {
-    const setBrush = vi.fn();
-    const setZoomIndex = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 600, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} setZoomIndex={setZoomIndex} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    chartDiv.getBoundingClientRect = () => ({
-      width: 0, height: 340, top: 0, left: 0,
-      bottom: 340, right: 0, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-    fireEvent.mouseUp(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
-    expect(setZoomIndex).not.toHaveBeenCalled();
+  it.each([
+    ['left of the plot area', 'total', {}, 10],
+    ['right of the plot area', 'total', {}, 800],
+    ['while a brush is dragged', 'total', { brush: activeBrush(100, 200) }, 300],
+    ['with every strategy hidden', 'strategie', { visibleStrats: new Set<string>() }, 300],
+    ['with both strategy series empty', 'strategie', { offIndexData: [], defIndexData: [] }, 300],
+    ['with every position hidden', 'positions', { visibleHoldings: new Set<string>() }, 300],
+    ['with fewer than 2 points and no zoom', 'total',
+      { totalIndexData: [{ x: JAN, y: 100 }], offIndexData: [], defIndexData: [] }, 300],
+    ['with no total point under a zoom', 'total', { totalIndexData: [], zoomIndex: { x: [JAN, DEC] as [Date, Date] } }, 300],
+    ['with no total point, strategies giving the range', 'total', { totalIndexData: [] }, 300],
+    ['with an empty pool series', 'pools', { poolSeriesData: { Asie: [] }, activePools: ['Asie'] }, 300],
+    ['with a pool missing from the series', 'pools',
+      { activePools: ['Custom'], poolSeriesData: {}, zoomIndex: { x: [JAN, DEC] as [Date, Date] } }, 300],
+    ['with a position missing from the series', 'positions',
+      { activeHoldingTickers: ['UNKNOWN'], holdingSeriesData: {}, zoomIndex: { x: [JAN, DEC] as [Date, Date] } }, 300],
+  ] as const)('crosshair stays hidden %s', (_label, indexView, props, clientX) => {
+    renderChart({ indexView, ...(props as Props) });
+    hover(clientX);
+    expect(crosshairLine()).toBeNull();
+    expect(tooltip()).toBeNull();
   });
 
-  it('mouseLeave clears brush when active', () => {
-    const setBrush = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseLeave(chartDiv);
-    expect(setBrush).toHaveBeenCalledWith(null);
-  });
-
-  it('mouseLeave does nothing to brush when brush is null', () => {
-    const setBrush = vi.fn();
-    render(<IndexChart {...defaultProps} brush={null} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseLeave(chartDiv);
-    expect(setBrush).not.toHaveBeenCalled();
-  });
-
-  it('brush overlay renders when brush is active on index chart', () => {
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} />);
-    const overlayDivs = document.querySelectorAll('.chart-zoom-brush');
-    expect(overlayDivs.length).toBeGreaterThan(0);
-  });
-
-  it('brush overlay does not render for patrimoine chartId', () => {
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'patrimoine' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} />);
-    const overlayDivs = document.querySelectorAll('.chart-zoom-brush');
-    expect(overlayDivs.length).toBe(0);
-  });
-
-  it('moveBrush: getBoundingClientRect returns null → early return', () => {
-    render(<IndexChart {...defaultProps} brush={null} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    chartDiv.getBoundingClientRect = () => null as any;
-    // No error should be thrown
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
-    // crosshair-line should not appear since getBoundingClientRect returns null
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('moveBrush: updates brush endX when brush is active', () => {
-    const capturedUpdaters: Array<(prev: any) => any> = [];
-    const setBrush = vi.fn((updater: any) => {
-      if (typeof updater === 'function') capturedUpdaters.push(updater);
-    });
-    const activeBrush: BrushState = { startX: 100, endX: 100, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setBrush={setBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 50 });
-    expect(setBrush).toHaveBeenCalled();
-    // Also test the null branch of the updater
-    if (capturedUpdaters.length > 0) {
-      const result = capturedUpdaters[0](null);
-      expect(result).toBeNull();
-    }
-  });
-
-  // ── Crosshair — total view ────────────────────────────────────────────────
-
-  it('crosshair shows vertical line and tooltip on mouseMove in total view', () => {
-    render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    // Move to a position within the plot area (left=50..790)
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-testid="crosshair-tooltip"]')).toBeInTheDocument();
-  });
-
-  it('crosshair shows date and value in tooltip (total view)', () => {
-    render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Total/);
-  });
-
-  it('crosshair disappears on mouseLeave (total view)', () => {
-    render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeInTheDocument();
-    fireEvent.mouseLeave(chartDiv);
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('crosshair hidden when mouse is left of plot area (relX < 0)', () => {
-    render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    // clientX=10, CHART_PADDING_LEFT=50 → relX = 10 - 50 = -40 < 0
-    fireEvent.mouseMove(chartDiv, { clientX: 10, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('crosshair hidden when mouse is right of plot area (relX > plotW)', () => {
-    render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    // clientX=800 (rect.width), relX = 800-50=750, plotW = 800-50-10=740 → relX > plotW
-    fireEvent.mouseMove(chartDiv, { clientX: 800, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('crosshair uses zoomIndex x-range when provided', () => {
-    const zoom = { x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] };
-    render(<IndexChart {...defaultProps} indexView="total" zoomIndex={zoom} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-tooltip"]')).toBeInTheDocument();
-  });
-
-  it('crosshair hidden when brush is active (no crosshair during drag)', () => {
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} indexView="total" brush={activeBrush} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  // ── Crosshair — strategie view ────────────────────────────────────────────
-
-  it('crosshair shows Offensif/Défensif series in strategie view', () => {
-    render(<IndexChart {...defaultProps} indexView="strategie" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Offensif/);
-    expect(tooltip?.textContent).toMatch(/Défensif/);
-  });
-
-  it('crosshair shows only Offensif when Défensif hidden', () => {
-    render(<IndexChart {...defaultProps} indexView="strategie" visibleStrats={new Set(['Offensif'])} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Offensif/);
-    expect(tooltip?.textContent).not.toMatch(/Défensif/);
-  });
-
-  it('crosshair shows no series when all strats hidden (empty series → no crosshair)', () => {
-    render(<IndexChart {...defaultProps} indexView="strategie" visibleStrats={new Set()} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    // No series → no crosshair
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  // ── Crosshair — pools view ────────────────────────────────────────────────
-
-  it('crosshair shows pool names in pools view', () => {
-    render(<IndexChart {...defaultProps} indexView="pools" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Asie/);
-    expect(tooltip?.textContent).toMatch(/Energie/);
-  });
-
-  it('crosshair respects visible pools filter', () => {
-    render(<IndexChart {...defaultProps} indexView="pools" visiblePools={new Set(['Asie'])} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Asie/);
-    expect(tooltip?.textContent).not.toMatch(/Energie/);
-  });
-
-  // ── Crosshair — positions view ────────────────────────────────────────────
-
-  it('crosshair shows position tickers in positions view', () => {
-    render(<IndexChart {...defaultProps} indexView="positions" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/CW8\.PA/);
-  });
-
-  it('crosshair respects visible positions filter', () => {
-    render(<IndexChart {...defaultProps} indexView="positions" visibleHoldings={new Set()} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    // no visible positions → no series → no crosshair
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  // ── Crosshair — no data edge cases ────────────────────────────────────────
-
-  it('crosshair hidden when totalIndexData has < 2 points and no zoom (total view)', () => {
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="total"
-        totalIndexData={[{ x: makeDate('2024-01-01'), y: 100 }]}
-        offIndexData={[]}
-        defIndexData={[]}
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  // ── Legend toggle interactions ─────────────────────────────────────────────
-
-  it('strategie view: shows Offensif/Défensif legend buttons', () => {
-    render(<IndexChart {...defaultProps} indexView="strategie" />);
-    expect(screen.getByText('Offensif')).toBeInTheDocument();
-    expect(screen.getByText('Défensif')).toBeInTheDocument();
-  });
-
-  it('strategie view: toggle Offensif button calls setVisibleStrats', () => {
-    const setVisibleStrats = vi.fn() as any;
-    render(<IndexChart {...defaultProps} indexView="strategie" setVisibleStrats={setVisibleStrats} />);
-    fireEvent.click(screen.getByText('Offensif'));
-    expect(setVisibleStrats).toHaveBeenCalled();
-  });
-
-  it('strategie view: shows "↺ Tout afficher" when some strats are hidden', () => {
-    render(<IndexChart {...defaultProps} indexView="strategie" visibleStrats={new Set(['Offensif'])} />);
-    expect(screen.getByText(/↺ Tout afficher/i)).toBeInTheDocument();
-  });
-
-  it('strategie view: clicking "↺ Tout afficher" resets visibleStrats', () => {
-    const setVisibleStrats = vi.fn() as any;
-    render(<IndexChart {...defaultProps} indexView="strategie" visibleStrats={new Set(['Offensif'])} setVisibleStrats={setVisibleStrats} />);
-    fireEvent.click(screen.getByText(/↺ Tout afficher/i));
-    expect(setVisibleStrats).toHaveBeenCalledWith(null);
-  });
-
-  it('pools view: shows pool legend buttons', () => {
-    render(<IndexChart {...defaultProps} indexView="pools" />);
-    expect(screen.getByText('Asie')).toBeInTheDocument();
-    expect(screen.getByText('Energie')).toBeInTheDocument();
-  });
-
-  it('pools view: toggle pool button calls setVisiblePools', () => {
-    const setVisiblePools = vi.fn() as any;
-    render(<IndexChart {...defaultProps} indexView="pools" setVisiblePools={setVisiblePools} />);
-    fireEvent.click(screen.getByText('Asie'));
-    expect(setVisiblePools).toHaveBeenCalled();
-  });
-
-  it('pools view: shows "↺ Tout afficher" when a pool is hidden', () => {
-    render(<IndexChart {...defaultProps} indexView="pools" visiblePools={new Set(['Asie'])} />);
-    expect(screen.getByText(/↺ Tout afficher/i)).toBeInTheDocument();
-  });
-
-  it('pools view: clicking "↺ Tout afficher" resets visiblePools', () => {
-    const setVisiblePools = vi.fn() as any;
-    render(<IndexChart {...defaultProps} indexView="pools" visiblePools={new Set(['Asie'])} setVisiblePools={setVisiblePools} />);
-    fireEvent.click(screen.getByText(/↺ Tout afficher/i));
-    expect(setVisiblePools).toHaveBeenCalledWith(null);
-  });
-
-  it('positions view: shows ticker legend buttons', () => {
-    render(<IndexChart {...defaultProps} indexView="positions" />);
-    expect(screen.getByText('CW8.PA')).toBeInTheDocument();
-  });
-
-  it('positions view: toggle position button calls setVisibleHoldings', () => {
-    const setVisibleHoldings = vi.fn() as any;
-    render(<IndexChart {...defaultProps} indexView="positions" setVisibleHoldings={setVisibleHoldings} />);
-    fireEvent.click(screen.getByText('CW8.PA'));
-    expect(setVisibleHoldings).toHaveBeenCalled();
-  });
-
-  it('positions view: shows "↺ Tout afficher" when a position is hidden', () => {
-    render(<IndexChart {...defaultProps} indexView="positions" visibleHoldings={new Set()} />);
-    expect(screen.getByText(/↺ Tout afficher/i)).toBeInTheDocument();
-  });
-
-  it('positions view: clicking "↺ Tout afficher" resets visiblePositions', () => {
-    const setVisibleHoldings = vi.fn() as any;
-    render(<IndexChart {...defaultProps} indexView="positions" visibleHoldings={new Set()} setVisibleHoldings={setVisibleHoldings} />);
-    fireEvent.click(screen.getByText(/↺ Tout afficher/i));
-    expect(setVisibleHoldings).toHaveBeenCalledWith(null);
-  });
-
-  it('positions view: shows TWRR disclaimer', () => {
-    render(<IndexChart {...defaultProps} indexView="positions" />);
-    expect(screen.getByText(/insensible aux flux externes/i)).toBeInTheDocument();
-  });
-
-  it('total view: does not show TWRR disclaimer', () => {
-    render(<IndexChart {...defaultProps} indexView="total" />);
-    expect(screen.queryByText(/insensible aux flux externes/i)).toBeNull();
-  });
-
-  // ── onZoomDomainChange ────────────────────────────────────────────────────
-
-  it('onZoomDomainChange: calls setZoomIndex and setIsManuallyZoomed when brush not active', () => {
-    const setZoomIndex = vi.fn();
-    const setIsManuallyZoomed = vi.fn();
-    render(<IndexChart {...defaultProps} setZoomIndex={setZoomIndex} setIsManuallyZoomed={setIsManuallyZoomed} />);
-    const cb = (globalThis as any).__indexZoomCb;
-    if (cb) {
-      cb({ x: [makeDate('2024-01-01'), makeDate('2024-06-01')] });
-      expect(setZoomIndex).toHaveBeenCalled();
-      expect(setIsManuallyZoomed).toHaveBeenCalledWith(true);
-    }
-  });
-
-  it('onZoomDomainChange: skips when brush is active', () => {
-    const setZoomIndex = vi.fn();
-    const activeBrush: BrushState = { startX: 100, endX: 200, active: true, chartId: 'index' };
-    render(<IndexChart {...defaultProps} brush={activeBrush} setZoomIndex={setZoomIndex} />);
-    const cb = (globalThis as any).__indexZoomCb;
-    if (cb) {
-      cb({ x: [makeDate('2024-01-01'), makeDate('2024-06-01')] });
-      expect(setZoomIndex).not.toHaveBeenCalled();
-    }
-  });
-
-  // ── ChartAxis tickFormat ──────────────────────────────────────────────────
-
-  it('dependent axis tickFormat produces formatted string', () => {
-    // The mock calls tickFormat(100); in ChartAxis — just ensure it does not throw
-    render(<IndexChart {...defaultProps} indexView="total" />);
-    // No assertion needed beyond not throwing; mock calls tickFormat in ChartAxis
-    expect(true).toBe(true);
-  });
-
-  // ── Crosshair tooltip flip branch (right edge) ────────────────────────────
-
-  it('crosshair tooltip flips to the left when near the right edge', () => {
-    // Override rect to 300px wide so xPx+8 > width-160 branch triggers
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 300, height: 340, top: 0, left: 0,
-      bottom: 340, right: 300, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-    // clientX=200, relX=200-50=150, plotW=300-50-10=240 → in range
-    render(<IndexChart {...defaultProps} indexView="total" zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 200, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip).toBeInTheDocument();
-  });
-
-  // ── Pools view: second pool sets hoverDate branch ─────────────────────────
-
-  it('pools view: both pools show values (second pool does not set hoverDate again)', () => {
-    // Both Asie and Energie are visible; hoverDate is set by Asie (first), then
-    // Energie's `if (!hoverDate) hoverDate = pt.x` is false — coverage for the
-    // already-set branch
-    render(<IndexChart {...defaultProps} indexView="pools" visiblePools={null} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Asie/);
-    expect(tooltip?.textContent).toMatch(/Energie/);
-  });
-
-  // ── Positions view: unknown pool color fallback ───────────────────────────
-
-  it('positions view: uses fallback color when positionColorMap has no entry', () => {
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="positions"
-        holdingColorMap={{}} // no color for CW8.PA → uses '#6A6E73'
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/CW8\.PA/);
-  });
-
-  // ── Strategie view: Défensif sets hoverDate when Offensif has no data ─────
-
-  it('strategie view: Défensif sets hoverDate when Offensif data is empty', () => {
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="strategie"
-        offIndexData={[]} // Offensif visible but empty → findNearest returns null
-        visibleStrats={null} // both visible
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Défensif/);
-  });
-
-  it('strategie view: no crosshair when both Offensif and Défensif data are empty', () => {
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="strategie"
-        offIndexData={[]}
-        defIndexData={[]}
-        visibleStrats={null}
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('strategie view: Offensif sets hoverDate; Défensif does not re-set it (false branch)', () => {
-    // Both visible and both have data. Offensif runs first → sets hoverDate.
-    // Défensif's `if (!hoverDate)` is false → hoverDate not overwritten.
-    // Both appear in tooltip.
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="strategie"
-        visibleStrats={null} // both visible
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Offensif/);
-    expect(tooltip?.textContent).toMatch(/Défensif/);
-  });
-
-  it('pools view: second pool does not re-set hoverDate (false branch)', () => {
-    // Both Asie and Energie visible; Asie runs first (sets hoverDate), Energie then
-    // hits the `if (!hoverDate)` false branch.
-    render(<IndexChart {...defaultProps} indexView="pools" visiblePools={null} zoomIndex={undefined} />);
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/Asie/);
-    expect(tooltip?.textContent).toMatch(/Energie/);
-  });
-
-  it('pools view: pool with empty data array (findNearest returns null)', () => {
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="pools"
-        poolSeriesData={{ Asie: [] }} // empty → findNearest returns null
-        activePools={['Asie']}
-        visiblePools={null}
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('total view: no crosshair when totalIndexData is empty (findNearest returns null)', () => {
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="total"
-        totalIndexData={[]}
-        zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('positions view: ticker not in holdingSeriesData (uses ?? [] fallback)', () => {
-    // 'UNKNOWN' not in holdingSeriesData → holdingSeriesData['UNKNOWN'] ?? [] = []
-    // → findNearest returns null → no series → no crosshair
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="positions"
-        activeHoldingTickers={['UNKNOWN']}
-        holdingColorMap={{ UNKNOWN: '#aabbcc' }}
-        holdingSeriesData={{}} // UNKNOWN not in dict → ?? [] branch
-        zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('moveBrush: baseData falls back to defIndexData when total and off are empty (no zoom)', () => {
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="total"
-        totalIndexData={[]}
-        offIndexData={[]}
-        defIndexData={defIndexData}
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    // defIndexData has 2 points so baseData.length >= 2, but indexView=total
-    // finds nearest from totalIndexData=[] → returns null → no crosshair
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('moveBrush: baseData uses offIndexData when total is empty but off has data (no zoom)', () => {
-    // totalIndexData.length = 0, offIndexData.length > 0 → baseData = offIndexData (branch 26)
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="total"
-        totalIndexData={[]}
-        offIndexData={offIndexData} // non-empty
-        defIndexData={[]}
-        zoomIndex={undefined}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    // indexView=total: findNearest(totalIndexData=[]) → null → no crosshair
-    // but baseData = offIndexData (covers branch 26 true alt)
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('pools view: pool name not in poolSeriesData dict (uses ?? [] fallback)', () => {
-    // activePools contains 'Custom' but poolSeriesData does not → poolSeriesData['Custom'] is undefined
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="pools"
-        activePools={['Custom']}
-        poolSeriesData={{}} // 'Custom' not in dict → ?? [] branch hit
-        visiblePools={null}
-        zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    // Empty data → no crosshair
-    expect(document.querySelector('[data-testid="crosshair-line"]')).toBeNull();
-  });
-
-  it('pools view: pool name not in POOL_COLORS uses fallback color (#6A6E73)', () => {
-    // Pool name 'CustomPool' is not in POOL_COLORS dict → ?? '#6A6E73' fallback branch
-    render(
-      <IndexChart
-        {...defaultProps}
-        indexView="pools"
-        activePools={['CustomPool']}
-        poolSeriesData={{
-          CustomPool: [
-            { x: makeDate('2024-01-01'), y: 100, name: 'CustomPool' },
-            { x: makeDate('2024-06-01'), y: 110, name: 'CustomPool' },
-          ],
-        }}
-        visiblePools={null}
-        zoomIndex={{ x: [makeDate('2024-01-01'), makeDate('2024-12-01')] as [Date, Date] }}
-      />
-    );
-    const chartDiv = document.querySelector('.chart-plot') as HTMLElement;
-    fireEvent.mouseMove(chartDiv, { clientX: 300, clientY: 100 });
-    const tooltip = document.querySelector('[data-testid="crosshair-tooltip"]');
-    expect(tooltip?.textContent).toMatch(/CustomPool/);
+  it.each([
+    ['flips left of the pointer near the right edge', 300, 200, '40px'],
+    ['sits right of the pointer elsewhere', 800, 300, '308px'],
+  ])('crosshair tooltip %s', (_label, width, clientX, left) => {
+    mockRect(width);
+    renderChart();
+    hover(clientX);
+    expect(tooltip()).toHaveStyle({ left });
   });
 });

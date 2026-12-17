@@ -1,0 +1,206 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Portfolio configuration (AdminPage) and system administration (SystemAdminPage) styles.
+   Interface colours are PatternFly 6 tokens, see .claude/rules/ui-colors.md. A class set on a
+   PatternFly component (Card, Alert, Title, Content) is compounded with the component's own
+   class: Vite doesn't guarantee this file loads after PatternFly's, so equal specificity
+   isn't enough (same reason as index.css). */
+
+/* ── Page layout ── */
+.pf-v6-c-title.adm-title { margin-bottom: 1.5rem; }
+.pf-v6-c-content.adm-page-heading { margin-bottom: 1.5rem; }
+.pf-v6-c-card.adm-card-wide { max-width: 900px; }
+.pf-v6-c-card.adm-card-narrow { max-width: 640px; }
+.pf-v6-c-card.adm-card-gap { margin-bottom: 1.5rem; }
+.pf-v6-c-content.adm-card-intro { margin-bottom: 1rem; }
+.adm-title-icon { margin-right: 0.5rem; }
+
+/* ── Alerts ── */
+.pf-v6-c-alert.adm-alert-below { margin-bottom: 0.75rem; }
+.pf-v6-c-alert.adm-alert-below-lg { margin-bottom: 1rem; }
+.pf-v6-c-alert.adm-alert-above { margin-top: 1rem; }
+
+/* ── Generic helpers ── */
+.adm-subtle { color: var(--pf-t--global--text--color--subtle); }
+.adm-strong { font-size: 0.9rem; }
+.adm-mono-hint {
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+  font-family: monospace;
+}
+.adm-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.adm-dot-pool { margin-right: 6px; vertical-align: middle; }
+.adm-dot-account { margin-right: 2px; }
+.adm-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.adm-count { font-size: 0.85rem; color: var(--pf-t--global--text--color--subtle); }
+
+/* ── Pools table ── */
+.adm-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-bottom: 1rem; }
+.adm-thead-row { background: var(--pf-t--global--background--color--secondary--default); }
+.adm-th-plain {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--pf-t--global--border--color--default);
+}
+.adm-pool-row {
+  cursor: pointer;
+  background: transparent;
+  border-bottom: 1px solid var(--pf-t--global--border--color--subtle);
+}
+.adm-pool-row-selected { background: var(--pf-t--color--blue--10); }
+.adm-td { padding: 6px 8px; }
+.adm-td-name { font-weight: 500; }
+.adm-td-actions { white-space: nowrap; }
+.adm-strategy { padding: 2px 8px; border-radius: 12px; font-size: 0.78rem; }
+.adm-strategy-offensive {
+  background: var(--pf-t--color--blue--10);
+  color: var(--pf-t--global--text--color--link--default);
+}
+.adm-strategy-defensive {
+  background: var(--pf-t--color--green--10);
+  color: var(--pf-t--global--text--color--status--success--default);
+}
+.adm-btn-sm { padding: 3px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem; }
+.adm-btn-edit {
+  margin-right: 4px;
+  background: var(--pf-t--global--background--color--secondary--default);
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+.adm-btn-delete {
+  background: var(--pf-t--color--red--10);
+  border: 1px solid var(--pf-t--global--border--color--status--danger--default);
+  color: var(--pf-t--global--text--color--status--danger--default);
+}
+
+/* ── Inline pool form ── */
+.adm-pool-form {
+  padding: 1rem;
+  background: var(--pf-t--global--background--color--secondary--default);
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 6px;
+  margin-bottom: 1rem;
+}
+.adm-pool-form-fields {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+  align-items: flex-end;
+}
+.adm-label { font-size: 0.8rem; display: block; margin-bottom: 2px; }
+.adm-input {
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  font-size: 0.9rem;
+}
+.adm-input-w160 { width: 160px; }
+.adm-input-w70 { width: 70px; }
+.adm-input-grow { flex: 1; }
+.adm-color-row { display: flex; align-items: center; gap: 4px; }
+.adm-color-input {
+  width: 32px;
+  height: 28px;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.adm-form-actions { display: flex; gap: 0.4rem; }
+.adm-error {
+  color: var(--pf-t--global--text--color--status--danger--default);
+  font-size: 0.8rem;
+  margin-top: 0.5rem;
+}
+
+/* ── Pool tickers panel ── */
+.adm-tickers-panel {
+  border: 1px solid var(--pf-t--global--border--color--brand--default);
+  border-radius: 6px;
+  padding: 1rem;
+  margin-top: 0.5rem;
+}
+.adm-close-btn { background: none; border: none; cursor: pointer; font-size: 1rem; }
+.adm-empty { font-size: 0.85rem; color: var(--pf-t--global--text--color--subtle); }
+.adm-empty-search { font-size: 0.82rem; color: var(--pf-t--global--text--color--subtle); }
+.adm-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.75rem; }
+.adm-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background: var(--pf-t--global--background--color--secondary--default);
+  border-radius: 12px;
+  font-size: 0.82rem;
+  border: 1px solid var(--pf-t--global--border--color--default);
+}
+.adm-chip-remove {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  color: var(--pf-t--global--text--color--status--danger--default);
+  line-height: 1;
+}
+.adm-search-row { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.5rem; }
+.adm-results {
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+.adm-result {
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--pf-t--global--border--color--subtle);
+}
+.adm-add-hint { color: var(--pf-t--global--text--color--link--default); font-size: 0.8rem; }
+
+/* ── Account assignment ── */
+.adm-empty-accounts { display: flex; align-items: center; gap: 0.75rem; }
+.adm-accounts { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.adm-account {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--pf-t--global--border--color--default);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  background: var(--pf-t--global--background--color--secondary--default);
+  opacity: 1;
+}
+.adm-account-assigned {
+  border-color: var(--pf-t--global--border--color--brand--default);
+  background: var(--pf-t--color--blue--10);
+}
+.adm-account-saving { opacity: 0.6; }
+
+/* ── System administration ── */
+.pf-v6-c-content--small.adm-sync-meta { color: var(--pf-t--global--text--color--subtle); }
+.adm-sync-failed {
+  color: var(--pf-t--global--text--color--status--warning--default);
+  margin-left: 0.5rem;
+}
+.adm-button-row { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.adm-hidden-input { display: none; }
+.adm-date-row {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+.adm-field-label { margin-bottom: 0.25rem; font-size: 0.85rem; font-weight: 600; }
+.adm-progress-text {
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--pf-t--global--text--color--subtle);
+}

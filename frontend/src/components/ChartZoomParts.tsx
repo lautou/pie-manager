@@ -3,21 +3,14 @@
 import { useTranslation } from 'react-i18next';
 import { VictoryZoomContainer } from 'victory-zoom-container';
 import type { XYZoomDomain, ZoomBrush } from '../hooks/useChartZoom';
+import './charts.css';
 
 /** Translucent rectangle drawn over the chart while a zoom brush is dragged. */
 export function ZoomBrushOverlay({ brush, testId }: { brush: ZoomBrush; testId?: string }) {
   return (
-    <div data-testid={testId} style={{
-      position: 'absolute',
+    <div data-testid={testId} className="chart-zoom-brush" style={{
       left: Math.min(brush.startX, brush.endX),
-      top: 0,
       width: Math.abs(brush.endX - brush.startX),
-      height: '100%',
-      background: 'rgba(0, 102, 204, 0.15)',
-      border: '2px solid rgba(0, 102, 204, 0.6)',
-      borderRadius: 2,
-      pointerEvents: 'none',
-      zIndex: 10,
     }} />
   );
 }
@@ -28,7 +21,7 @@ export function ResetZoomButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      style={{ fontSize: '0.75rem', padding: '2px 8px', cursor: 'pointer', border: '1px solid #ccc', borderRadius: 3, background: '#f5f5f5' }}
+      className="chart-reset-zoom-btn"
     >
       ↺ {t('common.resetZoom')}
     </button>

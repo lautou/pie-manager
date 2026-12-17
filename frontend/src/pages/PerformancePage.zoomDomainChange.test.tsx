@@ -312,7 +312,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const indexDiv = chartDivs[0] as HTMLElement;
       // MouseDown to set brush.active = true
@@ -331,7 +331,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       // MouseUp without mouseDown — brush is null → endBrush early returns (lines 130-131)
       fireEvent.mouseUp(chartDivs[0] as HTMLElement);
@@ -353,7 +353,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const indexDiv = chartDivs[0] as HTMLElement;
       // Drag 1px → endBrush will compute a very small range → clampZoom triggers lines 335-336
@@ -387,7 +387,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
     const maxBtn = screen.getAllByText('MAX')[0];
     fireEvent.click(maxBtn);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       // Large drag → passes 5px threshold → goes into endBrush with allData = totalIndexData.map(d=>d.x) = []
       // allData.length (0) < 2 → setBrush(null); return; — line 148
@@ -421,7 +421,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
     // Apply MAX scale → zoomIndex = undefined
     fireEvent.click(screen.getAllByText('MAX')[0]);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       // Large drag → passes 5px threshold → endBrush with allData.length=2 → lines 149-150 run
       fireEvent.mouseDown(chartDivs[0] as HTMLElement, { clientX: 100, clientY: 50 });
@@ -616,7 +616,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
     render(<PerformancePage />);
 
     // Activate the brush by firing mouseDown on the index chart div
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     expect(chartDivs.length).toBeGreaterThan(0);
     await act(async () => {
       fireEvent.mouseDown(chartDivs[0] as HTMLElement, { clientX: 100, clientY: 50 });
@@ -653,7 +653,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
     await user.click(screen.getAllByText('MAX')[0]);
     await user.click(screen.getByTestId('toggle-Offensif / Défensif'));
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     await act(async () => {
       fireEvent.mouseDown(chartDivs[0] as HTMLElement, { clientX: 100, clientY: 50 });
     });
@@ -684,7 +684,7 @@ describe('PerformancePage — zoom domain change callbacks and related chart/poo
     await user.click(screen.getAllByText('MAX')[0]);
     await user.click(screen.getByTestId('toggle-Pools'));
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     await act(async () => {
       fireEvent.mouseDown(chartDivs[0] as HTMLElement, { clientX: 100, clientY: 50 });
     });

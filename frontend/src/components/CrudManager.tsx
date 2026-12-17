@@ -8,11 +8,7 @@ import {
 import { PencilAltIcon, PlusCircleIcon, TrashIcon } from '@patternfly/react-icons';
 import ConfirmModal from './ConfirmModal';
 import { extractApiErrorMessage } from '../utils/errors';
-
-const inputSt: React.CSSProperties = { padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem', width: '100%' };
-const tdSt: React.CSSProperties = { padding: '6px 8px', fontSize: '0.9rem', borderBottom: '1px solid #eee' };
-const thSt: React.CSSProperties = { padding: '6px 8px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '0.85rem', color: '#6A6E73' };
-const btnSm = (extra?: React.CSSProperties): React.CSSProperties => ({ padding: '3px 8px', borderRadius: 4, cursor: 'pointer', fontSize: '0.8rem', border: 'none', ...extra });
+import '../pages/globalConfig/globalConfig.css';
 
 export interface CrudFieldDef<T> {
   key: keyof T & string;
@@ -131,64 +127,64 @@ export default function CrudManager<T extends { code: string; label: string }>({
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-        <span style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{countLabel}</span>
+      <div className="gc-toolbar">
+        <span className="gc-count">{countLabel}</span>
         <Button variant="primary" icon={<PlusCircleIcon />} size="sm" onClick={openAdd}>{newLabel}</Button>
       </div>
-      {deleteError && <Alert variant="danger" isInline title={t('error.deleteFailed')} style={{ marginBottom: '0.75rem' }}>{deleteError.message}</Alert>}
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
+      {deleteError && <Alert variant="danger" isInline title={t('error.deleteFailed')} className="gc-alert-below">{deleteError.message}</Alert>}
+      <div className="gc-scroll-x">
+        <table className="gc-table">
           <thead>
-            <tr style={{ background: '#f5f5f5' }}>
-              <th style={thSt}>{codeLabel}</th>
-              {fields.map((f) => <th key={f.key} style={thSt}>{f.label}</th>)}
-              <th style={thSt}>{t('common.actions')}</th>
+            <tr className="gc-thead-row">
+              <th className="gc-th">{codeLabel}</th>
+              {fields.map((f) => <th key={f.key} className="gc-th">{f.label}</th>)}
+              <th className="gc-th">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {items.map((item) => (
               <tr key={item.code}>
-                <td style={{ ...tdSt, fontFamily: 'monospace', fontWeight: 600 }}>{item.code}</td>
+                <td className="gc-td gc-td-code">{item.code}</td>
                 {fields.map((f) => (
-                  <td key={f.key} style={f.monospace ? { ...tdSt, fontFamily: 'monospace' } : tdSt}>
+                  <td key={f.key} className={f.monospace ? 'gc-td gc-td-mono' : 'gc-td'}>
                     {item[f.key] as unknown as string}
                   </td>
                 ))}
-                <td style={{ ...tdSt, whiteSpace: 'nowrap' }}>
-                  <button aria-label={editAriaLabel(t('common.edit'), item.code)} style={btnSm({ marginRight: 4, background: '#f5f5f5', border: '1px solid #ccc' })} onClick={() => openEdit(item)}><PencilAltIcon /></button>
-                  <button aria-label={editAriaLabel(t('common.delete'), item.code)} style={btnSm({ background: '#FAEAE8', border: '1px solid #C9190B', color: '#C9190B' })} onClick={() => handleDelete(item)}><TrashIcon /></button>
+                <td className="gc-td gc-td-nowrap">
+                  <button aria-label={editAriaLabel(t('common.edit'), item.code)} className="gc-icon-btn gc-icon-btn-edit" onClick={() => openEdit(item)}><PencilAltIcon /></button>
+                  <button aria-label={editAriaLabel(t('common.delete'), item.code)} className="gc-icon-btn gc-icon-btn-delete" onClick={() => handleDelete(item)}><TrashIcon /></button>
                 </td>
               </tr>
             ))}
-            {items.length === 0 && <tr><td colSpan={fields.length + 2} style={{ ...tdSt, color: '#6A6E73', textAlign: 'center' }}>{emptyLabel}</td></tr>}
+            {items.length === 0 && <tr><td colSpan={fields.length + 2} className="gc-td gc-td-empty">{emptyLabel}</td></tr>}
           </tbody>
         </table>
       </div>
       <Modal variant={ModalVariant.medium} isOpen={modalMode !== null} onClose={closeModal}>
         <ModalHeader title={modalMode === 'add' ? newLabel : `${editLabel} — ${editingItem?.code}`} />
         <ModalBody>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <div className="gc-form-stack">
             <div>
-              <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{codeLabel} {modalMode === 'add' && <span style={{ color: '#C9190B' }}>*</span>}</label>
+              <label className="gc-label">{codeLabel} {modalMode === 'add' && <span className="gc-required">*</span>}</label>
               {modalMode === 'add' ? (
-                <input aria-label={codeLabel} value={form.code} onChange={(e) => setFieldValue('code', e.target.value.toLowerCase())} placeholder={codePlaceholder} style={inputSt} />
+                <input aria-label={codeLabel} value={form.code} onChange={(e) => setFieldValue('code', e.target.value.toLowerCase())} placeholder={codePlaceholder} className="gc-input gc-input-full" />
               ) : (
-                <input aria-label={codeLabel} value={form.code} disabled style={{ ...inputSt, background: '#f5f5f5', color: '#6A6E73' }} />
+                <input aria-label={codeLabel} value={form.code} disabled className="gc-input gc-input-full gc-input-readonly" />
               )}
             </div>
             {modalFields.map((f) => (
               <div key={f.key}>
-                <label style={{ fontSize: '0.85rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>{f.label} <span style={{ color: '#C9190B' }}>*</span></label>
+                <label className="gc-label">{f.label} <span className="gc-required">*</span></label>
                 <input
                   aria-label={f.label}
                   value={form[f.key] as unknown as string}
                   onChange={(e) => setFieldValue(f.key, f.transform ? f.transform(e.target.value) : e.target.value)}
                   placeholder={f.placeholder}
-                  style={inputSt}
+                  className="gc-input gc-input-full"
                 />
               </div>
             ))}
-            {formError && <div style={{ color: '#C9190B', fontSize: '0.85rem' }}>{formError}</div>}
+            {formError && <div className="gc-form-error">{formError}</div>}
           </div>
         </ModalBody>
         <ModalFooter>

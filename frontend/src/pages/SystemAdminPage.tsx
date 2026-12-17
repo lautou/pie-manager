@@ -19,6 +19,7 @@ import { useSyncStatus, formatSyncDateTime } from '../hooks/useSyncStatus';
 import { localDateStr } from '../utils/format';
 import { extractApiErrorMessage } from '../utils/errors';
 import type { TaskStatus } from '../api/queries';
+import './admin.css';
 
 const yesterday = () => localDateStr(-1);
 
@@ -167,23 +168,23 @@ export default function SystemAdminPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Content style={{ marginBottom: '1.5rem' }}>
+      <Content className="adm-page-heading">
         <Content component={ContentVariants.h1}>{t('systemAdmin.title')}</Content>
       </Content>
 
       {/* ── Synchronisation manuelle ── */}
-      <Card style={{ maxWidth: 640, marginBottom: '1.5rem' }}>
-        <CardTitle><SyncAltIcon style={{ marginRight: '0.5rem' }} />{t('systemAdmin.priceSyncTitle')}</CardTitle>
+      <Card className="adm-card-narrow adm-card-gap">
+        <CardTitle><SyncAltIcon className="adm-title-icon" />{t('systemAdmin.priceSyncTitle')}</CardTitle>
         <CardBody>
-          <Content style={{ marginBottom: '1rem' }}>
+          <Content className="adm-card-intro">
             <Content component={ContentVariants.p}>
               {t('systemAdmin.priceSyncDescription')}
             </Content>
             {syncStatus && syncStatus.status !== 'never' && (
-              <Content component={ContentVariants.small} style={{ color: '#6A6E73' }}>
+              <Content component={ContentVariants.small} className="adm-sync-meta">
                 {t('syncBadge.lastSync', { time: formatSyncDateTime(syncStatus) })}
                 {syncStatus.failed_tickers.length > 0 && (
-                  <span style={{ color: '#E65100', marginLeft: '0.5rem' }}>
+                  <span className="adm-sync-failed">
                     — {t('systemAdmin.syncFailedTickers', { tickers: syncStatus.failed_tickers.join(', ') })}
                   </span>
                 )}
@@ -203,16 +204,16 @@ export default function SystemAdminPage() {
       </Card>
 
       {/* ── Sauvegarde / Restauration ── */}
-      <Card style={{ maxWidth: 640, marginBottom: '1.5rem' }}>
-        <CardTitle><DatabaseIcon style={{ marginRight: '0.5rem' }} />{t('admin.backup')}</CardTitle>
+      <Card className="adm-card-narrow adm-card-gap">
+        <CardTitle><DatabaseIcon className="adm-title-icon" />{t('admin.backup')}</CardTitle>
         <CardBody>
-          <Content style={{ marginBottom: '1rem' }}>
+          <Content className="adm-card-intro">
             <Content component={ContentVariants.p}>
               <Trans i18nKey="systemAdmin.backupDescription" components={{ strong: <strong /> }} />
             </Content>
           </Content>
 
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="adm-button-row">
             <Button
               variant="primary"
               icon={<DownloadIcon />}
@@ -227,7 +228,7 @@ export default function SystemAdminPage() {
               ref={fileInputRef}
               type="file"
               accept=".dump"
-              style={{ display: 'none' }}
+              className="adm-hidden-input"
               onChange={handleRestoreFile}
             />
             <Button
@@ -246,7 +247,7 @@ export default function SystemAdminPage() {
               variant={restoreMsg.type}
               isInline
               title={restoreMsg.type === 'success' ? t('admin.restore') : t('error.generic')}
-              style={{ marginTop: '1rem' }}
+              className="adm-alert-above"
             >
               {restoreMsg.text}
             </Alert>
@@ -267,10 +268,10 @@ export default function SystemAdminPage() {
         onCancel={handleCancelRestore}
       />
 
-      <Card style={{ maxWidth: 640 }}>
+      <Card className="adm-card-narrow">
         <CardTitle>{t('admin.regenerateSnapshots')}</CardTitle>
         <CardBody>
-          <Content style={{ marginBottom: '1rem' }}>
+          <Content className="adm-card-intro">
             <Content component={ContentVariants.p}>
               {t('systemAdmin.recomputeDescription')}
             </Content>
@@ -280,18 +281,18 @@ export default function SystemAdminPage() {
             variant="info"
             isInline
             title={t('systemAdmin.goldNoteTitle')}
-            style={{ marginBottom: '1rem' }}
+            className="adm-alert-below-lg"
           >
             {t('systemAdmin.goldNote')}
           </Alert>
 
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+          <div className="adm-date-row">
             <div>
-              <div style={{ marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>{t('admin.from')}</div>
+              <div className="adm-field-label">{t('admin.from')}</div>
               <FrDatePicker value={startDate} onChange={setStartDate} />
             </div>
             <div>
-              <div style={{ marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
+              <div className="adm-field-label">
                 {t('admin.to')}
               </div>
               <FrDatePicker
@@ -313,7 +314,7 @@ export default function SystemAdminPage() {
           </div>
 
           {error && (
-            <Alert variant="danger" isInline title={t('error.generic')} style={{ marginBottom: '1rem' }}>
+            <Alert variant="danger" isInline title={t('error.generic')} className="adm-alert-below-lg">
               {error}
             </Alert>
           )}
@@ -322,7 +323,7 @@ export default function SystemAdminPage() {
             <div>
               {(taskStatus.state === 'PENDING' || taskStatus.state === 'PROGRESS') && (
                 <>
-                  <div style={{ marginBottom: '0.5rem', fontSize: '0.85rem', color: '#6A6E73' }}>
+                  <div className="adm-progress-text">
                     {taskStatus.state === 'PENDING'
                       ? t('systemAdmin.taskPending')
                       : (() => {

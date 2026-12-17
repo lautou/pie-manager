@@ -184,7 +184,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const indexDiv = chartDivs[0] as HTMLElement;
       // Large drag (> 5px threshold) should trigger zoom
@@ -202,7 +202,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 1) {
       const patrimoineDiv = chartDivs[1] as HTMLElement;
       fireEvent.mouseDown(patrimoineDiv, { clientX: 100, clientY: 50 });
@@ -223,7 +223,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     render(<PerformancePage />);
 
     // Only patrimoine chart exists here (index chart hidden because total is empty)
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const div = chartDivs[0] as HTMLElement;
       fireEvent.mouseDown(div, { clientX: 100, clientY: 50 });
@@ -241,7 +241,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     render(<PerformancePage />);
 
     // mouseMove without prior mouseDown → brush is null → no-op
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       fireEvent.mouseMove(chartDivs[0] as HTMLElement, { clientX: 200, clientY: 50 });
     }
@@ -454,7 +454,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     render(<PerformancePage />);
 
     // Simulate a brush drag on the patrimoine chart → sets isManuallyZoomedPatrimoine=true
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 1) {
       fireEvent.mouseDown(chartDivs[1] as HTMLElement, { clientX: 100, clientY: 50 });
       fireEvent.mouseMove(chartDivs[1] as HTMLElement, { clientX: 500, clientY: 50 });
@@ -581,7 +581,7 @@ describe('PerformancePage — coverage for uncovered branches', () => {
     expect(patrimoineHeading).toBeInTheDocument();
 
     // Trigger a brush interaction on the patrimoine chart div to exercise brush overlay (line 682)
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const patrimoineDiv = chartDivs[chartDivs.length - 1] as HTMLElement;
       fireEvent.mouseDown(patrimoineDiv, { clientX: 100, clientY: 50 });

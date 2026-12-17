@@ -19,6 +19,9 @@ import type { Pool, Broker } from '../types';
 import { useColumnSort, byValue } from '../hooks/useColumnSort';
 import ConfirmModal from '../components/ConfirmModal';
 import { extractApiErrorMessage } from '../utils/errors';
+import { DEFAULT_ENTITY_COLOR, DEFAULT_SERIES_COLOR } from '../theme/chartPalette';
+import { ui } from '../theme/uiColors';
+import './admin.css';
 
 // ── Pool Management sub-component ─────────────────────────────────────────
 
@@ -51,7 +54,7 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
   const [newName, setNewName] = useState('');
   const [newStrategy, setNewStrategy] = useState<'Offensive' | 'Defensive'>('Offensive');
   const [newTarget, setNewTarget] = useState('25');
-  const [newColor, setNewColor] = useState('#1890FF');
+  const [newColor, setNewColor] = useState(DEFAULT_ENTITY_COLOR);
   const [poolError, setPoolError] = useState('');
 
   // Ticker search
@@ -62,12 +65,12 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
 
   const openNew = () => {
     setEditingPool({ id: 0, portfolio_id: Number(portfolioId), name: '', strategy: 'Offensive', target_pct: 0.25, is_active: true, color: null });
-    setNewName(''); setNewStrategy('Offensive'); setNewTarget('25'); setNewColor('#1890FF'); setPoolError('');
+    setNewName(''); setNewStrategy('Offensive'); setNewTarget('25'); setNewColor(DEFAULT_ENTITY_COLOR); setPoolError('');
   };
   const openEdit = (p: Pool) => {
     setEditingPool(p);
     setNewName(p.name); setNewStrategy(p.strategy as 'Offensive' | 'Defensive');
-    setNewTarget(String(Math.round(p.target_pct * 100))); setNewColor(p.color ?? '#1890FF'); setPoolError('');
+    setNewTarget(String(Math.round(p.target_pct * 100))); setNewColor(p.color ?? DEFAULT_ENTITY_COLOR); setPoolError('');
   };
   const cancelEdit = () => { setEditingPool(null); setPoolError(''); };
 
@@ -129,50 +132,44 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
     (tickerSearch === '' || p.ticker.toLowerCase().includes(tickerSearch.toLowerCase()) || p.name.toLowerCase().includes(tickerSearch.toLowerCase()))
   ).slice(0, 10);
 
-  const inputStyle: React.CSSProperties = { padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem' };
-  const btnSm = (extra?: React.CSSProperties): React.CSSProperties => ({ padding: '3px 10px', borderRadius: 4, cursor: 'pointer', fontSize: '0.8rem', ...extra });
-
   return (
     <div>
       {actionError && (
-        <Alert variant="danger" isInline title={actionError} style={{ marginBottom: '0.75rem' }} />
+        <Alert variant="danger" isInline title={actionError} className="adm-alert-below" />
       )}
 
       {/* Pool list */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-        <span style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{pools.length} pool(s)</span>
+      <div className="adm-toolbar">
+        <span className="adm-count">{pools.length} pool(s)</span>
         <Button variant="primary" icon={<PlusCircleIcon />} size="sm" onClick={openNew}>{t('pools.newPool')}</Button>
       </div>
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem', marginBottom: '1rem' }}>
+      <table className="adm-table">
         <thead>
-          <tr style={{ background: '#f5f5f5' }}>
+          <tr className="adm-thead-row">
             <th style={poolTh('name')} onClick={() => togglePool('name')}>{t('pools.fields.name')}{poolInd('name')}</th>
             <th style={poolTh('strategy')} onClick={() => togglePool('strategy')}>{t('pools.fields.strategy')}{poolInd('strategy')}</th>
             <th style={poolTh('target_pct')} onClick={() => togglePool('target_pct')}>{t('pools.fields.target')}{poolInd('target_pct')}</th>
             <th style={poolTh('is_active')} onClick={() => togglePool('is_active')}>{t('pools.fields.active')}{poolInd('is_active')}</th>
-            <th style={{ padding: '6px 8px', borderBottom: '1px solid #ddd' }}></th>
+            <th className="adm-th-plain"></th>
           </tr>
         </thead>
         <tbody>
           {sortedPools.map((p) => (
             <tr key={p.id} onClick={() => setSelectedPool(selectedPool?.id === p.id ? null : p)}
-              style={{ cursor: 'pointer', background: selectedPool?.id === p.id ? '#E8F0FE' : 'transparent', borderBottom: '1px solid #eee' }}>
-              <td style={{ padding: '6px 8px', fontWeight: 500 }}>
-                <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%',
-                  backgroundColor: p.color ?? '#6A6E73', marginRight: 6, verticalAlign: 'middle' }} />
+              className={selectedPool?.id === p.id ? 'adm-pool-row adm-pool-row-selected' : 'adm-pool-row'}>
+              <td className="adm-td adm-td-name">
+                <span className="adm-dot adm-dot-pool" style={{ backgroundColor: p.color ?? DEFAULT_SERIES_COLOR }} />
                 {p.name}
               </td>
-              <td style={{ padding: '6px 8px' }}>
-                <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: '0.78rem',
-                  background: p.strategy === 'Offensive' ? '#E8F4FD' : '#E6F4EA',
-                  color: p.strategy === 'Offensive' ? '#0066CC' : '#137333' }}>{p.strategy}</span>
+              <td className="adm-td">
+                <span className={p.strategy === 'Offensive' ? 'adm-strategy adm-strategy-offensive' : 'adm-strategy adm-strategy-defensive'}>{p.strategy}</span>
               </td>
-              <td style={{ padding: '6px 8px' }}>{Math.round(p.target_pct * 100)}%</td>
-              <td style={{ padding: '6px 8px' }}>{p.is_active ? '✅' : '⏸️'}</td>
-              <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                <button style={btnSm({ marginRight: 4, background: '#f5f5f5', border: '1px solid #ccc' })} onClick={() => openEdit(p)}>✏️</button>
-                <button style={btnSm({ background: '#FAEAE8', border: '1px solid #C9190B', color: '#C9190B' })} onClick={() => handleDelete(p)}>🗑</button>
+              <td className="adm-td">{Math.round(p.target_pct * 100)}%</td>
+              <td className="adm-td">{p.is_active ? '✅' : '⏸️'}</td>
+              <td className="adm-td adm-td-actions" onClick={e => e.stopPropagation()}>
+                <button className="adm-btn-sm adm-btn-edit" onClick={() => openEdit(p)}>✏️</button>
+                <button className="adm-btn-sm adm-btn-delete" onClick={() => handleDelete(p)}>🗑</button>
               </td>
             </tr>
           ))}
@@ -181,78 +178,76 @@ function PoolManager({ portfolioId }: { portfolioId: string }) {
 
       {/* Inline pool form */}
       {editingPool && (
-        <div style={{ padding: '1rem', background: '#f9f9f9', border: '1px solid #ddd', borderRadius: 6, marginBottom: '1rem' }}>
-          <strong style={{ fontSize: '0.9rem' }}>{editingPool.id === 0 ? t('pools.newPool') : `${t('pools.editPool')} — ${editingPool.name}`}</strong>
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.75rem', alignItems: 'flex-end' }}>
-            <div><label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 2 }}>{t('pools.fields.name')}</label>
-              <input value={newName} onChange={e => setNewName(e.target.value)} style={{ ...inputStyle, width: 160 }} /></div>
-            <div><label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 2 }}>{t('pools.fields.strategy')}</label>
-              <select value={newStrategy} onChange={e => setNewStrategy(e.target.value as 'Offensive' | 'Defensive')} style={inputStyle}>
+        <div className="adm-pool-form">
+          <strong className="adm-strong">{editingPool.id === 0 ? t('pools.newPool') : `${t('pools.editPool')} — ${editingPool.name}`}</strong>
+          <div className="adm-pool-form-fields">
+            <div><label className="adm-label">{t('pools.fields.name')}</label>
+              <input value={newName} onChange={e => setNewName(e.target.value)} className="adm-input adm-input-w160" /></div>
+            <div><label className="adm-label">{t('pools.fields.strategy')}</label>
+              <select value={newStrategy} onChange={e => setNewStrategy(e.target.value as 'Offensive' | 'Defensive')} className="adm-input">
                 <option value="Offensive">{t('pools.strategies.offensive')}</option>
                 <option value="Defensive">{t('pools.strategies.defensive')}</option>
               </select></div>
-            <div><label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 2 }}>{t('pools.fields.target')}</label>
-              <input type="number" value={newTarget} onChange={e => setNewTarget(e.target.value)} style={{ ...inputStyle, width: 70 }} min={1} max={100} /></div>
-            <div><label style={{ fontSize: '0.8rem', display: 'block', marginBottom: 2 }}>{t('pools.fields.color')}</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <div><label className="adm-label">{t('pools.fields.target')}</label>
+              <input type="number" value={newTarget} onChange={e => setNewTarget(e.target.value)} className="adm-input adm-input-w70" min={1} max={100} /></div>
+            <div><label className="adm-label">{t('pools.fields.color')}</label>
+              <div className="adm-color-row">
                 <input type="color" value={newColor} onChange={e => setNewColor(e.target.value)}
-                  style={{ width: 32, height: 28, border: 'none', padding: 0, cursor: 'pointer', borderRadius: 4 }} />
-                <span style={{ fontSize: '0.75rem', color: '#6A6E73', fontFamily: 'monospace' }}>{newColor}</span>
+                  className="adm-color-input" />
+                <span className="adm-mono-hint">{newColor}</span>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '0.4rem' }}>
+            <div className="adm-form-actions">
               <Button variant="primary" size="sm" onClick={savePool}>{t('common.save')}</Button>
               <Button variant="secondary" size="sm" onClick={cancelEdit}>{t('common.cancel')}</Button>
             </div>
           </div>
-          {poolError && <div style={{ color: '#C9190B', fontSize: '0.8rem', marginTop: '0.5rem' }}>{poolError}</div>}
+          {poolError && <div className="adm-error">{poolError}</div>}
         </div>
       )}
 
       {/* Pool tickers panel */}
       {selectedPool && (
-        <div style={{ border: '1px solid #0066CC', borderRadius: 6, padding: '1rem', marginTop: '0.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-            <strong style={{ fontSize: '0.9rem' }}>{t('admin.poolAssetsTitle', { name: selectedPool.name })}</strong>
-            <button onClick={() => setSelectedPool(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem' }}>✕</button>
+        <div className="adm-tickers-panel">
+          <div className="adm-toolbar">
+            <strong className="adm-strong">{t('admin.poolAssetsTitle', { name: selectedPool.name })}</strong>
+            <button onClick={() => setSelectedPool(null)} className="adm-close-btn">✕</button>
           </div>
 
           {/* Current tickers */}
           {poolProducts.length === 0
-            ? <p style={{ fontSize: '0.85rem', color: '#6A6E73' }}>{t('dashboard.noPositionInPool')}</p>
-            : <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.75rem' }}>
+            ? <p className="adm-empty">{t('dashboard.noPositionInPool')}</p>
+            : <div className="adm-chips">
                 {poolProducts.map(pp => (
-                  <span key={pp.ticker} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '3px 8px',
-                    background: '#f0f0f0', borderRadius: 12, fontSize: '0.82rem', border: '1px solid #ddd' }}>
+                  <span key={pp.ticker} className="adm-chip">
                     {pp.ticker}
                     <button onClick={() => handleRemoveTicker(pp.ticker)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: '#C9190B', lineHeight: 1 }}>×</button>
+                      className="adm-chip-remove">×</button>
                   </span>
                 ))}
               </div>
           }
 
           {/* Add ticker search */}
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.5rem' }}>
+          <div className="adm-search-row">
             <input placeholder={t('pools.searchTicker')} value={tickerSearch} onChange={e => setTickerSearch(e.target.value)}
-              style={{ ...inputStyle, flex: 1 }} />
+              className="adm-input adm-input-grow" />
           </div>
           {tickerSearch && availableProducts.length > 0 && (
-            <div style={{ border: '1px solid #ddd', borderRadius: 4, maxHeight: 200, overflowY: 'auto' }}>
+            <div className="adm-results">
               {availableProducts.map(p => (
                 <div key={p.ticker} onClick={() => handleAddTicker(p.ticker)}
-                  style={{ padding: '6px 10px', cursor: 'pointer', fontSize: '0.85rem',
-                    display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f0f0f0' }}
-                  onMouseEnter={e => (e.currentTarget.style.background = '#f5f5f5')}
+                  className="adm-result"
+                  onMouseEnter={e => (e.currentTarget.style.background = ui.background.secondary)}
                   onMouseLeave={e => (e.currentTarget.style.background = '')}>
                   <span><strong>{p.ticker}</strong> — {p.name}</span>
-                  <span style={{ color: '#0066CC', fontSize: '0.8rem' }}>+ {t('pools.addTicker')}</span>
+                  <span className="adm-add-hint">+ {t('pools.addTicker')}</span>
                 </div>
               ))}
             </div>
           )}
           {tickerSearch && availableProducts.length === 0 && (
-            <p style={{ fontSize: '0.82rem', color: '#6A6E73' }}>{t('admin.noAvailableAssets', { search: tickerSearch })}</p>
+            <p className="adm-empty-search">{t('admin.noAvailableAssets', { search: tickerSearch })}</p>
           )}
         </div>
       )}
@@ -297,11 +292,11 @@ function AccountAssignmentManager({ portfolioId }: { portfolioId: string }) {
     }
   };
 
-  if (isLoading) return <span style={{ color: '#6A6E73' }}>{t('common.loading')}</span>;
+  if (isLoading) return <span className="adm-subtle">{t('common.loading')}</span>;
   if (allAccounts.length === 0) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-        <span style={{ color: '#6A6E73' }}>{t('common.none')}</span>
+      <div className="adm-empty-accounts">
+        <span className="adm-subtle">{t('common.none')}</span>
         <Button variant="link" isInline icon={<CogIcon />}
           onClick={() => navigate(`/config?from=${portfolioId}`)}>
           {t('nav.globalConfig')}
@@ -311,25 +306,22 @@ function AccountAssignmentManager({ portfolioId }: { portfolioId: string }) {
   }
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+    <div className="adm-accounts">
       {allAccounts.map(acc => (
-        <label key={acc.id} style={{
-          display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px',
-          border: `1px solid ${isAssigned(acc) ? '#0066CC' : '#ccc'}`,
-          borderRadius: 6, cursor: 'pointer', fontSize: '0.9rem',
-          background: isAssigned(acc) ? '#E7F3FF' : '#fafafa',
-          opacity: saving === acc.id ? 0.6 : 1,
-        }}>
+        <label key={acc.id} className={[
+          'adm-account',
+          isAssigned(acc) && 'adm-account-assigned',
+          saving === acc.id && 'adm-account-saving',
+        ].filter(Boolean).join(' ')}>
           <input
             type="checkbox"
             checked={isAssigned(acc)}
             disabled={saving === acc.id}
             onChange={() => toggle(acc)}
           />
-          <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%',
-            backgroundColor: acc.color ?? '#6A6E73', marginRight: 2 }} />
+          <span className="adm-dot adm-dot-account" style={{ backgroundColor: acc.color ?? DEFAULT_SERIES_COLOR }} />
           {acc.name}
-          <span style={{ fontSize: '0.75rem', color: '#6A6E73', fontFamily: 'monospace' }}>
+          <span className="adm-mono-hint">
             {acc.currency}
           </span>
         </label>
@@ -346,15 +338,15 @@ export default function AdminPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '1.5rem' }}>
+      <Title headingLevel="h1" size="xl" className="adm-title">
         {t('admin.title')}
       </Title>
 
       {/* ── Comptes assignés à ce portefeuille ── */}
-      <Card style={{ maxWidth: 900, marginBottom: '1.5rem' }}>
+      <Card className="adm-card-wide adm-card-gap">
         <CardTitle>{t('admin.assignedAccounts')}</CardTitle>
         <CardBody>
-          <Content style={{ marginBottom: '1rem' }}>
+          <Content className="adm-card-intro">
             <Content component={ContentVariants.p}>
               {t('admin.assignedAccountsDesc')}
             </Content>
@@ -364,10 +356,10 @@ export default function AdminPage() {
       </Card>
 
       {/* ── Gestion des pools ── */}
-      <Card style={{ maxWidth: 900, marginBottom: '1.5rem' }}>
+      <Card className="adm-card-wide adm-card-gap">
         <CardTitle>{t('admin.poolManagement')}</CardTitle>
         <CardBody>
-          <Content style={{ marginBottom: '1rem' }}>
+          <Content className="adm-card-intro">
             <Content component={ContentVariants.p}>
               {t('admin.poolManagementDesc')}
             </Content>

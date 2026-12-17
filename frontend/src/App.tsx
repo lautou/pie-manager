@@ -25,12 +25,13 @@ import type { ErrorInfo, ReactNode } from 'react';
 
 import i18n from './i18n';
 import LanguageSwitcher from './components/LanguageSwitcher';
+import './components/common.css';
 
 function AppVersion() {
   const { data } = useAppVersion();
   if (!data?.version) return null;
   return (
-    <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: '0.78rem', fontFamily: 'monospace', marginLeft: '0.5rem' }}>
+    <span className="cmn-app-version">
       v{data.version}
     </span>
   );
@@ -51,7 +52,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
         <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
           <Content>
             <Content component={ContentVariants.h2}>{i18n.t('error.generic')}</Content>
-            <Content component={ContentVariants.p} style={{ color: 'var(--pf-t--global--text--color--status--danger--default)' }}>
+            <Content component={ContentVariants.p} className="cmn-error-text">
               {this.state.error.message}
             </Content>
             <Button variant="primary" onClick={() => this.setState({ error: null })}>
@@ -132,16 +133,8 @@ function AppNav({ portfolioId }: { portfolioId: string }) {
         </NavItem>
 
         {/* ── Séparateur : configuration globale & administration ── */}
-        <li aria-hidden="true" style={{
-          margin: '0.5rem 0',
-          borderTop: '1px solid rgba(255,255,255,0.15)',
-          listStyle: 'none',
-        }}>
-          <span style={{
-            display: 'block', textAlign: 'center', fontSize: '0.65rem',
-            color: 'rgba(255,255,255,0.35)', letterSpacing: '0.08em',
-            padding: '0.2rem 0', userSelect: 'none',
-          }}>{t('nav.global')}</span>
+        <li aria-hidden="true" className="cmn-nav-separator">
+          <span className="cmn-nav-separator-label">{t('nav.global')}</span>
         </li>
 
         <NavItem isActive={isPath('/config')}>
@@ -156,15 +149,7 @@ function AppNav({ portfolioId }: { portfolioId: string }) {
             {hasUpdate && (
               <span
                 data-testid="update-badge"
-                style={{
-                  display: 'inline-block',
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: '#C9190B',
-                  marginLeft: 6,
-                  verticalAlign: 'middle',
-                }}
+                className="cmn-update-badge"
               />
             )}
           </RouterNavLink>
@@ -230,7 +215,7 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
   const toggleSidebar = useCallback(() => setIsSidebarOpen((open) => !open), []);
 
   const masthead = (
-    <Masthead style={{ backgroundColor: '#1b1d21' }}>
+    <Masthead className="cmn-masthead">
       <MastheadMain>
         <MastheadToggle>
           <PageToggleButton
@@ -241,13 +226,13 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
             onSidebarToggle={toggleSidebar}
           />
         </MastheadToggle>
-        <MastheadBrand><MastheadLogo style={{ color: 'white', fontWeight: 'bold', fontSize: '1.2rem' }}>
+        <MastheadBrand><MastheadLogo className="cmn-masthead-logo">
           PIE Manager
         </MastheadLogo></MastheadBrand>
         <AppVersion />
       </MastheadMain>
       <MastheadContent>
-        <div style={{ marginLeft: 'auto' }}><LanguageSwitcher /></div>
+        <div className="cmn-masthead-end"><LanguageSwitcher /></div>
       </MastheadContent>
     </Masthead>
   );
@@ -269,8 +254,8 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
         >
           <PageSidebarBody>
             {/* Portfolio switcher at top of sidebar */}
-            <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.15)' }}>
-              <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.5)', marginBottom: '0.35rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <div className="cmn-switcher">
+              <div className="cmn-switcher-label">
                 {t('nav.portfolio')}
               </div>
               <FormSelect
@@ -281,10 +266,10 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
               >
                 {allPortfolios.map(p => (
                   <FormSelectOption key={p.id} value={String(p.id)} label={p.name}
-                    style={{ background: '#1b1d21', color: 'white' }} />
+                    className="cmn-switcher-option" />
                 ))}
               </FormSelect>
-              <Button variant="link" size="sm" style={{ color: 'rgba(255,255,255,0.6)', padding: '0.25rem 0', fontSize: '0.75rem' }}
+              <Button variant="link" size="sm" className="cmn-manage-portfolios-btn"
                 onClick={() => navigate('/portfolios')}>
                 {t('nav.managePortfolios')}
               </Button>
@@ -303,15 +288,15 @@ function PortfolioLayout({ children }: { children: React.ReactNode }) {
 
 function RootLayout() {
   const masthead = (
-    <Masthead style={{ backgroundColor: '#1b1d21' }}>
+    <Masthead className="cmn-masthead">
       <MastheadMain>
-        <MastheadBrand><MastheadLogo style={{ color: 'white', fontWeight: 'bold', fontSize: '1.2rem' }}>
+        <MastheadBrand><MastheadLogo className="cmn-masthead-logo">
           PIE Manager
         </MastheadLogo></MastheadBrand>
         <AppVersion />
       </MastheadMain>
       <MastheadContent>
-        <div style={{ marginLeft: 'auto' }}><LanguageSwitcher /></div>
+        <div className="cmn-masthead-end"><LanguageSwitcher /></div>
       </MastheadContent>
     </Masthead>
   );
@@ -329,37 +314,32 @@ function GlobalLayout({ title, children }: { title: string; children: React.Reac
   const navigate = useNavigate();
 
   const masthead = (
-    <Masthead style={{ backgroundColor: '#1b1d21' }}>
+    <Masthead className="cmn-masthead">
       <MastheadMain>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', width: '100%' }}>
+        <div className="cmn-global-header">
           <button
             onClick={() => fromPortfolioId
               ? navigate(`/portfolio/${fromPortfolioId}/dashboard`)
               : navigate('/')}
-            style={{
-              background: 'transparent', border: '1px solid rgba(255,255,255,0.4)',
-              color: 'white', borderRadius: 4, padding: '4px 12px', cursor: 'pointer',
-              fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 6,
-              transition: 'background 0.15s', flexShrink: 0,
-            }}
+            className="cmn-back-btn"
             onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.12)')}
             onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
             title={fromPortfolioId ? t('app.backToPortfolio') : t('app.backToHome')}
           >
             {t('app.back')}
           </button>
-          <MastheadBrand><MastheadLogo style={{ color: 'white', fontWeight: 'bold', fontSize: '1.1rem', flexShrink: 0 }}>
+          <MastheadBrand><MastheadLogo className="cmn-masthead-logo cmn-masthead-logo--global">
             PIE Manager
           </MastheadLogo></MastheadBrand>
-          <span style={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.85rem', flexShrink: 0 }}>
+          <span className="cmn-global-title">
             — {title}
           </span>
-          <div style={{ flex: 1 }} />
+          <div className="cmn-spacer" />
           <AppVersion />
         </div>
       </MastheadMain>
       <MastheadContent>
-        <div style={{ marginLeft: 'auto' }}><LanguageSwitcher /></div>
+        <div className="cmn-masthead-end"><LanguageSwitcher /></div>
       </MastheadContent>
     </Masthead>
   );

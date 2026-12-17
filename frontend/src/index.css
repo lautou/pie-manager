@@ -27,7 +27,7 @@ input[type='number'] {
    the wrapper) paints over that chevron. Style the wrapper via className instead of
    inline style on FormSelect, and keep the <select> itself transparent. */
 .pf-v6-c-form-control.portfolio-switcher-select {
-  background-color: #1b1d21;
+  background-color: var(--pf-t--global--background--color--inverse--default);
   border: 1px solid rgba(255, 255, 255, 0.3);
   border-radius: 4px;
   color: white;
@@ -51,7 +51,7 @@ input[type='number'] {
    contrast at all until this is set explicitly (the same dark chrome established
    for Masthead/the portfolio-switcher select above). */
 .pf-v6-c-page__sidebar.dark-sidebar-container {
-  background-color: #1b1d21;
+  background-color: var(--pf-t--global--background--color--inverse--default);
 }
 
 /* Below PatternFly's own xl breakpoint (1200px), its grid layout treats the sidebar as an

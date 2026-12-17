@@ -21,17 +21,13 @@ import { PriceSourceBadge, StalePriceBadge } from '../components/PriceBadges';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 import type { AccountPosition, AccountSummary } from '../types';
 import { compareText } from '../utils/compare';
+import { ACCOUNT_COLORS, DEFAULT_SERIES_COLOR } from '../theme/chartPalette';
+import { ui } from '../theme/uiColors';
+import './portfolio.css';
 
 // Fallback colors by account name (used when account.color is not set in DB)
-const ACCOUNT_COLOR_FB: Record<string, string> = {
-  'BourseDirect PEA': '#0066CC',
-  'Degiro':           '#F0AB00',
-  'auCoffre.com':     '#B8860B',
-  'Revolut':          '#3E8635',
-  'IBKR':             '#8A8D90',
-};
 const getAccountColor = (account: { name: string; color?: string | null }): string =>
-  account.color ?? ACCOUNT_COLOR_FB[account.name] ?? '#6A6E73';
+  account.color ?? ACCOUNT_COLORS[account.name] ?? DEFAULT_SERIES_COLOR;
 
 // Column indices for summary table
 const SUMM_COL = { name: 0, cash: 1, positions: 2, total: 3, pct: 4 } as const;
@@ -79,27 +75,25 @@ function AccountDetailCard({
 
   return (
     <Card
-      style={{
-        marginBottom: '1.5rem',
-        borderLeft: `4px solid ${getAccountColor(account)}`,
-      }}
+      className="pt-mb-15"
+      style={{ borderLeft: `4px solid ${getAccountColor(account)}` }}
     >
       <CardTitle>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <span style={{ fontWeight: 'bold' }}>{account.name}</span>
-          <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: '0.95rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+        <div className="pt-account-title">
+          <span className="pt-bold">{account.name}</span>
+          <span className="pt-account-meta">
             {t('accountsSummary.cashLabel')} : {formatEUR(account.cash_balance_eur)}
             {formatCashBreakdown(account.cash_balances) && ` (${formatCashBreakdown(account.cash_balances)})`}
             &nbsp;·&nbsp;
             {t('accountsSummary.securitiesLabel')} : {formatEUR(account.positions_value_eur)}
             &nbsp;·&nbsp;
-            <strong style={{ color: 'var(--pf-t--global--text--color--regular)' }}>
+            <strong className="pt-regular">
               {t('accountsSummary.totalLabel')} : {formatEUR(account.total_eur)}
             </strong>
             {hasPV && (
               <>
                 &nbsp;·&nbsp;
-                <span style={{ color: pvColor(accountPV), fontWeight: 600 }}>
+                <span className="pt-fw-600" style={{ color: pvColor(accountPV) }}>
                   {t('accountsSummary.pvLabel')} : {accountPV > 0 ? '+' : ''}{formatEUR(accountPV)}
                 </span>
               </>
@@ -110,7 +104,7 @@ function AccountDetailCard({
       <CardBody>
         {account.positions.length === 0 ? (
           <Content>
-            <Content component={ContentVariants.p} style={{ color: 'var(--pf-t--global--text--color--subtle)', fontStyle: 'italic' }}>
+            <Content component={ContentVariants.p} className="pt-no-positions">
               {t('accountsSummary.noPositions')}
             </Content>
           </Content>
@@ -146,8 +140,8 @@ function AccountDetailCard({
               }, accSortCol, accSortDir).map((pos, idx) => {
                 const pv = computePV(pos, cumpMap[pos.ticker]);
                 return (
-                  <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? '#fff' : '#f5f5f5' }}>
-                    <Td style={{ paddingLeft: '0.5rem' }}>
+                  <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
+                    <Td className="pt-cell-ticker">
                       <strong>
                         <TickerLink ticker={pos.ticker} instrumentType={pos.instrument_type} onClick={setCompositionTicker} />
                       </strong>
@@ -172,24 +166,24 @@ function AccountDetailCard({
                     <Td>
                       {formatEUR(pos.value_eur)}
                       {pos.instrument_type === INSTRUMENT_TYPE_GOLD && pos.last_price_date && (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+                        <div className="pt-small-note">
                           {pos.last_price_date}
                         </div>
                       )}
                     </Td>
                     <Td>
                       {pv !== null ? (
-                        <span style={{ color: pvColor(pv.pvEur), fontWeight: 500 }}>
+                        <span className="pt-fw-500" style={{ color: pvColor(pv.pvEur) }}>
                           {pv.pvEur > 0 ? '+' : ''}{formatEUR(pv.pvEur)}
                         </span>
-                      ) : <span style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>—</span>}
+                      ) : <span className="pt-subtle">—</span>}
                     </Td>
                     <Td>
                       {pv !== null ? (
                         <span style={{ color: pvColor(pv.pvPct) }}>
                           {formatPct2(pv.pvPct, true)}
                         </span>
-                      ) : <span style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>—</span>}
+                      ) : <span className="pt-subtle">—</span>}
                     </Td>
                     <Td>
                       <PriceSourceBadge source={pos.last_price_source} />
@@ -245,18 +239,18 @@ export default function AccountsSummaryPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div className="pt-header">
         <Title headingLevel="h1" size="xl">{t('accountsSummary.pageTitle')}</Title>
         <SyncBadge />
       </div>
 
       {/* ── KPI globaux ── */}
-      <Grid hasGutter style={{ marginBottom: '1.5rem' }}>
+      <Grid hasGutter className="pt-mb-15">
         <GridItem span={4}>
           <Card>
             <CardTitle>{t('dashboard.totalPortfolio')}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: '1.6rem', fontWeight: 'bold' }}>{formatEUR(grandTotal)}</span>
+              <span className="pt-kpi-total">{formatEUR(grandTotal)}</span>
             </CardBody>
           </Card>
         </GridItem>
@@ -264,7 +258,7 @@ export default function AccountsSummaryPage() {
           <Card>
             <CardTitle>{t('accountsSummary.totalCash')}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: '1.3rem', fontWeight: 'bold' }}>{formatEUR(grandTotalCash)}</span>
+              <span className="pt-kpi-value">{formatEUR(grandTotalCash)}</span>
             </CardBody>
           </Card>
         </GridItem>
@@ -272,14 +266,14 @@ export default function AccountsSummaryPage() {
           <Card>
             <CardTitle>{t('accountsSummary.totalSecurities')}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: '1.3rem', fontWeight: 'bold' }}>{formatEUR(grandTotalPositions)}</span>
+              <span className="pt-kpi-value">{formatEUR(grandTotalPositions)}</span>
             </CardBody>
           </Card>
         </GridItem>
       </Grid>
 
       {/* ── Tableau récapitulatif ── */}
-      <Card style={{ marginBottom: '1.5rem' }}>
+      <Card className="pt-mb-15">
         <CardTitle>{t('accountsSummary.summaryByAccount')}</CardTitle>
         <CardBody>
           <Table aria-label={t('accountsSummary.summaryByAccount')} variant="compact">
@@ -296,25 +290,23 @@ export default function AccountsSummaryPage() {
               {sortedSummaries.map((account) => (
                 <Tr key={account.id}>
                   <Td>
-                    <span style={{
-                      display: 'inline-block', width: 10, height: 10,
-                      borderRadius: '50%',
-                      backgroundColor: getAccountColor(account),
-                      marginRight: 6,
-                    }} />
+                    <span
+                      className="pt-swatch"
+                      style={{ backgroundColor: getAccountColor(account) }}
+                    />
                     <strong>{account.name}</strong>
                   </Td>
                   <Td>
                     {formatEUR(account.cash_balance_eur)}
                     {formatCashBreakdown(account.cash_balances) && (
-                      <div title={t('accountsSummary.walletsDetail')} style={{ fontSize: '0.8rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+                      <div title={t('accountsSummary.walletsDetail')} className="pt-small-note">
                         {formatCashBreakdown(account.cash_balances)}
                       </div>
                     )}
                   </Td>
                   <Td>{formatEUR(account.positions_value_eur)}</Td>
-                  <Td style={{ fontWeight: 'bold' }}>{formatEUR(account.total_eur)}</Td>
-                  <Td style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>
+                  <Td className="pt-cell-bold">{formatEUR(account.total_eur)}</Td>
+                  <Td className="pt-cell-subtle">
                     {grandTotal > 0
                       ? formatNumber((account.total_eur / grandTotal * 100), {
                           minimumFractionDigits: 1,

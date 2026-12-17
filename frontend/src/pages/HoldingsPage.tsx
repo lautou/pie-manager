@@ -32,6 +32,8 @@ import {
 import type { Holding } from '../types';
 import { isCashTicker } from '../utils/transactionConstants';
 import { compareText } from '../utils/compare';
+import { ui } from '../theme/uiColors';
+import './portfolio.css';
 
 // Column indices for holdings table sort
 const POS_COL = { ticker: 0, name: 1, qty: 2, price: 3, totalEur: 4, totalNative: 5, pctPool: 6, source: 7, pvLatente: 8, pvLatentePct: 9 } as const;
@@ -122,7 +124,7 @@ function PoolHoldingsTable({ holdings, poolName, failedTickers, pvMap }: {
               : undefined;
 
             return (
-              <Tr key={h.ticker} style={{ backgroundColor: __idx % 2 === 0 ? '#fff' : '#f5f5f5' }}>
+              <Tr key={h.ticker} style={{ backgroundColor: __idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
                 <Td>
                   <strong>
                     <TickerLink ticker={h.ticker} instrumentType={h.instrument_type} onClick={setCompositionTicker} />
@@ -141,8 +143,8 @@ function PoolHoldingsTable({ holdings, poolName, failedTickers, pvMap }: {
                       {formatUnitPrice(h.last_price, currency)}
                       {isStale && h.last_price_date && (
                         <Tooltip content={t('holdings.priceNotUpdated')}>
-                          <div style={{ fontSize: '0.78rem', color: '#E65100', display: 'flex', alignItems: 'center', gap: '0.25rem', marginTop: '2px' }}>
-                            <ExclamationTriangleIcon style={{ width: '0.85em' }} />
+                          <div className="pt-stale-date">
+                            <ExclamationTriangleIcon className="pt-stale-icon" />
                             {h.last_price_date}
                           </div>
                         </Tooltip>
@@ -153,7 +155,7 @@ function PoolHoldingsTable({ holdings, poolName, failedTickers, pvMap }: {
                 <Td>
                   {formatEUR(h.value_eur)}
                   {h.instrument_type === INSTRUMENT_TYPE_GOLD && h.last_price_date && (
-                    <div style={{ fontSize: '0.78rem', color: 'var(--pf-t--global--text--color--subtle)', marginTop: '2px' }}>
+                    <div className="pt-date-note">
                       {h.last_price_date}
                     </div>
                   )}
@@ -167,31 +169,31 @@ function PoolHoldingsTable({ holdings, poolName, failedTickers, pvMap }: {
                 <Td><PriceSourceBadge source={h.last_price_source} /></Td>
                 <Td>
                   {unrealizedPv !== undefined
-                    ? <span style={{ color: pvColor(unrealizedPv), fontWeight: 500 }}>
+                    ? <span className="pt-fw-500" style={{ color: pvColor(unrealizedPv) }}>
                         {unrealizedPv > 0 ? '+' : ''}{formatEUR(unrealizedPv)}
                       </span>
-                    : <span style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>—</span>}
+                    : <span className="pt-subtle">—</span>}
                 </Td>
                 <Td>
                   {pvPct !== undefined
                     ? <span style={{ color: pvColor(pvPct) }}>
                         {formatPct2(pvPct, true)}
                       </span>
-                    : <span style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>—</span>}
+                    : <span className="pt-subtle">—</span>}
                 </Td>
               </Tr>
             );
           })}
           {/* Pool PV subtotal row */}
           {hasPvData && (
-            <Tr style={{ backgroundColor: '#f0f4ff', fontWeight: 'bold' }}>
+            <Tr className="pt-subtotal-row">
               <Td colSpan={8}>
-                <span style={{ fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+                <span className="pt-note">
                   {t('holdings.poolSubtotal')}
                 </span>
               </Td>
               <Td>
-                <span style={{ color: pvColor(poolPvTotal), fontWeight: 600 }}>
+                <span className="pt-fw-600" style={{ color: pvColor(poolPvTotal) }}>
                   {poolPvTotal > 0 ? '+' : ''}{formatEUR(poolPvTotal)}
                 </span>
               </Td>
@@ -248,20 +250,20 @@ export default function HoldingsPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div className="pt-header">
         <Title headingLevel="h1" size="xl">{t('holdings.currentHoldings')}</Title>
         <SyncBadge />
       </div>
 
       {/* Cash holdings — shown separately above pool groups */}
-      <Card style={{ marginBottom: '1.5rem', borderLeft: '4px solid var(--pf-t--global--color--nonstatus--yellow--400)' }}>
+      <Card className="pt-cash-card">
         <CardTitle>{t('dashboard.availableCash')}</CardTitle>
         <CardBody>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '2rem' }}>
-            <span style={{ fontSize: '1.4rem', fontWeight: 'bold' }}>
+          <div className="pt-cash-row">
+            <span className="pt-kpi-large">
               {formatEUR(dashboard.liquidity_eur)}
             </span>
-            <span style={{ fontSize: '0.85rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+            <span className="pt-note">
               {t('holdings.cashNotInvested')}
             </span>
           </div>
@@ -269,12 +271,12 @@ export default function HoldingsPage() {
       </Card>
 
       {/* KPI cards */}
-      <Gallery hasGutter minWidths={{ default: '180px' }} style={{ marginBottom: '2rem' }}>
+      <Gallery hasGutter minWidths={{ default: '180px' }} className="pt-kpis">
         <GalleryItem>
           <Card>
             <CardTitle>{t('dashboard.totalPortfolio')}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
+              <span className="pt-holdings-total">
                 {formatEUR(dashboard.total_eur)}
               </span>
             </CardBody>
@@ -284,10 +286,10 @@ export default function HoldingsPage() {
           <Card>
             <CardTitle>{t('dashboard.offensive')}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: '1.3rem', fontWeight: 'bold' }}>
+              <span className="pt-kpi-value">
                 {formatEUR(dashboard.offensive_eur)}
               </span>
-              <div style={{ fontSize: '0.9rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+              <div className="pt-kpi-sub">
                 {dashboard.invested_eur > 0
                   ? formatPct1(dashboard.offensive_eur / dashboard.invested_eur * 100)
                   : '–'}
@@ -299,10 +301,10 @@ export default function HoldingsPage() {
           <Card>
             <CardTitle>{t('dashboard.defensive')}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: '1.3rem', fontWeight: 'bold' }}>
+              <span className="pt-kpi-value">
                 {formatEUR(dashboard.defensive_eur)}
               </span>
-              <div style={{ fontSize: '0.9rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+              <div className="pt-kpi-sub">
                 {dashboard.invested_eur > 0
                   ? formatPct1(dashboard.defensive_eur / dashboard.invested_eur * 100)
                   : '–'}
@@ -314,7 +316,7 @@ export default function HoldingsPage() {
           <Card>
             <CardTitle>{t('holdings.investedHoldings')}</CardTitle>
             <CardBody>
-              <span style={{ fontSize: '1.3rem', fontWeight: 'bold' }}>
+              <span className="pt-kpi-value">
                 {formatEUR(grandTotal)}
               </span>
             </CardBody>
@@ -333,9 +335,9 @@ export default function HoldingsPage() {
           : group.poolName;
 
         return (
-          <Card key={group.poolName} style={{ marginBottom: '1.5rem' }}>
+          <Card key={group.poolName} className="pt-mb-15">
             <CardTitle>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <div className="pt-pool-title">
                 <span>{displayName}</span>
                 {group.pool && (
                   <Badge
@@ -350,10 +352,10 @@ export default function HoldingsPage() {
                     {group.pool.strategy}
                   </Badge>
                 )}
-                <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: '0.95rem' }}>
+                <span className="pt-pool-total">
                   {formatEUR(poolTotal)}
                   {group.pool && (
-                    <span style={{ marginLeft: '0.5rem', color: 'var(--pf-t--global--text--color--subtle)' }}>
+                    <span className="pt-pool-target">
                       · {t('holdings.target')} {formatPct1(group.pool.target_pct * 100)} · {t('holdings.actual')}{' '}
                       {formatPct1(group.pool.current_pct)}
                     </span>
@@ -379,16 +381,9 @@ export default function HoldingsPage() {
       {/* Grand total footer */}
       <Card>
         <CardBody>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'flex-end',
-              alignItems: 'center',
-              gap: '1rem',
-            }}
-          >
+          <div className="pt-grand-total">
             <strong>{t('holdings.totalHoldings')}</strong>
-            <span style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>
+            <span className="pt-grand-total-amount">
               {formatEUR(grandTotal)}
             </span>
           </div>

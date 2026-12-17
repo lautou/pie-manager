@@ -2,15 +2,16 @@
 import { useTranslation } from 'react-i18next';
 import { Label, Tooltip } from '@patternfly/react-core';
 import { ExclamationTriangleIcon } from '@patternfly/react-icons';
+import './common.css';
 
 /** Badge naming the source of a position's last known price ("manual" or a sync provider). */
 export function PriceSourceBadge({ source }: { source: string }) {
   const { t } = useTranslation();
   if (source === 'manual') {
     return (
-      <Label color="orange" style={{ gap: '0.25rem' }}>
+      <Label color="orange" className="cmn-manual-price-badge">
         <Tooltip content={t('positions.manualPriceTooltip')}>
-          <ExclamationTriangleIcon style={{ cursor: 'pointer' }} />
+          <ExclamationTriangleIcon className="cmn-pointer" />
         </Tooltip>
         manual
       </Label>
@@ -25,7 +26,7 @@ export function StalePriceBadge({ lastPriceDate, source }: { lastPriceDate: stri
   if (source === 'manuel' || source === 'manual') return null;
   if (lastPriceDate === null) {
     return (
-      <Label color="orange" isCompact style={{ marginLeft: '0.25rem', verticalAlign: 'middle' }}>
+      <Label color="orange" isCompact className="cmn-stale-price-badge">
         {t('positions.priceUnknown')}
       </Label>
     );
@@ -35,7 +36,7 @@ export function StalePriceBadge({ lastPriceDate, source }: { lastPriceDate: stri
   );
   if (diffDays <= 2) return null;
   return (
-    <Label color="orange" isCompact style={{ marginLeft: '0.25rem', verticalAlign: 'middle' }}>
+    <Label color="orange" isCompact className="cmn-stale-price-badge">
       {t('positions.priceDaysOld', { days: diffDays })}
     </Label>
   );

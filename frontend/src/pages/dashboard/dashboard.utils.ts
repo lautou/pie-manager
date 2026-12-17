@@ -1,34 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { formatPct1, localDateStr } from '../../utils/format';
 import type { Dashboard, Holding, PoolDashboard } from '../../types';
+import { DEFAULT_SERIES_COLOR, POOL_COLORS } from '../../theme/chartPalette';
+import { ui } from '../../theme/uiColors';
 
 /** A manually priced product is flagged stale once its latest price is older than this. */
 export const STALE_DAYS = 30;
 
-export const DEFAULT_POOL_COLOR = '#6A6E73';
-export const STATUS_SUCCESS_COLOR = 'var(--pf-t--global--text--color--status--success--default)';
-export const STATUS_DANGER_COLOR = 'var(--pf-t--global--text--color--status--danger--default)';
-
 /** A gap within this many points of the target is shown in the neutral color. */
 const GAP_NEUTRAL_THRESHOLD = 2;
-
-/** Fallback colors by pool name (used when pool.color is not set in DB). */
-export const POOL_COLORS: Record<string, string> = {
-  Asie:    '#0066CC',
-  Energie: '#F0AB00',
-  Or:      '#B8860B',
-  Yen:     '#3E8635',
-  Legacy:  '#8A8D90',
-};
-
-/** Lighter shades for assets within each pool. */
-export const POOL_LIGHT: Record<string, string[]> = {
-  Asie:    ['#4394E5','#6BA5E8','#8FB9EB','#B3CDF0','#D3E3F7'],
-  Energie: ['#F5BE40','#F7CA60','#F9D880','#FBE5A0','#FDF0C0'],
-  Or:      ['#C8960C','#D4A420','#DEB240','#E8C060','#F0D080'],
-  Yen:     ['#5BA347','#75B263','#8FC27F','#A9D29B','#C3E2B7'],
-  Legacy:  ['#A0A3A8','#B0B3B8','#C0C3C8','#D0D3D8'],
-};
 
 /**
  * recharts v3's Treemap only passes extra fields through to the `content` render prop when
@@ -61,7 +41,7 @@ export function isPriceStale(prices: { date: string }[]): boolean {
 /** Resolve pool color: DB color takes priority over hardcoded fallback. */
 export const getPoolColor = (name: string, pools?: { name: string; color?: string | null }[]) => {
   const pool = pools?.find(p => p.name === name);
-  return pool?.color ?? POOL_COLORS[name] ?? DEFAULT_POOL_COLOR;
+  return pool?.color ?? POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR;
 };
 
 /** The Legacy pool is hidden once it is empty; every other pool is always shown. */
@@ -131,13 +111,13 @@ export function poolPositionsSorted(holdings: Holding[], poolName: string): Hold
 /** Color of a pool's gap to its target: neutral when close, green above, red below. */
 export function gapColor(gapPct: number): string {
   if (Math.abs(gapPct) <= GAP_NEUTRAL_THRESHOLD) return 'inherit';
-  return gapPct > 0 ? STATUS_SUCCESS_COLOR : STATUS_DANGER_COLOR;
+  return gapPct > 0 ? ui.text.success : ui.text.danger;
 }
 
 /** Color of a gain/loss amount: green when positive, red when negative, default when zero. */
 export function signColor(value: number): string | undefined {
-  if (value > 0) return STATUS_SUCCESS_COLOR;
-  if (value < 0) return STATUS_DANGER_COLOR;
+  if (value > 0) return ui.text.success;
+  if (value < 0) return ui.text.danger;
   return undefined;
 }
 

@@ -5,6 +5,7 @@ import { Button, FormGroup, FormSelect, FormSelectOption, Switch, TextInput } fr
 import FrDatePicker from '../../components/FrDatePicker';
 import { parseNumericInput } from '../../utils/numericInput';
 import type { TransactionFormApi } from './types';
+import './transactions.css';
 
 type TradeFieldsProps = Pick<
   TransactionFormApi,
@@ -28,7 +29,7 @@ export default function TradeFields({
   return (
     <>
       {/* Ticker */}
-      <FormGroup label={t('transactions.fields.ticker')} isRequired fieldId="tx-ticker" style={{ marginBottom: '1rem' }}>
+      <FormGroup label={t('transactions.fields.ticker')} isRequired fieldId="tx-ticker" className="tx-mb-1">
         <FormSelect
           id="tx-ticker"
           value={form.ticker}
@@ -48,7 +49,7 @@ export default function TradeFields({
       </FormGroup>
 
       {/* Devise — grisée quand un ticker avec devise connue est sélectionné */}
-      <FormGroup label={t('transactions.fields.currency')} isRequired fieldId="tx-currency" style={{ marginBottom: '1rem' }}>
+      <FormGroup label={t('transactions.fields.currency')} isRequired fieldId="tx-currency" className="tx-mb-1">
         <TextInput
           id="tx-currency"
           type="text"
@@ -58,7 +59,7 @@ export default function TradeFields({
           isDisabled={isCurrencyLocked}
         />
         {isCurrencyLocked && (
-          <div style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '0.25rem' }}>
+          <div className="tx-field-note">
             {t('transactions.fields.currencyLocked')}
           </div>
         )}
@@ -66,8 +67,8 @@ export default function TradeFields({
 
       {/* Sens — Achat/Vente/Attribution pour Actif, placé avant Taux */}
       {form.type === 'Actif' && !isCashDirectDeposit && (
-        <FormGroup label={t('transactions.fields.direction')} isRequired fieldId="tx-sens-inline" style={{ marginBottom: '1rem' }}>
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
+        <FormGroup label={t('transactions.fields.direction')} isRequired fieldId="tx-sens-inline" className="tx-mb-1">
+          <div className="tx-button-group">
             <Button variant={operationType === 'buy' ? 'primary' : 'control'} size="sm"
               onClick={() => setOperationType('buy')}>📉 {t('transactions.direction.buy')}</Button>
             <Button variant={operationType === 'sell' ? 'primary' : 'control'} size="sm"
@@ -83,8 +84,8 @@ export default function TradeFields({
 
       {/* Ordre fractionné — juste après Sens, uniquement pour Actif, pas en édition */}
       {form.type === 'Actif' && !isEditing && !isCashDirectDeposit && (
-        <FormGroup fieldId="tx-fractional" style={{ marginBottom: '0.75rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <FormGroup fieldId="tx-fractional" className="tx-mb-075">
+          <div className="tx-toggle-row">
             <Switch
               id="tx-fractional"
               label={t('transactions.fields.fractionalOrder')}
@@ -97,7 +98,7 @@ export default function TradeFields({
               }))}
             />
             {form.fractional_order && (
-              <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>
+              <span className="tx-hint">
                 {t('transactions.fractionalFeeNote')}
               </span>
             )}
@@ -107,7 +108,7 @@ export default function TradeFields({
 
       {/* Date — masquée si ordre fractionné (chaque exec a sa date) */}
       {!form.fractional_order && (
-        <FormGroup label={t('transactions.fields.date')} isRequired fieldId="tx-date" style={{ marginBottom: '1rem' }}>
+        <FormGroup label={t('transactions.fields.date')} isRequired fieldId="tx-date" className="tx-mb-1">
           <FrDatePicker
             id="tx-date"
             value={form.date}
@@ -122,7 +123,7 @@ export default function TradeFields({
           label={t('transactions.fields.exchangeRate')}
           isRequired
           fieldId="tx-exchange"
-          style={{ marginBottom: '1rem' }}
+          className="tx-mb-1"
         >
           <input
             id="tx-exchange"
@@ -136,7 +137,7 @@ export default function TradeFields({
               if (!isEurCurrency)
                 setField('exchange_rate', parseNumericInput(e.target.value));
             }}
-            style={{ width: '140px', padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '1rem' }}
+            className="tx-input tx-input--140"
           />
           {!isEurCurrency && ecbRateButton}
         </FormGroup>

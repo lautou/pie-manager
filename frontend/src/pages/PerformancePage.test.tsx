@@ -496,10 +496,10 @@ describe('PerformancePage', () => {
     render(<PerformancePage />);
 
     const button = screen.getByRole('button', { name: scale });
-    expect(button.style.fontWeight).toBe('normal');
+    expect(button).not.toHaveClass('chart-period-btn--active');
     await user.click(button);
-    expect(button.style.fontWeight).toBe('bold');
-    expect(screen.getByRole('button', { name: '1Y' }).style.fontWeight).toBe('normal');
+    expect(button).toHaveClass('chart-period-btn--active');
+    expect(screen.getByRole('button', { name: '1Y' })).not.toHaveClass('chart-period-btn--active');
   });
 
   it('renders two KPI cards: Valeur patrimoine and TWRR', () => {
@@ -589,7 +589,7 @@ describe('PerformancePage', () => {
     expect(screen.queryAllByText(/↺ Réinitialiser zoom/i).length).toBe(0);
 
     // Simulate a brush drag on the index chart → sets isManuallyZoomedIndex=true
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       fireEvent.mouseDown(chartDivs[0] as HTMLElement, { clientX: 100, clientY: 50 });
       fireEvent.mouseMove(chartDivs[0] as HTMLElement, { clientX: 500, clientY: 50 });
@@ -685,7 +685,7 @@ describe('PerformancePage', () => {
     render(<PerformancePage />);
 
     // Find chart div containers (they have onMouseDown etc.)
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 0) {
       const chartDiv = chartDivs[0] as HTMLElement;
       // Trigger brush start
@@ -705,7 +705,7 @@ describe('PerformancePage', () => {
 
     render(<PerformancePage />);
 
-    const chartDivs = document.querySelectorAll('[style*="user-select: none"]');
+    const chartDivs = document.querySelectorAll('.chart-plot');
     if (chartDivs.length > 1) {
       const patrimoineDiv = chartDivs[1] as HTMLElement;
       fireEvent.mouseDown(patrimoineDiv, { clientX: 100, clientY: 50 });

@@ -9,6 +9,7 @@ import MarketPerformanceSection from '../components/MarketPerformanceSection';
 import SectorPerformanceSection from '../components/SectorPerformanceSection';
 import EquityPremiumSection from '../components/EquityPremiumSection';
 import BondPerformanceSection from '../components/BondPerformanceSection';
+import '../components/indicators.css';
 
 type IndicatorsTab =
   | 'growth-inflation' | 'market-performance' | 'sector-performance' | 'equity-premium' | 'bond-performance';
@@ -33,7 +34,7 @@ export default function IndicatorsPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '1rem' }}>{t('indicators.title')}</Title>
+      <Title headingLevel="h1" size="xl" className="ind-page-title">{t('indicators.title')}</Title>
       <Tabs
         activeKey={activeTab}
         onSelect={(_evt, key) => setActiveTab(key as IndicatorsTab)}

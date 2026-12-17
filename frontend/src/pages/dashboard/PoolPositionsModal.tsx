@@ -5,7 +5,9 @@ import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { formatEUR, formatPct1, formatUnitPrice, formatNumber } from '../../utils/format';
 import type { Holding, PoolDashboard } from '../../types';
 import TickerLink from '../../components/TickerLink';
+import { ui } from '../../theme/uiColors';
 import { gapColor, poolPositionsSorted, signPrefix } from './dashboard.utils';
+import './dashboard.css';
 
 /** Popup listing a pool's positions, with its target, current share and gap. */
 export default function PoolPositionsModal({
@@ -52,14 +54,14 @@ export default function PoolPositionsModal({
             </Thead>
             <Tbody>
               {poolPositions.map((pos, idx) => (
-                <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? '#fff' : '#f5f5f5' }}>
+                <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
                   <Td><strong><TickerLink ticker={pos.ticker} instrumentType={pos.instrument_type} onClick={onOpenComposition} /></strong></Td>
                   <Td>{pos.product_name}</Td>
                   <Td>{formatNumber(pos.quantity, { maximumFractionDigits: 4 })}</Td>
                   <Td>
                     {formatUnitPrice(pos.last_price, pos.currency || 'EUR')}
                     {pos.last_price_date && (
-                      <div style={{ fontSize: '0.75rem', color: '#6A6E73' }}>{pos.last_price_date}</div>
+                      <div className="dash-price-date">{pos.last_price_date}</div>
                     )}
                   </Td>
                   <Td>{formatEUR(pos.value_eur)}</Td>
@@ -70,7 +72,7 @@ export default function PoolPositionsModal({
             </Tbody>
           </Table>
           {poolInfo && (
-            <div style={{ marginTop: '1rem', fontSize: '0.85rem', color: '#6A6E73', display: 'flex', gap: '2rem' }}>
+            <div className="dash-pool-summary">
               <span>{t('common.target')} : <strong>{formatPct1(poolInfo.target_pct * 100)}</strong></span>
               <span>{t('common.current')} : <strong>{formatPct1(poolInfo.current_pct)}</strong></span>
               <span>{t('common.gap')} : <strong style={{ color: gapColor(poolInfo.gap_pct) }}>

@@ -475,7 +475,7 @@ Green (`>= 0`) means equities look cheap relative to bonds; red means the opposi
 `EquityPremiumSection.tsx` reuses the same generic `PerformanceBarChart.tsx` as the two
 leaderboards above, via a new opt-in `colorBySign` prop (green `#3E8635`/red `#C9190B`, the
 same signed-value convention already used in `PerformancePage.tsx`/`AccountsSummaryPage.tsx`)
-— the two existing charts pass nothing and stay on the uniform blue `BAR_COLOR`.
+— the two existing charts pass nothing and stay on the uniform blue `BAR_COLORS.neutral` (`theme/chartPalette.ts`).
 
 **Structurally the odd one out among the three leaderboard tabs — a point-in-time snapshot,
 not a trailing-window return, and no FX anywhere.** `trailingPE`/bond `yield` are Yahoo

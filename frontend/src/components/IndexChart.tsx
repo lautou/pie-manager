@@ -392,7 +392,7 @@ export default function IndexChart({
 
         {indexView !== 'total' && (
           <div className="chart-footnote">
-            * TWRR (Time-Weighted Rate of Return) — indice normalisé à 100 au début de la période, insensible aux flux externes
+            {t('performance.indexChart.footnote')}
           </div>
         )}
       </CardBody>

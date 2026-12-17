@@ -41,7 +41,7 @@ export default function PoolPositionsModal({
         <Content><Content component="p">{t('dashboard.noPositionInPool')}</Content></Content>
       ) : (
         <>
-          <Table variant="compact" aria-label={`Positions ${poolName}`}>
+          <Table variant="compact" aria-label={`${t('holdings.table')} ${poolName}`}>
             <Thead>
               <Tr>
                 <Th>{t('common.ticker')}</Th>

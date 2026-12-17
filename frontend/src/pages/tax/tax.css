@@ -212,7 +212,8 @@
 }
 
 /* Realized disposals detail */
-.tax-detail-toggle {
+/* Element-qualified so it wins over the PatternFly button's own font-size rule. */
+button.tax-detail-toggle {
   font-size: 0.82rem;
 }
 

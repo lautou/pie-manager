@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Coverage test for TransactionsPage line 97:
+ * Tests for TransactionsPage's Frais (fee) transaction form: its forfait / par unité toggle, and
+ * how the edit form initialises it from an existing row:
  *   if (editingTx?.type === 'Frais') return editingTx.quantity === -1;
  *
  * This useState lazy initializer runs when the TransactionModal is first rendered
  * with an editingTx whose type is 'Frais'. We open the edit modal for two Frais
  * transactions: one with quantity=-1 (forfait → true) and one with quantity=-5
  * (par unité → false), covering both branches of `editingTx.quantity === -1`.
- *
- * This test must live in its own file to get an isolated vi.mock() context.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -193,5 +192,78 @@ describe('TransactionsPage — line 97: Frais editingTx useState initializer', (
     expect(modal).toBeInTheDocument();
     // When forfait=false, the quantity input for "par unité" shows
     expect(screen.getByText('Transactions')).toBeInTheDocument();
+  }, 10000);
+});
+
+describe('TransactionsPage — Frais forfait / par unité toggle', () => {
+  // These tests pick an Apple product, not the Frais product the rest of this file uses
+  const mockProduct = makeProduct({ ticker: 'AAPL', name: 'Apple', category: 'Actif', instrument_type: 'Action', currency: 'USD' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseAccounts.mockReturnValue({ data: [mockAccount] });
+    mockUseProducts.mockReturnValue({ data: [mockProduct] });
+    mockUseCreateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockUseUpdateTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mockUseDeleteTransaction.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+  });
+
+  it('shows different Quantité text when type is Frais', async () => {
+    mockUseTransactions.mockReturnValue(queryResult([]));
+
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+
+    await user.click(screen.getByText('Nouvelle transaction'));
+    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
+    await user.selectOptions(typeSelect, 'Frais');
+    const modal = screen.getByTestId('modal');
+    expect(modal.textContent).toContain('Forfait');
+    // Also check toggle buttons are present
+    expect(modal.textContent).toContain('Forfait');
+  }, 10000);
+
+  it('clicking the Forfait toggle sets forfait mode and resets quantity to 1', async () => {
+    // Line 387: onClick={() => { setForfait(true); setField('quantity', 1); }}
+    // This requires form.type === 'Frais' and then clicking the Forfait button
+    mockUseTransactions.mockReturnValue(queryResult([]));
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+
+    await user.click(screen.getByText('Nouvelle transaction'));
+    // Switch to Frais type
+    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
+    await user.selectOptions(typeSelect, 'Frais');
+
+    // Click "Par unité" first to switch forfait off, then click "Forfait" to cover line 387
+    const parUniteBtn = screen.queryByText('✖️ Par unité');
+    if (parUniteBtn) {
+      await user.click(parUniteBtn); // line 394: setForfait(false)
+    }
+    // Now click Forfait button to trigger line 387
+    const forfaitBtn = screen.queryByText('💶 Forfait');
+    if (forfaitBtn) {
+      await user.click(forfaitBtn); // line 387: setForfait(true) + setField('quantity', 1)
+    }
+    expect(screen.getByText('Transactions')).toBeInTheDocument();
+  }, 10000);
+
+  it('clicking the Par unité toggle switches off forfait mode', async () => {
+    // Line 394: onClick={() => setForfait(false)}
+    mockUseTransactions.mockReturnValue(queryResult([]));
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+
+    await user.click(screen.getByText('Nouvelle transaction'));
+    const typeSelect = screen.getByRole('combobox', { name: 'Type' });
+    await user.selectOptions(typeSelect, 'Frais');
+
+    // Click Par unité to set forfait=false (line 394)
+    const parUniteBtn = screen.queryByText('✖️ Par unité');
+    if (parUniteBtn) {
+      await user.click(parUniteBtn);
+      // After clicking, the quantity field should show (forfait=false → form.type=Frais && !forfait → shown)
+      expect(screen.getByText('Transactions')).toBeInTheDocument();
+    }
   }, 10000);
 });

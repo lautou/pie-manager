@@ -895,10 +895,13 @@ same review discipline. Enable it once per checkout: `git config core.hooksPath 
 is just the map of where tests live and which CI job runs them.)
 
 - Backend: `backend/tests/` (pytest + pytest-asyncio) — run `pytest --collect-only -q` for the current count
-  - `test_transactions_crud.py`, `test_transactions_cash_balance.py`,
-    `test_transactions_balance_branches.py`, `test_transactions_fees.py`,
+  - `test_transactions_crud.py`, `test_transactions_fees.py`,
     `test_transactions_fractional.py` (split by concern from a single former
     `test_transactions.py`), `test_portfolios.py`, `test_accounts_router.py` — CRUD
+  - `test_transactions_cash_balance_wallet.py` (which rows move the EUR wallet),
+    `test_transactions_balance_eur_auto_calc.py`, `test_transactions_balance_eur_propagation.py`,
+    `test_transactions_balance_currency_create.py`, `test_transactions_balance_update.py` —
+    running balances; their one-account setup is `tests/account_setup.py`'s `add_account`
   - `test_cash_wallets.py` — cash wallets per currency (issue #186, `cash_service.py`)
   - `test_pv_service.py` — WACOP and capital gains calculation
   - `test_rebalancing_service.py` — rebalancing logic (pure Python, no DB)

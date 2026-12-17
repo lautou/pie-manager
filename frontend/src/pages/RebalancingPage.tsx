@@ -14,11 +14,14 @@ import { parseNumericInput } from '../utils/numericInput';
 import { useDashboard, useSystemSetting, simulateRebalancing } from '../api/queries';
 import SyncBadge from '../components/SyncBadge';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
+import { STRATEGY_COLORS } from '../theme/chartPalette';
+import { ui } from '../theme/uiColors';
+import './portfolio.css';
 
 const DEFAULT_TOLERANCE_OK_PCT = 1;
 const DEFAULT_TOLERANCE_WARNING_PCT = 2;
-const SEVERITY_BAR_COLOR = { ok: '#34A853', warning: '#E65100', danger: '#D93025' } as const;
-const SEVERITY_TEXT_COLOR = { ok: '#137333', warning: '#E65100', danger: '#D93025' } as const;
+const SEVERITY_BAR_COLOR = { ok: ui.border.success, warning: ui.border.warning, danger: ui.border.danger } as const;
+const SEVERITY_TEXT_COLOR = { ok: ui.text.success, warning: ui.text.warning, danger: ui.text.danger } as const;
 
 type SeverityLevel = keyof typeof SEVERITY_BAR_COLOR;
 
@@ -98,14 +101,14 @@ export default function RebalancingPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem' }}>
+      <div className="pt-header">
         <Title headingLevel="h1" size="xl">{t('rebalancing.title')}</Title>
         <SyncBadge />
       </div>
 
-      <Card style={{ marginBottom: '1.5rem', borderTop: '3px solid #0066CC' }}>
+      <Card className="pt-rb-card">
         <CardTitle>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+          <div className="pt-rb-title-row">
             <span>{t('rebalancing.simulator')}</span>
             <ToggleGroup aria-label={t('rebalancing.modeAria')}>
               <ToggleGroupItem text={t('rebalancing.modes.contribution')} isSelected={rebalMode === 'contribution'}
@@ -119,10 +122,9 @@ export default function RebalancingPage() {
         </CardTitle>
         <CardBody>
           {/* Strategy description */}
-          <div style={{ padding: '0.6rem 0.9rem', borderRadius: 6, marginBottom: '1rem',
-            background: rebalMode === 'contribution' ? '#E8F4FD' : '#FFF3E0',
-            borderLeft: `4px solid ${rebalMode === 'contribution' ? '#0066CC' : '#E65100'}`,
-            fontSize: '0.85rem', color: '#444' }}>
+          <div className={rebalMode === 'contribution'
+            ? 'pt-rb-mode-desc pt-rb-mode-desc--contribution'
+            : 'pt-rb-mode-desc pt-rb-mode-desc--selling'}>
             {rebalMode === 'contribution'
               ? t('rebalancing.modeDesc.contribution')
               : rebalMode === 'hybrid'
@@ -132,10 +134,10 @@ export default function RebalancingPage() {
 
           {/* Capital input + presets — hidden for Hard Rebalancing (no injection) */}
           {rebalMode !== 'hard' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              <span style={{ fontSize: '0.8rem', color: '#6A6E73', fontWeight: 600 }}>{t('rebalancing.capitalToInject')}</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div className="pt-rb-capital-row">
+            <div className="pt-rb-field">
+              <span className="pt-rb-field-label">{t('rebalancing.capitalToInject')}</span>
+              <div className="pt-rb-inline">
                 <input
                   type="number"
                   min={0}
@@ -143,40 +145,36 @@ export default function RebalancingPage() {
                   value={injection}
                   onFocus={(e) => e.target.select()}
                   onChange={(e) => handleInjectionChange(parseNumericInput(e.target.value))}
-                  style={{ width: 120, padding: '6px 8px', border: '1px solid #ccc', borderRadius: 4, fontSize: '0.9rem' }}
+                  className="pt-rb-injection-input"
                 />
-                <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>{t('rebalancing.plusLiquidity', { amount: formatEUR(dashboard?.liquidity_eur ?? 0) })}</span>
+                <span className="pt-rb-hint">{t('rebalancing.plusLiquidity', { amount: formatEUR(dashboard?.liquidity_eur ?? 0) })}</span>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'flex-end', paddingBottom: '2px' }}>
+            <div className="pt-rb-presets">
               {[0, 1000, 5000, 10000, 20000, 50000].map(v => (
-                <button key={v} onClick={() => handleInjectionChange(v)} style={{
-                  padding: '4px 10px', borderRadius: 4, fontSize: '0.78rem', cursor: 'pointer',
-                  border: injection === v ? '2px solid #0066CC' : '1px solid #ccc',
-                  background: injection === v ? '#E8F0FE' : '#f5f5f5',
-                  color: injection === v ? '#0066CC' : '#444', fontWeight: injection === v ? 'bold' : 'normal',
-                }}>
+                <button key={v} onClick={() => handleInjectionChange(v)}
+                  className={injection === v ? 'pt-rb-preset pt-rb-preset--selected' : 'pt-rb-preset'}>
                   {v === 0 ? t('rebalancing.cashOnly') : `+${v / 1000}k€`}
                 </button>
               ))}
             </div>
-            {rebalLoading && <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>{t('rebalancing.calculating')}</span>}
+            {rebalLoading && <span className="pt-rb-hint">{t('rebalancing.calculating')}</span>}
           </div>
           )}
           {rebalMode === 'hard' && rebalLoading && (
-            <div style={{ marginBottom: '1rem' }}>
-              <span style={{ fontSize: '0.8rem', color: '#6A6E73' }}>{t('rebalancing.calculating')}</span>
+            <div className="pt-mb-1">
+              <span className="pt-rb-hint">{t('rebalancing.calculating')}</span>
             </div>
           )}
 
           {/* Commission inputs */}
-          <details style={{ marginBottom: '1rem' }}>
-            <summary style={{ cursor: 'pointer', fontSize: '0.85rem', color: '#6A6E73', userSelect: 'none' }}>
+          <details className="pt-mb-1">
+            <summary className="pt-rb-summary">
               {t('rebalancing.brokerage')}
             </summary>
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.6rem', alignItems: 'flex-end' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.78rem', color: '#6A6E73', fontWeight: 600 }} htmlFor="commission-pct">
+            <div className="pt-rb-commission-row">
+              <div className="pt-rb-field">
+                <label className="pt-rb-commission-label" htmlFor="commission-pct">
                   {t('rebalancing.commissionPct')}
                 </label>
                 <input
@@ -190,11 +188,11 @@ export default function RebalancingPage() {
                     const v = parseNumericInput(e.target.value);
                     handleCommissionChange(v, commissionMin);
                   }}
-                  style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem', width: 110 }}
+                  className="pt-rb-commission-input"
                 />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label style={{ fontSize: '0.78rem', color: '#6A6E73', fontWeight: 600 }} htmlFor="commission-min">
+              <div className="pt-rb-field">
+                <label className="pt-rb-commission-label" htmlFor="commission-min">
                   {t('rebalancing.commissionMin')}
                 </label>
                 <input
@@ -208,10 +206,10 @@ export default function RebalancingPage() {
                     const v = parseNumericInput(e.target.value);
                     handleCommissionChange(commissionPct, v);
                   }}
-                  style={{ padding: '4px 8px', borderRadius: 4, border: '1px solid #ccc', fontSize: '0.9rem', width: 110 }}
+                  className="pt-rb-commission-input"
                 />
               </div>
-              <div style={{ fontSize: '0.78rem', color: '#6A6E73', paddingBottom: '6px' }}>
+              <div className="pt-rb-formula">
                 {t('rebalancing.commissionFormula')}
               </div>
             </div>
@@ -246,32 +244,30 @@ export default function RebalancingPage() {
               <>
                 {/* Sufficiency banner */}
                 {rebalMode === 'contribution' && budget > 0 && (
-                  <div style={{ padding: '0.5rem 1rem', borderRadius: 6, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.75rem',
-                    background: isFullyRebalanced ? '#E6F4EA' : '#FFF3E0',
-                    border: `1px solid ${isFullyRebalanced ? '#34A853' : '#E65100'}` }}>
-                    <span style={{ fontSize: '1.2rem' }}>{isFullyRebalanced ? '✅' : '⚠️'}</span>
-                    <div style={{ fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                  <div className={isFullyRebalanced ? 'pt-rb-banner pt-rb-banner--ok' : 'pt-rb-banner pt-rb-banner--warning'}>
+                    <span className="pt-rb-banner-icon">{isFullyRebalanced ? '✅' : '⚠️'}</span>
+                    <div className="pt-rb-banner-text">
                       {isFullyRebalanced ? (
                         <>
-                          <div><strong style={{ color: '#137333' }}>{t('rebalancing.sufficientCapital')}</strong></div>
+                          <div><strong className="pt-success">{t('rebalancing.sufficientCapital')}</strong></div>
                           <div>{liquidityNote}</div>
                         </>
                       ) : totalNeeded === null ? (
                         <>
                           <div>
-                            <strong style={{ color: '#E65100' }}>
+                            <strong className="pt-warning">
                               {blockingPools.length > 0
                                 ? t('rebalancing.insufficientImpossibleWithCause', { amount: formatEUR(blockingAmount), pools: blockingNames })
                                 : t('rebalancing.insufficientImpossible')}
                             </strong>
                           </div>
-                          <div style={{ color: '#E65100' }}>{t('rebalancing.switchModeHint')}</div>
+                          <div className="pt-warning">{t('rebalancing.switchModeHint')}</div>
                           <div>{liquidityNote}</div>
                         </>
                       ) : (
                         <>
                           <div>
-                            <strong style={{ color: '#E65100' }}>{t('rebalancing.insufficientCapital')}</strong>
+                            <strong className="pt-warning">{t('rebalancing.insufficientCapital')}</strong>
                             {' '}{t('rebalancing.insufficientDetail', { gap: formatEUR(totalNeeded - budget), available: formatEUR(budget), needed: formatEUR(totalNeeded) })}
                           </div>
                           <div>{liquidityNote}</div>
@@ -291,21 +287,18 @@ export default function RebalancingPage() {
                   const isHybridSufficient = residualGap < 0.50;
 
                   return (
-                    <div style={{ padding: '0.5rem 1rem', borderRadius: 6, marginBottom: '1rem',
-                      display: 'flex', alignItems: 'center', gap: '0.75rem',
-                      background: isHybridSufficient ? '#E6F4EA' : '#FFF3E0',
-                      border: `1px solid ${isHybridSufficient ? '#34A853' : '#E65100'}` }}>
-                      <span style={{ fontSize: '1.2rem' }}>{isHybridSufficient ? '✅' : '⚠️'}</span>
-                      <div style={{ fontSize: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                    <div className={isHybridSufficient ? 'pt-rb-banner pt-rb-banner--ok' : 'pt-rb-banner pt-rb-banner--warning'}>
+                      <span className="pt-rb-banner-icon">{isHybridSufficient ? '✅' : '⚠️'}</span>
+                      <div className="pt-rb-banner-text">
                         {isHybridSufficient ? (
                           <>
-                            <div><strong style={{ color: '#137333' }}>{t('rebalancing.hybridSufficient')}</strong></div>
+                            <div><strong className="pt-success">{t('rebalancing.hybridSufficient')}</strong></div>
                             <div>{liquidityNote}</div>
                           </>
                         ) : (
                           <>
-                            <div><strong style={{ color: '#E65100' }}>{t('rebalancing.hybridPartial', { gap: formatEUR(residualGap) })}</strong></div>
-                            <div style={{ color: '#E65100' }}>{t('rebalancing.hybridPartialHint')}</div>
+                            <div><strong className="pt-warning">{t('rebalancing.hybridPartial', { gap: formatEUR(residualGap) })}</strong></div>
+                            <div className="pt-warning">{t('rebalancing.hybridPartialHint')}</div>
                             <div>{liquidityNote}</div>
                           </>
                         )}
@@ -315,7 +308,7 @@ export default function RebalancingPage() {
                 })()}
 
                 {/* Pool simulation grid */}
-                <div style={{ display: 'grid', gap: '0.75rem' }}>
+                <div className="pt-rb-grid">
                   {pools.map((p: any) => {
                     const amount = rebalMode === 'contribution' ? p.injection_amount
                     : rebalMode === 'hybrid' ? p.hybrid_amount
@@ -348,88 +341,87 @@ export default function RebalancingPage() {
                     const severityLabelText = t(`rebalancing.${severityLabelKey}`, { ok: toleranceOkPct, warning: toleranceWarningPct });
 
                     return (
-                      <div key={p.id} style={{ border: '1px solid #e8e8e8', borderRadius: 8, padding: '0.75rem 1rem',
-                        background: '#fafafa', borderLeft: `4px solid ${p.strategy === 'Offensive' ? '#0066CC' : '#3E8635'}` }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
+                      <div key={p.id} className="pt-rb-pool"
+                        style={{ borderLeft: `4px solid ${p.strategy === 'Offensive' ? STRATEGY_COLORS.offensive : STRATEGY_COLORS.defensive}` }}>
+                        <div className="pt-rb-pool-head">
                           <div>
                             <strong>{p.name}</strong>
-                            <span style={{ marginLeft: '0.5rem', fontSize: '0.75rem', padding: '1px 6px', borderRadius: 3,
-                              background: p.strategy === 'Offensive' ? '#E8F0FE' : '#E6F4EA',
-                              color: p.strategy === 'Offensive' ? '#1967D2' : '#137333' }}>
+                            <span className={p.strategy === 'Offensive'
+                              ? 'pt-rb-strategy pt-rb-strategy--offensive'
+                              : 'pt-rb-strategy pt-rb-strategy--defensive'}>
                               {p.strategy}
                             </span>
                           </div>
-                          <div style={{ textAlign: 'right' }}>
+                          <div className="pt-text-right">
                             {Math.abs(amount) > 0.01 ? (
-                              <div style={{ textAlign: 'right' }}>
-                                <span style={{ fontSize: '1rem', fontWeight: 'bold',
-                                  color: isSell ? '#D93025' : '#137333' }}>
+                              <div className="pt-text-right">
+                                <span className="pt-rb-action" style={{ color: isSell ? ui.text.danger : ui.text.success }}>
                                   {isSell ? `🔴 ${t('rebalancing.actions.sell')} ` : `🟢 ${t('rebalancing.actions.buy')} `}
                                   <strong>{formatEUR(Math.abs(amount))}</strong>
                                 </span>
                                 {showFees && fee > 0 && (
-                                  <div style={{ fontSize: '0.75rem', color: '#6A6E73', marginTop: '2px' }}>
-                                    {t('rebalancing.fees')} <strong style={{ color: '#E65100' }}>{formatEUR(fee)}</strong>
+                                  <div className="pt-rb-fees">
+                                    {t('rebalancing.fees')} <strong className="pt-warning">{formatEUR(fee)}</strong>
                                     {' '}— {t('rebalancing.net')} <strong>{formatEUR(Math.abs(net))}</strong>
                                   </div>
                                 )}
                               </div>
                             ) : levelBefore !== 'ok' && gapBefore < 0 ? (
                               <Tooltip content={t('rebalancing.underweightTooltip')}>
-                                <span style={{ color: SEVERITY_TEXT_COLOR[levelBefore], fontSize: '0.85rem', cursor: 'help', textDecoration: 'underline dotted' }}>
+                                <span className="pt-rb-severity pt-rb-severity--help" style={{ color: SEVERITY_TEXT_COLOR[levelBefore] }}>
                                   {severityLabelText}
                                 </span>
                               </Tooltip>
                             ) : (
-                              <span style={{ color: SEVERITY_TEXT_COLOR[levelBefore], fontSize: '0.85rem' }}>{severityLabelText}</span>
+                              <span className="pt-rb-severity" style={{ color: SEVERITY_TEXT_COLOR[levelBefore] }}>{severityLabelText}</span>
                             )}
                           </div>
                         </div>
 
                         {/* Target label, shown once above both bars since it's shared by Actuel/Après */}
-                        <div style={{ fontSize: '0.72rem', color: '#6A6E73', textAlign: 'right', marginBottom: '0.25rem' }}>
+                        <div className="pt-rb-target">
                           {t('common.target')} : {targetPct.toFixed(1)}%
                         </div>
 
                         {/* Before / After bars, each with its own inline gap label */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr 50px 120px', gap: '0.4rem', alignItems: 'center', fontSize: '0.75rem' }}>
-                          <span style={{ color: '#6A6E73', textAlign: 'right' }}>{t('common.current')}</span>
+                        <div className="pt-rb-bars">
+                          <span className="pt-rb-bar-label">{t('common.current')}</span>
                           {/* targetPct > 0 guaranteed by filter(p.target_pct > 0) — scale is always targetPct * 1.5 */}
                           {(() => { const scale = targetPct * 1.5; return (
-                          <div style={{ position: 'relative', height: 14, background: '#e8e8e8', borderRadius: 7 }}>
-                            <div style={{ position: 'absolute', left: 0, top: 0, height: '100%', borderRadius: 7,
+                          <div className="pt-rb-track">
+                            <div className="pt-rb-fill pt-rb-fill--before" style={{
                               background: SEVERITY_BAR_COLOR[levelBefore],
-                              width: `${Math.min(100, currentPct / scale * 100)}%`, transition: 'width 0.3s' }} />
-                            <div style={{ position: 'absolute', top: 0, height: '100%', width: 2, background: '#444',
-                              left: `${Math.min(100, targetPct / scale * 100)}%` }} />
+                              width: `${Math.min(100, currentPct / scale * 100)}%` }} />
+                            <div className="pt-rb-marker"
+                              style={{ left: `${Math.min(100, targetPct / scale * 100)}%` }} />
                           </div>
                           ); })()}
-                          <span style={{ color: SEVERITY_TEXT_COLOR[levelBefore], fontWeight: 'bold' }}>
+                          <span className="pt-bold" style={{ color: SEVERITY_TEXT_COLOR[levelBefore] }}>
                             {currentPct.toFixed(1)}%
                           </span>
-                          <span style={{ color: SEVERITY_TEXT_COLOR[levelBefore], fontSize: '0.7rem' }}>
+                          <span className="pt-rb-gap" style={{ color: SEVERITY_TEXT_COLOR[levelBefore] }}>
                             {t('rebalancing.gapCurrent')} : <strong>{gapBefore > 0 ? '+' : ''}{gapBefore.toFixed(1)}%</strong>
                           </span>
 
-                          <span style={{ color: '#6A6E73', textAlign: 'right' }}>{t('rebalancing.after')}</span>
+                          <span className="pt-rb-bar-label">{t('rebalancing.after')}</span>
                           {(() => { const scale = targetPct * 1.5; return (
-                          <div style={{ position: 'relative', height: 14, background: '#e8e8e8', borderRadius: 7 }}>
-                            <div style={{ position: 'absolute', left: 0, top: 0, height: '100%', borderRadius: 7,
+                          <div className="pt-rb-track">
+                            <div className="pt-rb-fill pt-rb-fill--after" style={{
                               background: SEVERITY_BAR_COLOR[levelAfter],
-                              width: `${Math.min(100, afterPct / scale * 100)}%`, transition: 'width 0.4s' }} />
-                            <div style={{ position: 'absolute', top: 0, height: '100%', width: 2, background: '#444',
-                              left: `${Math.min(100, targetPct / scale * 100)}%` }} />
+                              width: `${Math.min(100, afterPct / scale * 100)}%` }} />
+                            <div className="pt-rb-marker"
+                              style={{ left: `${Math.min(100, targetPct / scale * 100)}%` }} />
                           </div>
                           ); })()}
-                          <span style={{ color: SEVERITY_TEXT_COLOR[levelAfter], fontWeight: 'bold' }}>
+                          <span className="pt-bold" style={{ color: SEVERITY_TEXT_COLOR[levelAfter] }}>
                             {afterPct.toFixed(1)}%
                           </span>
-                          <span style={{ color: SEVERITY_TEXT_COLOR[levelAfter], fontSize: '0.7rem' }}>
+                          <span className="pt-rb-gap" style={{ color: SEVERITY_TEXT_COLOR[levelAfter] }}>
                             {t('rebalancing.gapTarget')} : <strong>{gapAfter > 0 ? '+' : ''}{gapAfter.toFixed(1)}%</strong>
                           </span>
                         </div>
 
-                        <div style={{ marginTop: '0.4rem', fontSize: '0.75rem', color: '#6A6E73' }}>
+                        <div className="pt-rb-values">
                           {formatEUR(p.current_value)} → {formatEUR(afterValue)}
                         </div>
                       </div>
@@ -441,8 +433,7 @@ export default function RebalancingPage() {
           })()}
 
           {!rebalData && (
-            <div style={{ textAlign: 'center', color: '#6A6E73', padding: '1.5rem', fontSize: '0.9rem',
-              border: '2px dashed #e0e0e0', borderRadius: 8 }}>
+            <div className="pt-empty">
               {t('rebalancing.noDataHint')}
             </div>
           )}

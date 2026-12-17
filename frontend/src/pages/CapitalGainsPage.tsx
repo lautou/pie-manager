@@ -15,12 +15,14 @@ import { useCapitalGains } from '../api/queries';
 import { useColumnSort } from '../hooks/useColumnSort';
 import type { TickerCapitalGains, CapitalGainsEvent } from '../types';
 import { compareText } from '../utils/compare';
+import { ui } from '../theme/uiColors';
+import './portfolio.css';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function PvCell({ val }: { val: number }) {
   return (
-    <span style={{ color: pvColor(val), fontWeight: 500 }}>
+    <span className="pt-fw-500" style={{ color: pvColor(val) }}>
       {val > 0 ? '+' : ''}{formatEUR(val)}
     </span>
   );
@@ -102,17 +104,17 @@ function SummaryTable({ tickers }: { tickers: TickerCapitalGains[] }) {
           const netPv = t.unrealized_pv + t.realized_pv_total;
           const pvPct = t.cost_basis_eur !== 0 ? (t.unrealized_pv / t.cost_basis_eur) * 100 : undefined;
           return (
-            <Tr key={t.ticker} style={{ backgroundColor: idx % 2 === 0 ? '#fff' : '#f5f5f5' }}>
+            <Tr key={t.ticker} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
               <Td><strong>{t.ticker}</strong></Td>
               <Td>{t.product_name}</Td>
-              <Td style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>{formatEUR(t.cump)}</Td>
+              <Td className="pt-cell-subtle">{formatEUR(t.cump)}</Td>
               <Td>{formatEUR(t.current_value_eur)}</Td>
               <Td>{formatEUR(t.cost_basis_eur)}</Td>
               <Td><PvCell val={t.unrealized_pv} /></Td>
               <Td>
                 {pvPct !== undefined
                   ? <span style={{ color: pvColor(pvPct) }}>{formatPct1(pvPct, true)}</span>
-                  : <span style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>—</span>}
+                  : <span className="pt-subtle">—</span>}
               </Td>
               <Td><PvCell val={t.realized_pv_total} /></Td>
               <Td><PvCell val={netPv} /></Td>
@@ -135,16 +137,16 @@ function KpiCards({ totalUnrealized, totalRealized, totalCost, earliestEventDate
   const { t } = useTranslation();
   const pct = totalCost !== 0 ? (totalUnrealized / totalCost) * 100 : undefined;
   return (
-    <Gallery hasGutter minWidths={{ default: '220px' }} style={{ marginBottom: '2rem' }}>
+    <Gallery hasGutter minWidths={{ default: '220px' }} className="pt-kpis">
       <GalleryItem>
-        <Card style={{ borderLeft: '4px solid #1967D2' }}>
+        <Card className="pt-cg-card--unrealized">
           <CardTitle>{t('capitalGains.totalUnrealizedPV')}</CardTitle>
           <CardBody>
-            <div style={{ fontSize: '1.4rem', fontWeight: 'bold', color: pvColor(totalUnrealized) }}>
+            <div className="pt-kpi-large" style={{ color: pvColor(totalUnrealized) }}>
               {totalUnrealized > 0 ? '+' : ''}{formatEUR(totalUnrealized)}
             </div>
             {pct !== undefined && (
-              <div style={{ fontSize: '0.9rem', color: pvColor(pct), marginTop: '0.25rem' }}>
+              <div className="pt-cg-kpi-sub" style={{ color: pvColor(pct) }}>
                 {formatPct1(pct, true)} {t('capitalGains.onCostBasis')}
               </div>
             )}
@@ -152,14 +154,14 @@ function KpiCards({ totalUnrealized, totalRealized, totalCost, earliestEventDate
         </Card>
       </GalleryItem>
       <GalleryItem>
-        <Card style={{ borderLeft: '4px solid #6A6E73' }}>
+        <Card className="pt-cg-card--realized">
           <CardTitle>{t('capitalGains.totalRealizedPV')}</CardTitle>
           <CardBody>
-            <div style={{ fontSize: '1.4rem', fontWeight: 'bold', color: pvColor(totalRealized) }}>
+            <div className="pt-kpi-large" style={{ color: pvColor(totalRealized) }}>
               {totalRealized > 0 ? '+' : ''}{formatEUR(totalRealized)}
             </div>
             {earliestEventDate && (
-              <div style={{ fontSize: '0.85rem', color: '#6A6E73', marginTop: '0.25rem' }}>
+              <div className="pt-cg-since">
                 {t('capitalGains.sinceDate', { date: formatDate(earliestEventDate) })}
               </div>
             )}
@@ -221,8 +223,7 @@ function HistoryTable({ events }: { events: CapitalGainsEvent[] }) {
 
   if (events.length === 0) {
     return (
-      <div style={{ textAlign: 'center', color: '#6A6E73', padding: '1.5rem',
-        border: '2px dashed #e0e0e0', borderRadius: 8, fontSize: '0.9rem' }}>
+      <div className="pt-empty">
         {t('capitalGains.noDisposals')}
       </div>
     );
@@ -241,14 +242,14 @@ function HistoryTable({ events }: { events: CapitalGainsEvent[] }) {
       </Thead>
       <Tbody>
         {sorted.map((ev, idx) => (
-          <Tr key={`${ev.date}-${ev.ticker}-${idx}`} style={{ backgroundColor: idx % 2 === 0 ? '#fff' : '#f5f5f5' }}>
+          <Tr key={`${ev.date}-${ev.ticker}-${idx}`} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
             <Td>{formatDate(ev.date)}</Td>
             <Td><strong>{ev.ticker}</strong></Td>
             <Td>{ev.product_name}</Td>
             <Td>
               {formatNumber(ev.qty_sold, { maximumFractionDigits: 4 })}
             </Td>
-            <Td style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>{formatEUR(ev.cump_at_sell)}</Td>
+            <Td className="pt-cell-subtle">{formatEUR(ev.cump_at_sell)}</Td>
             <Td>{formatEUR(ev.sell_price_eur)}</Td>
             <Td><PvCell val={ev.realized_pv} /></Td>
           </Tr>
@@ -287,7 +288,7 @@ export default function CapitalGainsPage() {
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '1.5rem' }}>
+      <Title headingLevel="h1" size="xl" className="pt-mb-15">
         {t('capitalGains.title')}
       </Title>
 
@@ -300,12 +301,11 @@ export default function CapitalGainsPage() {
       />
 
       {/* Section A — Summary table */}
-      <Card style={{ marginBottom: '1.5rem' }}>
+      <Card className="pt-mb-15">
         <CardTitle>{t('capitalGains.summaryByTicker')}</CardTitle>
         <CardBody>
           {visibleTickers.length === 0 ? (
-            <div style={{ textAlign: 'center', color: '#6A6E73', padding: '1.5rem',
-              border: '2px dashed #e0e0e0', borderRadius: 8, fontSize: '0.9rem' }}>
+            <div className="pt-empty">
               {t('capitalGains.noPositionsOrDisposals')}
             </div>
           ) : (

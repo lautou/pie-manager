@@ -103,6 +103,9 @@ function yearRow(year: number): HTMLElement {
 }
 
 const cellTexts = (row: HTMLElement) => within(row).getAllByRole('cell').map((c) => c.textContent);
+/** Ticker, product, account and quantity of each line of the sell-then-rebuy plan table. */
+const planLines = () => within(screen.getByRole('table', { name: 'Recommandation : vendre puis racheter' }))
+  .getAllByRole('row').slice(1).map((row) => cellTexts(row).slice(0, 4));
 
 /** Opens the inline amount editor of the only displayed carry-forward. */
 function startEditing(): HTMLInputElement {
@@ -669,7 +672,7 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
     render(<TaxPage />);
     // 100€ latent loss + the real 3€ Degiro flat fee = 103€, matching the target exactly.
     expect(screen.getByText('103,00 € de moins-value générée sur 103,00 € de cible')).toBeInTheDocument();
-    expect(screen.getAllByText('Degiro').length).toBeGreaterThan(0);
+    expect(planLines()).toEqual([['LOSS.DE', 'Losing ETF', 'Degiro', '100']]);
   });
 
   it('attributes each account its own broker fee for the same ticker held on two accounts', () => {
@@ -693,7 +696,7 @@ describe('TaxPage — loss-harvesting sell-then-rebuy plan', () => {
     // The worse (Degiro) candidate alone, plus its own 3€ fee, exactly covers the 103€ target —
     // the IBKR line must never be touched, and never contribute its own 1.25€ fee.
     expect(screen.getByText('103,00 € de moins-value générée sur 103,00 € de cible')).toBeInTheDocument();
-    expect(screen.getAllByText('Degiro').length).toBeGreaterThan(0);
+    expect(planLines()).toEqual([['SHARED.DE', 'Shared ETF', 'Degiro', '100']]);
   });
 
   it('rounds the cutoff quantity up by default (fractionnement unchecked)', () => {

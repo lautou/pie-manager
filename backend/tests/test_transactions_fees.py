@@ -133,7 +133,7 @@ async def test_create_actif_with_courtage_propagates_fee_to_subsequent_transacti
     Backfilling a past Achat+courtage must shift the running balance_eur/balance_currency
     of an already-existing LATER transaction by the courtage amount too, not just by the
     Achat's own amount — regression test for the auto-linked Frais never propagating its
-    delta (see transaction_service.py's _create_fee_transaction).
+    delta (see transaction_fees.py's create_fee_transaction).
 
     T_existing (today): balance_eur = balance_currency = 100€
     Backfill yesterday: Achat -50€ + courtage -1€ → T_existing must become 100-50-1 = 49€,

@@ -12,7 +12,7 @@ from datetime import date
 import pytest
 
 from app.models import Broker, Portfolio, PortfolioAccount, Product
-from app.services import import_service as svc
+from app.services import import_rows as svc
 
 
 def _ref(portfolios=None, brokers=None, pairs=None, products=None) -> svc.ReferenceData:

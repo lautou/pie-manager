@@ -13,7 +13,7 @@ import pytest
 from openpyxl import Workbook
 
 from app.models import Transaction
-from app.services.import_service import TRANSACTION_COLUMNS
+from app.services.import_workbook import TRANSACTION_COLUMNS
 from tests.factories import add_broker_account, add_portfolio, ensure_product
 
 

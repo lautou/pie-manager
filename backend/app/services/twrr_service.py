@@ -50,6 +50,75 @@ def compute_twrr(
     return result
 
 
+async def _active_pools(db: AsyncSession, portfolio_id: int) -> dict[int, Pool]:
+    """{pool_id: Pool} of the portfolio's active pools."""
+    pools_q = await db.execute(
+        select(Pool).where(Pool.portfolio_id == portfolio_id, Pool.is_active == True)  # noqa: E712
+    )
+    return {p.id: p for p in pools_q.scalars().all()}
+
+
+async def _pool_daily_values(db: AsyncSession, portfolio_id: int) -> dict[date, dict[int, float]]:
+    """{date: {pool_id: value_eur}} from the daily pool snapshots of days with a positive total."""
+    pool_snaps_q = await db.execute(
+        select(DailySnapshot.date, DailyPoolSnapshot.pool_id, DailyPoolSnapshot.value_eur)
+        .join(DailyPoolSnapshot, DailyPoolSnapshot.daily_snapshot_id == DailySnapshot.id)
+        .where(DailySnapshot.portfolio_id == portfolio_id, DailySnapshot.total_eur > 0)
+        .order_by(DailySnapshot.date)
+    )
+    pool_daily: dict[date, dict[int, float]] = {}
+    for row in pool_snaps_q.all():
+        pool_daily.setdefault(row.date, {})
+        pool_daily[row.date][row.pool_id] = row.value_eur
+    return pool_daily
+
+
+async def _pool_tx_rows(db: AsyncSession, portfolio_id: int) -> list:
+    """Net Actif transaction amount per (date, pool, strategy, instrument_type), cash excluded."""
+    # Performance: raw SQL intentionnel — 4-table JOIN with GROUP BY across
+    # transactions, pool_products, pools, and products. The ORM equivalent
+    # would require multiple subqueries or explicit join chaining that is
+    # harder to read and offers no correctness benefit over this flat SQL.
+    tx_pool_q = await db.execute(text("""
+        SELECT t.date, pl.id AS pool_id, pl.strategy, pr.instrument_type,
+               SUM(t.total_amount_eur) AS net_tx
+        FROM transactions t
+        JOIN pool_products pp ON pp.ticker = t.ticker
+        JOIN pools pl ON pl.id = pp.pool_id
+        JOIN products pr ON pr.ticker = t.ticker
+        WHERE pl.portfolio_id = :uid AND t.portfolio_id = pl.portfolio_id
+          AND t.ticker NOT LIKE 'LIQUIDITE.%'
+          AND t.type = 'Actif'
+        GROUP BY t.date, pl.id, pl.strategy, pr.instrument_type
+    """), {"uid": portfolio_id})
+    return tx_pool_q.all()
+
+
+def _accumulate_pool_flows(
+    rows,
+) -> tuple[dict[int, dict[date, float]], dict[date, float], dict[date, float]]:
+    """Pure: (pool_flows, strat_flows_off, strat_flows_def) from the pool transaction rows. A
+    pool's inflow is the opposite of its net amount (a buy is negative), except for a Cash
+    instrument (forex position), whose sign is inverted. A non-Offensive strategy counts as
+    Defensive."""
+    pool_flows: dict[int, dict[date, float]] = {}
+    strat_flows_off: dict[date, float] = {}
+    strat_flows_def: dict[date, float] = {}
+    for row in rows:
+        pid, dt, net_tx, strat, itype = (
+            row.pool_id, row.date, row.net_tx or 0.0, row.strategy, row.instrument_type
+        )
+        flow = net_tx if itype == "Cash" else -net_tx
+        pool_flows.setdefault(pid, {})[dt] = (
+            pool_flows.get(pid, {}).get(dt, 0.0) + flow
+        )
+        if strat == "Offensive":
+            strat_flows_off[dt] = strat_flows_off.get(dt, 0.0) + flow
+        else:
+            strat_flows_def[dt] = strat_flows_def.get(dt, 0.0) + flow
+    return pool_flows, strat_flows_off, strat_flows_def
+
+
 async def fetch_pool_twrr_data(
     db: AsyncSession,
     portfolio_id: int,
@@ -67,56 +136,11 @@ async def fetch_pool_twrr_data(
       - strat_flows_off: {date: float}
       - strat_flows_def: {date: float}
     """
-    # Pools
-    pools_q = await db.execute(
-        select(Pool).where(Pool.portfolio_id == portfolio_id, Pool.is_active == True)  # noqa: E712
+    pools = await _active_pools(db, portfolio_id)
+    pool_daily = await _pool_daily_values(db, portfolio_id)
+    pool_flows, strat_flows_off, strat_flows_def = _accumulate_pool_flows(
+        await _pool_tx_rows(db, portfolio_id)
     )
-    pools = {p.id: p for p in pools_q.scalars().all()}
-
-    pool_snaps_q = await db.execute(
-        select(DailySnapshot.date, DailyPoolSnapshot.pool_id, DailyPoolSnapshot.value_eur)
-        .join(DailyPoolSnapshot, DailyPoolSnapshot.daily_snapshot_id == DailySnapshot.id)
-        .where(DailySnapshot.portfolio_id == portfolio_id, DailySnapshot.total_eur > 0)
-        .order_by(DailySnapshot.date)
-    )
-    # {date: {pool_id: value_eur}}
-    pool_daily: dict[date, dict[int, float]] = {}
-    for row in pool_snaps_q.all():
-        pool_daily.setdefault(row.date, {})
-        pool_daily[row.date][row.pool_id] = row.value_eur
-
-    # ── 3. Transaction flows per pool per date ─────────────────────────────
-    # Performance: raw SQL intentionnel — 4-table JOIN with GROUP BY across
-    # transactions, pool_products, pools, and products. The ORM equivalent
-    # would require multiple subqueries or explicit join chaining that is
-    # harder to read and offers no correctness benefit over this flat SQL.
-    tx_pool_q = await db.execute(text("""
-        SELECT t.date, pl.id AS pool_id, pl.strategy, pr.instrument_type,
-               SUM(t.total_amount_eur) AS net_tx
-        FROM transactions t
-        JOIN pool_products pp ON pp.ticker = t.ticker
-        JOIN pools pl ON pl.id = pp.pool_id
-        JOIN products pr ON pr.ticker = t.ticker
-        WHERE pl.portfolio_id = :uid AND t.portfolio_id = pl.portfolio_id
-          AND t.ticker NOT LIKE 'LIQUIDITE.%'
-          AND t.type = 'Actif'
-        GROUP BY t.date, pl.id, pl.strategy, pr.instrument_type
-    """), {"uid": portfolio_id})
-    pool_flows: dict[int, dict[date, float]] = {}
-    strat_flows_off: dict[date, float] = {}
-    strat_flows_def: dict[date, float] = {}
-    for row in tx_pool_q.all():
-        pid, dt, net_tx, strat, itype = (
-            row.pool_id, row.date, row.net_tx or 0.0, row.strategy, row.instrument_type
-        )
-        flow = net_tx if itype == "Cash" else -net_tx
-        pool_flows.setdefault(pid, {})[dt] = (
-            pool_flows.get(pid, {}).get(dt, 0.0) + flow
-        )
-        if strat == "Offensive":
-            strat_flows_off[dt] = strat_flows_off.get(dt, 0.0) + flow
-        else:
-            strat_flows_def[dt] = strat_flows_def.get(dt, 0.0) + flow
 
     pool_flows = {pid: remap_flows(f) for pid, f in pool_flows.items()}
     strat_flows_off = remap_flows(strat_flows_off)

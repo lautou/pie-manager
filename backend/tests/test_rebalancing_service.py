@@ -694,3 +694,28 @@ def test_find_untargeted_pools_with_value_empty_when_all_pools_targeted():
         ("B", "Defensive", 0.5, 10_000.0),
     ])
     assert find_untargeted_pools_with_value(pools) == []
+
+
+# ---------------------------------------------------------------------------
+# Pure per-mode steps of compute_rebalancing
+# ---------------------------------------------------------------------------
+
+def test_rebalance_amounts_zero_within_tolerance():
+    from app.services.rebalancing_service import _rebalance_amounts
+    pools = _make_pools([("A", "Offensive", 0.5, 600.0), ("B", "Defensive", 0.5, 400.0), ("C", "Defensive", 0.0, 0.0)])
+    assert _rebalance_amounts(pools, 1000.0, 5.0) == {0: -100.0, 1: 100.0, 2: 0.0}
+    assert _rebalance_amounts(pools, 1000.0, 150.0) == {0: 0.0, 1: 0.0, 2: 0.0}
+
+
+def test_injection_amount_proportional_or_zero():
+    from app.services.rebalancing_service import _injection_amount
+    assert _injection_amount(25.0, 100.0, 40.0) == pytest.approx(10.0)
+    assert _injection_amount(0.0, 0.0, 40.0) == 0.0
+
+
+def test_hybrid_amount_tolerance_and_raw_fallback():
+    from app.services.rebalancing_service import _hybrid_amount
+    (pool,) = _make_pools([("A", "Offensive", 0.5, 495.0)])
+    assert _hybrid_amount(pool, 1000.0, 1.0, False) == pytest.approx(5.0)
+    assert _hybrid_amount(pool, 1000.0, 10.0, False) == 0.0
+    assert _hybrid_amount(pool, 1000.0, 10.0, True) == pytest.approx(5.0)

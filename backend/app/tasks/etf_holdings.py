@@ -27,6 +27,13 @@ from app.services.etf_holdings_service import (
     get_direct_stock_tickers_in_etf_pools,
     save_etf_fetch_result,
 )
+from app.tasks.refresh_common import (
+    crumb_failed_result,
+    empty_sync_result,
+    sync_result,
+    task_session,
+    utc_now_iso,
+)
 from app.tasks.yahoo_fetch import fetch_quote_summary_module, get_yahoo_session_crumb
 
 
@@ -102,98 +109,89 @@ async def _fetch_asset_profile_sector(
 # ---------------------------------------------------------------------------
 
 async def _run_etf_holdings_refresh() -> dict:
-    from app.core.config import settings
-    from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-
-    started_at = datetime.now(timezone.utc).isoformat()
+    started_at = utc_now_iso()
     fetched_at = datetime.now(timezone.utc)
 
-    eng = create_async_engine(settings.database_url, echo=False, pool_size=2)
-    Session = async_sessionmaker(eng, class_=AsyncSession, expire_on_commit=False)
-    try:
-        async with Session() as db:
-            etf_tickers = await get_etf_tickers(db)
-            direct_stocks = await get_direct_stock_tickers_in_etf_pools(db)
-    finally:
-        await eng.dispose()
-
+    etf_tickers, direct_stocks = await _load_refresh_targets()
     total = len(etf_tickers) + len(direct_stocks)
     if total == 0:
-        return {
-            "started_at": started_at,
-            "finished_at": datetime.now(timezone.utc).isoformat(),
-            "status": "success",
-            "total_tickers": 0,
-            "succeeded": 0,
-            "failed_tickers": [],
-        }
+        return empty_sync_result(started_at)
 
+    fetched = await _fetch_all(etf_tickers, direct_stocks)
+    if fetched is None:
+        return crumb_failed_result(started_at, total)
+    etf_results, stock_results = fetched
+
+    async with task_session() as db:
+        etf_ok, etf_failed = await _save_etf_results(db, etf_results, fetched_at)
+        stock_ok, stock_failed = await _save_stock_results(
+            db, stock_results, dict(direct_stocks), fetched_at,
+        )
+        await db.commit()
+
+    return sync_result(started_at, total, etf_ok + stock_ok, etf_failed + stock_failed)
+
+
+async def _load_refresh_targets() -> tuple[list[str], list[tuple[str, str]]]:
+    """(ETF tickers, (ticker, name) of direct stocks sharing a pool with an ETF)."""
+    async with task_session() as db:
+        etf_tickers = await get_etf_tickers(db)
+        direct_stocks = await get_direct_stock_tickers_in_etf_pools(db)
+    return etf_tickers, direct_stocks
+
+
+async def _fetch_all(
+    etf_tickers: list[str], direct_stocks: list[tuple[str, str]],
+) -> Optional[tuple[list, list]]:
+    """(ETF topHoldings results, stock assetProfile results), or None when no Yahoo session
+    crumb could be acquired."""
     async with httpx.AsyncClient(follow_redirects=True) as client:
         crumb = await get_yahoo_session_crumb(client)
         if crumb is None:
-            return {
-                "started_at": started_at,
-                "finished_at": datetime.now(timezone.utc).isoformat(),
-                "status": "failed",
-                "total_tickers": total,
-                "succeeded": 0,
-                "failed_tickers": [],
-                "error": "could not acquire Yahoo session crumb",
-            }
-
+            return None
         etf_results = await asyncio.gather(
             *[_fetch_top_holdings(client, crumb, t) for t in etf_tickers]
         )
         stock_results = await asyncio.gather(
             *[_fetch_asset_profile_sector(client, crumb, t) for t, _ in direct_stocks]
         )
+    return etf_results, stock_results
 
-    stock_names = dict(direct_stocks)
+
+async def _save_etf_results(db, etf_results, fetched_at: datetime) -> tuple[list[str], list[str]]:
     succeeded: list[str] = []
     failed: list[str] = []
+    for ticker, parsed, error in etf_results:
+        if parsed is None:
+            failed.append(f"{ticker}({error})")
+            continue
+        await save_etf_fetch_result(
+            db, ticker,
+            holdings=parsed["holdings"],
+            sector_weightings=parsed["sector_weightings"],
+            fetched_at=fetched_at,
+            bond_duration=parsed["bond_duration"],
+            bond_maturity=parsed["bond_maturity"],
+        )
+        succeeded.append(ticker)
+    return succeeded, failed
 
-    eng2 = create_async_engine(settings.database_url, echo=False, pool_size=2)
-    Session2 = async_sessionmaker(eng2, class_=AsyncSession, expire_on_commit=False)
-    try:
-        async with Session2() as db:
-            for ticker, parsed, error in etf_results:
-                if parsed is None:
-                    failed.append(f"{ticker}({error})")
-                    continue
-                await save_etf_fetch_result(
-                    db, ticker,
-                    holdings=parsed["holdings"],
-                    sector_weightings=parsed["sector_weightings"],
-                    fetched_at=fetched_at,
-                    bond_duration=parsed["bond_duration"],
-                    bond_maturity=parsed["bond_maturity"],
-                )
-                succeeded.append(ticker)
 
-            for ticker, sector_key, error in stock_results:
-                if sector_key is None:
-                    failed.append(f"{ticker}({error})")
-                    continue
-                await save_etf_fetch_result(
-                    db, ticker,
-                    holdings=[{"ticker": ticker, "name": stock_names[ticker], "weight_pct": 1.0}],
-                    sector_weightings={sector_key: 1.0},
-                    fetched_at=fetched_at,
-                )
-                succeeded.append(ticker)
-
-            await db.commit()
-    finally:
-        await eng2.dispose()
-
-    n_ok = len(succeeded)
-    status = "success" if not failed else ("partial" if n_ok > 0 else "failed")
-
-    return {
-        "started_at": started_at,
-        "finished_at": datetime.now(timezone.utc).isoformat(),
-        "status": status,
-        "total_tickers": total,
-        "succeeded": n_ok,
-        "failed_tickers": failed,
-    }
+async def _save_stock_results(
+    db, stock_results, stock_names: dict[str, str], fetched_at: datetime,
+) -> tuple[list[str], list[str]]:
+    """A direct stock is saved as a synthetic 100%-self holding in its single sector."""
+    succeeded: list[str] = []
+    failed: list[str] = []
+    for ticker, sector_key, error in stock_results:
+        if sector_key is None:
+            failed.append(f"{ticker}({error})")
+            continue
+        await save_etf_fetch_result(
+            db, ticker,
+            holdings=[{"ticker": ticker, "name": stock_names[ticker], "weight_pct": 1.0}],
+            sector_weightings={sector_key: 1.0},
+            fetched_at=fetched_at,
+        )
+        succeeded.append(ticker)
+    return succeeded, failed

@@ -29,12 +29,76 @@ class CodeKeyedCrud:
     delete: Callable[[AsyncSession, str], Awaitable[Optional[bool]]]
 
 
+FieldValidators = dict[str, tuple[re.Pattern[str], Callable[[str], ApiError]]]
+
+
+@dataclass
+class _CodeKeyedOps:
+    """The list/create/update/delete operations of one code-keyed table, configured by
+    `make_code_keyed_crud` (see its docstring for each field's meaning)."""
+    model_cls: type
+    code_re: re.Pattern[str]
+    invalid_code_message: Callable[[str], ApiError]
+    duplicate_message: Callable[[str], ApiError]
+    validators: FieldValidators
+    last_row_guard_message: Optional[Callable[[], ApiError]]
+
+    def _validate_fields(self, values: dict[str, str]) -> None:
+        for name, (pattern, message) in self.validators.items():
+            if not pattern.match(values[name]):
+                raise message(values[name])
+
+    async def list_all(self, db: AsyncSession) -> list[Any]:
+        result = await db.execute(select(self.model_cls).order_by(self.model_cls.code))
+        return list(result.scalars().all())
+
+    async def create(self, db: AsyncSession, code: str, **values: str) -> Any:
+        """Raises an ApiError on an invalid code/field or a duplicate."""
+        if not self.code_re.match(code):
+            raise self.invalid_code_message(code)
+        self._validate_fields(values)
+        if await db.get(self.model_cls, code) is not None:
+            raise self.duplicate_message(code)
+        obj = self.model_cls(code=code, **values)
+        db.add(obj)
+        await db.commit()
+        await db.refresh(obj)
+        return obj
+
+    async def update(self, db: AsyncSession, code: str, **values: str) -> Optional[Any]:
+        """`code` is immutable. Returns None if the row doesn't exist. Raises ValueError on
+        an invalid field value (ApiError)."""
+        obj = await db.get(self.model_cls, code)
+        if obj is None:
+            return None
+        self._validate_fields(values)
+        for name, value in values.items():
+            setattr(obj, name, value)
+        await db.commit()
+        await db.refresh(obj)
+        return obj
+
+    async def delete(self, db: AsyncSession, code: str) -> Optional[bool]:
+        """Returns None if the row doesn't exist, True on success. Raises ValueError if
+        `last_row_guard_message` is set and this is the last remaining row (ApiError)."""
+        obj = await db.get(self.model_cls, code)
+        if obj is None:
+            return None
+        if self.last_row_guard_message is not None:
+            total = await db.scalar(select(func.count()).select_from(self.model_cls))
+            if total is not None and total <= 1:
+                raise self.last_row_guard_message()
+        await db.delete(obj)
+        await db.commit()
+        return True
+
+
 def make_code_keyed_crud(
     model_cls: type,
     code_re: re.Pattern[str],
     invalid_code_message: Callable[[str], ApiError],
     duplicate_message: Callable[[str], ApiError],
-    field_validators: Optional[dict[str, tuple[re.Pattern[str], Callable[[str], ApiError]]]] = None,
+    field_validators: Optional[FieldValidators] = None,
     last_row_guard_message: Optional[Callable[[], ApiError]] = None,
 ) -> CodeKeyedCrud:
     """
@@ -46,58 +110,15 @@ def make_code_keyed_crud(
     raises its ApiError instead of deleting when it's the only remaining row. Each message
     callable builds the coded ApiError (400) raised for that case.
     """
-    validators = field_validators or {}
-
-    def _validate_fields(values: dict[str, str]) -> None:
-        for name, (pattern, message) in validators.items():
-            if not pattern.match(values[name]):
-                raise message(values[name])
-
-    async def list_all(db: AsyncSession) -> list[Any]:
-        result = await db.execute(select(model_cls).order_by(model_cls.code))
-        return list(result.scalars().all())
-
-    async def create(db: AsyncSession, code: str, **values: str) -> Any:
-        """Raises an ApiError on an invalid code/field or a duplicate."""
-        if not code_re.match(code):
-            raise invalid_code_message(code)
-        _validate_fields(values)
-        if await db.get(model_cls, code) is not None:
-            raise duplicate_message(code)
-        obj = model_cls(code=code, **values)
-        db.add(obj)
-        await db.commit()
-        await db.refresh(obj)
-        return obj
-
-    async def update(db: AsyncSession, code: str, **values: str) -> Optional[Any]:
-        """`code` is immutable. Returns None if the row doesn't exist. Raises ValueError on
-        an invalid field value (ApiError)."""
-        obj = await db.get(model_cls, code)
-        if obj is None:
-            return None
-        _validate_fields(values)
-        for name, value in values.items():
-            setattr(obj, name, value)
-        await db.commit()
-        await db.refresh(obj)
-        return obj
-
-    async def delete(db: AsyncSession, code: str) -> Optional[bool]:
-        """Returns None if the row doesn't exist, True on success. Raises ValueError if
-        `last_row_guard_message` is set and this is the last remaining row (ApiError)."""
-        obj = await db.get(model_cls, code)
-        if obj is None:
-            return None
-        if last_row_guard_message is not None:
-            total = await db.scalar(select(func.count()).select_from(model_cls))
-            if total is not None and total <= 1:
-                raise last_row_guard_message()
-        await db.delete(obj)
-        await db.commit()
-        return True
-
-    return CodeKeyedCrud(list=list_all, create=create, update=update, delete=delete)
+    ops = _CodeKeyedOps(
+        model_cls=model_cls,
+        code_re=code_re,
+        invalid_code_message=invalid_code_message,
+        duplicate_message=duplicate_message,
+        validators=field_validators or {},
+        last_row_guard_message=last_row_guard_message,
+    )
+    return CodeKeyedCrud(list=ops.list_all, create=ops.create, update=ops.update, delete=ops.delete)
 
 
 async def crud_or_http(coro: Awaitable[Any], not_found_detail: Optional[dict] = None) -> Any:

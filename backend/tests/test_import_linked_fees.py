@@ -8,6 +8,7 @@ import pytest
 
 from app.models import Broker, Portfolio, Product
 from app.services import import_service as svc
+from app.services import import_workbook
 
 
 @pytest.fixture
@@ -108,5 +109,5 @@ def test_fees_under_a_rejected_transaction_are_rejected(ref):
 
 def test_template_skips_linked_fee_examples_when_no_fee_product_exists(ref):
     ref.products_by_ticker = {t: p for t, p in ref.products_by_ticker.items() if p.category != "Frais"}
-    rows = svc._build_example_rows(ref)
+    rows = import_workbook._build_example_rows(ref)
     assert rows and all(r["Sens"] != svc.LINKED_FEE_SENS for r in rows)

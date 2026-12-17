@@ -326,3 +326,30 @@ def test_weekend_outflow_remapped_to_next_trading_day():
     flows_wrong = {d("2026-02-16"): 11_799.0}
     result_wrong = compute_twrr(series, flows_wrong)
     assert result_wrong[1]["index"] < 80.0  # would show ~70
+
+
+# ---------------------------------------------------------------------------
+# _accumulate_pool_flows (pure step of fetch_pool_twrr_data)
+# ---------------------------------------------------------------------------
+
+def test_accumulate_pool_flows_signs_and_strategies():
+    from types import SimpleNamespace
+    from app.services.twrr_service import _accumulate_pool_flows
+
+    def row(pool_id, day, net_tx, strategy, itype):
+        return SimpleNamespace(pool_id=pool_id, date=d(day), net_tx=net_tx, strategy=strategy, instrument_type=itype)
+
+    pool_flows, off, deff = _accumulate_pool_flows([
+        row(1, "2024-01-02", -100.0, "Offensive", "ETF"),    # buy: inflow +100
+        row(1, "2024-01-02", None, "Offensive", "Action"),    # NULL amount counts as 0
+        row(2, "2024-01-02", 30.0, "Defensive", "Cash"),      # forex: sign kept
+        row(2, "2024-01-03", 50.0, "Other", "ETF"),           # sell: outflow, non-Offensive = Defensive
+    ])
+    assert pool_flows == {1: {d("2024-01-02"): 100.0}, 2: {d("2024-01-02"): 30.0, d("2024-01-03"): -50.0}}
+    assert off == {d("2024-01-02"): 100.0}
+    assert deff == {d("2024-01-02"): 30.0, d("2024-01-03"): -50.0}
+
+
+def test_accumulate_pool_flows_empty():
+    from app.services.twrr_service import _accumulate_pool_flows
+    assert _accumulate_pool_flows([]) == ({}, {}, {})

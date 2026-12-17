@@ -605,3 +605,16 @@ async def test_compute_pool_lookthrough_no_freshness_data_returns_none(db_sessio
 
     result = await compute_pool_lookthrough(db_session, setup["portfolio_id"], setup["pool_id"])
     assert result["holdings_updated_at"] is None
+
+
+def test_oldest_holdings_update_ignores_missing_products_and_dates():
+    from types import SimpleNamespace
+    from app.services.etf_holdings_service import _oldest_holdings_update
+    old, new = datetime(2025, 1, 1), datetime(2025, 6, 1)
+    products = {
+        "A": SimpleNamespace(holdings_updated_at=new),
+        "B": SimpleNamespace(holdings_updated_at=old),
+        "C": SimpleNamespace(holdings_updated_at=None),
+    }
+    assert _oldest_holdings_update({"A": 1.0, "B": 1.0, "C": 1.0, "D": 1.0}, products) == old
+    assert _oldest_holdings_update({"C": 1.0, "D": 1.0}, products) is None

@@ -99,4 +99,3 @@ func installDesktopAndIcon(home, target string) {
 	exec.Command("update-desktop-database", filepath.Join(home, ".local/share/applications")).Run()
 	exec.Command("gtk-update-icon-cache", "-f", filepath.Join(home, ".local/share/icons/hicolor")).Run()
 }
-

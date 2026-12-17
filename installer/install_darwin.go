@@ -79,7 +79,7 @@ func runInstall() {
 // installPodmanFromGitHub downloads the official Podman installer package for
 // macOS/arm64 from containers/podman's latest GitHub release and installs it
 // via macOS's native `installer` CLI — an "official package straight from
-// GitHub, not a third-party package manager" pattern (see common.go's
+// GitHub, not a third-party package manager" pattern (see download.go's
 // githubLatestAssetURL/downloadFile). Podman's own docs recommend this .pkg
 // over Homebrew for exactly this reason
 // (Homebrew is community-maintained; the .pkg is the vendor's own artifact).

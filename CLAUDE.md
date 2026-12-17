@@ -419,7 +419,7 @@ longer exist. Two dedicated sub-classification fields carry that detail instead:
   editable (some grants carry a fair-value price worth recording), while courtage/TTF are
   always forced to 0 and locked (a grant never incurs a brokerage commission). The
   auto-commission estimate (`estimateTradeFees` in `utils/transactionFormRules.ts`, called by
-  `hooks/useTransactionForm.ts`'s `recomputeFees`) must skip entirely for
+  `hooks/useTransactionForm.ts`'s `estimateFees` effect event) must skip entirely for
   `operationType==='grant'`, not just disable the courtage/TTF inputs — it
   used to compute courtage from the trade amount regardless of operation type, so typing a
   non-zero grant price produced a spurious commission estimate. The existing WACOP formula

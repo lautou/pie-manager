@@ -171,12 +171,11 @@ describe('GlobalConfigPage — CommissionManager edit panel: Change FX tab', () 
     expect(fxInputs().map(el => (el as HTMLInputElement).value)).toEqual(['', '', '']);
   }, 10000);
 
-  it('switching from the Change FX tab back to Commission shows the tiers again', async () => {
+  it('switching from the Change FX tab to Commission loads the broker\'s tiers', async () => {
     const user = renderBroker();
-    await user.click(screen.getByText('Commission'));
     await user.click(screen.getByText('Change FX'));
     expect(within(editorPanel()!).queryByText("Jusqu'à (€)")).toBeNull();
-    await user.click(screen.getByText('Commission'));
+    await user.click(within(editorPanel()!).getByText('Commission'));
     expect(tierValues()).toEqual(MOCK_SCHEDULE_ROWS);
   }, 10000);
 

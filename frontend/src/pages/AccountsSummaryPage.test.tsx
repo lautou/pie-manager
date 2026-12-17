@@ -254,9 +254,9 @@ describe('AccountsSummaryPage', () => {
     expect(texts(rowCells('Positions Degiro', 'Obligation')).slice(3, 5)).toEqual(['10 EUR', '—']);
   });
 
-  it('prices a position with no currency in EUR', () => {
+  it('treats a position with no currency as EUR: EUR price and no native value, like a EUR position', () => {
     renderAccounts([bond('')]);
-    expect(rowCells('Positions Degiro', 'Obligation')[3].textContent).toBe('10 EUR');
+    expect(texts(rowCells('Positions Degiro', 'Obligation')).slice(3, 5)).toEqual(['10 EUR', '—']);
   });
 
   it('shows "—" for the quantity, price and native value of physical gold, its price date under the EUR value', () => {

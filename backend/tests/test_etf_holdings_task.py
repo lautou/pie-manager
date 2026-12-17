@@ -145,7 +145,7 @@ def test_parse_asset_profile_sector_returns_key():
 def test_parse_asset_profile_sector_normalizes_hyphens_to_underscores():
     """
     Regression: assetProfile.sectorKey uses hyphens for multi-word sectors (confirmed on
-    real stocks MC.PA -> "consumer-cyclical", AI.PA -> "basic-materials"), but
+    real stocks STKD.PA -> "consumer-cyclical", STKA.PA -> "basic-materials"), but
     topHoldings.sectorWeightings uses underscores for the same sectors. Without
     normalization, a direct stock's sector would never merge with an ETF's.
     """
@@ -171,8 +171,8 @@ async def test_fetch_top_holdings_success():
     client.get = AsyncMock(return_value=_FakeResponse(200, _top_holdings_payload(
         holdings=[{"symbol": "X", "holdingName": "X", "holdingPercent": {"raw": 1.0}}]
     )))
-    ticker, parsed, error = await _fetch_top_holdings(client, "crumb123", "FLXC.DE")
-    assert ticker == "FLXC.DE"
+    ticker, parsed, error = await _fetch_top_holdings(client, "crumb123", "EXA3.DE")
+    assert ticker == "EXA3.DE"
     assert parsed["holdings"] == [{"ticker": "X", "name": "X", "weight_pct": 1.0}]
     assert error is None
 
@@ -188,10 +188,10 @@ async def test_fetch_top_holdings_http_error():
 
 @pytest.mark.asyncio
 async def test_fetch_top_holdings_no_fundamentals():
-    """Mirrors GOLD-EUR.PA's real 404-style empty result."""
+    """Mirrors EXG1.PA's real 404-style empty result."""
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _no_data_payload()))
-    ticker, parsed, error = await _fetch_top_holdings(client, "crumb", "GOLD-EUR.PA")
+    ticker, parsed, error = await _fetch_top_holdings(client, "crumb", "EXG1.PA")
     assert parsed is None
     assert error == "no fundamentals data"
 
@@ -213,7 +213,7 @@ async def test_fetch_top_holdings_exception():
 async def test_fetch_asset_profile_sector_success():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _asset_profile_payload("energy")))
-    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "TTE.PA")
+    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "STKB.PA")
     assert sector == "energy"
     assert error is None
 
@@ -222,7 +222,7 @@ async def test_fetch_asset_profile_sector_success():
 async def test_fetch_asset_profile_sector_http_error():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(403))
-    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "TTE.PA")
+    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "STKB.PA")
     assert sector is None
     assert "403" in error
 
@@ -231,7 +231,7 @@ async def test_fetch_asset_profile_sector_http_error():
 async def test_fetch_asset_profile_sector_missing_key():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _asset_profile_payload(None)))
-    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "TTE.PA")
+    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "STKB.PA")
     assert sector is None
     assert error == "sectorKey missing"
 
@@ -240,7 +240,7 @@ async def test_fetch_asset_profile_sector_missing_key():
 async def test_fetch_asset_profile_sector_exception():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=ConnectionError("down"))
-    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "TTE.PA")
+    ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "STKB.PA")
     assert sector is None
     assert error == "down"
 
@@ -266,7 +266,7 @@ async def test_run_refresh_no_tickers_returns_empty_success():
 async def test_run_refresh_crumb_failure_aborts_cleanly():
     mock_eng, session_factory, _ = _make_db_mocks()
     mock_httpx, _ = _make_httpx_mock()
-    with patch("app.tasks.etf_holdings.get_etf_tickers", new_callable=AsyncMock, return_value=["FLXC.DE"]), \
+    with patch("app.tasks.etf_holdings.get_etf_tickers", new_callable=AsyncMock, return_value=["EXA3.DE"]), \
          patch("app.tasks.etf_holdings.get_direct_stock_tickers_in_etf_pools",
                new_callable=AsyncMock, return_value=[]), \
          patch("app.tasks.etf_holdings.get_yahoo_session_crumb",
@@ -286,17 +286,17 @@ async def test_run_refresh_etf_and_direct_stock_success():
     mock_httpx, _ = _make_httpx_mock()
 
     with patch("app.tasks.etf_holdings.get_etf_tickers",
-               new_callable=AsyncMock, return_value=["FLXC.DE"]), \
+               new_callable=AsyncMock, return_value=["EXA3.DE"]), \
          patch("app.tasks.etf_holdings.get_direct_stock_tickers_in_etf_pools",
-               new_callable=AsyncMock, return_value=[("TTE.PA", "TotalEnergies SE")]), \
+               new_callable=AsyncMock, return_value=[("STKB.PA", "Sample Energy SE")]), \
          patch("app.tasks.etf_holdings.get_yahoo_session_crumb",
                new_callable=AsyncMock, return_value="crumb123"), \
          patch("app.tasks.etf_holdings._fetch_top_holdings",
                new_callable=AsyncMock,
-               return_value=("FLXC.DE", {"holdings": [], "sector_weightings": {"energy": 1.0},
+               return_value=("EXA3.DE", {"holdings": [], "sector_weightings": {"energy": 1.0},
                                           "bond_duration": None, "bond_maturity": None}, None)), \
          patch("app.tasks.etf_holdings._fetch_asset_profile_sector",
-               new_callable=AsyncMock, return_value=("TTE.PA", "energy", None)), \
+               new_callable=AsyncMock, return_value=("STKB.PA", "energy", None)), \
          patch("app.tasks.etf_holdings.save_etf_fetch_result", new_callable=AsyncMock) as mock_save, \
          patch("app.tasks.etf_holdings.httpx", mock_httpx), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
@@ -309,8 +309,8 @@ async def test_run_refresh_etf_and_direct_stock_success():
     assert mock_save.call_count == 2
     mock_db.commit.assert_called_once()
     # The direct stock's synthetic self-row uses the fetched product name.
-    stock_call = next(c for c in mock_save.call_args_list if c.args[1] == "TTE.PA")
-    assert stock_call.kwargs["holdings"] == [{"ticker": "TTE.PA", "name": "TotalEnergies SE", "weight_pct": 1.0}]
+    stock_call = next(c for c in mock_save.call_args_list if c.args[1] == "STKB.PA")
+    assert stock_call.kwargs["holdings"] == [{"ticker": "STKB.PA", "name": "Sample Energy SE", "weight_pct": 1.0}]
     assert stock_call.kwargs["sector_weightings"] == {"energy": 1.0}
 
 

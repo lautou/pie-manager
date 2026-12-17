@@ -296,10 +296,10 @@ async def test_pool_allocation_merges_direct_and_etf_exposure(client, db_session
     db_session.add(PortfolioAccount(portfolio_id=uid, broker_id=account.id))
     await db_session.flush()
 
-    stn = f"STN.{id(db_session)}"
-    tte = f"TTE.{id(db_session)}"
-    await _create_product(client, stn, name="STN.PA-like", instrument_type="ETF")
-    await _create_product(client, tte, name="TotalEnergies SE", instrument_type="Action")
+    stn = f"EXB4.{id(db_session)}"
+    tte = f"STKB.{id(db_session)}"
+    await _create_product(client, stn, name="EXB4.PA-like", instrument_type="ETF")
+    await _create_product(client, tte, name="Sample Energy SE", instrument_type="Action")
     db_session.add(PoolProduct(pool_id=pool["id"], ticker=stn))
     db_session.add(PoolProduct(pool_id=pool["id"], ticker=tte))
     await db_session.flush()
@@ -321,10 +321,10 @@ async def test_pool_allocation_merges_direct_and_etf_exposure(client, db_session
     await db_session.flush()
 
     await replace_etf_holdings(db_session, stn, [
-        {"ticker": tte, "name": "TotalEnergies SE", "weight_pct": 0.1863},
+        {"ticker": tte, "name": "Sample Energy SE", "weight_pct": 0.1863},
     ])
     await replace_etf_holdings(db_session, tte, [
-        {"ticker": tte, "name": "TotalEnergies SE", "weight_pct": 1.0},
+        {"ticker": tte, "name": "Sample Energy SE", "weight_pct": 1.0},
     ])
     await db_session.flush()
 
@@ -333,5 +333,5 @@ async def test_pool_allocation_merges_direct_and_etf_exposure(client, db_session
     body = r.json()
     assert body["total_eur"] == pytest.approx(800.0)
     entry = next(e for e in body["by_company"] if e["key"] == tte)
-    # 500 * 0.1863 (via STN) + 300 * 1.0 (direct) = 393.15
+    # 500 * 0.1863 (via EXB4) + 300 * 1.0 (direct) = 393.15
     assert entry["value_eur"] == pytest.approx(393.15, abs=0.01)

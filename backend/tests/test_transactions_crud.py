@@ -217,11 +217,11 @@ async def test_update_transaction_not_found(client):
 async def test_delete_transaction(client):
     uid = await _create_portfolio(client, "TX-Delete-1")
     aid = await _create_account(client, uid)
-    await _create_product(client, "MC.DEL1")
+    await _create_product(client, "STKD.DEL1")
 
     tx_id = (await client.post(
         "/api/transactions/",
-        json=_tx_payload(uid, aid, "MC.DEL1"),
+        json=_tx_payload(uid, aid, "STKD.DEL1"),
     )).json()["id"]
 
     r = await client.delete(f"/api/transactions/{tx_id}")

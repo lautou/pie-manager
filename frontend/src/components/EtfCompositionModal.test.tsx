@@ -24,7 +24,7 @@ describe('EtfCompositionModal', () => {
 
   it('shows a spinner while loading', () => {
     mockUseEtfComposition.mockReturnValue({ data: undefined, isLoading: true });
-    render(<EtfCompositionModal ticker="FLXC.DE" onClose={vi.fn()} />);
+    render(<EtfCompositionModal ticker="EXA3.DE" onClose={vi.fn()} />);
     expect(screen.getByTestId('spinner')).toBeInTheDocument();
   });
 
@@ -39,7 +39,7 @@ describe('EtfCompositionModal', () => {
 
   it('renders top holdings, sector weightings, and freshness when data is present', () => {
     mockUseEtfComposition.mockReturnValue(queryResult({
-      ticker: 'FLXC.DE', name: 'Franklin FTSE China', top_holdings: [
+      ticker: 'EXA3.DE', name: 'Franklin FTSE China', top_holdings: [
         { ticker: '0700.HK', name: 'Tencent Holdings Ltd', weight_pct: 0.1239 },
         { ticker: '9988.HK', name: 'Alibaba Group Holding', weight_pct: 0.0783 },
       ],
@@ -48,7 +48,7 @@ describe('EtfCompositionModal', () => {
       bond_duration: null, bond_maturity: null,
       holdings_updated_at: '2026-07-14T06:00:00Z',
     }));
-    render(<EtfCompositionModal ticker="FLXC.DE" onClose={vi.fn()} />);
+    render(<EtfCompositionModal ticker="EXA3.DE" onClose={vi.fn()} />);
     expect(screen.getByText('0700.HK')).toBeInTheDocument();
     expect(screen.getByText('Tencent Holdings Ltd')).toBeInTheDocument();
     expect(screen.getByText('9988.HK')).toBeInTheDocument();

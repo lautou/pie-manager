@@ -21,7 +21,7 @@ def ref():
     portfolio = Portfolio(id=1, name="Portfolio1")
     brokers = [Broker(id=1, name="Degiro", currency="EUR"), Broker(id=2, name="MS", currency="EUR")]
     products = [
-        Product(ticker="FLXC.DE", name="ETF", category="Actif", instrument_type="ETF", currency="EUR"),
+        Product(ticker="EXA3.DE", name="ETF", category="Actif", instrument_type="ETF", currency="EUR"),
         Product(ticker="AAPL", name="Apple", category="Actif", instrument_type="Action", currency="USD"),
         Product(ticker="LIQUIDITE.EURO", name="Cash", category="Actif", instrument_type="Cash", currency="EUR"),
         Product(ticker="FRAIS.COURTAGE.EUR", name="Courtage", category="Frais", fee_type="Courtage", currency="EUR"),

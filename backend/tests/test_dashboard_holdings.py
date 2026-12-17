@@ -731,7 +731,7 @@ async def test_ticker_composition_404_for_missing_product(client, db_session):
 async def test_ticker_composition_returns_top_holdings_and_sectors(client, db_session):
     from app.services.etf_holdings_service import replace_etf_holdings, replace_sector_weightings
 
-    ticker = f"FLXC.{id(db_session)}"
+    ticker = f"EXA3.{id(db_session)}"
     db_session.add(Product(ticker=ticker, name="Franklin FTSE China", category="Actif", instrument_type="ETF"))
     await db_session.flush()
     await replace_etf_holdings(db_session, ticker, [

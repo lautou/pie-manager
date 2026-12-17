@@ -29,7 +29,7 @@ const okRow = {
   row_number: 2, status: 'ok', sens: 'Achat',
   resolved: {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
-    date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'FLXC.DE',
+    date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'EXA3.DE',
     currency: 'EUR', exchange_rate: 1, quantity: -10, unit_price: 45.2,
     fees: [{ ticker: 'FRAIS.COURTAGE.EUR', amount: 2.5, currency: 'EUR' }], linked_to_row: null,
   },
@@ -45,7 +45,7 @@ const dbDuplicateRow = {
   row_number: 4, status: 'duplicate', sens: 'Vente',
   resolved: {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
-    date: '2026-01-06', type: 'Actif', operation: 'Vente', ticker: 'FLXC.DE',
+    date: '2026-01-06', type: 'Actif', operation: 'Vente', ticker: 'EXA3.DE',
     currency: 'EUR', exchange_rate: 1, quantity: 5, unit_price: 47.1,
     fees: [], linked_to_row: null,
   },
@@ -56,7 +56,7 @@ const fileDuplicateRow = {
   row_number: 5, status: 'duplicate', sens: 'Achat',
   resolved: {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
-    date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'FLXC.DE',
+    date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'EXA3.DE',
     currency: 'EUR', exchange_rate: 1, quantity: -10, unit_price: 45.2,
     fees: [{ ticker: 'FRAIS.COURTAGE.EUR', amount: 2.5, currency: 'EUR' }], linked_to_row: null,
   },
@@ -67,11 +67,11 @@ const warningRow = {
   row_number: 6, status: 'ok', sens: 'Achat',
   resolved: {
     portfolio_id: 1, account_id: 1, portfolio_name: 'Portfolio1', account_name: 'Degiro',
-    date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'FLXC.DE',
+    date: '2026-01-05', type: 'Actif', operation: 'Achat', ticker: 'EXA3.DE',
     currency: 'EUR', exchange_rate: 1, quantity: -10, unit_price: 45.2,
     fees: [{ ticker: 'FRAIS.TTF.EUR', amount: 1.5, currency: 'EUR' }], linked_to_row: null,
   },
-  errors: [], warnings: ["TTF (EUR) renseignée mais le produit 'FLXC.DE' n'est pas marqué éligible TTF."],
+  errors: [], warnings: ["TTF (EUR) renseignée mais le produit 'EXA3.DE' n'est pas marqué éligible TTF."],
   duplicate_of: null,
 };
 
@@ -153,7 +153,7 @@ describe('TransactionImportPage', () => {
     await waitFor(() => expect(screen.getByText('1 valide(s) / 1 erreur(s) / 2 doublon(s)')).toBeInTheDocument());
 
     expect(rowCells(container, 2)).toEqual([
-      '', '2', 'OK', 'Achat', 'Portfolio1', 'Degiro', 'FLXC.DE', '2026-01-05', '-10', '45.2', 'EUR',
+      '', '2', 'OK', 'Achat', 'Portfolio1', 'Degiro', 'EXA3.DE', '2026-01-05', '-10', '45.2', 'EUR',
       'FRAIS.COURTAGE.EUR 2.5 EUR', '',
     ]);
     expect(rowCells(container, 3)).toEqual([

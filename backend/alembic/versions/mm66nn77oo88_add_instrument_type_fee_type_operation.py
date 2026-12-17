@@ -32,23 +32,23 @@ depends_on = None
 
 # Original category values, keyed by ticker, for exact downgrade restoration.
 _ORIGINAL_CATEGORY = {
-    'AI.PA': 'Asie', 'DBX5.DE': 'Asie', 'DBX9.DE': 'Asie', 'FLXC.DE': 'Asie',
-    'H411.DE': 'Asie', 'H4ZX.DE': 'Asie', 'MC.PA': 'Asie', 'SU.PA': 'Asie',
-    'IS0D.DE': 'Energie', 'NUKL.DE': 'Energie', 'QDVF.DE': 'Energie',
-    'STN.PA': 'Energie', 'TTE.PA': 'Energie',
-    'GOLD-EUR.PA': 'Or', 'PPFB.DE': 'Or',
-    'XJSE.DE': 'Obligations',
+    'STKA.PA': 'Asie', 'EXA1.DE': 'Asie', 'EXA2.DE': 'Asie', 'EXA3.DE': 'Asie',
+    'EXA4.DE': 'Asie', 'EXA5.DE': 'Asie', 'STKD.PA': 'Asie', 'STKC.PA': 'Asie',
+    'EXB1.DE': 'Energie', 'EXB2.DE': 'Energie', 'EXB3.DE': 'Energie',
+    'EXB4.PA': 'Energie', 'STKB.PA': 'Energie',
+    'EXG1.PA': 'Or', 'EXG2.DE': 'Or',
+    'EXO1.DE': 'Obligations',
     'JPYEUR=X': 'Cash', 'LIQUIDITE.EURO': 'Cash',
     'OR.PHYSIQUE': 'Manuel',
 }
 
 _INSTRUMENT_TYPE_MAP = {
-    'Action': ['AI.PA', 'MC.PA', 'SU.PA', 'TTE.PA'],
-    'ETF': ['DBX5.DE', 'DBX9.DE', 'FLXC.DE', 'H411.DE', 'H4ZX.DE', 'IS0D.DE',
-            'NUKL.DE', 'QDVF.DE', 'STN.PA', 'XJSE.DE', 'GOLD-EUR.PA', 'PPFB.DE'],
+    'Action': ['STKA.PA', 'STKD.PA', 'STKC.PA', 'STKB.PA'],
+    'ETF': ['EXA1.DE', 'EXA2.DE', 'EXA3.DE', 'EXA4.DE', 'EXA5.DE', 'EXB1.DE',
+            'EXB2.DE', 'EXB3.DE', 'EXB4.PA', 'EXO1.DE', 'EXG1.PA', 'EXG2.DE'],
     'Or physique': ['OR.PHYSIQUE'],
     'Cash': ['LIQUIDITE.EURO', 'JPYEUR=X'],
-    'SICAV/FCP': ['0P00000MQC.F', '0P00000ZFN.F', '0P0000IT7S.F', '3G80.MU', 'XU6G.MU'],
+    'SICAV/FCP': ['0P0000AAA1.F', '0P0000AAA2.F', '0P0000AAA3.F', 'FND1.MU', 'FND2.MU'],
 }
 
 _FEE_TYPE_MAP = {

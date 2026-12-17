@@ -25,7 +25,7 @@ async def test_create_transaction_auto_calculates_balance_eur(client, db_session
     When balance_eur is not provided, the backend auto-calculates it from the
     most recent known balance for the same account + total_amount_eur.
 
-    Scenario: BourseDirect PEA last known balance = 418.36€ (from SU.PA dividend).
+    Scenario: BourseDirect PEA last known balance = 418.36€ (from STKC.PA dividend).
     Adding +40€ LIQUIDITE.EURO → balance_eur = 418.36 + 40 = 458.36€.
     This populates the 'Contrevaleur solde EUR' column in the transactions list.
     """
@@ -34,14 +34,14 @@ async def test_create_transaction_auto_calculates_balance_eur(client, db_session
     uid, aid, _ = await add_account(db_session, f"BalEur-{id(db_session)}", "PEA", eur_balance=418.36)
 
     # Previous transaction with a known balance (e.g. imported from Sheets)
-    db_session.add(Product(ticker="SU.PA.BAL", name="Schneider", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="STKC.PA.BAL", name="Sample Electric", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
     await db_session.flush()
 
     # First transaction: a Revenu with known balance_eur
     r1 = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _LAST_WEEK, "type": "Revenu", "ticker": "SU.PA.BAL",
+        "date": _LAST_WEEK, "type": "Revenu", "ticker": "STKC.PA.BAL",
         "currency": "EUR", "exchange_rate": 1.0,
         "quantity": 24.0, "unit_price": 3.9,
         "balance_currency": 418.36, "balance_eur": 418.36,
@@ -235,14 +235,14 @@ async def test_update_transaction_auto_calculates_balance_eur_when_null(client, 
 
     uid, aid, _ = await add_account(db_session, f"UpdBalEur-{id(db_session)}", "PEA", eur_balance=418.36)
 
-    db_session.add(Product(ticker="SU.PA.UPD", name="Schneider", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="STKC.PA.UPD", name="Sample Electric", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
     await db_session.flush()
 
     # Previous transaction with known balance_eur (imported from Sheets)
     await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _LAST_WEEK, "type": "Revenu", "ticker": "SU.PA.UPD",
+        "date": _LAST_WEEK, "type": "Revenu", "ticker": "STKC.PA.UPD",
         "currency": "EUR", "exchange_rate": 1.0, "quantity": 24.0, "unit_price": 3.9,
         "balance_eur": 418.36, "balance_currency": 418.36,
     })

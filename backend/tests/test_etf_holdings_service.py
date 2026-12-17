@@ -6,7 +6,7 @@ Covers: replace_etf_holdings/replace_sector_weightings (replace-on-refetch seman
 save_etf_fetch_result, get_composition, get_etf_tickers, get_direct_stock_tickers_in_etf_pools,
 and compute_pool_lookthrough — the uniform ticker-keyed merge that powers the pool-level
 sector/company allocation view. Scenarios mirror the real cases validated against Yahoo
-Finance data this session: TotalEnergies held directly (TTE.PA) AND inside STN.PA, and
+Finance data this session: Sample Energy held directly (STKB.PA) AND inside EXB4.PA, and
 Tencent found inside three separate Asie-pool ETFs with no direct position at all.
 """
 import pytest
@@ -209,12 +209,12 @@ async def test_get_composition_no_fetched_data_returns_empty_lists(db_session):
 @pytest.mark.asyncio
 async def test_get_composition_returns_sorted_holdings_and_coverage(db_session):
     suffix = id(db_session)
-    ticker = f"STN.{suffix}"
-    db_session.add(Product(ticker=ticker, name="STN.PA-like", category="Actif", instrument_type="ETF"))
+    ticker = f"EXB4.{suffix}"
+    db_session.add(Product(ticker=ticker, name="EXB4.PA-like", category="Actif", instrument_type="ETF"))
     await db_session.flush()
 
     await replace_etf_holdings(db_session, ticker, [
-        {"ticker": "TTE.PA", "name": "TotalEnergies SE", "weight_pct": 0.1863},
+        {"ticker": "STKB.PA", "name": "Sample Energy SE", "weight_pct": 0.1863},
         {"ticker": "SHEL.L", "name": "Shell PLC", "weight_pct": 0.3510},
     ])
     await replace_sector_weightings(db_session, ticker, {"energy": 0.9946, "communication_services": 0.0054})
@@ -223,7 +223,7 @@ async def test_get_composition_returns_sorted_holdings_and_coverage(db_session):
     result = await get_composition(db_session, ticker)
     assert result["ticker"] == ticker
     # Sorted descending by weight
-    assert [h["ticker"] for h in result["top_holdings"]] == ["SHEL.L", "TTE.PA"]
+    assert [h["ticker"] for h in result["top_holdings"]] == ["SHEL.L", "STKB.PA"]
     assert result["top_holdings_coverage_pct"] == pytest.approx((0.1863 + 0.3510) * 100, abs=0.01)
     assert [s["sector"] for s in result["sector_weightings"]] == ["energy", "communication_services"]
 
@@ -259,14 +259,14 @@ async def test_get_direct_stock_tickers_in_etf_pools_finds_action_alongside_etf(
     etf_ticker = f"STN2.{id(db_session)}"
     stock_ticker = f"TTE2.{id(db_session)}"
     db_session.add(Product(ticker=etf_ticker, name="ETF", category="Actif", instrument_type="ETF"))
-    db_session.add(Product(ticker=stock_ticker, name="TotalEnergies", category="Actif", instrument_type="Action"))
+    db_session.add(Product(ticker=stock_ticker, name="Sample Energy", category="Actif", instrument_type="Action"))
     await db_session.flush()
     db_session.add(PoolProduct(pool_id=setup["pool_id"], ticker=etf_ticker))
     db_session.add(PoolProduct(pool_id=setup["pool_id"], ticker=stock_ticker))
     await db_session.flush()
 
     result = await get_direct_stock_tickers_in_etf_pools(db_session)
-    assert (stock_ticker, "TotalEnergies") in result
+    assert (stock_ticker, "Sample Energy") in result
     assert etf_ticker not in [t for t, _ in result]
 
 
@@ -397,46 +397,46 @@ async def test_compute_pool_lookthrough_zero_price_excludes_position(db_session)
 @pytest.mark.asyncio
 async def test_compute_pool_lookthrough_merges_direct_stock_with_etf_holding(db_session):
     """
-    TotalEnergies held directly (TTE.PA) AND found inside STN.PA at 18.63% — both must
-    merge into a single by_company line keyed on TTE.PA. STN.PA's top-10 covers only
+    Sample Energy held directly (STKB.PA) AND found inside EXB4.PA at 18.63% — both must
+    merge into a single by_company line keyed on STKB.PA. EXB4.PA's top-10 covers only
     53.73% of assets (18.63% + 35.10% Shell) so the remainder must land in OTHER_KEY.
     """
     setup = await _setup_pool(db_session, f"merge-{id(db_session)}", "Energie")
-    stn_ticker = f"STN.{id(db_session)}"
-    tte_ticker = f"TTE.{id(db_session)}"
+    stn_ticker = f"EXB4.{id(db_session)}"
+    tte_ticker = f"STKB.{id(db_session)}"
 
     await _hold_position(db_session, setup["portfolio_id"], setup["account_id"], setup["pool_id"],
-                          stn_ticker, held_units=10, price=50.0, name="STN.PA-like")
+                          stn_ticker, held_units=10, price=50.0, name="EXB4.PA-like")
     await replace_etf_holdings(db_session, stn_ticker, [
-        {"ticker": tte_ticker, "name": "TotalEnergies SE", "weight_pct": 0.1863},
+        {"ticker": tte_ticker, "name": "Sample Energy SE", "weight_pct": 0.1863},
         {"ticker": "SHEL.L", "name": "Shell PLC", "weight_pct": 0.3510},
     ])
     await replace_sector_weightings(db_session, stn_ticker, {"energy": 0.9946})
 
     await _hold_position(db_session, setup["portfolio_id"], setup["account_id"], setup["pool_id"],
                           tte_ticker, held_units=5, price=60.0,
-                          instrument_type="Action", name="TotalEnergies SE")
+                          instrument_type="Action", name="Sample Energy SE")
     # Synthetic self-row for the direct stock, as the fetch task would write it.
     await replace_etf_holdings(db_session, tte_ticker, [
-        {"ticker": tte_ticker, "name": "TotalEnergies SE", "weight_pct": 1.0},
+        {"ticker": tte_ticker, "name": "Sample Energy SE", "weight_pct": 1.0},
     ])
     await replace_sector_weightings(db_session, tte_ticker, {"energy": 1.0})
     await db_session.flush()
 
     result = await compute_pool_lookthrough(db_session, setup["portfolio_id"], setup["pool_id"])
 
-    assert result["total_eur"] == pytest.approx(800.0)  # 10*50 (STN.PA) + 5*60 (TTE.PA)
+    assert result["total_eur"] == pytest.approx(800.0)  # 10*50 (EXB4.PA) + 5*60 (STKB.PA)
     by_company = {e["key"]: e for e in result["by_company"]}
-    # 500 * 0.1863 (via STN.PA) + 300 * 1.0 (direct) = 93.15 + 300 = 393.15
+    # 500 * 0.1863 (via EXB4.PA) + 300 * 1.0 (direct) = 93.15 + 300 = 393.15
     assert by_company[tte_ticker]["value_eur"] == pytest.approx(393.15, abs=0.01)
     assert by_company["SHEL.L"]["value_eur"] == pytest.approx(175.5, abs=0.01)
-    # 500 * (1 - 0.5373) = 231.35 — only STN.PA contributes to OTHER (TTE.PA direct is 100% covered)
+    # 500 * (1 - 0.5373) = 231.35 — only EXB4.PA contributes to OTHER (STKB.PA direct is 100% covered)
     assert by_company[OTHER_KEY]["value_eur"] == pytest.approx(231.35, abs=0.01)
     # OTHER_KEY always sorts last, even though it isn't the smallest value here.
     assert result["by_company"][-1]["key"] == OTHER_KEY
 
     by_sector = {e["key"]: e["value_eur"] for e in result["by_sector"]}
-    # 500 * 0.9946 (via STN.PA) + 300 * 1.0 (direct) = 497.30 + 300
+    # 500 * 0.9946 (via EXB4.PA) + 300 * 1.0 (direct) = 497.30 + 300
     assert by_sector["energy"] == pytest.approx(797.30, abs=0.01)
 
 
@@ -451,9 +451,9 @@ async def test_compute_pool_lookthrough_merges_same_company_across_multiple_etfs
     tencent = "0700.HK"
 
     specs = [
-        (f"FLXC.{id(db_session)}", 10, 100.0, 0.12),
-        (f"H411.{id(db_session)}", 5, 50.0, 0.06),
-        (f"H4ZX.{id(db_session)}", 20, 10.0, 0.08),
+        (f"EXA3.{id(db_session)}", 10, 100.0, 0.12),
+        (f"EXA4.{id(db_session)}", 5, 50.0, 0.06),
+        (f"EXA5.{id(db_session)}", 20, 10.0, 0.08),
     ]
     for ticker, units, price, weight in specs:
         await _hold_position(db_session, setup["portfolio_id"], setup["account_id"], setup["pool_id"],
@@ -475,11 +475,11 @@ async def test_compute_pool_lookthrough_merges_same_company_across_multiple_etfs
 async def test_compute_pool_lookthrough_multi_sector_fund_not_collapsed_to_pool_theme(db_session):
     """
     A uranium-mining ETF genuinely diversifies a nominally "Energie" pool into
-    Industrials/Utilities (real NUKL.DE weights) — by_sector must reflect that, not
+    Industrials/Utilities (real EXB2.DE weights) — by_sector must reflect that, not
     default to 100% "energy" just because of the pool's name.
     """
-    setup = await _setup_pool(db_session, f"nukl-{id(db_session)}", "Energie")
-    ticker = f"NUKL.{id(db_session)}"
+    setup = await _setup_pool(db_session, f"exb2-{id(db_session)}", "Energie")
+    ticker = f"EXB2.{id(db_session)}"
     await _hold_position(db_session, setup["portfolio_id"], setup["account_id"], setup["pool_id"],
                           ticker, held_units=1, price=1000.0)
     await replace_sector_weightings(db_session, ticker, {

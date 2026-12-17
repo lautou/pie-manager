@@ -140,7 +140,7 @@ async def test_validate_row_with_fewer_cells_than_header_reports_missing_fields(
     ws = wb.active
     ws.title = "Transactions"
     ws.append(TRANSACTION_COLUMNS)
-    ws.append(["Portfolio1", "Degiro", "Achat", "STN.PA"])  # only 4 of 11 columns
+    ws.append(["Portfolio1", "Degiro", "Achat", "EXB4.PA"])  # only 4 of 11 columns
     buf = io.BytesIO()
     wb.save(buf)
 

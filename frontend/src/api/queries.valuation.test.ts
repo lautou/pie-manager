@@ -157,16 +157,16 @@ describe('api/queries React Query hooks', () => {
   describe('useEtfComposition', () => {
     it('fetches composition when ticker is defined', async () => {
       const composition = {
-        ticker: 'FLXC.DE', name: 'Franklin FTSE China', top_holdings: [], top_holdings_coverage_pct: 0,
+        ticker: 'EXA3.DE', name: 'Franklin FTSE China', top_holdings: [], top_holdings_coverage_pct: 0,
         sector_weightings: [], bond_duration: null, bond_maturity: null, holdings_updated_at: null,
       };
       mockGet.mockResolvedValueOnce({ data: composition } as any);
 
       const wrapper = makeWrapper();
-      const { result } = renderHook(() => useEtfComposition('FLXC.DE'), { wrapper });
+      const { result } = renderHook(() => useEtfComposition('EXA3.DE'), { wrapper });
 
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/dashboard/holdings/FLXC.DE/composition');
+      expect(mockGet).toHaveBeenCalledWith('/api/dashboard/holdings/EXA3.DE/composition');
     });
 
     it('is disabled when ticker is undefined', () => {

@@ -48,7 +48,7 @@ async def test_update_allowed_tickers(client, db_session):
     acc = await create_broker(client, pid, name="PEA Tickers")
     acc_id = acc["id"]
 
-    tickers = ["AI.PA", "TTE.PA", "LIQUIDITE.EURO"]
+    tickers = ["STKA.PA", "STKB.PA", "LIQUIDITE.EURO"]
     r = await client.put(f"/api/brokers/{acc_id}/allowed-tickers",
                          json={"allowed_tickers": tickers})
     assert r.status_code == 200
@@ -72,7 +72,7 @@ async def test_update_allowed_tickers_null_removes_restriction(client, db_sessio
 async def test_update_allowed_tickers_not_found(client):
     """PUT on non-existent account returns 404."""
     r = await client.put("/api/brokers/999999/allowed-tickers",
-                         json={"allowed_tickers": ["AI.PA"]})
+                         json={"allowed_tickers": ["STKA.PA"]})
     assert r.status_code == 404
 
 

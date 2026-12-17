@@ -49,7 +49,7 @@ async def test_list_accounts_isolates_by_user(client, db_session):
 @pytest.mark.asyncio
 async def test_list_accounts_returns_all_fields(client, db_session):
     """
-    Lines 64-65: list_accounts returns id, portfolio_id, name, currency fields.
+    List_accounts returns id, portfolio_id, name, currency fields.
     """
     suffix = id(db_session)
     uid = await create_portfolio(client, f"AccFields-{suffix}")

@@ -116,7 +116,7 @@ async def test_create_transaction_propagates_balance_eur_to_subsequent(client, d
 @pytest.mark.asyncio
 async def test_create_transaction_zero_amount_skips_retroactive_update(client, db_session):
     """
-    Branch 185->200: when total_amount_eur == 0, the retroactive balance update
+    When total_amount_eur == 0, the retroactive balance update
     of subsequent transactions is skipped.
 
     A transaction with quantity=0 or unit_price=0 yields total_amount_eur=0.
@@ -141,7 +141,7 @@ async def test_create_transaction_zero_amount_skips_retroactive_update(client, d
     db_session.add(future_tx)
     await db_session.flush()
 
-    # Create a tx with total_amount_eur = 0 (quantity=0) → branch 185 false
+    # Create a tx with total_amount_eur = 0 (quantity=0)
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": "2025-01-01", "type": "Actif", "ticker": "ETF.ZERO",
@@ -432,9 +432,8 @@ async def test_balance_eur_no_negative_zero_after_date_move(client, db_session):
     bal = liq["balance_eur"]
 
     import math
-    assert bal is None or math.copysign(1.0, bal) >= 0, (
-        f"balance_eur must not be -0.0, got {bal!r}"
-    )
+    assert bal == 0.0
+    assert math.copysign(1.0, bal) == 1.0, f"balance_eur must not be -0.0, got {bal!r}"
 
 
 @pytest.mark.asyncio
@@ -457,14 +456,14 @@ async def test_balance_eur_never_negative_zero(client, db_session):
     t1 = TxModel(
         portfolio_id=uid, account_id=aid, date=_date(2024, 1, 1), type="Actif",
         ticker="LIQUIDITE.EURO", currency="EUR", exchange_rate=1.0,
-        quantity=-45285.637088, unit_price=1.0, unit_price_eur=1.0,
-        total_amount=-45285.637088, total_amount_eur=-45285.637088,
-        balance_eur=-45285.637088, balance_currency=-45285.637088,
+        quantity=-45285.632, unit_price=1.0, unit_price_eur=1.0,
+        total_amount=-45285.632, total_amount_eur=-45285.632,
+        balance_eur=-45285.632, balance_currency=-45285.632,
     )
     db_session.add(t1)
     await db_session.flush()
 
-    # A deposit that nearly exactly cancels the buy → balance should be 0.0, not -0.0
+    # A deposit that nearly exactly cancels the buy: -0.002 rounds to 0.0, not -0.0
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": "2024-01-01", "type": "Actif", "ticker": "LIQUIDITE.EURO",
@@ -473,8 +472,19 @@ async def test_balance_eur_never_negative_zero(client, db_session):
     })
     assert r.status_code == 201
     bal = r.json()["balance_eur"]
-    # Must not be negative zero (import math; math.copysign(1, -0.0) == -1)
+    # Must not be negative zero (math.copysign(1, -0.0) == -1)
     import math
-    assert bal is None or math.copysign(1.0, bal) == 1.0 or bal != 0.0, (
-        f"balance_eur must not be -0.0, got {bal!r}"
-    )
+    assert bal == 0.0
+    assert math.copysign(1.0, bal) == 1.0, f"balance_eur must not be -0.0, got {bal!r}"
+
+
+@pytest.mark.parametrize("value, expected", [(-0.0, 0.0), (0.0, 0.0), (-1.5, -1.5)], ids=["neg-zero", "zero", "negative"])
+def test_no_neg_zero_turns_negative_zero_into_positive_zero(value, expected):
+    """The helper every running balance goes through: -0.0 (what r2 gives for a tiny negative
+    sum) becomes +0.0, any other value is unchanged."""
+    import math
+    from app.services.transaction_balances import no_neg_zero
+
+    result = no_neg_zero(value)
+    assert result == expected
+    assert math.copysign(1.0, result) == math.copysign(1.0, expected)

@@ -11,7 +11,7 @@ from datetime import date
 
 import pytest
 
-from app.models import Broker, Portfolio, PortfolioAccount, Product
+from app.models import Broker, Portfolio, Product
 from app.services import import_rows as svc
 
 
@@ -431,7 +431,9 @@ def test_reject_non_numeric_quantity(base_ref):
 def test_multiple_errors_accumulate(base_ref):
     r = svc.resolve_row(2, _row(Portefeuille="Ghost", Ticker="GHOST.PA"), base_ref)
     assert r.status == "error"
-    assert len(r.errors) >= 2
+    assert len(r.errors) == 2
+    assert "Ghost" in r.errors[0]
+    assert "GHOST.PA" in r.errors[1]
 
 
 def test_comma_decimal_separator_accepted(base_ref):

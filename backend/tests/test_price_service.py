@@ -2,7 +2,7 @@
 """
 Unit tests for services/price_service.py.
 
-Covers lines 13-22 (get_active_tickers), 33-40 (upsert_price), 43-52 (get_price_on_date).
+Covers get_active_tickers, upsert_price and get_price_on_date.
 Tested directly with db_session (no HTTP layer).
 """
 
@@ -21,7 +21,7 @@ from app.services.price_service import (
 
 
 # ---------------------------------------------------------------------------
-# get_active_tickers (lines 13-22)
+# get_active_tickers
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -82,7 +82,7 @@ async def test_get_active_tickers_includes_cash_category(db_session):
 
 
 # ---------------------------------------------------------------------------
-# upsert_price (lines 33-40)
+# upsert_price
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -141,7 +141,7 @@ async def test_upsert_price_with_custom_source(db_session):
 
 
 # ---------------------------------------------------------------------------
-# get_price_on_date (lines 43-52)
+# get_price_on_date
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio

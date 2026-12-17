@@ -24,7 +24,7 @@ from tests.helpers import create_portfolio
 @pytest.mark.asyncio
 async def test_summary_with_usd_position(client, db_session):
     """
-    Lines 143-172: a non-EUR position requires spot-rate conversion via to_eur.
+    A non-EUR position requires spot-rate conversion via to_eur.
     Inserting a USD ticker with a USDEUR=X spot rate should produce correct EUR value.
     """
     suffix = id(db_session)

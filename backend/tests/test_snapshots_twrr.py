@@ -152,7 +152,7 @@ async def test_twrr_endpoint_pool_flow_neutralised(client, db_session):
 @pytest.mark.asyncio
 async def test_twrr_defensive_strategy_flow(client, db_session):
     """
-    Transactions for a Defensive pool fill strat_flows_def (line 266).
+    Transactions for a Defensive pool fill strat_flows_def.
     The defensive TWRR index starts at 100 and reflects pool performance.
     """
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
@@ -166,7 +166,7 @@ async def test_twrr_defensive_strategy_flow(client, db_session):
                      off=0, def_=10_000, pool_val=10_000)
     await add_daily(db_session, uid, pool_id, date(2025, 8, 4), 11_000,
                      off=0, def_=11_000, pool_val=11_000)
-    # Add a transaction for this pool's ticker (defensive flow, line 266)
+    # Add a transaction for this pool's ticker
     db_session.add(Transaction(
         portfolio_id=uid, account_id=aid, date=date(2025, 8, 4),
         type="Actif", ticker=ticker, currency="EUR",
@@ -179,15 +179,14 @@ async def test_twrr_defensive_strategy_flow(client, db_session):
     r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
     assert r.status_code == 200
     body = r.json()
-    assert "defensive" in body
-    assert len(body["defensive"]) >= 1
-    assert body["defensive"][0]["index"] == pytest.approx(100.0)
+    # 11000 / (10000 + the 1000 buy) → no performance: the defensive flow is neutralised
+    assert [p["index"] for p in body["defensive"]] == [pytest.approx(100.0), pytest.approx(100.0)]
 
 
 @pytest.mark.asyncio
 async def test_twrr_multiple_daily_snapshots_consecutive_dates(client, db_session):
     """
-    Lines 219-222: TWRR with snapshots on consecutive dates.
+    TWRR with snapshots on consecutive dates.
     Tests the main computation path with pool flows on different dates.
     """
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
@@ -215,10 +214,8 @@ async def test_twrr_multiple_daily_snapshots_consecutive_dates(client, db_sessio
 
 @pytest.mark.asyncio
 async def test_twrr_cash_category_pool_product_sign(client, db_session):
-    """
-    Lines 265-278: Cash-category pool product → flow sign is positive (not negated).
-    Cash tickers (JPYEUR=X): deposit = positive qty → positive inflow.
-    """
+    """A Cash-instrument pool product's flow keeps its sign (not negated): a forex deposit
+    (positive qty, positive amount) is an inflow to the pool."""
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
 
     # Create a Cash-category product for the pool
@@ -253,18 +250,15 @@ async def test_twrr_cash_category_pool_product_sign(client, db_session):
     assert r.status_code == 200
     body = r.json()
     # Cash inflow of 600 neutralised: V=1600, prev=1000, flow=600 → r=1600/1600=1.0 → index≈100
-    pool_twrr = body["pools"].get(pool_id)
-    if pool_twrr is None:
-        # Pool may be keyed by name
-        pool_twrr = body["pools"].get("Asie")
-    assert pool_twrr is not None
-    assert pool_twrr[1]["index"] == pytest.approx(100.0, abs=2.0)
+    # Pools are keyed by name; a negated (non-Cash) sign would give 1600/400 → index 400
+    pool_twrr = body["pools"]["Asie"]
+    assert [p["index"] for p in pool_twrr] == [pytest.approx(100.0), pytest.approx(100.0)]
 
 
 @pytest.mark.asyncio
 async def test_twrr_no_active_pools(client, db_session):
     """
-    Lines 228-230: empty pools dict when portfolio has no active pools.
+    Empty pools dict when portfolio has no active pools.
     TWRR runs total computation but pools dict is empty → twrr_pools = {}.
     """
     uid, _, _, pool_id = await snapshot_setup(db_session)
@@ -287,34 +281,11 @@ async def test_twrr_no_active_pools(client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_twrr_series_all_zero_pool_excluded(client, db_session):
-    """
-    Lines 339-344: pool value series filtered to only dates with positive value
-    or dates where a future value > 0 exists. A pool with all-zero values → not included.
-    """
-    uid, aid, ticker, pool_id = await snapshot_setup(db_session)
-
-    # Snapshots where pool value is always 0
-    await add_daily(db_session, uid, pool_id, date(2025, 11, 4), 0.0, off=0.0, pool_val=0.0)
-    await add_daily(db_session, uid, pool_id, date(2025, 11, 5), 0.0, off=0.0, pool_val=0.0)
-    await db_session.flush()
-
-    r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
-    assert r.status_code == 200
-    body = r.json()
-    # Pool series is all zero → not included in twrr_pools (or empty series skipped)
-    pool_name = "Asie"
-    if pool_name in body["pools"]:
-        # If included, the series should be empty
-        assert len(body["pools"][pool_name]) == 0
-
-
-@pytest.mark.asyncio
 async def test_twrr_endpoint_dedup_keeps_higher_id_snapshot(client, db_session):
     """
-    Branch 223->222: `if s.date not in seen_dates or s.id > seen_dates[s.date].id`
+    `if s.date not in seen_dates or s.id > seen_dates[s.date].id`
     The FALSE branch fires when a date already has a higher-id snapshot stored
-    and the new snapshot has a lower id — it is skipped (branch 223->222).
+    and the new snapshot has a lower id — it is skipped.
 
     We return [snap1b, snap1a, snap2]: snap1b (id=2002) is stored first for snap_date1,
     then snap1a (id=2001) arrives with same date but lower id → False branch → skipped.
@@ -372,7 +343,7 @@ async def test_twrr_endpoint_dedup_keeps_higher_id_snapshot(client, db_session):
 @pytest.mark.asyncio
 async def test_twrr_endpoint_pool_with_all_zero_values_excluded(client, db_session):
     """
-    Branch 274->269: when `series` is empty for a pool (all pool_daily values are 0
+    When `series` is empty for a pool (all pool_daily values are 0
     and no future value > 0 exists for any date), the pool is NOT added to twrr_pools.
     The `if series:` condition is False, so the pool is skipped and the loop
     continues to the next pool (274->269).
@@ -396,8 +367,9 @@ async def test_twrr_endpoint_pool_with_all_zero_values_excluded(client, db_sessi
     r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
     assert r.status_code == 200
     body = r.json()
-    # Pool "Asie" has all-zero values → not in twrr_pools
-    assert "Asie" not in body["pools"]
+    # Pool "Asie" has all-zero values → not in twrr_pools (the portfolio itself is measured)
+    assert len(body["offensive"]) == 2
+    assert body["pools"] == {}
 
 
 # ---------------------------------------------------------------------------
@@ -418,7 +390,7 @@ def test_compute_twrr_single_point():
 
 
 def test_compute_twrr_first_value_zero_skipped():
-    """If first value is 0, it's skipped until positive value (line 35-37)."""
+    """If first value is 0, it's skipped until positive value."""
     series = [
         (date(2025, 1, 2), 0.0),
         (date(2025, 1, 3), 10_000.0),
@@ -446,7 +418,7 @@ def test_compute_twrr_with_flow():
 
 
 def test_compute_twrr_negative_denom_skipped():
-    """If denom (prev_v + f) <= 0, index is appended unchanged (line 42)."""
+    """If denom (prev_v + f) <= 0, index is appended unchanged."""
     series = [
         (date(2025, 3, 3), 10_000.0),
         (date(2025, 3, 4), 5_000.0),   # negative flow > prev_v
@@ -460,7 +432,7 @@ def test_compute_twrr_negative_denom_skipped():
 
 
 def test_compute_twrr_prev_v_none_zero_value_skipped():
-    """prev_v is None initially; if v <= 0, it stays None (line 34-37)."""
+    """prev_v is None initially; if v <= 0, it stays None."""
     series = [
         (date(2025, 4, 1), 0.0),   # v <= 0, skipped
         (date(2025, 4, 2), 0.0),   # still 0, still skipped

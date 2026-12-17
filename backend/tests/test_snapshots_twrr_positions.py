@@ -34,7 +34,7 @@ async def _name_position(db, ticker: str, name: str) -> None:
 async def test_twrr_positions_key_exists(client, db_session):
     """
     TWRR endpoint returns a 'positions' key when there are daily snapshots
-    but no non-Cash/Frais transactions (the `else: twrr_positions = {}` branch at line 431).
+    but no non-Cash/Frais transactions.
     """
     uid, _, _, pool_id = await snapshot_setup(db_session)
     # Add a daily snapshot so the endpoint doesn't early-return
@@ -148,7 +148,7 @@ async def test_twrr_positions_inflow_neutralised(client, db_session):
 @pytest.mark.asyncio
 async def test_twrr_positions_weekend_flow_remapped(client, db_session):
     """
-    remap_flows: a transaction on a non-snapshot date (line 292-296) is
+    remap_flows: a transaction on a non-snapshot date is
     remapped to the next snapshot date.
     We have snapshots on Monday & Wednesday but a transaction on Tuesday
     (no Tuesday snapshot). The Tuesday flow should be remapped to Wednesday.
@@ -204,7 +204,7 @@ async def test_twrr_positions_weekend_flow_remapped(client, db_session):
 @pytest.mark.asyncio
 async def test_twrr_positions_no_price_skipped(client, db_session):
     """
-    If a ticker has transactions but no prices, it is skipped (line 394: continue).
+    If a ticker has transactions but no prices, it is skipped.
     The positions dict should be empty for this portfolio.
     """
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
@@ -221,7 +221,7 @@ async def test_twrr_positions_no_price_skipped(client, db_session):
         unit_price=50.0, unit_price_eur=50.0,
         total_amount=-500.0, total_amount_eur=-500.0,
     ))
-    # NO prices in asset_prices → positions skipped (line 394)
+    # NO prices in asset_prices → positions skipped
     await add_daily(db_session, uid, pool_id, snap_date, 500.0, off=500.0, pool_val=500.0)
     await db_session.flush()
 
@@ -235,10 +235,8 @@ async def test_twrr_positions_no_price_skipped(client, db_session):
 
 @pytest.mark.asyncio
 async def test_twrr_positions_price_after_snap_date_skipped(client, db_session):
-    """
-    Line 411: if the first available price is after the snapshot date,
-    the snapshot is skipped for that position (price not yet available).
-    """
+    """If the first available price is after a snapshot date, that snapshot is skipped for
+    the position (price not yet available)."""
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
 
     await _name_position(db_session, ticker, "Late Price ETF")
@@ -255,7 +253,7 @@ async def test_twrr_positions_price_after_snap_date_skipped(client, db_session):
         unit_price=100.0, unit_price_eur=100.0,
         total_amount=-1000.0, total_amount_eur=-1000.0,
     ))
-    # Price only from day 2 (no price on day 1 → day 1 skipped, line 411)
+    # Price only from day 2
     db_session.add(AssetPrice(ticker=ticker, date=price_date, price=100.0, currency="EUR", source="test"))
     await add_daily(db_session, uid, pool_id, snap_date1, 1000.0, off=1000.0, pool_val=1000.0)
     await add_daily(db_session, uid, pool_id, snap_date2, 1000.0, off=1000.0, pool_val=1000.0)
@@ -266,66 +264,59 @@ async def test_twrr_positions_price_after_snap_date_skipped(client, db_session):
     body = r.json()
     assert "positions" in body
     # Position has data starting from day 2 (price not available on day 1)
-    if "Late Price ETF" in body["positions"]:
-        pos_series = body["positions"]["Late Price ETF"]
-        # Only one point (day 2), starting at 100
-        assert pos_series[0]["index"] == pytest.approx(100.0)
+    pos_series = body["positions"]["Late Price ETF"]
+    # Only one point (day 2), starting at 100
+    assert [p["date"] for p in pos_series] == ["2025-12-03"]
+    assert pos_series[0]["index"] == pytest.approx(100.0)
 
 
 @pytest.mark.asyncio
-async def test_twrr_positions_manuel_category(client, db_session):
-    """
-    Lines 415-416: Manuel category positions use price as total value.
-    The product category "Manuel" means price = total asset value.
-    """
+async def test_twrr_positions_or_physique_price_is_the_total_value(client, db_session):
+    """An Or physique position's price is its total value, never multiplied by the units
+    held: two 1-unit buys of 10k each, valued 10k then 22k (all units +10%), give +10%."""
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
 
-    # Create a Manuel product (e.g. physical gold)
-    manuel_ticker = f"OR.PHYS.TWRR.{uid}"
+    gold_ticker = f"OR.PHYS.TWRR.{uid}"
     db_session.add(Product(
-        ticker=manuel_ticker, name="Or physique TWRR",
+        ticker=gold_ticker, name="Or physique TWRR",
         category="Actif", instrument_type="Or physique", currency="EUR"
     ))
     await db_session.flush()
 
-    db_session.add(PoolProduct(pool_id=pool_id, ticker=manuel_ticker))
+    db_session.add(PoolProduct(pool_id=pool_id, ticker=gold_ticker))
     await db_session.flush()
 
     snap_date1 = date(2025, 12, 8)
     snap_date2 = date(2025, 12, 9)
 
-    # Manuel: quantity is 1 unit, price IS the total value
-    db_session.add(Transaction(
-        portfolio_id=uid, account_id=aid, date=snap_date1,
-        type="Actif", ticker=manuel_ticker, currency="EUR",
-        exchange_rate=1.0, quantity=1.0,  # positive = deposit for Manuel
-        unit_price=10_000.0, unit_price_eur=10_000.0,
-        total_amount=10_000.0, total_amount_eur=10_000.0,
-    ))
-    db_session.add(AssetPrice(ticker=manuel_ticker, date=snap_date1,
+    # A 1-unit buy each day (negative quantity, like any non-Cash buy)
+    for d in (snap_date1, snap_date2):
+        db_session.add(Transaction(
+            portfolio_id=uid, account_id=aid, date=d,
+            type="Actif", ticker=gold_ticker, currency="EUR",
+            exchange_rate=1.0, quantity=-1.0,
+            unit_price=10_000.0, unit_price_eur=10_000.0,
+            total_amount=-10_000.0, total_amount_eur=-10_000.0,
+        ))
+    db_session.add(AssetPrice(ticker=gold_ticker, date=snap_date1,
                               price=10_000.0, currency="EUR", source="manual"))
-    db_session.add(AssetPrice(ticker=manuel_ticker, date=snap_date2,
-                              price=11_000.0, currency="EUR", source="manual"))
+    db_session.add(AssetPrice(ticker=gold_ticker, date=snap_date2,
+                              price=22_000.0, currency="EUR", source="manual"))
     await add_daily(db_session, uid, pool_id, snap_date1, 10_000.0, off=10_000.0, pool_val=10_000.0)
-    await add_daily(db_session, uid, pool_id, snap_date2, 11_000.0, off=11_000.0, pool_val=11_000.0)
+    await add_daily(db_session, uid, pool_id, snap_date2, 22_000.0, off=22_000.0, pool_val=22_000.0)
     await db_session.flush()
 
     r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
     assert r.status_code == 200
-    body = r.json()
-    assert "positions" in body
-    # Manuel position should appear in positions
-    if "Or physique TWRR" in body["positions"]:
-        pos_series = body["positions"]["Or physique TWRR"]
-        assert pos_series[0]["index"] == pytest.approx(100.0)
-        # Price went from 10k to 11k → +10% → index = 110
-        assert pos_series[1]["index"] == pytest.approx(110.0, rel=1e-2)
+    pos_series = r.json()["positions"]["Or physique TWRR"]
+    # 22k / (10k + 10k inflow) = +10%; 2 units x 22k would give 44k / 20k = index 220
+    assert [p["index"] for p in pos_series] == [pytest.approx(100.0), pytest.approx(110.0)]
 
 
 @pytest.mark.asyncio
 async def test_twrr_positions_all_zero_values_skipped(client, db_session):
     """
-    Line 425: when all position values are 0 (e.g. fully sold position),
+    When all position values are 0 (e.g. fully sold position),
     the ticker is skipped and not included in positions.
     """
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
@@ -361,7 +352,7 @@ async def test_twrr_positions_all_zero_values_skipped(client, db_session):
     assert r.status_code == 200
     body = r.json()
     assert "positions" in body
-    # All values are 0 → skipped (line 425)
+    # All values are 0 → skipped
     assert "Sold ETF" not in body["positions"]
 
 
@@ -369,7 +360,7 @@ async def test_twrr_positions_all_zero_values_skipped(client, db_session):
 async def test_twrr_remap_flows_no_future_snapshot_drops_flow(client, db_session):
     """
     remap_flows edge case: if there is no snapshot after the transaction date,
-    the flow is silently dropped (lines 292-296, the 'if next_snap' branch with no next).
+    the flow is silently dropped.
     The TWRR still works correctly.
     """
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)

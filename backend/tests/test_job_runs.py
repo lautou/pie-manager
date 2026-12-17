@@ -75,7 +75,7 @@ async def test_finish_run_success_sets_terminal_fields(db_session):
     )
     run = await db_session.get(JobRun, run_id)
     assert run.status == "success"
-    assert run.finished_at is not None
+    assert run.finished_at >= run.started_at
     assert run.total_steps == 5
     assert run.succeeded_steps == 5
     assert run.failed_items == []

@@ -46,14 +46,14 @@ async def test_create_transaction_non_eur_balance_currency_follows_its_own_chain
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
         "date": _TODAY, "type": "Actif", "ticker": "AAPL.NONEUR",
-        "currency": "USD",   # NOT EUR → branch 178 false
+        "currency": "USD",   # NOT EUR
         "exchange_rate": 0.92,
         "quantity": -5.0, "unit_price": 150.0,
     })
     assert r.status_code == 201
     data = r.json()
-    # balance_eur was auto-calculated (prev + amount)
-    assert data["balance_eur"] is not None
+    # balance_eur was auto-calculated (prev + amount): 418.36 + (-5 x 150 x 0.92)
+    assert data["balance_eur"] == pytest.approx(-271.64, abs=0.01)
     # balance_currency is NOT copied from balance_eur (non-EUR currency): it starts the USD
     # chain from zero (issue #209), in USD: -5 x 150
     assert data["balance_currency"] == pytest.approx(-750.0)
@@ -100,8 +100,8 @@ async def test_create_non_eur_transaction_auto_calculates_balance_currency(clien
     # total_amount = -8760 × 1 = -8760 JPY
     # balance_currency = 4823150 + (-8760) = 4814390 JPY
     assert data["balance_currency"] == pytest.approx(4814390.0, abs=0.01)
-    # balance_eur should also be computed (34885.44 + (-54.65) ≈ 34830.79)
-    assert data["balance_eur"] is not None
+    # balance_eur is also computed: 29760.18 + (-8760 x 0.005463 = -47.86)
+    assert data["balance_eur"] == pytest.approx(29712.32, abs=0.01)
 
 
 @pytest.mark.asyncio
@@ -138,7 +138,7 @@ async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(c
 @pytest.mark.asyncio
 async def test_create_non_eur_with_explicit_balance_currency_skips_elif(client, db_session):
     """
-    Branch 215->237: non-EUR transaction where balance_currency is explicitly provided
+    Non-EUR transaction where balance_currency is explicitly provided
     by the caller AND a previous balance_eur exists.
 
     In this case the elif (tx.balance_currency is None) is False, so the auto-computation
@@ -175,14 +175,14 @@ async def test_create_non_eur_with_explicit_balance_currency_skips_elif(client, 
     data = r.json()
     # balance_currency is the explicit value, not auto-computed
     assert data["balance_currency"] == pytest.approx(4814390.0, abs=0.01)
-    # balance_eur was still auto-computed from prev
-    assert data["balance_eur"] is not None
+    # balance_eur was still auto-computed from prev: 29760.18 - 47.86
+    assert data["balance_eur"] == pytest.approx(29712.32, abs=0.01)
 
 
 @pytest.mark.asyncio
 async def test_create_non_eur_fractional_sibling_auto_calculates_balance_currency(client, db_session):
     """
-    Line 323: non-EUR fractional sibling gets balance_currency auto-computed from the
+    Non-EUR fractional sibling gets balance_currency auto-computed from the
     previous same-currency balance (prev_sib_curr_balance is not None path).
 
     Scenario: JPYEUR=X fractional order — parent + 1 sibling execution.
@@ -222,7 +222,7 @@ async def test_create_non_eur_fractional_sibling_auto_calculates_balance_currenc
     # Parent: balance_currency = 4823150 + (-10000) = 4813150
     assert r.json()["balance_currency"] == pytest.approx(4813150.0, abs=0.01)
 
-    # Sibling: balance_currency = 4813150 + (-1000) = 4812150 (line 323 executed)
+    # Sibling: balance_currency = 4813150 + (-1000) = 4812150
     from sqlalchemy import select
     sib_res = await db_session.execute(
         select(TxModel).where(TxModel.fractional_parent_id == parent_id)

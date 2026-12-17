@@ -102,7 +102,7 @@ async def test_backfill_fills_only_snapshots_without_cash_and_is_idempotent(db_s
     db_session.add_all([missing, known])
     await db_session.flush()
 
-    assert await backfill_snapshot_cash(db_session) >= 1
+    assert await backfill_snapshot_cash(db_session) == 1
     assert missing.cash_eur == pytest.approx(1085.0)
     assert missing.total_eur == 10.0
     assert known.cash_eur == 7.0

@@ -19,7 +19,6 @@ test_pgq_app.py — refresh_etf_holdings no longer exists as a separate Celery t
 here.
 """
 
-import json
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -174,7 +173,7 @@ async def test_fetch_top_holdings_success():
     )))
     ticker, parsed, error = await _fetch_top_holdings(client, "crumb123", "EXA3.DE")
     assert ticker == "EXA3.DE"
-    assert parsed is not None
+    assert parsed["holdings"] == [{"ticker": "X", "name": "X", "weight_pct": 1.0}]
     assert error is None
 
 
@@ -203,7 +202,7 @@ async def test_fetch_top_holdings_exception():
     client.get = AsyncMock(side_effect=ConnectionError("timeout"))
     ticker, parsed, error = await _fetch_top_holdings(client, "crumb", "CRASH.DE")
     assert parsed is None
-    assert error is not None
+    assert error == "timeout"
 
 
 # ---------------------------------------------------------------------------
@@ -243,7 +242,7 @@ async def test_fetch_asset_profile_sector_exception():
     client.get = AsyncMock(side_effect=ConnectionError("down"))
     ticker, sector, error = await _fetch_asset_profile_sector(client, "crumb", "STKB.PA")
     assert sector is None
-    assert error is not None
+    assert error == "down"
 
 
 # ---------------------------------------------------------------------------
@@ -338,7 +337,7 @@ async def test_run_refresh_partial_failure():
 
     assert result["status"] == "partial"
     assert result["succeeded"] == 1
-    assert any("BAD.DE" in f for f in result["failed_tickers"])
+    assert result["failed_tickers"] == ["BAD.DE(no fundamentals data)"]
 
 
 @pytest.mark.asyncio
@@ -362,4 +361,4 @@ async def test_run_refresh_all_fail_is_failed_status():
 
     assert result["status"] == "failed"
     assert result["succeeded"] == 0
-    assert any("BADSTOCK.PA" in f for f in result["failed_tickers"])
+    assert result["failed_tickers"] == ["BADSTOCK.PA(sectorKey missing)"]

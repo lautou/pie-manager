@@ -18,7 +18,7 @@ from tests.helpers import eur_cash
 @pytest.mark.asyncio
 async def test_update_transaction_date_changed_zero_old_amount_skips_undo(client, db_session):
     """
-    Branch 243->258: when old_total_eur == 0, the undo step is skipped.
+    When old_total_eur == 0, the undo step is skipped.
     Moving a tx with total_amount_eur=0 to a new date: no undo propagation.
     """
     from app.models.product import Product
@@ -50,7 +50,7 @@ async def test_update_transaction_date_changed_zero_old_amount_skips_undo(client
     db_session.add(subsequent)
     await db_session.flush()
 
-    # Move tx to a new date → date_changed=True, old_total_eur=0 → branch 243 false
+    # Move tx to a new date → date_changed=True, old_total_eur=0
     r = await client.put(f"/api/transactions/{tx.id}", json={"date": "2025-01-01"})
     assert r.status_code == 200
 
@@ -102,7 +102,7 @@ async def test_update_transaction_date_change_with_amount_change_updates_cash_ba
 @pytest.mark.asyncio
 async def test_update_transaction_date_changed_eur_currency_sets_balance_currency(client, db_session):
     """
-    Branch 273->282 true: when prev_balance is not None AND currency == 'EUR',
+    When prev_balance is not None AND currency == 'EUR',
     both balance_eur and balance_currency get set.
 
     Move a EUR tx to a new position where a prior balance exists.
@@ -149,7 +149,7 @@ async def test_update_transaction_date_changed_eur_currency_sets_balance_currenc
 @pytest.mark.asyncio
 async def test_update_transaction_date_changed_zero_new_amount_skips_apply(client, db_session):
     """
-    Branch 282->340: when tx.total_amount_eur == 0 after date change,
+    When tx.total_amount_eur == 0 after date change,
     the 'apply at new position' propagation is skipped.
     """
     from app.models.product import Product
@@ -249,7 +249,7 @@ async def test_update_transaction_date_changed_non_eur_balance_currency_rebuilt_
 @pytest.mark.asyncio
 async def test_update_transaction_no_date_change_eur_auto_calc_sets_balance_currency(client, db_session):
     """
-    Branch 313->316: in the else branch (no date change), when balance_eur is None
+    In the else branch (no date change), when balance_eur is None
     and prev_balance is found AND currency == 'EUR', balance_currency is also set.
     """
     from app.models.product import Product
@@ -296,7 +296,7 @@ async def test_update_transaction_no_date_change_eur_auto_calc_sets_balance_curr
 @pytest.mark.asyncio
 async def test_update_transaction_no_date_change_delta_eur_sets_balance_currency(client, db_session):
     """
-    Branch 322->326: in the else branch (no date change), when delta != 0
+    In the else branch (no date change), when delta != 0
     AND balance_eur is not None AND currency == 'EUR', balance_currency is set.
     """
     from app.models.product import Product
@@ -318,7 +318,7 @@ async def test_update_transaction_no_date_change_delta_eur_sets_balance_currency
     db_session.add(tx)
     await db_session.flush()
 
-    # Change quantity (no date change) → delta != 0, currency=EUR → branch 322 true
+    # Change quantity (no date change) → delta != 0, currency=EUR
     r = await client.put(f"/api/transactions/{tx.id}", json={"quantity": 150.0})
     assert r.status_code == 200
     data = r.json()
@@ -404,7 +404,7 @@ async def test_update_transaction_no_date_change_delta_non_eur_balance_currency_
     db_session.add(tx)
     await db_session.flush()
 
-    # Change quantity (no date change) → delta != 0, currency=USD → branch 322 false
+    # Change quantity (no date change) → delta != 0, currency=USD
     r = await client.put(f"/api/transactions/{tx.id}", json={"quantity": -150.0})
     assert r.status_code == 200
     data = r.json()

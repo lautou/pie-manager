@@ -10,12 +10,11 @@ Key invariants:
   2. Index compounds correctly: index_n = index_{n-1} * (1 + perf/100).
   3. Pure performance (no contributions) is negative when portfolio loses value.
   4. compute_daily_snapshot returns positive total_eur when positions have prices.
-  5. fill_missing_snapshots skips weekends (tested via the service's DOW logic).
+  5. fill_missing_snapshots skips weekends (the task's DOW filter).
 """
 import pytest
 from datetime import date
 
-from sqlalchemy import insert
 
 from app.models.portfolio import Portfolio
 from app.models.product import Product
@@ -76,7 +75,6 @@ async def test_daily_snapshot_positive_value(db_session):
     await db_session.flush()
 
     assert snapshot.total_eur == pytest.approx(500.0)
-    assert snapshot.total_eur > 0
 
 
 @pytest.mark.asyncio
@@ -148,7 +146,6 @@ async def test_monthly_snapshot_first_index_is_100(db_session):
     at exactly 100 (baseline = no gain, no loss).
     """
     uid, aid, pool_id = await _setup_portfolio(db_session)
-    ticker = f"TEST.SNAP.{uid}"
     snap_date = date(2025, 1, 31)
 
     # Need a daily snapshot to exist for snap_date
@@ -178,7 +175,6 @@ async def test_monthly_snapshot_index_compounds(db_session):
       index     = 100 * 1.10 = 110
     """
     uid, aid, pool_id = await _setup_portfolio(db_session)
-    ticker = f"TEST.SNAP.{uid}"
 
     date1 = date(2025, 1, 31)
     date2 = date(2025, 2, 28)
@@ -305,13 +301,13 @@ async def test_monthly_snapshot_contributions_excluded_from_performance(db_sessi
 
 
 # ---------------------------------------------------------------------------
-# snapshot_service coverage — lines 42, 46-49, 53, 121
+# snapshot_service coverage
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_daily_snapshot_skips_liquidite_euro(db_session):
     """
-    LIQUIDITE.EURO positions are excluded from pool valuation (line 42).
+    LIQUIDITE.EURO positions are excluded from pool valuation.
     A portfolio with only LIQUIDITE.EURO in a pool should produce pool_value=0.
     """
     from sqlalchemy import select as sa_select
@@ -370,7 +366,7 @@ async def test_daily_snapshot_gold_uses_price_as_total(db_session):
 @pytest.mark.asyncio
 async def test_daily_snapshot_zero_quantity_excluded(db_session):
     """
-    If a position has qty=0, it contributes 0 to the snapshot (line 53).
+    If a position has qty=0, it contributes 0 to the snapshot.
     """
     uid, aid, pool_id = await _setup_portfolio(db_session)
     ticker = f"TEST.SNAP.{uid}"
@@ -402,7 +398,7 @@ async def test_daily_snapshot_zero_quantity_excluded(db_session):
 @pytest.mark.asyncio
 async def test_daily_snapshot_manuel_no_price_excluded(db_session):
     """
-    Manuel category with NO price in asset_prices → excluded from pool total (line 48).
+    Manuel category with NO price in asset_prices → excluded from pool total.
     The snapshot still completes (no crash) but pool value = 0.
     """
     uid, aid, pool_id = await _setup_portfolio(db_session)
@@ -420,7 +416,7 @@ async def test_daily_snapshot_manuel_no_price_excluded(db_session):
         unit_price=8_000.0, unit_price_eur=8_000.0,
         total_amount=8_000.0, total_amount_eur=8_000.0,
     ))
-    # Intentionally NO AssetPrice row → price is None → line 48 hit
+    # Intentionally NO AssetPrice row → price is None
     await db_session.flush()
 
     snapshot = await compute_daily_snapshot(db_session, uid, snap_date)
@@ -431,7 +427,7 @@ async def test_daily_snapshot_manuel_no_price_excluded(db_session):
 @pytest.mark.asyncio
 async def test_compute_monthly_raises_when_no_daily_snapshot(db_session):
     """
-    compute_monthly_snapshot raises ValueError if no daily snapshot exists (line 121).
+    compute_monthly_snapshot raises ValueError if no daily snapshot exists.
     """
     uid, _, _ = await _setup_portfolio(db_session)
     await db_session.flush()
@@ -444,39 +440,32 @@ async def test_compute_monthly_raises_when_no_daily_snapshot(db_session):
 # fill_missing_snapshots — weekend-skipping logic (unit-level)
 # ---------------------------------------------------------------------------
 
-def test_weekend_days_excluded_from_trading_days():
-    """
-    Verify that the DOW-based weekend filter corresponds to correct weekday numbers.
-    PostgreSQL: DOW 0 = Sunday, 6 = Saturday.
-    Python: weekday() 5 = Saturday, 6 = Sunday.
+@pytest.mark.asyncio
+async def test_weekend_days_excluded_from_trading_days(db_session):
+    """fill_missing_snapshots only fills weekdays: of the dates holding a price, a Saturday
+    and a Sunday are left out (PostgreSQL DOW 6 and 0), and so is anything outside the
+    requested range."""
+    from app.tasks.snapshots import _weekday_price_dates
 
-    We test the Python side: any date we consider a 'trading day' must not
-    fall on a Saturday or Sunday.
-    """
-    from datetime import timedelta
+    ticker = f"TEST.DOW.{id(db_session)}"
+    await ensure_product(db_session, ticker)
+    friday, saturday, sunday, monday = (date(2031, 3, 7), date(2031, 3, 8),
+                                        date(2031, 3, 9), date(2031, 3, 10))
+    for d in (date(2031, 3, 6), friday, saturday, sunday, monday):
+        db_session.add(AssetPrice(ticker=ticker, date=d, price=1.0, currency="EUR", source="test"))
+    await db_session.flush()
 
-    start = date(2025, 3, 10)  # Monday
-    trading_days = []
-    for i in range(14):  # two weeks
-        d = start + timedelta(days=i)
-        if d.weekday() < 5:  # 0=Mon … 4=Fri
-            trading_days.append(d)
-
-    for d in trading_days:
-        assert d.weekday() < 5, f"{d} is a weekend but was included as a trading day"
-
-    # Exactly 10 trading days in 2 weeks
-    assert len(trading_days) == 10
+    assert await _weekday_price_dates(db_session, friday, monday) == [friday, monday]
 
 
 # ---------------------------------------------------------------------------
-# dashboard_service.get_holdings with as_of + forex fees — line 80
+# dashboard_service.get_holdings with as_of + forex fees
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_compute_daily_snapshot_forex_fee_with_as_of(db_session):
     """
-    dashboard_service.py line 80: `if as_of is not None: fee_clauses.append(...)`.
+    dashboard_service: `if as_of is not None: fee_clauses.append(...)`.
 
     compute_daily_snapshot calls get_holdings(db, pid, as_of=snap_date).
     For the as_of branch to be reached, the portfolio must hold a non-EUR
@@ -526,7 +515,7 @@ async def test_compute_daily_snapshot_forex_fee_with_as_of(db_session):
     db_session.add(AssetPrice(ticker=jpyeur, date=snap_date, price=0.006, currency="EUR", source="test"))
     await db_session.flush()
 
-    # compute_daily_snapshot calls get_holdings(db, pid, as_of=snap_date) → line 80
+    # compute_daily_snapshot calls get_holdings(db, pid, as_of=snap_date)
     snap = await compute_daily_snapshot(db_session, portfolio.id, snap_date)
     assert snap is not None
     # 99,800 JPY * 0.006 = 598.8 EUR (≈ after fee deduction)

@@ -34,7 +34,7 @@ async def _create(client, ticker: str, category: str = "Actif") -> dict:
 
 
 # ---------------------------------------------------------------------------
-# list_products with category filter (lines 47-51)
+# list_products with category filter
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -51,7 +51,7 @@ async def test_list_products_category_filter(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# update_product (lines 67-75)
+# update_product
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -79,7 +79,7 @@ async def test_update_product_not_found(client):
 
 
 # ---------------------------------------------------------------------------
-# delete_product (lines 80-85)
+# delete_product
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -139,7 +139,7 @@ async def test_delete_product_blocked_by_transaction(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# create_product — explicit coverage (lines 53-59)
+# create_product — explicit coverage
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -195,7 +195,7 @@ async def test_create_product_all_fields(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# list_products — no filter (lines 41-50)
+# list_products — no filter
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio

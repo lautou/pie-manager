@@ -241,7 +241,7 @@ async def test_delete_transaction_not_found(client):
 
 
 # ---------------------------------------------------------------------------
-# Filter by account_id (line 91), ticker (line 93), date_to (line 97)
+# Filter by account_id, ticker, date_to
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -354,7 +354,7 @@ async def test_list_transactions_filter_date_to(client):
 
 
 # ---------------------------------------------------------------------------
-# Create — error paths (lines 102-116)
+# Create — error paths
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -380,7 +380,7 @@ async def test_create_transaction_account_not_found(client):
 
 @pytest.mark.asyncio
 async def test_create_transaction_portfolio_mismatch(client):
-    """POST with account belonging to a different portfolio → 400 (lines 112-116)."""
+    """POST with account belonging to a different portfolio → 400."""
     uid_a = await _create_portfolio(client, "TX-MismatchA")
     uid_b = await _create_portfolio(client, "TX-MismatchB")
     # Account belongs to portfolio B
@@ -411,8 +411,7 @@ async def test_create_transaction_portfolio_mismatch(client):
 async def test_update_transaction_only_non_price_fields(client):
     """
     PUT updating only non-price/qty/rate fields (e.g. ticker, type) should NOT
-    recompute derived fields — covers the else branch of the `if any(...)` check
-    at lines 142-145.
+    recompute derived fields — covers the else branch of the `if any(...)` check.
     """
     uid = await _create_portfolio(client, "TX-UpdateNonPrice")
     aid = await _create_account(client, uid)
@@ -440,7 +439,7 @@ async def test_update_transaction_only_non_price_fields(client):
 
 @pytest.mark.asyncio
 async def test_list_transactions_skip_and_limit(client):
-    """skip and limit params control pagination (lines 97-101)."""
+    """skip and limit params control pagination."""
     uid = await _create_portfolio(client, "TX-Paginate")
     aid = await _create_account(client, uid)
     await _create_product(client, "ETF.PAGE")

@@ -229,8 +229,7 @@ async def test_current_year_pv_with_cto_account_and_transactions(client, db_sess
     assert body["year"] == current_year
     # TST.DE: buy 10@100, sell 5@120 → CUMP=100, realized PV = 5*(120-100) = 100
     assert body["net_realized_pv"] == pytest.approx(100.0, abs=1.0)
-    assert len(body["details"]) >= 1
-    sale = body["details"][0]
+    (sale,) = body["details"]
     assert sale["sell_price"] == pytest.approx(120.0)
     assert sale["sell_currency"] == "EUR"
     assert sale["sell_price_eur"] == pytest.approx(120.0)

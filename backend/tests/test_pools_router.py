@@ -15,7 +15,7 @@ _create_product = create_product
 
 
 # ---------------------------------------------------------------------------
-# List pools (lines 57-58)
+# List pools
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -27,7 +27,7 @@ async def test_list_pools_empty(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Create pool (lines 63-67)
+# Create pool
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -53,7 +53,7 @@ async def test_list_pools_returns_created(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Update pool (lines 76-84)
+# Update pool
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -73,7 +73,7 @@ async def test_update_pool_not_found(client):
 
 
 # ---------------------------------------------------------------------------
-# Delete pool (lines 89-94)
+# Delete pool
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -92,7 +92,7 @@ async def test_delete_pool_not_found(client):
 
 
 # ---------------------------------------------------------------------------
-# Pool products — list (lines 99-102)
+# Pool products — list
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -105,7 +105,7 @@ async def test_list_pool_products_empty(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Pool products — add (lines 111-128)
+# Pool products — add
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -138,7 +138,7 @@ async def test_add_duplicate_product_rejected(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Pool products — remove (lines 137-146)
+# Pool products — remove
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -200,12 +200,12 @@ async def test_ticker_can_belong_to_different_portfolios(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Additional coverage: list_pool_products returns items (line 100)
+# list_pool_products returns the added items
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_list_pool_products_returns_added_product(client, db_session):
-    """GET /{pool_id}/products returns the products after add (line 99-100)."""
+    """GET /{pool_id}/products returns the products after add."""
     uid = await _create_portfolio(client, f"PP-List-{id(db_session)}")
     ticker1 = f"AA.P.{id(db_session)}"
     ticker2 = f"BB.P.{id(db_session)}"
@@ -225,7 +225,7 @@ async def test_list_pool_products_returns_added_product(client, db_session):
 
 @pytest.mark.asyncio
 async def test_update_pool_strategy_and_active(client, db_session):
-    """Update strategy and is_active fields (covers more of lines 75-82)."""
+    """Update strategy and is_active fields."""
     uid = await _create_portfolio(client, f"PoolUpd2-{id(db_session)}")
     pool = await _create_pool(client, uid, "Energy", "Offensive")
 
@@ -240,7 +240,7 @@ async def test_update_pool_strategy_and_active(client, db_session):
 
 @pytest.mark.asyncio
 async def test_create_pool_inactive(client, db_session):
-    """Create a pool with is_active=False (line 62 variant)."""
+    """Create a pool with is_active=False."""
     uid = await _create_portfolio(client, f"PoolInactive-{id(db_session)}")
     r = await client.post("/api/pools/", json={
         "portfolio_id": uid,

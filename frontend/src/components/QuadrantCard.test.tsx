@@ -91,6 +91,7 @@ describe('QuadrantCard', () => {
     mockUseHoldings.mockReturnValue({ data: undefined });
     mockUseQuadrant.mockReturnValue(queryResult({ quadrant: 'goldilocks', growth_confidence: 0.5, inflation_confidence: 0.5, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" portfolioId="3" />);
-    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+    // One placeholder per asset-class row (actions, obligations, or, cash).
+    expect(screen.getAllByText('—')).toHaveLength(4);
   });
 });

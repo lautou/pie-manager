@@ -20,14 +20,9 @@ from app.core.errors import api_error
 from app.core.pgq import get_pgq_queries
 from app.services.transaction_service import trigger_snapshot_recompute
 from app.core.database import get_db
-from app.services.import_service import (
-    RowResult,
-    commit_import,
-    build_template_workbook,
-    load_reference_data,
-    parse_uploaded_workbook,
-    validate_import,
-)
+from app.services.import_rows import RowResult
+from app.services.import_service import commit_import, load_reference_data, validate_import
+from app.services.import_workbook import build_template_workbook, parse_uploaded_workbook
 
 router = APIRouter(tags=["transaction-import"])
 

@@ -2,7 +2,7 @@
 """
 Unit tests for services/price_service.py.
 
-Covers lines 13-22 (get_active_tickers), 33-40 (upsert_price), 43-52 (get_price_on_date).
+Covers get_active_tickers, upsert_price and get_price_on_date.
 Tested directly with db_session (no HTTP layer).
 """
 
@@ -21,7 +21,7 @@ from app.services.price_service import (
 
 
 # ---------------------------------------------------------------------------
-# get_active_tickers (lines 13-22)
+# get_active_tickers
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -82,7 +82,7 @@ async def test_get_active_tickers_includes_cash_category(db_session):
 
 
 # ---------------------------------------------------------------------------
-# upsert_price (lines 33-40)
+# upsert_price
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -141,7 +141,7 @@ async def test_upsert_price_with_custom_source(db_session):
 
 
 # ---------------------------------------------------------------------------
-# get_price_on_date (lines 43-52)
+# get_price_on_date
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -237,6 +237,15 @@ def test_r2_half_up_always_rounds_away_from_zero():
     assert r2(0.145) == 0.15   # banker: 0.14 (rounds to even 4)
     assert r2(20857.425) == 20857.43  # banker: 20857.42
 
+@pytest.mark.parametrize("val, expected", [
+    (3 * 20857.425, 62572.28),   # 62572.274999999994 as a float
+    (0.1 + 0.2 + 0.005, 0.31),   # 0.30500000000000005, already above the half cent
+    (-3 * 20857.425, -62572.28),  # half up means away from zero for a debit too
+    (1.00499999, 1.0),            # a real value below the half cent keeps rounding down
+])
+def test_r2_rounds_a_float_product_by_its_intended_half_cent(val, expected):
+    assert r2(val) == expected
+
 def test_r2_normal_cases_unchanged():
     assert r2(41503.624) == 41503.62
     assert r2(41503.626) == 41503.63
@@ -253,3 +262,19 @@ def test_r2_normal_cases_unchanged():
 ])
 def test_held_quantity(raw_qty, instrument_type, expected):
     assert held_quantity(raw_qty, instrument_type) == expected
+
+
+@pytest.mark.asyncio
+async def test_upsert_price_returns_stored_row(db_session):
+    """upsert_price returns the stored row, updated in place on a conflict."""
+    suffix = id(db_session)
+    ticker = f"RET.{suffix}"
+    await ensure_product(db_session, ticker)
+
+    first = await upsert_price(db_session, ticker, date(2025, 4, 1), 10.0, "EUR")
+    assert (first.ticker, first.price, first.source) == (ticker, 10.0, "yfinance")
+    # `first` is still in the session's identity map: the returned row must carry the new values.
+    second = await upsert_price(db_session, ticker, date(2025, 4, 1), 12.0, "EUR", source="manual")
+
+    assert second.id == first.id
+    assert (second.price, second.source) == (12.0, "manual")

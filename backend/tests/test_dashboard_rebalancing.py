@@ -4,20 +4,18 @@
 import pytest
 from datetime import date
 
-from app.models.portfolio import Portfolio
 from app.models.broker import Broker
 from app.models.product import Product
 from app.models.pool import Pool, PoolProduct
 from app.models.price import AssetPrice
 from app.models.transaction import Transaction
-from app.models.snapshot import DailySnapshot, MonthlySnapshot
 from app.models.portfolio_account import PortfolioAccount
 
 from tests.helpers import create_portfolio as async_create_portfolio, full_dashboard_setup as _full_setup
 
 
 # ---------------------------------------------------------------------------
-# POST /api/dashboard/rebalancing (lines 402-456)
+# POST /api/dashboard/rebalancing
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -76,14 +74,14 @@ async def test_rebalancing_injection_amounts_sum_correctly(client, db_session):
 
 
 # ---------------------------------------------------------------------------
-# Rebalancing: missing price → ticker skipped (line 488-489)
-# and Manuel asset → price IS total value (lines 493-495)
+# Rebalancing: missing price → ticker skipped
+# and Manuel asset → price IS total value
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
 async def test_rebalancing_ticker_with_no_price_is_skipped(client, db_session):
     """
-    A pool with two tickers: one has no price (line 488 guard triggers continue),
+    A pool with two tickers: one has no price,
     one has a price. Pool value = only the priced ticker's contribution.
     """
     uid = await async_create_portfolio(client, f"reb-noprice-{id(db_session)}")
@@ -111,7 +109,7 @@ async def test_rebalancing_ticker_with_no_price_is_skipped(client, db_session):
             quantity=-10.0, unit_price=50.0, unit_price_eur=50.0,
             total_amount=-500.0, total_amount_eur=-500.0,
         ))
-    # Only ticker_priced has a price → ticker_nopr is skipped (line 488-489)
+    # Only ticker_priced has a price → ticker_nopr is skipped
     db_session.add(AssetPrice(ticker=ticker_priced, date=date(2025, 3, 1),
                               price=55.0, currency="EUR", source="test"))
     await db_session.flush()

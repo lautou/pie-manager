@@ -269,7 +269,7 @@ async def test_run_refresh_per_leg_independence_equity_ok_bond_fails():
 
     assert result["status"] == "partial"
     assert result["succeeded"] == 1
-    assert any("premium_us_bond_yield" in f and "yield missing" in f for f in result["failed_tickers"])
+    assert result["failed_tickers"] == ["premium_us_bond_yield(IEF):yield missing"]
     written_series = {call.args[1] for call in mock_replace.call_args_list}
     assert written_series == {"premium_us_equity_yield"}
 

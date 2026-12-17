@@ -4,9 +4,11 @@ Non-regression tests for transaction CRUD endpoints: create, list (incl. filters
 pagination), update, delete, and create/update error paths.
 
 Split out of the former test_transactions.py (3,757 lines) into 5 per-concern files —
-this one (CRUD), test_transactions_cash_balance.py (the EUR cash wallet auto-update, incl.
-forex-position/Attribution exclusions), test_transactions_balance_branches.py (balance_eur/
-balance_currency branch-coverage cluster), test_transactions_fees.py (Courtage+TTF cascade),
+this one (CRUD), the EUR cash wallet auto-update (incl. forex-position/Attribution
+exclusions) and the balance_eur/balance_currency cluster (since split again by behaviour:
+test_transactions_cash_balance_wallet.py, test_transactions_balance_eur_auto_calc.py,
+test_transactions_balance_eur_propagation.py, test_transactions_balance_currency_create.py,
+test_transactions_balance_update.py), test_transactions_fees.py (Courtage+TTF cascade),
 and test_transactions_fractional.py (fractional/multi-execution orders) — mirroring the same
 per-concern split already applied to TransactionsPage.test.tsx/PerformancePage.test.tsx on the
 frontend. Every split file duplicates its own small header (imports, `_TODAY`-style date
@@ -239,7 +241,7 @@ async def test_delete_transaction_not_found(client):
 
 
 # ---------------------------------------------------------------------------
-# Filter by account_id (line 91), ticker (line 93), date_to (line 97)
+# Filter by account_id, ticker, date_to
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -352,7 +354,7 @@ async def test_list_transactions_filter_date_to(client):
 
 
 # ---------------------------------------------------------------------------
-# Create — error paths (lines 102-116)
+# Create — error paths
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -378,7 +380,7 @@ async def test_create_transaction_account_not_found(client):
 
 @pytest.mark.asyncio
 async def test_create_transaction_portfolio_mismatch(client):
-    """POST with account belonging to a different portfolio → 400 (lines 112-116)."""
+    """POST with account belonging to a different portfolio → 400."""
     uid_a = await _create_portfolio(client, "TX-MismatchA")
     uid_b = await _create_portfolio(client, "TX-MismatchB")
     # Account belongs to portfolio B
@@ -409,8 +411,7 @@ async def test_create_transaction_portfolio_mismatch(client):
 async def test_update_transaction_only_non_price_fields(client):
     """
     PUT updating only non-price/qty/rate fields (e.g. ticker, type) should NOT
-    recompute derived fields — covers the else branch of the `if any(...)` check
-    at lines 142-145.
+    recompute derived fields — covers the else branch of the `if any(...)` check.
     """
     uid = await _create_portfolio(client, "TX-UpdateNonPrice")
     aid = await _create_account(client, uid)
@@ -438,7 +439,7 @@ async def test_update_transaction_only_non_price_fields(client):
 
 @pytest.mark.asyncio
 async def test_list_transactions_skip_and_limit(client):
-    """skip and limit params control pagination (lines 97-101)."""
+    """skip and limit params control pagination."""
     uid = await _create_portfolio(client, "TX-Paginate")
     aid = await _create_account(client, uid)
     await _create_product(client, "ETF.PAGE")

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
 import type { SortByDirection } from '@patternfly/react-table';
+import { compareText } from '../utils/compare';
 
 export type SortDir = 'asc' | 'desc';
 
@@ -98,7 +99,7 @@ export function byValue<T, K extends keyof T & string>(
     const va = getValue(a, col);
     const vb = getValue(b, col);
     return typeof va === 'string' && typeof vb === 'string'
-      ? va.localeCompare(vb, 'fr')
+      ? compareText(va, vb)
       : (va as number) - (vb as number);
   };
 }

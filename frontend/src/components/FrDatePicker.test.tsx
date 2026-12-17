@@ -7,18 +7,17 @@
  * unavailable in jsdom, so we mock it completely.
  *
  * We test:
- * 1. The component renders without error (module exports a valid React component).
- * 2. The mocked DatePicker receives the correct props (value converted from ISO,
+ * 1. The mocked DatePicker receives the correct props (value converted from ISO,
  *    correct callbacks, placeholder, disabled state).
- * 3. The onChange callback is called with the right ISO string when PatternFly
+ * 2. The onChange callback is called with the right ISO string when PatternFly
  *    fires its callback with a valid Date.
- * 4. The onChange callback is called with '' when PatternFly fires with no string.
+ * 3. The onChange callback is called with '' when PatternFly fires with no string.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import FrDatePicker from './FrDatePicker';
-import { isoToDisplay } from './FrDatePicker.utils';
+import { dateFormat, dateParse } from './FrDatePicker.utils';
 import i18n from '../i18n';
 
 // ---------------------------------------------------------------------------
@@ -55,22 +54,11 @@ describe('FrDatePicker', () => {
     vi.clearAllMocks();
   });
 
-  it('is a function (valid React component)', async () => {
-    const mod = await import('./FrDatePicker');
-    expect(typeof mod.default).toBe('function');
-  });
-
-  it('renders without throwing', () => {
-    expect(() =>
-      render(<FrDatePicker value="2025-06-15" onChange={() => {}} />)
-    ).not.toThrow();
-  });
-
-  it('passes the ISO value converted to display format as the "value" prop', () => {
+  it('passes the ISO value in dd/mm/yyyy display format, with the French date helpers', () => {
     render(<FrDatePicker value="2025-01-15" onChange={() => {}} />);
-    expect(capturedProps).not.toBeNull();
-    // isoToDisplay('2025-01-15') === '15/01/2025'
-    expect(capturedProps!.value).toBe(isoToDisplay('2025-01-15'));
+    expect(capturedProps!.value).toBe('15/01/2025');
+    expect(capturedProps!.dateFormat).toBe(dateFormat);
+    expect(capturedProps!.dateParse).toBe(dateParse);
   });
 
   it('passes an empty string as value when the ISO value is empty', () => {
@@ -96,14 +84,12 @@ describe('FrDatePicker', () => {
       await i18n.changeLanguage('fr');
     });
 
-  it('passes isDisabled=true when disabled', () => {
-    render(<FrDatePicker value="" onChange={() => {}} isDisabled />);
-    expect(capturedProps!.isDisabled).toBe(true);
-  });
-
-  it('passes isDisabled=false by default', () => {
-    render(<FrDatePicker value="" onChange={() => {}} />);
-    expect(capturedProps!.isDisabled).toBe(false);
+  it.each([
+    ['true when disabled', true, true],
+    ['false by default', undefined, false],
+  ])('passes isDisabled=%s', (_label, isDisabled, expected) => {
+    render(<FrDatePicker value="" onChange={() => {}} isDisabled={isDisabled} />);
+    expect(capturedProps!.isDisabled).toBe(expected);
   });
 
   it('calls onChange with the correct ISO string when PatternFly fires with a valid Date', () => {
@@ -138,12 +124,9 @@ describe('FrDatePicker', () => {
     expect(handleChange).not.toHaveBeenCalled();
   });
 
-  it('provides appendTo that returns an HTMLElement', () => {
+  it('portals the calendar popover into document.body', () => {
     render(<FrDatePicker value="" onChange={() => {}} />);
-    const appendTo = capturedProps!.appendTo;
-    expect(typeof appendTo).toBe('function');
-    const el = appendTo?.();
-    expect(el).toBeInstanceOf(HTMLElement);
+    expect(capturedProps!.appendTo!()).toBe(document.body);
   });
 
   it('onFocus handler on wrapper div is a no-op when no input child exists (DatePicker renders null)', () => {
@@ -174,7 +157,7 @@ describe('FrDatePicker', () => {
     fireEvent.focus(fakeInput);
 
     // select() should have been called on the input that was actually focused
-    expect(selectSpy).toHaveBeenCalled();
+    expect(selectSpy).toHaveBeenCalledTimes(1);
 
     // Cleanup
     wrapperDiv.removeChild(fakeInput);

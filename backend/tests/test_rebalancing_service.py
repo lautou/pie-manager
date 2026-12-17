@@ -307,6 +307,8 @@ def test_fee_zero_when_no_commission():
         ("B", "Defensive", 0.50, 20_000),
     ])
     results = compute_rebalancing(pools, 0.0, 1_000.0, commission_pct=0.0, commission_min=0.0)
+    assert len(results) == 2
+    assert sum(r.injection_amount for r in results) == pytest.approx(1_000.0)
     for r in results:
         assert r.injection_fee == 0.0
         assert r.rebalance_fee == 0.0
@@ -376,6 +378,7 @@ def test_fee_zero_amount_gives_zero_fee():
     ])
     # All pools at exact target → all amounts = 0 → fees = 0
     results = compute_rebalancing(pools, 0.0, 0.0, commission_pct=0.5, commission_min=1.0)
+    assert len(results) == 4
     for r in results:
         assert r.injection_fee == 0.0
         assert r.rebalance_fee == 0.0
@@ -400,6 +403,7 @@ def test_fee_four_pool_with_injection():
         pools, 0.0, 20_000.0, commission_pct=0.5, commission_min=1.0
     )
     by_name = {r.name: r for r in results}
+    assert set(by_name) == {"Asie", "Energie", "Or", "Yen"}
 
     for r in results:
         # Fees are always non-negative
@@ -670,7 +674,8 @@ def test_injection_total_needed_finite_when_untargeted_pool_holds_negligible_val
         ("B", "Defensive", 0.5, 50_000.0),
         ("Dust", "Offensive", 0.0, 0.005),
     ])
-    assert compute_injection_total_needed(pools) is not None
+    # B (50k) must end at 50%: (90k + x) / 2 = 50k → x = 10k
+    assert compute_injection_total_needed(pools) == pytest.approx(10_000.0, abs=0.1)
 
 
 # ---------------------------------------------------------------------------
@@ -694,3 +699,28 @@ def test_find_untargeted_pools_with_value_empty_when_all_pools_targeted():
         ("B", "Defensive", 0.5, 10_000.0),
     ])
     assert find_untargeted_pools_with_value(pools) == []
+
+
+# ---------------------------------------------------------------------------
+# Pure per-mode steps of compute_rebalancing
+# ---------------------------------------------------------------------------
+
+def test_rebalance_amounts_zero_within_tolerance():
+    from app.services.rebalancing_service import _rebalance_amounts
+    pools = _make_pools([("A", "Offensive", 0.5, 600.0), ("B", "Defensive", 0.5, 400.0), ("C", "Defensive", 0.0, 0.0)])
+    assert _rebalance_amounts(pools, 1000.0, 5.0) == {0: -100.0, 1: 100.0, 2: 0.0}
+    assert _rebalance_amounts(pools, 1000.0, 150.0) == {0: 0.0, 1: 0.0, 2: 0.0}
+
+
+def test_injection_amount_proportional_or_zero():
+    from app.services.rebalancing_service import _injection_amount
+    assert _injection_amount(25.0, 100.0, 40.0) == pytest.approx(10.0)
+    assert _injection_amount(0.0, 0.0, 40.0) == 0.0
+
+
+def test_hybrid_amount_tolerance_and_raw_fallback():
+    from app.services.rebalancing_service import _hybrid_amount
+    (pool,) = _make_pools([("A", "Offensive", 0.5, 495.0)])
+    assert _hybrid_amount(pool, 1000.0, 1.0, False) == pytest.approx(5.0)
+    assert _hybrid_amount(pool, 1000.0, 10.0, False) == 0.0
+    assert _hybrid_amount(pool, 1000.0, 10.0, True) == pytest.approx(5.0)

@@ -6,6 +6,7 @@ import { formatEUR, formatNumber } from '../../utils/format';
 import type { Broker } from '../../types';
 import type { FiscalLossCandidate } from '../../api/queries';
 import QuoteCell from './QuoteCell';
+import './tax.css';
 
 /** Currently-held CTO positions at an unrealized loss: year-end tax-loss harvesting candidates. */
 export default function LossHarvestingSection({
@@ -17,12 +18,12 @@ export default function LossHarvestingSection({
 }) {
   const { t } = useTranslation();
   return (
-    <div style={{ marginTop: '1rem' }}>
-      <Title headingLevel="h3" size="md" style={{ marginBottom: '0.4rem' }}>
+    <div className="tax-mt-1">
+      <Title headingLevel="h3" size="md" className="tax-section-title">
         {t('taxation.lossHarvestingTitle')}
       </Title>
       {candidates.length === 0 ? (
-        <p style={{ fontSize: '0.85rem', color: '#6A6E73', margin: 0 }}>
+        <p className="tax-empty">
           {t('taxation.lossHarvestingEmpty')}
         </p>
       ) : (
@@ -50,7 +51,7 @@ export default function LossHarvestingSection({
                 <Td><QuoteCell candidate={c} /></Td>
                 <Td>{formatEUR(c.current_value_eur)}</Td>
                 {/* Always a loss — the API only ever returns candidates with unrealized_pv < 0 */}
-                <Td><span style={{ color: '#c00', fontWeight: 500 }}>{formatEUR(c.unrealized_pv)}</span></Td>
+                <Td><span className="tax-loss-cell">{formatEUR(c.unrealized_pv)}</span></Td>
               </Tr>
             ))}
           </Tbody>

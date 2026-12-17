@@ -8,10 +8,9 @@ vi.mock('../../utils/format', async (importOriginal) => ({
   formatPct1: (val: number) => `${val.toFixed(1)} %`,
 }));
 
+import { DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
+import { ui } from '../../theme/uiColors';
 import {
-  DEFAULT_POOL_COLOR,
-  STATUS_DANGER_COLOR,
-  STATUS_SUCCESS_COLOR,
   buildDonutData,
   buildTreemapData,
   daysSince,
@@ -124,13 +123,13 @@ describe('color and sign helpers', () => {
   it('gapColor is neutral within 2 points, green above, red below', () => {
     expect(gapColor(2)).toBe('inherit');
     expect(gapColor(-2)).toBe('inherit');
-    expect(gapColor(2.1)).toBe(STATUS_SUCCESS_COLOR);
-    expect(gapColor(-2.1)).toBe(STATUS_DANGER_COLOR);
+    expect(gapColor(2.1)).toBe(ui.text.success);
+    expect(gapColor(-2.1)).toBe(ui.text.danger);
   });
 
   it('signColor follows the sign, undefined for zero', () => {
-    expect(signColor(1)).toBe(STATUS_SUCCESS_COLOR);
-    expect(signColor(-1)).toBe(STATUS_DANGER_COLOR);
+    expect(signColor(1)).toBe(ui.text.success);
+    expect(signColor(-1)).toBe(ui.text.danger);
     expect(signColor(0)).toBeUndefined();
   });
 
@@ -146,6 +145,6 @@ describe('color and sign helpers', () => {
   });
 
   it('exposes the default pool color', () => {
-    expect(DEFAULT_POOL_COLOR).toBe('#6A6E73');
+    expect(DEFAULT_SERIES_COLOR).toBe('#6A6E73');
   });
 });

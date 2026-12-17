@@ -6,7 +6,7 @@
  * this same full mock header since GlobalConfigPage always renders every manager at once.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within, waitFor as rtlWaitFor } from '@testing-library/react';
+import { act, render, screen, within, waitFor as rtlWaitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -78,6 +78,38 @@ function setupDefaultMocks() {
   mockUseBondPerfConfigs.mockReturnValue({ data: MOCK_BOND_COUNTRIES, refetch: vi.fn() });
 }
 
+type User = ReturnType<typeof userEvent.setup>;
+
+const setup = () => {
+  const user = userEvent.setup({ delay: null });
+  render(<GlobalConfigPage />);
+  return user;
+};
+const openAddProduct = async (user: User) => {
+  await user.click(screen.getByRole('button', { name: /Nouveau produit/ }));
+  return screen.getByTestId('modal');
+};
+const openEditProduct = async (user: User, ticker = 'AAPL') => {
+  await user.click(screen.getByRole('button', { name: `Modifier ${ticker}` }));
+  return screen.getByTestId('modal');
+};
+const fillProduct = async (user: User, modal: HTMLElement, ticker: string, name: string) => {
+  await user.type(within(modal).getByRole('textbox', { name: 'Ticker' }), ticker);
+  await user.type(within(modal).getByRole('textbox', { name: 'Nom produit' }), name);
+};
+const saveProduct = (user: User, modal: HTMLElement) =>
+  user.click(within(modal).getByRole('button', { name: 'Enregistrer' }));
+const confirmDelete = async (user: User, ticker = 'AAPL') => {
+  await user.click(screen.getByRole('button', { name: `Supprimer ${ticker}` }));
+  const modal = screen.getByTestId('modal');
+  await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
+};
+const productTable = () => screen.getByRole('button', { name: 'Modifier AAPL' }).closest('table')!;
+const productRow = (ticker: string) => screen.getByRole('button', { name: `Modifier ${ticker}` }).closest('tr')!;
+const productTickers = () =>
+  Array.from(productTable().querySelectorAll('tbody tr td:first-child')).map(td => td.textContent);
+const ttfSaveButton = () => document.querySelector('button.gc-ttf-save') as HTMLButtonElement;
+
 describe('GlobalConfigPage — ProductManager', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -85,262 +117,34 @@ describe('GlobalConfigPage — ProductManager', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
-  it('renders the Produits section heading', () => {
-    render(<GlobalConfigPage />);
+  it('renders the products section with its product count and the Nouveau produit button', () => {
+    setup();
     expect(screen.getByText(/Produits et frais financiers/i)).toBeInTheDocument();
+    expect(screen.getByText('2 produit(s)')).toHaveClass('gc-count');
+    expect(screen.getByRole('button', { name: /Nouveau produit/ })).toBeInTheDocument();
   });
 
-  it('clicking a composable ticker (instrument_type=Action) opens the composition modal, and closing it clears the state', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-
-    await user.click(screen.getByText('AAPL'));
-    const modals = screen.getAllByTestId('modal');
-    expect(modals.length).toBeGreaterThan(0);
-
-    await user.click(screen.getByText('Close modal'));
+  it('lists each product with its name, category badge, type and currency', () => {
+    setup();
+    const aapl = productRow('AAPL');
+    expect(within(aapl).getByText('Apple Inc')).toBeInTheDocument();
+    expect(within(aapl).getByText('Actif')).toHaveClass('gc-badge');
+    expect(within(aapl).getByText('Action')).toBeInTheDocument();
+    expect(within(aapl).getByText('USD')).toBeInTheDocument();
+    const or = productRow('OR');
+    expect(within(or).getByText('Or Physique')).toBeInTheDocument();
+    expect(within(or).getByText('EUR')).toBeInTheDocument();
   });
 
-  it('clicking the TTF rate save button triggers the update mutation', async () => {
-    const mockMutateAsync = vi.fn().mockResolvedValue({});
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
-
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-
-    // The TTF save button has a specific background color (#0066CC) and text "Enregistrer"
-    // Find it by looking for a native button with background style
-    const buttons = Array.from(document.querySelectorAll('button'));
-    const ttfSaveBtn = buttons.find(b =>
-      b.textContent === 'Enregistrer' && (b as HTMLButtonElement).style.background === 'rgb(0, 102, 204)'
-    );
-    if (ttfSaveBtn) {
-      await user.click(ttfSaveBtn);
-      expect(mockMutateAsync).toHaveBeenCalled();
-      // After save, ttfSaved=true renders '✓ Enregistrer' (line 601 ttfSaved branch)
-      // We can't easily wait for setTimeout(2000) to reset, just verify it was called
-    }
-    expect(screen.getByText(/Produits et frais financiers/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('TTF rate save button shows a pending label while the save mutation is in flight', () => {
-    // When isPending=true, button shows 'Enregistrer…'
-    mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn(), isPending: true });
-    render(<GlobalConfigPage />);
-    // The button should show 'Enregistrer…'
-    expect(document.body.textContent).toContain('Enregistrer');
-    expect(screen.getByText(/Produits et frais financiers/i)).toBeInTheDocument();
+  it('shows "Aucun produit" when product list is empty', () => {
+    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
+    setup();
+    expect(screen.getByText('Aucun produit')).toBeInTheDocument();
   });
-
-  it('shows product count', () => {
-    render(<GlobalConfigPage />);
-    expect(screen.getByText(/2 produit\(s\)/i)).toBeInTheDocument();
-  });
-
-  it('lists products in the table', () => {
-    render(<GlobalConfigPage />);
-    expect(screen.getAllByText('AAPL').length).toBeGreaterThan(0);
-    expect(screen.getByText('Apple Inc')).toBeInTheDocument();
-    expect(screen.getAllByText('Or Physique').length).toBeGreaterThan(0);
-  });
-
-  it('shows Nouveau produit button', () => {
-    render(<GlobalConfigPage />);
-    const btns = screen.getAllByRole('button');
-    expect(btns.find(b => b.textContent?.includes('Nouveau produit'))).toBeInTheDocument();
-  });
-
-  it('clicking Nouveau produit opens a modal', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      expect(screen.getByTestId('modal')).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('add modal shows Enregistrer and Annuler buttons', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      expect(within(modal).getByText('Enregistrer')).toBeInTheDocument();
-      expect(screen.getAllByText('Annuler').length).toBeGreaterThan(0);
-    }
-  }, 10000);
-
-  it('cancelling modal closes it', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const cancelBtns = screen.getAllByText('Annuler');
-      await user.click(cancelBtns[cancelBtns.length - 1]);
-      expect(screen.queryByTestId('modal')).toBeNull();
-    }
-  }, 10000);
-
-  it('saving without ticker shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal'); await user.click(within(modal).getByText('Enregistrer'));
-      expect(screen.getByText(/Le ticker est requis/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('saving without name shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      await user.type(within(modal).getByRole('textbox', { name: /ticker/i }), 'TEST');
-      await user.click(within(modal).getByText('Enregistrer'));
-      expect(screen.getByText(/Le nom est requis/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('saving without currency shows validation error', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      await user.type(within(modal).getByRole('textbox', { name: /ticker/i }), 'TEST');
-      await user.type(within(modal).getByRole('textbox', { name: /nom/i }), 'Test Product');
-      await user.clear(within(modal).getByRole('textbox', { name: /devise/i }));
-      await user.click(within(modal).getByText('Enregistrer'));
-      expect(screen.getByText(/La devise est requise/i)).toBeInTheDocument();
-    }
-  }, 10000);
-
-  it('can create a product with valid data', async () => {
-    const { createProduct } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      await user.type(within(modal).getByRole('textbox', { name: /ticker/i }), 'TSLA');
-      await user.type(within(modal).getByRole('textbox', { name: /nom/i }), 'Tesla');
-      await user.click(within(modal).getByText('Enregistrer'));
-      expect(createProduct).toHaveBeenCalled();
-    }
-  }, 10000);
-
-  it('ticker input converts to uppercase', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      const tickerInput = within(modal).getByRole('textbox', { name: /ticker/i });
-      await user.type(tickerInput, 'tsla');
-      expect((tickerInput as HTMLInputElement).value).toBe('TSLA');
-    }
-  }, 10000);
-
-  it('currency input converts to uppercase', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const currencyInput = screen.getByRole('textbox', { name: /devise/i });
-      await user.clear(currencyInput);
-      await user.type(currencyInput, 'usd');
-      expect((currencyInput as HTMLInputElement).value).toBe('USD');
-    }
-  }, 10000);
-
-  it('can change category in add form', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const catSelect = screen.getByRole('combobox', { name: /catégorie/i });
-      await user.selectOptions(catSelect, 'Frais');
-      expect((catSelect as HTMLSelectElement).value).toBe('Frais');
-    }
-  }, 10000);
-
-  it('can select an instrument type when category is Actif', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const typeSelect = screen.getByRole('combobox', { name: /type d'instrument/i });
-      await user.selectOptions(typeSelect, 'ETF');
-      expect((typeSelect as HTMLSelectElement).value).toBe('ETF');
-    }
-  }, 10000);
-
-  it('can select a fee type when category is Frais', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const catSelect = screen.getByRole('combobox', { name: /catégorie/i });
-      await user.selectOptions(catSelect, 'Frais');
-      const feeSelect = screen.getByRole('combobox', { name: /type de frais/i });
-      await user.selectOptions(feeSelect, 'Courtage');
-      expect((feeSelect as HTMLSelectElement).value).toBe('Courtage');
-    }
-  }, 10000);
-
-  it('creating a Frais product with a fee type sends fee_type and null instrument_type', async () => {
-    const { createProduct } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      await user.type(within(modal).getByRole('textbox', { name: /ticker/i }), 'FRAIS.TEST');
-      await user.type(within(modal).getByRole('textbox', { name: /nom/i }), 'Frais Test');
-      await user.selectOptions(screen.getByRole('combobox', { name: /catégorie/i }), 'Frais');
-      await user.selectOptions(screen.getByRole('combobox', { name: /type de frais/i }), 'Courtage');
-      await user.click(within(modal).getByText('Enregistrer'));
-      expect(createProduct).toHaveBeenCalledWith(expect.objectContaining({
-        instrument_type: null, fee_type: 'Courtage',
-      }));
-    }
-  }, 10000);
-
-  it('creating a Frais product without a fee type sends fee_type null', async () => {
-    const { createProduct } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      await user.type(within(modal).getByRole('textbox', { name: /ticker/i }), 'FRAIS.TEST2');
-      await user.type(within(modal).getByRole('textbox', { name: /nom/i }), 'Frais Test 2');
-      await user.selectOptions(screen.getByRole('combobox', { name: /catégorie/i }), 'Frais');
-      await user.click(within(modal).getByText('Enregistrer'));
-      expect(createProduct).toHaveBeenCalledWith(expect.objectContaining({
-        instrument_type: null, fee_type: null,
-      }));
-    }
-  }, 10000);
 
   it('Type column shows fee_type for a Frais product and — when neither is set', () => {
     mockUseProducts.mockReturnValue({
@@ -350,207 +154,273 @@ describe('GlobalConfigPage — ProductManager', () => {
       ],
       refetch: vi.fn(),
     });
-    render(<GlobalConfigPage />);
-    expect(screen.getByText('Courtage')).toBeInTheDocument();
-    expect(screen.getByText('—')).toBeInTheDocument();
+    setup();
+    expect(within(productRow('FRAIS.X')).getByText('Courtage')).toBeInTheDocument();
+    expect(within(productRow('MYST')).getByText('—')).toBeInTheDocument();
   });
 
-  it('editing a product without instrument_type/fee_type pre-fills empty selects', async () => {
-    mockUseProducts.mockReturnValue({
-      data: [makeProduct({ ticker: 'MYST', name: 'Mystery', category: 'Actif', currency: 'EUR', is_ttf_eligible: false })],
-      refetch: vi.fn(),
+  it('clicking a composable ticker (instrument_type=Action) opens its composition modal, and closing it clears the state', async () => {
+    const user = setup();
+    await user.click(within(productRow('AAPL')).getByText('AAPL'));
+    expect(screen.getByTestId('modal-title')).toHaveTextContent('Composition — AAPL');
+    await user.click(screen.getByText('Close modal'));
+    expect(screen.queryByTestId('modal')).toBeNull();
+  });
+
+  describe('sorting', () => {
+    const SORT_PRODUCTS = [
+      makeProduct({ ticker: 'AAPL', name: 'Zeta', category: 'Actif', currency: 'USD' }),
+      makeProduct({ ticker: 'OR', name: 'Alpha', category: 'Frais', currency: 'EUR' }),
+      makeProduct({ ticker: 'MSFT', name: 'Mid', category: 'Actif', currency: 'GBP' }),
+    ];
+
+    it.each([
+      ['Ticker', 1, ['OR', 'MSFT', 'AAPL']],
+      ['Nom', 1, ['OR', 'MSFT', 'AAPL']],
+      ['Nom', 2, ['AAPL', 'MSFT', 'OR']],
+      ['Catégorie', 1, ['AAPL', 'MSFT', 'OR']],
+      ['Catégorie', 2, ['OR', 'AAPL', 'MSFT']],
+      ['Devise', 1, ['OR', 'MSFT', 'AAPL']],
+    ])('clicking the "%s" header %i time(s) orders the products as %j', async (header, clicks, expected) => {
+      mockUseProducts.mockReturnValue({ data: SORT_PRODUCTS, refetch: vi.fn() });
+      const user = setup();
+      expect(productTickers()).toEqual(['AAPL', 'MSFT', 'OR']);
+      const th = within(productTable()).getAllByRole('columnheader').find(h => h.textContent?.startsWith(header))!;
+      for (let i = 0; i < clicks; i++) await user.click(th);
+      expect(productTickers()).toEqual(expected);
+    }, 10000);
+  });
+
+  describe('TTF rate card', () => {
+    it('saving sends the typed percentage as a fraction and confirms the save for 2 seconds', async () => {
+      // Fake timers so the 2 s reset runs inside the test, not whenever the run happens to last that long.
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const mockMutateAsync = vi.fn().mockResolvedValue({});
+      mockUseSetSystemSetting.mockReturnValue({ mutateAsync: mockMutateAsync, isPending: false });
+      const user = setup();
+      const input = document.querySelector('input.gc-ttf-input') as HTMLInputElement;
+      expect(input).toHaveValue(0.4);
+      await user.clear(input);
+      await user.type(input, '0.5');
+      await user.click(ttfSaveButton());
+      expect(mockMutateAsync).toHaveBeenCalledWith({ key: 'ttf_rate', value: '0.005' });
+      expect(await screen.findByText('✓ Enregistrer')).toBe(ttfSaveButton());
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(ttfSaveButton()).toHaveTextContent(/^Enregistrer$/);
+    }, 10000);
+
+    it('the save button shows a pending label and is disabled while the save is in flight', () => {
+      mockUseSetSystemSetting.mockReturnValue({ mutateAsync: vi.fn(), isPending: true });
+      setup();
+      expect(ttfSaveButton()).toHaveTextContent('Enregistrer…');
+      expect(ttfSaveButton()).toBeDisabled();
     });
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Modifier MYST/i }));
-    const typeSelect = screen.getByRole('combobox', { name: /type d'instrument/i });
-    expect((typeSelect as HTMLSelectElement).value).toBe('');
-  }, 10000);
-
-  it('shows edit modal when clicking edit button for a product', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const editBtn = screen.getByRole('button', { name: /Modifier AAPL/i });
-    await user.click(editBtn);
-    expect(screen.getByText(/Modifier — AAPL/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('edit modal shows ticker as read-only', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Modifier AAPL/i }));
-    const modal = screen.getByTestId('modal');
-    const tickerInput = within(modal).getByRole('textbox', { name: /ticker/i });
-    expect((tickerInput as HTMLInputElement).disabled).toBe(true);
-  }, 10000);
-
-  it('can save edited product', async () => {
-    const { updateProduct } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Modifier AAPL/i }));
-    const modal = screen.getByTestId('modal');
-    const nameInput = within(modal).getByRole('textbox', { name: /nom/i });
-    await user.clear(nameInput);
-    await user.type(nameInput, 'Apple Updated');
-    await user.click(within(modal).getByText('Enregistrer'));
-    expect(updateProduct).toHaveBeenCalled();
-  }, 10000);
-
-  it('save product API error shows error message', async () => {
-    const { createProduct } = await import('../api/queries');
-    vi.mocked(createProduct).mockRejectedValueOnce({ response: { data: { detail: 'Ticker already exists' } } });
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      await user.type(within(modal).getByRole('textbox', { name: /ticker/i }), 'AAPL');
-      await user.type(within(modal).getByRole('textbox', { name: /nom/i }), 'Apple');
-      await user.click(within(modal).getByText('Enregistrer'));
-      await rtlWaitFor(() => expect(screen.getByText(/Ticker already exists/i)).toBeInTheDocument());
-    }
-  }, 10000);
-
-  it('save product API error without detail uses fallback', async () => {
-    const { createProduct } = await import('../api/queries');
-    vi.mocked(createProduct).mockRejectedValueOnce(new Error('Network error'));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    const newBtn = screen.getAllByRole('button').find(b => b.textContent?.includes('Nouveau produit'));
-    if (newBtn) {
-      await user.click(newBtn);
-      const modal = screen.getByTestId('modal');
-      await user.type(within(modal).getByRole('textbox', { name: /ticker/i }), 'TST');
-      await user.type(within(modal).getByRole('textbox', { name: /nom/i }), 'Test');
-      await user.click(within(modal).getByText('Enregistrer'));
-      await rtlWaitFor(() => expect(screen.getByText(/Erreur lors de l'enregistrement/i)).toBeInTheDocument());
-    }
-  }, 10000);
-
-  it('can delete a product with confirm', async () => {
-    const { deleteProduct } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Supprimer AAPL/i }));
-    await user.click(screen.getByText('Supprimer'));
-    expect(deleteProduct).toHaveBeenCalledWith('AAPL');
-  }, 10000);
-
-  it('delete cancelled by user does not call deleteProduct', async () => {
-    const { deleteProduct } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Supprimer AAPL/i }));
-    await user.click(screen.getByText('Annuler'));
-    expect(deleteProduct).not.toHaveBeenCalled();
-  }, 10000);
-
-  it('delete blocked by transactions shows danger alert', async () => {
-    const { deleteProduct } = await import('../api/queries');
-    vi.mocked(deleteProduct).mockRejectedValueOnce({ response: { data: { detail: 'Ce produit est utilisé dans 3 transaction(s).' } } });
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Supprimer AAPL/i }));
-    await user.click(screen.getByText('Supprimer'));
-    await rtlWaitFor(() => expect(screen.getByText(/Ce produit est utilisé dans 3 transaction/i)).toBeInTheDocument());
-  }, 10000);
-
-  it('delete error without detail shows fallback message', async () => {
-    const { deleteProduct } = await import('../api/queries');
-    vi.mocked(deleteProduct).mockRejectedValueOnce(new Error('Unknown error'));
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Supprimer AAPL/i }));
-    await user.click(screen.getByText('Supprimer'));
-    await rtlWaitFor(() => expect(screen.getByText(/Erreur lors de la suppression/i)).toBeInTheDocument());
-  }, 10000);
-
-  it('delete error without any response shows fallback message', async () => {
-    const { deleteProduct } = await import('../api/queries');
-    vi.mocked(deleteProduct).mockRejectedValueOnce({});
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    await user.click(screen.getByRole('button', { name: /Supprimer AAPL/i }));
-    await user.click(screen.getByText('Supprimer'));
-    await rtlWaitFor(() => expect(screen.getByText(/Erreur lors de la suppression/i)).toBeInTheDocument());
-  }, 10000);
-
-  it('shows "Aucun produit" when product list is empty', () => {
-    mockUseProducts.mockReturnValue({ data: [], refetch: vi.fn() });
-    render(<GlobalConfigPage />);
-    expect(screen.getByText('Aucun produit')).toBeInTheDocument();
   });
 
-  it('shows category badge in product table row', () => {
-    render(<GlobalConfigPage />);
-    const badges = screen.getAllByText('Actif');
-    expect(badges.length).toBeGreaterThan(0);
+  describe('add / edit modal', () => {
+    it('Nouveau produit opens an add modal with blank fields, EUR currency and its save and cancel buttons', async () => {
+      const user = setup();
+      const modal = await openAddProduct(user);
+      expect(within(modal).getByTestId('modal-title')).toHaveTextContent('Nouveau produit');
+      expect(within(modal).getByRole('textbox', { name: 'Ticker' })).toHaveValue('');
+      expect(within(modal).getByRole('textbox', { name: 'Devise' })).toHaveValue('EUR');
+      expect(within(modal).getByRole('button', { name: 'Enregistrer' })).toBeInTheDocument();
+      expect(within(modal).getByRole('button', { name: 'Annuler' })).toBeInTheDocument();
+    }, 10000);
+
+    it('cancelling the modal closes it without saving', async () => {
+      const { createProduct } = await import('../api/queries');
+      const user = setup();
+      const modal = await openAddProduct(user);
+      await user.click(within(modal).getByRole('button', { name: 'Annuler' }));
+      expect(screen.queryByTestId('modal')).toBeNull();
+      expect(createProduct).not.toHaveBeenCalled();
+    }, 10000);
+
+    it.each([
+      ['no ticker', '', '', null, 'Le ticker est requis'],
+      ['no name', 'TEST', '', null, 'Le nom est requis'],
+      ['no currency', 'TEST', 'Test Product', '', 'La devise est requise'],
+    ])('saving with %s shows a validation error and saves nothing', async (_case, ticker, name, currency, expected) => {
+      const { createProduct } = await import('../api/queries');
+      const user = setup();
+      const modal = await openAddProduct(user);
+      if (ticker) await user.type(within(modal).getByRole('textbox', { name: 'Ticker' }), ticker);
+      if (name) await user.type(within(modal).getByRole('textbox', { name: 'Nom produit' }), name);
+      if (currency === '') await user.clear(within(modal).getByRole('textbox', { name: 'Devise' }));
+      await saveProduct(user, modal);
+      expect(within(modal).getByText(expected)).toHaveClass('gc-form-error');
+      expect(createProduct).not.toHaveBeenCalled();
+    }, 10000);
+
+    it('creating a product sends the trimmed fields, refetches the list and closes the modal', async () => {
+      const { createProduct } = await import('../api/queries');
+      const refetch = vi.fn();
+      mockUseProducts.mockReturnValue({ data: MOCK_PRODUCTS, refetch });
+      const user = setup();
+      const modal = await openAddProduct(user);
+      await fillProduct(user, modal, 'TSLA', ' Tesla ');
+      await saveProduct(user, modal);
+      expect(createProduct).toHaveBeenCalledWith({
+        ticker: 'TSLA', name: 'Tesla', category: 'Actif', instrument_type: null, fee_type: null, currency: 'EUR',
+      });
+      await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
+      expect(refetch).toHaveBeenCalled();
+    }, 10000);
+
+    it.each([
+      ['ticker', 'Ticker', 'tsla', 'TSLA'],
+      ['currency', 'Devise', 'usd', 'USD'],
+    ])('the %s input converts what is typed to uppercase', async (_case, label, typed, expected) => {
+      const user = setup();
+      const modal = await openAddProduct(user);
+      const input = within(modal).getByRole('textbox', { name: label });
+      await user.clear(input);
+      await user.type(input, typed);
+      expect(input).toHaveValue(expected);
+    }, 10000);
+
+    it('an instrument type chosen for an Actif product is sent with a null fee_type', async () => {
+      const { createProduct } = await import('../api/queries');
+      const user = setup();
+      const modal = await openAddProduct(user);
+      await fillProduct(user, modal, 'CW8', 'World');
+      await user.selectOptions(within(modal).getByRole('combobox', { name: "Type d'instrument" }), 'ETF');
+      await saveProduct(user, modal);
+      expect(createProduct).toHaveBeenCalledWith(expect.objectContaining({ category: 'Actif', instrument_type: 'ETF', fee_type: null }));
+    }, 10000);
+
+    it('switching the category to Frais swaps the instrument type select for the fee type select', async () => {
+      const user = setup();
+      const modal = await openAddProduct(user);
+      expect(within(modal).queryByRole('combobox', { name: 'Type de frais' })).toBeNull();
+      await user.selectOptions(within(modal).getByRole('combobox', { name: 'Catégorie' }), 'Frais');
+      expect(within(modal).getByRole('combobox', { name: 'Catégorie' })).toHaveValue('Frais');
+      expect(within(modal).getByRole('combobox', { name: 'Type de frais' })).toBeInTheDocument();
+      expect(within(modal).queryByRole('combobox', { name: "Type d'instrument" })).toBeNull();
+    }, 10000);
+
+    it.each([
+      ['with a fee type sends it', 'Courtage', 'Courtage'],
+      ['without a fee type sends fee_type null', null, null],
+    ])('creating a Frais product %s, with a null instrument_type', async (_case, feeType, expected) => {
+      const { createProduct } = await import('../api/queries');
+      const user = setup();
+      const modal = await openAddProduct(user);
+      await fillProduct(user, modal, 'FRAIS.TEST', 'Frais Test');
+      await user.selectOptions(within(modal).getByRole('combobox', { name: 'Catégorie' }), 'Frais');
+      if (feeType) await user.selectOptions(within(modal).getByRole('combobox', { name: 'Type de frais' }), feeType);
+      await saveProduct(user, modal);
+      expect(createProduct).toHaveBeenCalledWith(expect.objectContaining({
+        category: 'Frais', instrument_type: null, fee_type: expected,
+      }));
+    }, 10000);
+
+    it('the edit modal is titled with the ticker, pre-fills the product and keeps the ticker read-only', async () => {
+      const user = setup();
+      const modal = await openEditProduct(user);
+      expect(within(modal).getByTestId('modal-title')).toHaveTextContent('Modifier — AAPL');
+      expect(within(modal).getByRole('textbox', { name: 'Ticker' })).toBeDisabled();
+      expect(within(modal).getByRole('textbox', { name: 'Ticker' })).toHaveValue('AAPL');
+      expect(within(modal).getByRole('textbox', { name: 'Nom produit' })).toHaveValue('Apple Inc');
+      expect(within(modal).getByRole('combobox', { name: "Type d'instrument" })).toHaveValue('Action');
+      expect(within(modal).getByRole('textbox', { name: 'Devise' })).toHaveValue('USD');
+    }, 10000);
+
+    it('editing a product without instrument_type/fee_type pre-fills empty selects', async () => {
+      mockUseProducts.mockReturnValue({
+        data: [makeProduct({ ticker: 'MYST', name: 'Mystery', category: 'Actif', currency: 'EUR', is_ttf_eligible: false })],
+        refetch: vi.fn(),
+      });
+      const user = setup();
+      const modal = await openEditProduct(user, 'MYST');
+      expect(within(modal).getByRole('combobox', { name: "Type d'instrument" })).toHaveValue('');
+    }, 10000);
+
+    it('saving the edit modal sends updateProduct with the edited fields', async () => {
+      const { updateProduct, createProduct } = await import('../api/queries');
+      const user = setup();
+      const modal = await openEditProduct(user);
+      const nameInput = within(modal).getByRole('textbox', { name: 'Nom produit' });
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Apple Updated');
+      await saveProduct(user, modal);
+      expect(updateProduct).toHaveBeenCalledWith('AAPL', {
+        name: 'Apple Updated', category: 'Actif', instrument_type: 'Action', fee_type: null, currency: 'USD',
+      });
+      expect(createProduct).not.toHaveBeenCalled();
+    }, 10000);
+
+    it.each([
+      ['an Actif product drops a stale fee_type', { category: 'Actif', instrument_type: 'ETF', fee_type: 'Courtage' }, { instrument_type: 'ETF', fee_type: null }],
+      ['a Frais product drops a stale instrument_type', { category: 'Frais', instrument_type: 'ETF', fee_type: 'Courtage' }, { instrument_type: null, fee_type: 'Courtage' }],
+    ])('saving an edited product keeps only the sub-classification of its category: %s', async (_case, fields, expected) => {
+      const { updateProduct } = await import('../api/queries');
+      mockUseProducts.mockReturnValue({
+        data: [makeProduct({ ticker: 'MIX', name: 'Mixed', currency: 'EUR', ...fields } as any)],
+        refetch: vi.fn(),
+      });
+      const user = setup();
+      const modal = await openEditProduct(user, 'MIX');
+      await saveProduct(user, modal);
+      expect(updateProduct).toHaveBeenCalledWith('MIX', expect.objectContaining(expected));
+    }, 10000);
+
+    it.each([
+      ['the API detail', { response: { data: { detail: 'Ticker already exists' } } }, 'Ticker already exists'],
+      ['the fallback when the error has no detail', new Error('Network error'), "Erreur lors de l'enregistrement"],
+    ])('a failed save keeps the modal open and shows %s', async (_case, error, expected) => {
+      const { createProduct } = await import('../api/queries');
+      vi.mocked(createProduct).mockRejectedValueOnce(error);
+      const user = setup();
+      const modal = await openAddProduct(user);
+      await fillProduct(user, modal, 'TST', 'Test');
+      await saveProduct(user, modal);
+      expect(await within(modal).findByText(expected)).toHaveClass('gc-form-error');
+    }, 10000);
   });
 
-  it('toggleSort: clicking Nom column sorts by name', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<GlobalConfigPage />);
-    const ths = Array.from(container.querySelectorAll('th'));
-    const nomTh = ths.find(th => th.textContent?.trim().startsWith('Nom'));
-    if (nomTh) {
-      await user.click(nomTh);
-      expect(nomTh.textContent).toMatch(/Nom/);
-    }
-  }, 10000);
+  describe('delete', () => {
+    it('confirming deletes the product named in the confirmation, refetches and closes it', async () => {
+      const { deleteProduct } = await import('../api/queries');
+      const refetch = vi.fn();
+      mockUseProducts.mockReturnValue({ data: MOCK_PRODUCTS, refetch });
+      const user = setup();
+      await user.click(screen.getByRole('button', { name: 'Supprimer AAPL' }));
+      expect(screen.getByTestId('modal')).toHaveTextContent('Supprimer le produit "AAPL — Apple Inc" ?');
+      await user.click(within(screen.getByTestId('modal')).getByRole('button', { name: 'Supprimer' }));
+      expect(deleteProduct).toHaveBeenCalledWith('AAPL');
+      await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
+      expect(refetch).toHaveBeenCalled();
+    }, 10000);
 
-  it('toggleSort: clicking same column twice toggles direction', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<GlobalConfigPage />);
-    const ths = Array.from(container.querySelectorAll('th'));
-    const tickerTh = ths.find(th => th.textContent?.startsWith('Ticker'));
-    if (tickerTh) {
-      await user.click(tickerTh);
-      await user.click(tickerTh);
-      expect(tickerTh.textContent).toMatch(/Ticker/);
-    }
-  }, 10000);
+    it('cancelling the confirmation deletes nothing', async () => {
+      const { deleteProduct } = await import('../api/queries');
+      const user = setup();
+      await user.click(screen.getByRole('button', { name: 'Supprimer AAPL' }));
+      await user.click(within(screen.getByTestId('modal')).getByRole('button', { name: 'Annuler' }));
+      expect(deleteProduct).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('modal')).toBeNull();
+    }, 10000);
 
-  it('toggleSort: clicking Catégorie header', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<GlobalConfigPage />);
-    const ths = Array.from(container.querySelectorAll('th'));
-    const categorieTh = ths.find(th => th.textContent?.includes('Catégorie'));
-    if (categorieTh) await user.click(categorieTh);
-    expect(screen.getByText(/Produits et frais financiers/i)).toBeInTheDocument();
-  }, 10000);
-
-  it('toggleSort: clicking Devise header', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<GlobalConfigPage />);
-    const ths = Array.from(container.querySelectorAll('th'));
-    const deviseTh = ths.find(th => th.textContent?.includes('Devise'));
-    if (deviseTh) await user.click(deviseTh);
-    expect(screen.getByText(/Produits et frais financiers/i)).toBeInTheDocument();
-  }, 10000);
+    it.each([
+      ['the API detail (product used in transactions)', { response: { data: { detail: 'Ce produit est utilisé dans 3 transaction(s).' } } }, 'Ce produit est utilisé dans 3 transaction(s).'],
+      ['the fallback for an error without detail', new Error('Unknown error'), 'Erreur lors de la suppression'],
+      ['the fallback for an error without any response', {}, 'Erreur lors de la suppression'],
+    ])('a failed delete shows %s in a danger alert', async (_case, error, expected) => {
+      const { deleteProduct } = await import('../api/queries');
+      vi.mocked(deleteProduct).mockRejectedValueOnce(error);
+      const user = setup();
+      await confirmDelete(user);
+      const message = await screen.findByText(expected);
+      expect(message.closest('[role="alert"]')).toHaveTextContent('Erreur suppression');
+    }, 10000);
+  });
 
   it('checking the TTF-eligible checkbox for a product calls updateProduct', async () => {
     const { updateProduct } = await import('../api/queries');
-    const user = userEvent.setup({ delay: null });
-    render(<GlobalConfigPage />);
-    // Find the TTF checkbox for AAPL
-    const ttfCheckbox = screen.getByRole('checkbox', { name: /TTF éligible AAPL/i });
-    await user.click(ttfCheckbox);
+    const user = setup();
+    await user.click(screen.getByRole('checkbox', { name: 'TTF éligible AAPL' }));
     expect(updateProduct).toHaveBeenCalledWith('AAPL', { is_ttf_eligible: true });
-  }, 10000);
-
-  it('clicking every product table column header (Ticker, Nom, Catégorie, Devise) triggers sorting without error', async () => {
-    const user = userEvent.setup({ delay: null });
-    const { container } = render(<GlobalConfigPage />);
-    // Click all Th in the products table
-    const ths = Array.from(container.querySelectorAll('th'));
-    for (const th of ths) {
-      const text = (th as HTMLElement).textContent ?? '';
-      if (text.includes('Ticker') || text.includes('Nom') || text.includes('Catégorie') || text.includes('Devise')) {
-        await user.click(th as HTMLElement);
-      }
-    }
-    expect(screen.getByText(/Produits et frais financiers/i)).toBeInTheDocument();
   }, 10000);
 });

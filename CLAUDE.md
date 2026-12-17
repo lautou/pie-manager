@@ -195,8 +195,8 @@ one real code fix** during that same React 19 bump: `useRef<T>(null)`'s type cha
 (e.g. `IndexChart`'s `chartContainerRef`) must be typed `React.RefObject<HTMLDivElement | null>`
 instead.
 
-**`App.tsx`'s `PortfolioLayout` drives the sidebar's narrow-viewport visibility itself
-(`useNarrowViewport` + a direct inline `style` override on `<PageSidebar>`) — never go back to
+**`app/PortfolioLayout.tsx`'s `PortfolioLayout` drives the sidebar's narrow-viewport visibility itself
+(`app/useNarrowViewport.ts` + a direct inline `style` override on `<PageSidebar>`) — never go back to
 PatternFly's own `isManagedSidebar`/`onPageResize` mobile detection for this.** Below PatternFly
 v6's `xl` breakpoint (1200px), `.pf-v6-c-page__sidebar` only becomes visible via PatternFly's own
 CSS when its `Page`-level `isMobile` context flag is true — a flag computed once via a
@@ -239,7 +239,7 @@ breakpoint.
 
 ## UI language (French/English)
 
-The masthead's FR/EN switcher (`components/LanguageSwitcher.tsx`, on every layout in `App.tsx`)
+The masthead's FR/EN switcher (`components/LanguageSwitcher.tsx`, on every layout in `app/`)
 changes the language; `i18n/language.ts` keeps the choice in localStorage (`pie-language`,
 French by default) and tags `<html lang>`. `App` remounts its tree on a change, so memoised
 labels and charts rebuild in the new language. Rules:
@@ -364,19 +364,23 @@ sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
   every wallet at today's `<CUR>EUR=X` rate. The price sync creates and fetches that rate for
   every currency in use (`get_active_tickers`); `price_service.to_eur` logs a missing rate once.
 - `balance_currency` (non-EUR chain) only follows rows whose currency's money really moved
-  (`_tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
+  (`transaction_balances.tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
 - LIQUIDITE.* rows are excluded from holdings and positions everywhere (`cash_ticker_clause`),
   and they are the external flows of performance and IRR (every currency, in EUR; see
   "Performance measures the whole portfolio" below).
 
 **Transaction ledger logic lives in `app/services/transaction_service.py`, not the router**
-(`git log --grep 'extract transaction ledger'`). `create_transaction_core`/
+(`git log --grep 'extract transaction ledger'`). It is the routers' single entry point; the steps
+it runs live in `transaction_balances.py` (running-balance chains), `transaction_fees.py` (linked
+fees) and `transaction_update_steps.py` (the steps of an edit). `create_transaction_core`/
 `update_transaction_core`/`delete_transaction_core` hold everything each mutating endpoint does
 up to (not including) commit/refresh/snapshot-trigger; the router's own endpoint functions are
 thin wrappers: fetch-or-404, call the `*_core` function, commit/refresh,
-`trigger_snapshot_recompute`. `TransactionCreate`/`TransactionUpdate` (including
-`TransactionCreate`'s derived-field validator) live in the service module alongside the logic
-that consumes them, to avoid a router-imports-service / service-imports-router cycle;
+`trigger_snapshot_recompute`. The list endpoint calls `list_transactions` (filters, ordering,
+pagination). `TransactionCreate`/`TransactionUpdate` (including
+`TransactionCreate`'s derived-field validator) live in `transaction_schemas.py`, imported by
+`transaction_service` (routers import them from there), to avoid a router-imports-service /
+service-imports-router cycle;
 `TransactionOut` (the response schema) stays in the router, since it's a pure FastAPI output
 contract with nothing the service needs.
 
@@ -419,7 +423,7 @@ longer exist. Two dedicated sub-classification fields carry that detail instead:
   editable (some grants carry a fair-value price worth recording), while courtage/TTF are
   always forced to 0 and locked (a grant never incurs a brokerage commission). The
   auto-commission estimate (`estimateTradeFees` in `utils/transactionFormRules.ts`, called by
-  `hooks/useTransactionForm.ts`'s `recomputeFees`) must skip entirely for
+  `hooks/useTransactionForm.ts`'s `estimateFees` effect event) must skip entirely for
   `operationType==='grant'`, not just disable the courtage/TTF inputs — it
   used to compute courtage from the trade amount regardless of operation type, so typing a
   non-zero grant price produced a spurious commission estimate. The existing WACOP formula
@@ -431,7 +435,7 @@ etc. all have `category='Actif', instrument_type='Cash'`. There is no separate "
 category value.
 
 **Linked fees are fee lines, each entered in its own currency (issue #173).** A transaction
-carries `fees: list[FeeLine{ticker, amount}]` (`transaction_service.py`), replacing the old
+carries `fees: list[FeeLine{ticker, amount}]` (`transaction_schemas.py`, logic in `transaction_fees.py`), replacing the old
 `courtage_eur`/`ttf_eur` fields. Rules:
 - A line's currency is its fee product's currency, which must be EUR or the transaction's own
   currency. Its EUR equivalent is `amount × tx.exchange_rate`, so a broker's USD fee is typed
@@ -519,7 +523,7 @@ position whose Actif rows net to zero can still be held thanks to its income alo
 **Prices, FX rates and pool values have one public home each** (never import a `_private`
 helper across modules, and never import a router from a service):
 - `price_service`: `get_latest_prices`/`get_latest_price_rows` (optionally `as_of` a date),
-  `get_spot_rates`, `to_eur`.
+  `get_spot_rates`, `to_eur`, and the stored price rows themselves (`list_prices`, `upsert_price`).
 - `valuation_service.load_pool_values(db, portfolio_id, as_of=None)`: the single pool-valuation
   pipeline used by the dashboard, rebalancing and daily snapshots.
 - `twrr_service.compute_twrr_report` (the Performance page's TWRR series),
@@ -528,6 +532,14 @@ helper across modules, and never import a router from a service):
 - `holdings_service.list_priced_holdings(db, portfolio_id, as_of=None)`: the Positions page,
   live or at a past date; `accounts_summary_service.build_accounts_summary`: the Comptes page.
   Routers only parse parameters, call these and map the result to their response schema.
+
+**No router touches the database directly.** Every query and write lives in a service
+(`broker_service`, `product_service`, `portfolio_service`, `pool_service`, `fiscal_service`,
+`snapshot_service`, `settings_service`, `health_service`, `price_service`, `transaction_service`,
+`macro_indicators_service`...). A router keeps parameter parsing, the 404 (a service lookup
+returning `None`, then `api_error(404, ...)`), the transaction boundary (`commit`/`refresh`, and an
+`except IntegrityError` → 400 where one exists) and the mapping to its response schema. A service
+raises `ApiError` for a business-rule refusal, never `HTTPException`, and never imports a router.
 
 ## Performance measures the whole portfolio, cash included — critical business rule
 
@@ -638,38 +650,38 @@ IBKR's has always been accurate and Revolut's is now individually corrected.
 
 **Known bug, fixed (`git log --grep 'propagate fee delta'`): an auto-linked courtage/TTF `Frais`
 row never shifted the running balance of transactions already recorded at a later date.**
-`_create_fee_transaction` computed the fee's own `balance_eur` but never called
-`_propagate_balance_eur_delta` — the fee's cash impact reached the account balance correctly, but
+`create_fee_transaction` computed the fee's own `balance_eur` but never called
+`propagate_balance_eur_delta` — the fee's cash impact reached the account balance correctly, but
 never the "Contrevaleur solde EUR" display of a transaction entered earlier and dated later (the
 normal case when backfilling a past trade after more recent ones already exist). A second,
-related gap in the same function: `_propagate_balance_eur_delta` only updated `balance_eur`,
+related gap in the same function: `propagate_balance_eur_delta` only updated `balance_eur`,
 never `balance_currency` — for an EUR row the two must always be equal, so a propagated shift
-silently made them diverge (visible as the two columns disagreeing on one row). Both fixed in
-`transaction_service.py`. Affected real data on `auCoffre.com`/Portfolio 1 (7 transactions,
+silently made them diverge (visible as the two columns disagreeing on one row). Both fixed (now in
+`transaction_fees.py`/`transaction_balances.py`). Affected real data on `auCoffre.com`/Portfolio 1 (7 transactions,
 2026-09-01 through 2026-10-12) was corrected with a one-time, verified `UPDATE` per row, cross-
 checked against the account's own cash balance — same discipline as the corrections above,
 safe here because this account is 100% EUR with no forex activity.
 
-**An edit reconciles the wallets once, after both branches** (`_move_wallet_after_update`), so
+**An edit reconciles the wallets once, after both branches** (`transaction_update_steps.move_wallet_after_update`), so
 editing date and amount together keeps the amount's cash impact (the `date_changed` branch once
 dropped it silently).
 
 **A running balance starts from zero only when its chain has no earlier row at all** (issue
-#209, `_prev_balance`): a new account's first row, or a backfill dated before its first row.
+#209, `transaction_balances._prev_balance`): a new account's first row, or a backfill dated before its first row.
 When earlier rows exist but none carries a balance (legacy history), the row stays NULL ("—")
 rather than restarting from zero. Attributions are never part of a chain, and the
 `balance_currency` chain only counts rows whose money moved in that currency.
 
-**Every new row goes through `_enter_running_balances`**, a trade and each of its fractional
+**Every new row goes through `transaction_balances.enter_running_balances`**, a trade and each of its fractional
 executions alike: it sets the row's balances and shifts every later row's by its amount. The
 extra executions once skipped the shift, so a backfilled multi-execution order moved later
 balances by its first execution only.
 
-**Edits and deletes keep both chains in line** (issue #213): `_sync_currency_chain` moves a
+**Edits and deletes keep both chains in line** (issue #213): `transaction_update_steps.sync_currency_chain` moves a
 non-EUR row's amount through its currency chain on edit, the counterpart of the `balance_eur`
-logic, and `_remove_row` takes a deleted row (and its fees and fractional executions) out of
+logic, and `transaction_balances.remove_row` takes a deleted row (and its fees and fractional executions) out of
 both chains. An edit that changes nothing affecting a chain never rewrites a stored balance.
-`_propagate_balance_eur_delta` sets an EUR row's `balance_currency` to its `balance_eur`, so a
+`propagate_balance_eur_delta` sets an EUR row's `balance_currency` to its `balance_eur`, so a
 backdated row realigns legacy EUR rows whose two columns disagreed.
 
 ## Health check endpoint
@@ -715,7 +727,7 @@ const handleFresh = useCallback((name: string) => {
 
 ## React Query cache invalidation — scope to every affected screen, not just the triggering page
 
-**Witnessed bug:** assigning/removing a ticker from a pool (`AdminPage.tsx`'s `PoolManager`)
+**Witnessed bug:** assigning/removing a ticker from a pool (`pages/admin/PoolManager.tsx`)
 only refetched that page's own pool-products list. Holdings/Dashboard/Rebalancing
 (`useHoldings`/`useDashboard`) kept serving React Query's cached pre-assignment result (5-minute
 global `staleTime`, `main.tsx`), showing the ticker as "Non assigné" and Offensive+Defensive
@@ -883,15 +895,22 @@ same review discipline. Enable it once per checkout: `git config core.hooksPath 
 is just the map of where tests live and which CI job runs them.)
 
 - Backend: `backend/tests/` (pytest + pytest-asyncio) — run `pytest --collect-only -q` for the current count
-  - `test_transactions_crud.py`, `test_transactions_cash_balance.py`,
-    `test_transactions_balance_branches.py`, `test_transactions_fees.py`,
+  - `test_transactions_crud.py`, `test_transactions_fees.py`,
     `test_transactions_fractional.py` (split by concern from a single former
-    `test_transactions.py`), `test_portfolios.py`, `test_accounts_router.py` — CRUD
+    `test_transactions.py`), `test_portfolios.py`, `test_accounts_crud.py` — CRUD
+  - `test_transactions_cash_balance_wallet.py` (which rows move the EUR wallet),
+    `test_transactions_balance_eur_auto_calc.py`, `test_transactions_balance_eur_propagation.py`,
+    `test_transactions_balance_currency_create.py`, `test_transactions_balance_update.py` —
+    running balances; their one-account setup is `tests/account_setup.py`'s `add_account`
+  - `test_accounts_summary.py`, `test_accounts_summary_forex.py`,
+    `test_accounts_trading_settings.py` — broker summary and broker settings endpoints
   - `test_cash_wallets.py` — cash wallets per currency (issue #186, `cash_service.py`)
   - `test_pv_service.py` — WACOP and capital gains calculation
   - `test_rebalancing_service.py` — rebalancing logic (pure Python, no DB)
   - `test_price_sync.py` — Yahoo Finance price sync (httpx mocks, no DB)
-  - `test_products_router.py`, `test_snapshots_router.py`, etc.
+  - `test_snapshots_list.py`, `test_snapshots_twrr.py`, `test_snapshots_twrr_positions.py`
+    — the /api/snapshots endpoints (shared setup in `tests/snapshots_setup.py`)
+  - `test_products_router.py`, etc.
 - Frontend: `frontend/src/**/*.test.{ts,tsx}` (vitest) — run `npx vitest list` for the current count
   - Test helpers: `frontend/tests/utils/` (outside `src/`)
 - CI/CD: `ci.yml` job `validate` runs TypeScript + vitest + coverage (no DB); `ci.yml` job

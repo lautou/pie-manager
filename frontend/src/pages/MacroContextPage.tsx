@@ -11,6 +11,7 @@ import {
 } from '@patternfly/react-core';
 import { useMacroRegions } from '../api/queries';
 import QuadrantCard from '../components/QuadrantCard';
+import '../components/indicators.css';
 
 /**
  * Portfolio-scoped macro context: region selector + QuadrantCard with its
@@ -36,11 +37,11 @@ export default function MacroContextPage() {
 
   return (
     <PageSection hasBodyWrapper={false}>
-      <Title headingLevel="h1" size="xl" style={{ marginBottom: '1rem' }}>
+      <Title headingLevel="h1" size="xl" className="ind-page-title">
         {t('macroContext.title')}
       </Title>
 
-      <div style={{ width: 220, marginBottom: '1rem' }}>
+      <div className="ind-region-picker">
         <FormGroup label={t('macroContext.regionLabel')} fieldId="macro-context-region">
           <FormSelect
             id="macro-context-region"

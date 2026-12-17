@@ -466,7 +466,8 @@
       "ariaTotal": "Performance index, base 100",
       "ariaStrategies": "Offensive/defensive index, base 100",
       "ariaPools": "Pool index, base 100",
-      "ariaPositions": "Holdings performance index, base 100"
+      "ariaPositions": "Holdings performance index, base 100",
+      "footnote": "* TWRR (Time-Weighted Rate of Return) — index set to 100 at the start of the period, unaffected by external cash flows"
     },
     "wealthChart": {
       "title": "Portfolio value over time (€)",
@@ -1061,7 +1062,8 @@
     },
     "product": {
       "in_use": "This product is used in {{count}} transaction(s) and cannot be deleted.",
-      "not_found": "Product not found"
+      "not_found": "Product not found",
+      "ticker_exists": "A product with ticker {{ticker}} already exists."
     },
     "rebalancing": {
       "no_pools": "No active pools found for portfolio"

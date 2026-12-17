@@ -5,7 +5,7 @@
  * Tests run in the default UI language (French), so output is deterministic regardless of
  * the test environment's regional settings. English formatting: format.locale.test.ts.
  */
-import { describe, it, expect, test, afterEach } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import i18n from '../i18n'
 import {
   formatEUR,
@@ -255,63 +255,6 @@ describe('formatUnitPrice', () => {
     expect(plain(formatUnitPrice(val, cur))).toBe(expected);
   });
 })
-
-// ---------------------------------------------------------------------------
-// Solo+accumulate legend filter logic (matches PerformancePage.tsx soloToggle)
-// ---------------------------------------------------------------------------
-
-function soloToggle(
-  prev: Set<string> | null,
-  name: string,
-): Set<string> | null {
-  if (prev === null) return new Set([name]);
-  if (prev.has(name)) {
-    const next = new Set(prev);
-    next.delete(name);
-    return next.size === 0 ? null : next;
-  }
-  return new Set([...prev, name]);
-}
-
-describe('soloToggle legend filter', () => {
-  test('all visible + click X → solo X', () => {
-    const result = soloToggle(null, 'Asie');
-    expect(result).toEqual(new Set(['Asie']));
-  });
-
-  test('solo X + click Y (hidden) → {X, Y}', () => {
-    const result = soloToggle(new Set(['Asie']), 'Energie');
-    expect(result).toEqual(new Set(['Asie', 'Energie']));
-  });
-
-  test('solo X + click X (only one) → reset all (null)', () => {
-    const result = soloToggle(new Set(['Asie']), 'Asie');
-    expect(result).toBeNull();
-  });
-
-  test('{X,Y} + click X → {Y} (keep Y visible)', () => {
-    const result = soloToggle(new Set(['Asie', 'Energie']), 'Asie');
-    expect(result).toEqual(new Set(['Energie']));
-  });
-
-  test('{X,Y,Z} + click Y → {X,Z}', () => {
-    const result = soloToggle(new Set(['Asie', 'Energie', 'Or']), 'Energie');
-    expect(result).toEqual(new Set(['Asie', 'Or']));
-  });
-
-  test('deselect last remaining → null (reset)', () => {
-    const result = soloToggle(new Set(['Or']), 'Or');
-    expect(result).toBeNull();
-  });
-
-  test('null (all visible) + multiple clicks accumulate correctly', () => {
-    let state: Set<string> | null = null;
-    state = soloToggle(state, 'Asie');    // solo Asie
-    state = soloToggle(state, 'Energie'); // add Energie
-    state = soloToggle(state, 'Or');      // add Or
-    expect(state).toEqual(new Set(['Asie', 'Energie', 'Or']));
-  });
-});
 
 describe('formatCashBreakdown', () => {
   it('is empty when there is no cash or only EUR cash', () => {

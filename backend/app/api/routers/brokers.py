@@ -2,20 +2,16 @@
 from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from pydantic import BaseModel, ConfigDict, field_validator
-from pydantic_core import PydanticCustomError
+from pydantic import BaseModel, ConfigDict
 from typing import Any, Optional
 from datetime import date
 
 from app.core.database import get_db
-from app.models import Broker, Transaction, Product, PortfolioAccount
-from app.services.cash_service import (
-    broker_wallets, check_wallets_change, ensure_cash_products,
-)
+from app.models import Broker
+from app.services import broker_service
+from app.services.broker_service import BrokerCreate, BrokerUpdate
 from app.services.accounts_summary_service import build_accounts_summary
-from app.api.deps import get_or_404, ensure_unreferenced
-from app.core.errors import api_error, error_detail
+from app.core.errors import api_error
 
 
 router = APIRouter(tags=["brokers"])
@@ -23,54 +19,16 @@ router = APIRouter(tags=["brokers"])
 
 async def _broker_out(broker: Broker, db: AsyncSession) -> BrokerOut:
     """Build BrokerOut with portfolio_ids resolved from join table."""
-    pa_rows = await db.execute(
-        select(PortfolioAccount.portfolio_id).where(PortfolioAccount.broker_id == broker.id)
-    )
-    portfolio_ids = [r[0] for r in pa_rows.all()]
+    portfolio_ids = await broker_service.broker_portfolio_ids(db, broker.id)
     data = {c.name: getattr(broker, c.name) for c in broker.__table__.columns}
     return BrokerOut(**data, portfolio_ids=portfolio_ids)
 
 
-def _currency_code(v: str) -> str:
-    code = v.strip().upper()
-    if len(code) != 3 or not code.isalpha():
-        raise PydanticCustomError("broker.invalid_currency", "'{value}' is not a 3-letter currency code", {"value": v})
-    return code
-
-
-def _currency_list(v: Optional[list[str]]) -> Optional[list[str]]:
-    """Normalizes a list of currency codes (upper case, no duplicates, order kept); an empty
-    list means none (None)."""
-    if v is None:
-        return None
-    codes = list(dict.fromkeys(_currency_code(c) for c in v))
-    return codes or None
-
-
-def _normalized_wallets(currency: str, cash_currencies: Optional[list[str]]) -> Optional[list[str]]:
-    """cash_currencies without the main currency (already a wallet), None when empty."""
-    rest = [c for c in (cash_currencies or []) if c != currency]
-    return rest or None
-
-
-class BrokerCreate(BaseModel):
-    name: str
-    currency: str = "EUR"
-    # Currencies held in cash besides the main one (issue #186)
-    cash_currencies: Optional[list[str]] = None
-    color: Optional[str] = None
-    is_cto: bool = False
-    portfolio_ids: list[int] = []
-
-    @field_validator("currency")
-    @classmethod
-    def _check_currency(cls, v: str) -> str:
-        return _currency_code(v)
-
-    @field_validator("cash_currencies")
-    @classmethod
-    def _check_cash_currencies(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        return _currency_list(v)
+async def _get_broker_or_404(db: AsyncSession, broker_id: int) -> Broker:
+    broker = await broker_service.get_broker(db, broker_id)
+    if broker is None:
+        raise api_error(404, "broker.not_found", "Broker not found")
+    return broker
 
 
 class BrokerOut(BaseModel):
@@ -94,35 +52,6 @@ class BrokerOut(BaseModel):
     color: Optional[str] = None
     is_cto: bool = False
     portfolio_ids: list[int] = []
-
-
-class BrokerUpdate(BaseModel):
-    name: Optional[str] = None
-    currency: Optional[str] = None
-    cash_currencies: Optional[list[str]] = None
-    color: Optional[str] = None
-    is_cto: Optional[bool] = None
-
-    @field_validator("currency")
-    @classmethod
-    def _currency_not_null(cls, v: Optional[str]) -> str:
-        if v is None:
-            raise PydanticCustomError("broker.currency_required", "currency cannot be null")
-        return _currency_code(v)
-
-    @field_validator("cash_currencies")
-    @classmethod
-    def _check_cash_currencies(cls, v: Optional[list[str]]) -> Optional[list[str]]:
-        return _currency_list(v)
-
-    @field_validator("is_cto")
-    @classmethod
-    def _is_cto_not_null(cls, v: Optional[bool]) -> bool:
-        # Omitting is_cto leaves it unchanged (exclude_unset); an explicit null would
-        # hit the column's NOT NULL constraint, so reject it as a 422 instead of a 500.
-        if v is None:
-            raise PydanticCustomError("broker.is_cto_required", "is_cto cannot be null")
-        return v
 
 
 class CommissionScheduleUpdate(BaseModel):
@@ -187,29 +116,13 @@ async def list_brokers(
     portfolio_id: Optional[int] = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    if portfolio_id is not None:
-        stmt = (
-            select(Broker)
-            .join(PortfolioAccount, PortfolioAccount.broker_id == Broker.id)
-            .where(PortfolioAccount.portfolio_id == portfolio_id)
-            .order_by(Broker.id)
-        )
-    else:
-        stmt = select(Broker).order_by(Broker.id)
-    result = await db.execute(stmt)
-    brokers = result.scalars().all()
+    brokers = await broker_service.list_brokers(db, portfolio_id)
     return [await _broker_out(b, db) for b in brokers]
 
 
 @router.post("/", response_model=BrokerOut, status_code=201)
 async def create_broker(body: BrokerCreate, db: AsyncSession = Depends(get_db)):
-    broker = Broker(**body.model_dump(exclude={"portfolio_ids", "cash_currencies"}))
-    broker.cash_currencies = _normalized_wallets(body.currency, body.cash_currencies)
-    db.add(broker)
-    await db.flush()
-    for pid in body.portfolio_ids:
-        db.add(PortfolioAccount(portfolio_id=pid, broker_id=broker.id))
-    await ensure_cash_products(db, [c for c in broker_wallets(broker) if c != "EUR"])
+    broker = await broker_service.create_broker(db, body)
     await db.commit()
     await db.refresh(broker)
     return await _broker_out(broker, db)
@@ -228,18 +141,8 @@ async def update_broker_portfolios(
     """Links the broker to exactly these portfolios. Only the links that change are touched:
     unlinking a portfolio deletes its account and, by cascade, the account's cash wallets, so
     an unchanged link must never be deleted and re-created (issue #186)."""
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
-    existing = await db.execute(
-        select(PortfolioAccount).where(PortfolioAccount.broker_id == broker_id)
-    )
-    wanted = set(body.portfolio_ids)
-    linked = set()
-    for link in existing.scalars().all():
-        linked.add(link.portfolio_id)
-        if link.portfolio_id not in wanted:
-            await db.delete(link)
-    for pid in sorted(wanted - linked):
-        db.add(PortfolioAccount(portfolio_id=pid, broker_id=broker_id))
+    broker = await _get_broker_or_404(db, broker_id)
+    await broker_service.set_broker_portfolios(db, broker_id, body.portfolio_ids)
     await db.commit()
     await db.refresh(broker)
     return await _broker_out(broker, db)
@@ -251,18 +154,8 @@ async def update_broker(
     body: BrokerUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
-    updates = body.model_dump(exclude_unset=True)
-    if "currency" in updates or "cash_currencies" in updates:
-        currency = updates.pop("currency", broker.currency)
-        cash_currencies = _normalized_wallets(
-            currency, updates.pop("cash_currencies", broker.cash_currencies),
-        )
-        await check_wallets_change(db, broker, [currency, *(cash_currencies or [])])
-        broker.currency = currency
-        broker.cash_currencies = cash_currencies
-    for field, value in updates.items():
-        setattr(broker, field, value)
+    broker = await _get_broker_or_404(db, broker_id)
+    await broker_service.update_broker(db, broker, body)
     await db.commit()
     await db.refresh(broker)
     return await _broker_out(broker, db)
@@ -270,14 +163,8 @@ async def update_broker(
 
 @router.delete("/{broker_id}", status_code=204)
 async def delete_broker(broker_id: int, db: AsyncSession = Depends(get_db)):
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
-    await ensure_unreferenced(
-        db, Transaction.account_id, broker_id,
-        lambda n: error_detail(
-            "broker.has_transactions", "Cannot delete: {count} transaction(s) are linked to this broker.", count=n,
-        ),
-    )
-    await db.delete(broker)
+    broker = await _get_broker_or_404(db, broker_id)
+    await broker_service.delete_broker(db, broker)
     await db.commit()
 
 
@@ -287,7 +174,7 @@ async def update_commission_schedule(
     body: CommissionScheduleUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
+    broker = await _get_broker_or_404(db, broker_id)
     broker.commission_schedule = body.commission_schedule
     await db.commit()
     await db.refresh(broker)
@@ -300,7 +187,7 @@ async def update_commission_sale_rate(
     body: CommissionSaleRateUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
+    broker = await _get_broker_or_404(db, broker_id)
     broker.commission_sale_rate = body.commission_sale_rate
     await db.commit()
     await db.refresh(broker)
@@ -313,7 +200,7 @@ async def update_include_fees_in_cump(
     body: IncludeFeesUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
+    broker = await _get_broker_or_404(db, broker_id)
     broker.include_fees_in_cump = body.include_fees_in_cump
     await db.commit()
     await db.refresh(broker)
@@ -326,7 +213,7 @@ async def update_fx_commission(
     body: FXCommissionUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
+    broker = await _get_broker_or_404(db, broker_id)
     broker.monthly_free_eur = body.monthly_free_eur
     broker.above_monthly_rate = body.above_monthly_rate
     broker.weekend_rate = body.weekend_rate
@@ -341,7 +228,7 @@ async def update_allowed_tickers(
     body: AllowedTickersUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
+    broker = await _get_broker_or_404(db, broker_id)
     broker.allowed_tickers = body.allowed_tickers
     await db.commit()
     await db.refresh(broker)
@@ -357,16 +244,8 @@ async def update_default_fees(
     """Fee products pre-filled as linked fee lines when a trade is entered on this broker
     (issue #173). Each must be an existing fee product; an empty list is stored as None
     (no setting, the transaction form keeps its default lines)."""
-    broker = await get_or_404(db, Broker.id, broker_id, "broker.not_found", "Broker not found")
-    tickers = body.default_fee_tickers or []
-    if tickers:
-        known = set((await db.execute(
-            select(Product.ticker).where(Product.ticker.in_(tickers), Product.category == "Frais")
-        )).scalars().all())
-        unknown = [t for t in tickers if t not in known]
-        if unknown:
-            raise api_error(400, "broker.unknown_fee_products", "Unknown fee product(s): {tickers}", tickers=", ".join(unknown))
-    broker.default_fee_tickers = tickers or None
+    broker = await _get_broker_or_404(db, broker_id)
+    await broker_service.set_default_fee_tickers(db, broker, body.default_fee_tickers)
     await db.commit()
     await db.refresh(broker)
     return await _broker_out(broker, db)

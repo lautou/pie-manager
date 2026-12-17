@@ -19,7 +19,9 @@ import asyncio
 from datetime import date, datetime, timezone
 
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.tasks.refresh_common import sync_result, task_session, utc_now_iso
 from app.tasks.yahoo_fetch import fetch_yahoo_history
 from app.services.macro_indicators_service import (
     DEFAULT_TICKERS,
@@ -34,64 +36,64 @@ HISTORY_FLOOR = date(2000, 1, 1)
 
 
 # ---------------------------------------------------------------------------
-# Core async refresh
+# Steps
 # ---------------------------------------------------------------------------
 
-async def _run_macro_indicators_refresh() -> dict:
-    from app.core.config import settings
-    from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
-
-    started_at = datetime.now(timezone.utc).isoformat()
-    period1 = int(datetime(HISTORY_FLOOR.year, HISTORY_FLOOR.month, HISTORY_FLOOR.day, tzinfo=timezone.utc).timestamp())
-    period2 = int(datetime.now(timezone.utc).timestamp())
-
-    eng = create_async_engine(settings.database_url, echo=False, pool_size=2)
-    Session = async_sessionmaker(eng, class_=AsyncSession, expire_on_commit=False)
-    try:
-        async with Session() as db:
-            macro_settings = await get_macro_settings(db)
-            regions = await list_regions(db)
-    finally:
-        await eng.dispose()
-
+async def _tickers_by_series(db: AsyncSession) -> dict[str, str]:
+    """Every series to refresh and its Yahoo ticker: the configured default series, then
+    each region's equity and bond series."""
+    macro_settings = await get_macro_settings(db)
+    regions = await list_regions(db)
     tickers_by_series = {series: macro_settings[series] for series in DEFAULT_TICKERS}
     for region in regions:
         tickers_by_series[f"{region.code}_equity"] = region.equity_ticker
         tickers_by_series[f"{region.code}_bond"] = region.bond_ticker
+    return tickers_by_series
+
+
+def _history_window() -> tuple[int, int]:
+    """Explicit period1/period2 Unix timestamps from HISTORY_FLOOR to now (see the module
+    docstring for why range=max is not used)."""
+    period1 = int(datetime(HISTORY_FLOOR.year, HISTORY_FLOOR.month, HISTORY_FLOOR.day, tzinfo=timezone.utc).timestamp())
+    period2 = int(datetime.now(timezone.utc).timestamp())
+    return period1, period2
+
+
+async def _store_series(
+    db: AsyncSession, tickers_by_series: dict[str, str], results: list,
+) -> tuple[list[str], list[str]]:
+    """Replace each fetched series' prices; returns (succeeded series, failure labels)."""
+    series_by_ticker = {ticker: series for series, ticker in tickers_by_series.items()}
+    succeeded: list[str] = []
+    failed: list[str] = []
+    for ticker, points, error in results:
+        series = series_by_ticker[ticker]
+        if points is None:
+            failed.append(f"{series}({ticker}):{error}")
+            continue
+        await replace_series_prices(db, series, points)
+        succeeded.append(series)
+    await db.commit()
+    return succeeded, failed
+
+
+# ---------------------------------------------------------------------------
+# Core async refresh
+# ---------------------------------------------------------------------------
+
+async def _run_macro_indicators_refresh() -> dict:
+    started_at = utc_now_iso()
+    period1, period2 = _history_window()
+
+    async with task_session() as db:
+        tickers_by_series = await _tickers_by_series(db)
 
     async with httpx.AsyncClient() as client:
         results = await asyncio.gather(
             *[fetch_yahoo_history(client, ticker, period1, period2) for ticker in tickers_by_series.values()]
         )
 
-    series_by_ticker = {ticker: series for series, ticker in tickers_by_series.items()}
-    succeeded: list[str] = []
-    failed: list[str] = []
+    async with task_session() as db:
+        succeeded, failed = await _store_series(db, tickers_by_series, results)
 
-    eng2 = create_async_engine(settings.database_url, echo=False, pool_size=2)
-    Session2 = async_sessionmaker(eng2, class_=AsyncSession, expire_on_commit=False)
-    try:
-        async with Session2() as db:
-            for ticker, points, error in results:
-                series = series_by_ticker[ticker]
-                if points is None:
-                    failed.append(f"{series}({ticker}):{error}")
-                    continue
-                await replace_series_prices(db, series, points)
-                succeeded.append(series)
-            await db.commit()
-    finally:
-        await eng2.dispose()
-
-    total = len(tickers_by_series)
-    n_ok = len(succeeded)
-    status = "success" if not failed else ("partial" if n_ok > 0 else "failed")
-
-    return {
-        "started_at": started_at,
-        "finished_at": datetime.now(timezone.utc).isoformat(),
-        "status": status,
-        "total_tickers": total,
-        "succeeded": n_ok,
-        "failed_tickers": failed,
-    }
+    return sync_result(started_at, len(tickers_by_series), succeeded, failed)

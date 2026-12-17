@@ -5,16 +5,16 @@ from datetime import date, timedelta, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, UploadFile, File
-from sqlalchemy import text
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from pgqueuer import Queries
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import api_error
 from app.tasks import job_runs
+from app.services import settings_service
 from app.services.backup_service import dump_database, restore_dump
+from app.services.health_service import database_is_reachable
 from app.core.database import get_db
 from app.core.pgq import get_pgq_queries
 
@@ -122,9 +122,7 @@ async def get_task_status(task_id: str):
 
 @router.get("/settings/{key}")
 async def get_setting(key: str, db: AsyncSession = Depends(get_db)):
-    from app.models.system_setting import SystemSetting
-    result = await db.execute(select(SystemSetting).where(SystemSetting.key == key))
-    setting = result.scalar_one_or_none()
+    setting = await settings_service.get_setting(db, key)
     if not setting:
         raise api_error(404, "admin.setting_not_found", "Setting not found.")
     return {"key": setting.key, "value": setting.value}
@@ -132,26 +130,15 @@ async def get_setting(key: str, db: AsyncSession = Depends(get_db)):
 
 @router.put("/settings/{key}")
 async def set_setting(key: str, body: dict, db: AsyncSession = Depends(get_db)):
-    from app.models.system_setting import SystemSetting
     value = body.get("value", "")
-    result = await db.execute(select(SystemSetting).where(SystemSetting.key == key))
-    setting = result.scalar_one_or_none()
-    if setting:
-        setting.value = value
-    else:
-        setting = SystemSetting(key=key, value=value)
-        db.add(setting)
+    await settings_service.set_setting(db, key, value)
     await db.commit()
     return {"key": key, "value": value}
 
 
 @router.delete("/settings/{key}", status_code=204)
 async def delete_setting(key: str, db: AsyncSession = Depends(get_db)):
-    from app.models.system_setting import SystemSetting
-    result = await db.execute(select(SystemSetting).where(SystemSetting.key == key))
-    setting = result.scalar_one_or_none()
-    if setting:
-        await db.delete(setting)
+    if await settings_service.delete_setting(db, key):
         await db.commit()
 
 
@@ -161,11 +148,9 @@ async def delete_setting(key: str, db: AsyncSession = Depends(get_db)):
 async def health_check(db: AsyncSession = Depends(get_db)):
     """Returns 200 when DB is reachable, 503 otherwise.
     Probed by HAProxy active health checks every 2 s."""
-    try:
-        await db.execute(text("SELECT 1"))
-        return {"status": "healthy"}
-    except Exception:
+    if not await database_is_reachable(db):
         raise api_error(503, "admin.database_unavailable", "Database unavailable")
+    return {"status": "healthy"}
 
 
 # ── Version ───────────────────────────────────────────────────────────────

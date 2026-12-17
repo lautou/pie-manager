@@ -16,6 +16,7 @@ from app.core.pgq import get_pgq_queries
 from app.models.macro_indicator import MacroRegion
 from app.tasks import job_runs
 from app.services.macro_indicators_service import (
+    get_region,
     compute_quadrant,
     compute_ratio_indicator,
     create_region,
@@ -31,7 +32,7 @@ router = APIRouter(tags=["indicators"])
 
 
 async def _get_region_or_404(db: AsyncSession, code: str) -> MacroRegion:
-    region = await db.get(MacroRegion, code)
+    region = await get_region(db, code)
     if region is None:
         raise api_error(404, "indicators.unknown_region", "Unknown region: {code}", code=code)
     return region

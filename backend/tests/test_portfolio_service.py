@@ -2,23 +2,29 @@
 """
 Unit tests for services/portfolio_service.py.
 
-Covers lines 8-9, 13, 17-18, 22-25.
+Covers every function, including the router-facing create/rename/delete operations.
 All functions are async DB helpers; tested directly with db_session.
 """
 
+from datetime import datetime
+
 import pytest
 
+from app.core.errors import ApiError
 from app.models.portfolio import Portfolio
 from app.services.portfolio_service import (
     get_all_portfolios,
     get_portfolio_by_id,
     get_portfolio_by_name,
     create_portfolio,
+    delete_portfolio,
+    list_portfolios,
+    rename_portfolio,
 )
 
 
 # ---------------------------------------------------------------------------
-# get_all_portfolios (lines 8-9)
+# get_all_portfolios
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -55,7 +61,7 @@ async def test_get_all_portfolios_ordered_by_name(db_session):
 
 
 # ---------------------------------------------------------------------------
-# get_portfolio_by_id (line 13)
+# get_portfolio_by_id
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -77,7 +83,7 @@ async def test_get_portfolio_by_id_not_found(db_session):
 
 
 # ---------------------------------------------------------------------------
-# get_portfolio_by_name (lines 17-18)
+# get_portfolio_by_name
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -112,7 +118,7 @@ async def test_get_portfolio_by_name_is_exact_match(db_session):
 
 
 # ---------------------------------------------------------------------------
-# create_portfolio (lines 22-25)
+# create_portfolio
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
@@ -140,3 +146,46 @@ async def test_create_portfolio_flush_not_commit(db_session):
     p = await create_portfolio(db_session, name)
     # After flush the id is assigned
     assert isinstance(p.id, int)
+
+
+# ---------------------------------------------------------------------------
+# Router-facing operations: uniqueness, rename, ordered delete
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_create_portfolio_rejects_taken_name(db_session):
+    name = f"Taken-{id(db_session)}"
+    await create_portfolio(db_session, name)
+    with pytest.raises(ApiError) as exc:
+        await create_portfolio(db_session, name)
+    assert exc.value.status_code == 409
+    assert exc.value.detail["code"] == "portfolio.name_exists"
+
+
+@pytest.mark.asyncio
+async def test_list_portfolios_oldest_first(db_session):
+    older = Portfolio(name="B-older", created_at=datetime(2020, 1, 1))
+    newer = Portfolio(name="A-newer", created_at=datetime(2021, 1, 1))
+    db_session.add_all([newer, older])
+    await db_session.flush()
+    assert [p.name for p in await list_portfolios(db_session)] == ["B-older", "A-newer"]
+
+
+@pytest.mark.asyncio
+async def test_rename_portfolio_keeps_own_name_and_rejects_another(db_session):
+    first = await create_portfolio(db_session, "Rename-First")
+    await create_portfolio(db_session, "Rename-Second")
+    await rename_portfolio(db_session, first, "Rename-First")
+    assert first.name == "Rename-First"
+    with pytest.raises(ApiError) as exc:
+        await rename_portfolio(db_session, first, "Rename-Second")
+    assert exc.value.detail["code"] == "portfolio.name_in_use"
+    assert first.name == "Rename-First"
+
+
+@pytest.mark.asyncio
+async def test_delete_portfolio_removes_it(db_session):
+    p = await create_portfolio(db_session, "Delete-Me")
+    await delete_portfolio(db_session, p)
+    await db_session.flush()
+    assert await get_portfolio_by_name(db_session, "Delete-Me") is None

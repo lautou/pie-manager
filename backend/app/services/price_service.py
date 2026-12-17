@@ -68,15 +68,37 @@ async def upsert_price(
     price: float,
     currency: str,
     source: str = "yfinance",
-) -> None:
+) -> AssetPrice:
+    """Inserts the price of `ticker` on `date`, or overwrites its price and source when one
+    already exists. Returns the stored row."""
     stmt = insert(AssetPrice).values(
         ticker=ticker, date=date, price=price, currency=currency, source=source
     )
     stmt = stmt.on_conflict_do_update(
         constraint="uq_asset_price_ticker_date",
         set_={"price": price, "source": source},
-    )
-    await db.execute(stmt)
+    ).returning(AssetPrice)
+    result = await db.execute(stmt)
+    return result.scalar_one()
+
+
+async def list_prices(
+    db: AsyncSession,
+    ticker: Optional[str] = None,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
+) -> list[AssetPrice]:
+    """Stored prices, optionally for one ticker and within date bounds, newest first."""
+    stmt = select(AssetPrice)
+    if ticker:
+        stmt = stmt.where(AssetPrice.ticker == ticker)
+    if date_from:
+        stmt = stmt.where(AssetPrice.date >= date_from)
+    if date_to:
+        stmt = stmt.where(AssetPrice.date <= date_to)
+    stmt = stmt.order_by(AssetPrice.date.desc())
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
 
 
 async def get_price_on_date(

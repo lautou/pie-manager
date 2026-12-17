@@ -152,7 +152,10 @@ describe('SystemAdminPage — layout and price sync', () => {
     expect(syncButton()).toBeDisabled();
     expect(mockInvalidateQueries).not.toHaveBeenCalled();
 
-    await flush(4000);
+    await flush(3999);
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
+    expect(syncButton()).toBeDisabled();
+    await flush(1);
     expect(mockInvalidateQueries).toHaveBeenCalled();
     expect(syncButton()).toHaveTextContent('Synchroniser maintenant');
     expect(syncButton()).toBeEnabled();
@@ -207,28 +210,33 @@ describe('SystemAdminPage — restore', () => {
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('choosing a file asks for confirmation naming it; confirming uploads it and reports success', async () => {
+  it('choosing a file asks for confirmation naming it; confirming uploads it, reports success and empties the picker', async () => {
     const user = userEvent.setup({ delay: null });
     const { container } = render(<SystemAdminPage />);
     const file = backupFile();
     chooseFile(container, file);
+    const valueSetter = vi.spyOn(fileInput(container), 'value', 'set');
     const modal = screen.getByTestId('modal');
     expect(modal).toHaveTextContent('Restaurer la base depuis "backup.dump" ?');
     await user.click(within(modal).getByRole('button', { name: 'Confirmer' }));
     expect(restoreCalls()).toHaveLength(1);
     const [, form] = restoreCalls()[0];
     expect((form as FormData).get('file')).toBe(file);
-    expect(await screen.findByText(/Restauration réussie/)).toBeInTheDocument();
+    const success = await screen.findByTestId('alert-success');
+    expect(success).toHaveTextContent(/^Restaurer une sauvegardeRestauration réussie/);
     expect(screen.queryByTestId('modal')).toBeNull();
+    expect(valueSetter).toHaveBeenCalledWith('');
   });
 
-  it('cancelling the confirmation uploads nothing', async () => {
+  it('cancelling the confirmation uploads nothing and empties the picker', async () => {
     const user = userEvent.setup({ delay: null });
     const { container } = render(<SystemAdminPage />);
     chooseFile(container, backupFile());
+    const valueSetter = vi.spyOn(fileInput(container), 'value', 'set');
     await user.click(within(screen.getByTestId('modal')).getByRole('button', { name: 'Annuler' }));
     expect(restoreCalls()).toHaveLength(0);
     expect(screen.queryByTestId('modal')).toBeNull();
+    expect(valueSetter).toHaveBeenCalledWith('');
   });
 
   it('closing the file picker without a file asks nothing', () => {
@@ -246,8 +254,8 @@ describe('SystemAdminPage — restore', () => {
     const { container } = render(<SystemAdminPage />);
     chooseFile(container, backupFile());
     await user.click(screen.getByText('Confirmer'));
-    const message = await screen.findByText(expected);
-    expect(message.closest('[role="alert"]')).toHaveAttribute('data-testid', 'alert-danger');
+    const alert = await screen.findByTestId('alert-danger');
+    expect(alert.textContent).toBe(`Une erreur est survenue${expected}`);
   });
 
   it('a restore that finishes after the page unmounted does not fail', async () => {
@@ -280,6 +288,13 @@ describe('SystemAdminPage — snapshot recompute', () => {
     expect(dateInputs()[1]).toHaveValue('2020-01-01');
   });
 
+  it.each([0, 1])('clearing date field %i disables the run button', (index) => {
+    render(<SystemAdminPage />);
+    expect(runButton()).toBeEnabled();
+    fireEvent.change(dateInputs()[index], { target: { value: '' } });
+    expect(runButton()).toBeDisabled();
+  });
+
   it('running sends the chosen date range and shows the button as loading', async () => {
     mockTriggerRecompute.mockReturnValue(new Promise(() => {}));
     render(<SystemAdminPage />);
@@ -300,7 +315,8 @@ describe('SystemAdminPage — snapshot recompute', () => {
     const user = userEvent.setup({ delay: null });
     render(<SystemAdminPage />);
     await user.click(screen.getByText('Lancer le recalcul'));
-    expect(await screen.findByTestId('alert-danger')).toHaveTextContent(expected);
+    const alert = await screen.findByTestId('alert-danger');
+    expect(alert.textContent).toBe(`Une erreur est survenue${expected}`);
     expect(runButton()).toHaveTextContent('Lancer le recalcul');
     expect(runButton()).toBeEnabled();
   });

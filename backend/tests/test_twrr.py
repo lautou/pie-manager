@@ -239,7 +239,7 @@ def test_dividend_excluded_from_flows_does_not_distort_index():
 
     This test verifies compute_twrr directly: with a 0 flow on a dividend day
     the index correctly tracks the pool value change. The SQL exclusion is tested
-    implicitly by the integration tests in test_snapshots_router.py.
+    implicitly by the integration tests in test_snapshots_twrr.py.
     """
     # Pool value goes from 10k to 10.5k (+5%) on the dividend day.
     # No flow → TWRR correctly shows +5%.

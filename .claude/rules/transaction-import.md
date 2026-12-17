@@ -21,7 +21,7 @@ paths:
   - "backend/tests/test_transactions_fees.py"
   - "backend/tests/test_transactions_fractional.py"
   - "backend/tests/test_pv_service.py"
-  - "backend/tests/test_accounts_router.py"
+  - "backend/tests/test_accounts_summary.py"
   - "frontend/src/pages/TransactionImportPage.tsx"
   - "frontend/src/pages/PortfolioSelectPage.tsx"
   - "frontend/src/pages/TransactionsPage.tsx"
@@ -101,8 +101,8 @@ Confirmed against real code/tests before writing this table (not assumed): Attri
 `quantity`/`unit_price` are positive (`test_transactions_balance_eur_auto_calc.py`'s
 `test_create_transaction_auto_calculates_balance_eur`,
 `test_pv_service.py:255-264`); Or physique's `quantity` is always `±1` with `unit_price`
-holding the total transaction value, never a per-unit price (`test_accounts_router.py:
-209-217`, `holdings.py:122`'s `value_eur = price if instrument_type == "Or physique" else
+holding the total transaction value, never a per-unit price (`test_accounts_summary.py:
+132-143`, `holdings.py:122`'s `value_eur = price if instrument_type == "Or physique" else
 qty * price`). Dépôt and Retrait both accept fee lines (a real broker withdrawal or deposit
 fee — excluding it would silently drop real relevé data), while Attribution, Revenu and Frais
 reject the row with a validation error rather than silently dropping the fee.

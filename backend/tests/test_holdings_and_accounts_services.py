@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Direct tests of holdings_service and accounts_summary_service (the routers only map their
-output to response schemas; see test_dashboard_holdings.py and test_accounts_router.py)."""
+output to response schemas; see test_dashboard_holdings.py and test_accounts_summary.py)."""
 from datetime import date
 from types import SimpleNamespace
 

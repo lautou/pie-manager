@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Shared FastAPI router helpers — the "fetch by column or 404" and "block delete while
-referenced" shapes hand-copied across brokers.py/pools.py/products.py/portfolios.py/fiscal.py
-before being collapsed here.
+Shared FastAPI router helper — the "fetch by column or 404" shape hand-copied across
+brokers.py/pools.py/products.py/portfolios.py/fiscal.py before being collapsed here.
+(The "block delete while referenced" check that used to live here moved into
+broker_service.delete_broker/product_service.delete_product, its only callers.)
 """
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
 
 from fastapi import HTTPException
 
 from app.core.errors import error_detail
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
@@ -32,14 +33,3 @@ async def get_or_404(
         raise HTTPException(status_code=404, detail=error_detail(code, message))
     return instance
 
-
-async def ensure_unreferenced(
-    db: AsyncSession, column: InstrumentedAttribute, value: Any, detail_fn: Callable[[int], dict]
-) -> None:
-    """Raise a 400 (via `detail_fn(count)`) if any row references `value` through `column` —
-    e.g. transactions still pointing at a broker/product about to be deleted."""
-    count = (await db.execute(
-        select(func.count()).select_from(column.class_).where(column == value)
-    )).scalar_one()
-    if count > 0:
-        raise HTTPException(status_code=400, detail=detail_fn(count))

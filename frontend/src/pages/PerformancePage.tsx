@@ -58,15 +58,6 @@ export default function PerformancePage() {
   // Responsive chart width
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(1100);
-  useEffect(() => {
-    const el = chartContainerRef.current;
-    if (!el) return;
-    const initial = el.getBoundingClientRect().width;
-    if (initial > 0) setChartWidth(Math.floor(initial));
-    const ro = new ResizeObserver(([entry]) => setChartWidth(Math.floor(entry.contentRect.width)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   const { data: daily,   isLoading: loadingDaily }   = useDailySnapshots(portfolioId!);
   const { data: histHoldings, isLoading: loadingHist } = useHoldingsAtDate(portfolioId!, selectedSnap?.date ?? null);
@@ -81,6 +72,18 @@ export default function PerformancePage() {
   );
 
   const loading = loadingDaily || loadingMonthly || loadingTWRR;
+
+  // The chart container only mounts once loading is over, so measure it again then
+  // (an empty dependency list measured a null ref and never observed the real one).
+  useEffect(() => {
+    const el = chartContainerRef.current;
+    if (!el) return;
+    const initial = el.getBoundingClientRect().width;
+    if (initial > 0) setChartWidth(Math.floor(initial));
+    const ro = new ResizeObserver(([entry]) => setChartWidth(Math.floor(entry.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [loading]);
 
   if (loading) return renderLoadingState(t('common.loading'));
 

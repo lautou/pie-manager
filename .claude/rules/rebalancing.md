@@ -2,6 +2,7 @@
 paths:
   - "backend/app/services/rebalancing_service.py"
   - "frontend/src/pages/RebalancingPage.tsx"
+  - "frontend/src/pages/rebalancing/**"
   - "frontend/src/pages/GlobalConfigPage.tsx"
 ---
 
@@ -21,6 +22,7 @@ percentage for a pool (`afterPct = afterValue / afterTotal * 100`) must use a
   displaying 24.2% instead of 25.0% with a spurious "-0.8%" gap, for trades that were
   actually exactly on target).
 
+Both live in `pages/rebalancing/rebalancing.utils.ts` (`afterTotalFor`, `poolSimulationView`).
 Guard `afterTotal > 0 ? afterValue / afterTotal * 100 : 0` — a zero denominator (empty
 portfolio with a pending injection) must fall back to 0%, not NaN/Infinity.
 
@@ -29,7 +31,8 @@ portfolio with a pending injection) must fall back to 0%, not NaN/Infinity.
 `compute_injection_total_needed` (`rebalancing_service.py`) answers "how much total capital
 (liquidity + injection) would it take to bring every pool to at least its target via
 injection alone, no selling" — returned as `injection_total_needed` in the rebalancing API
-response and consumed as-is by `RebalancingPage.tsx`'s "Injection seule" sufficiency banner.
+response and consumed as-is by the "Injection seule" sufficiency banner
+(`pages/rebalancing/SimulationBanners.tsx`, fed by `summarizeSimulation` in `rebalancing.utils.ts`).
 It solves by fixed-point iteration, not a single closed-form pass: growing the total pulls up
 every pool's euro target, which can push an already near-target pool below its own target
 even though it received no money — the underweight set is recomputed and grown until it
@@ -46,7 +49,7 @@ it into the underweight set at some iteration no matter how large `total_after` 
 the active pools already target 100% between them and can never fully absorb a total that
 also includes the legacy pool's frozen, off-target money. `find_untargeted_pools_with_value`
 (pools with `target_pct≈0` and `current_value > 0.01`) identifies the actual blocking pool(s),
-returned as `injection_blocking_pools` in the API response — `RebalancingPage.tsx` names them
+returned as `injection_blocking_pools` in the API response — the sufficiency banner names them
 in the banner (`insufficientImpossibleWithCause`) instead of a vague "even with unlimited
 capital" message. Only truly malformed input (e.g. a partial pool subset whose targets don't
 sum to 1) hits this without an identifiable blocking pool, in which case the banner falls back
@@ -73,7 +76,7 @@ inconsistent hardcoded thresholds (an asymmetric -0.5%/+1.5% window for the labe
 before-bar, ±1.5% for the after-bar).
 
 **The zero-action pool label is self-explanatory and severity-only, no over/under direction**
-(`onTargetLabel`/`warningLabel`/`dangerLabel` in `RebalancingPage.tsx`, e.g. "Déséquilibre
+(`onTargetLabel`/`warningLabel`/`dangerLabel`, `severityLabelKey` in `pages/rebalancing/rebalancing.utils.ts`, e.g. "Déséquilibre
 léger (écart entre 1% et 2% — à surveiller)") — the actual configured `ok`/`warning` values are
 interpolated into the text itself, never hardcoded, so the label stays accurate if those
 settings change. This deliberately drops the earlier "Surpondéré"/"Sous-pondéré" distinction
@@ -87,7 +90,7 @@ Before this fix, `compute_rebalancing` (`rebalancing_service.py`) computed every
 buy/sell amount as a raw `target − current` gap with no awareness of
 `rebalancing.tolerance_ok_pct` — only the frontend's severity label used that setting. A pool
 already within tolerance (showing "✅ En cible") could still get a nonzero "Acheter X €"/"Vendre
-X €" badge for a cosmetic, sub-tolerance amount, since `RebalancingPage.tsx` picks that badge
+X €" badge for a cosmetic, sub-tolerance amount, since the pool card (`pages/rebalancing/PoolSimulationCard.tsx`) picks that badge
 whenever `Math.abs(amount) > 0.01`, independent of the severity label. Confirmed live against a
 real portfolio: two pools within 0.15% of target both showed a spurious 1-10€ buy recommendation.
 

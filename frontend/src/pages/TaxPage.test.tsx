@@ -901,10 +901,10 @@ describe('TaxPage — sale price in the realized disposals detail (#174)', () =>
       year: 2026,
       net_realized_pv: 300,
       details: [
-        { date: '2026-11-12', ticker: 'IBM', product_name: 'IBM', qty_sold: 45.191, realized_pv: 475.47, account_id: 1,
-          sell_price: 245.965, sell_currency: 'USD', sell_price_eur: 218.7787 },
-        { date: '2026-10-09', ticker: 'STN.PA', product_name: 'Energy ETF', qty_sold: 6, realized_pv: -175.47, account_id: 1,
-          sell_price: 322.05, sell_currency: 'EUR', sell_price_eur: 322.05 },
+        { date: '2026-06-15', ticker: 'IBM', product_name: 'IBM', qty_sold: 12.5, realized_pv: 410.25, account_id: 1,
+          sell_price: 187.345, sell_currency: 'USD', sell_price_eur: 171.1452 },
+        { date: '2026-04-22', ticker: 'STN.PA', product_name: 'Energy ETF', qty_sold: 6, realized_pv: -110.25, account_id: 1,
+          sell_price: 284.15, sell_currency: 'EUR', sell_price_eur: 284.15 },
       ],
       loss_harvesting_candidates: [],
     }));
@@ -913,10 +913,10 @@ describe('TaxPage — sale price in the realized disposals detail (#174)', () =>
 
     expect(screen.getAllByText('Prix de cession')).toHaveLength(2); // gains table + losses table
     const ibmRow = screen.getByText('IBM', { selector: 'strong' }).closest('tr')!;
-    expect(within(ibmRow).getByText(/245,965\sUSD/)).toBeInTheDocument();
-    expect(within(ibmRow).getByText(/\(218,7787\s€\)/)).toBeInTheDocument();
+    expect(within(ibmRow).getByText(/187,345\sUSD/)).toBeInTheDocument();
+    expect(within(ibmRow).getByText(/\(171,1452\s€\)/)).toBeInTheDocument();
     const stnRow = screen.getByText('STN.PA').closest('tr')!;
-    expect(within(stnRow).getByText(/^322,05\s€$/)).toBeInTheDocument();
+    expect(within(stnRow).getByText(/^284,15\s€$/)).toBeInTheDocument();
     // An EUR sale shows no separate EUR price.
     expect(within(stnRow).queryByText(/\(/)).toBeNull();
   });

@@ -126,8 +126,8 @@ const mockPositions = [
 const mockManuelPosition = makeHolding({
   ticker: 'OR.PHYSIQUE', product_name: 'Or Physique (auCoffre)', instrument_type: 'Or physique',
   pool_id: 2, pool_name: 'Or',
-  quantity: 72, last_price: 32336.34, last_price_date: '2026-05-16',
-  last_price_source: 'manual', value_eur: 32336.34, currency: 'EUR',
+  quantity: 72, last_price: 25480.50, last_price_date: '2026-03-02',
+  last_price_source: 'manual', value_eur: 25480.50, currency: 'EUR',
 });
 
 import HoldingsPage from './HoldingsPage';
@@ -257,14 +257,14 @@ describe('HoldingsPage', () => {
   });
 
   it('Manuel category: shows "—" for Quantité and Dernier prix, date under Total EUR', () => {
-    const orPool = { id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_pct: 24, current_value_eur: 32336, gap_pct: -1 };
+    const orPool = { id: 2, name: 'Or', strategy: 'Defensive', target_pct: 0.25, current_pct: 24, current_value_eur: 25480, gap_pct: -1 };
     const dashWithOr = { ...mockDashboard, pools: [...mockDashboard.pools, orPool] };
     mockUseDashboard.mockReturnValue(queryResult(dashWithOr));
     mockUseHoldings.mockReturnValue(queryResult([mockManuelPosition]));
     render(<HoldingsPage />);
     // Quantity and last price show '—', the price date sits under the EUR value
     expect(rowCells('Or Physique (auCoffre)').slice(1, 6)).toEqual([
-      'Or Physique (auCoffre)', '—', '—', '32336.34 €2026-05-16', '—',
+      'Or Physique (auCoffre)', '—', '—', '25480.50 €2026-03-02', '—',
     ]);
   });
 

@@ -261,15 +261,15 @@ async def test_current_year_pv_detail_reports_foreign_sale_price(client, db_sess
 
     r = await client.post("/api/transactions/", json=tx("2024-01-15", -10, 100.0, 0.9))
     assert r.status_code == 201, r.text
-    r = await client.post("/api/transactions/", json=tx(f"{date.today().year}-03-01", 4, 245.965, 0.889471))
+    r = await client.post("/api/transactions/", json=tx(f"{date.today().year}-03-01", 4, 187.345, 0.913527))
     assert r.status_code == 201, r.text
 
     r = await client.get("/api/fiscal/current-year-pv/", params={"portfolio_id": pid})
     assert r.status_code == 200
     sale = r.json()["details"][0]
-    assert sale["sell_price"] == pytest.approx(245.965)
+    assert sale["sell_price"] == pytest.approx(187.345)
     assert sale["sell_currency"] == "USD"
-    assert sale["sell_price_eur"] == pytest.approx(245.965 * 0.889471)
+    assert sale["sell_price_eur"] == pytest.approx(187.345 * 0.913527)
 
 
 async def test_current_year_pv_excludes_jpyeur(client, db_session):

@@ -165,9 +165,9 @@ describe('formatQty', () => {
 // ---------------------------------------------------------------------------
 describe('formatNativeCurrency', () => {
   it('appends the currency code', () => {
-    const result = formatNativeCurrency(387420.93, 'JPY')
+    const result = formatNativeCurrency(254310.75, 'JPY')
     expect(result).toContain('JPY')
-    expect(result).toContain('387')
+    expect(result).toContain('254')
   })
 
   it('respects maxDecimals', () => {

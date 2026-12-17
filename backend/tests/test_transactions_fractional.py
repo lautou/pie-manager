@@ -45,19 +45,19 @@ async def test_create_fractional_order_creates_siblings(client, db_session):
     await db_session.flush()
     aid = account.id
 
-    db_session.add(Product(ticker="H411.FRAC", name="H411 Frac Test", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="ETF.FRAC", name="Frac Test ETF", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="FRAIS.COURTAGE.EUR", name="Frais courtage", category="Frais", currency="EUR", fee_type="Courtage"))
     await db_session.flush()
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "H411.FRAC",
+        "date": _TODAY, "type": "Actif", "ticker": "ETF.FRAC",
         "currency": "EUR", "exchange_rate": 1.0,
-        "quantity": -84.0, "unit_price": 66.62,
+        "quantity": -60.0, "unit_price": 52.37,
         "fees": [{"ticker": "FRAIS.COURTAGE.EUR", "amount": 3.0}],
         "additional_executions": [
-            {"date": _TODAY, "quantity": -7.0, "unit_price": 66.62},
-            {"date": _TODAY, "quantity": -7.0, "unit_price": 66.64},
+            {"date": _TODAY, "quantity": -5.0, "unit_price": 52.37},
+            {"date": _TODAY, "quantity": -5.0, "unit_price": 52.41},
         ],
     })
     assert r.status_code == 201
@@ -72,11 +72,11 @@ async def test_create_fractional_order_creates_siblings(client, db_session):
     for s in siblings:
         assert s.fractional_parent_id == parent_id
         assert s.type == "Actif"
-        assert s.ticker == "H411.FRAC"
+        assert s.ticker == "ETF.FRAC"
 
-    # Cash balance: parent (-84*66.62) + sibling1 (-7*66.62) + sibling2 (-7*66.64) + courtage (-3)
+    # Cash balance: parent (-60*52.37) + sibling1 (-5*52.37) + sibling2 (-5*52.41) + courtage (-3)
     await db_session.refresh(pa)
-    expected = 10000.0 + (-84*66.62) + (-7*66.62) + (-7*66.64) - 3.0
+    expected = 10000.0 + (-60*52.37) + (-5*52.37) + (-5*52.41) - 3.0
     assert (await eur_cash(db_session, pa)) == pytest.approx(expected, abs=0.02)
 
 
@@ -271,7 +271,7 @@ async def test_fractional_siblings_get_balance_eur(client, db_session):
     account = await add_broker_account(db_session, uid, "Degiro")
     aid = account.id
 
-    db_session.add(Product(ticker="DBX5.FRAC2", name="DBX5 Frac Balance", category="Actif", currency="EUR"))
+    db_session.add(Product(ticker="ETF.FRAC2", name="Frac Balance ETF", category="Actif", currency="EUR"))
     db_session.add(Product(ticker="LIQUIDITE.FBRAC", name="Cash Frac", category="Actif", instrument_type="Cash", currency="EUR"))
     await db_session.flush()
 
@@ -286,27 +286,27 @@ async def test_fractional_siblings_get_balance_eur(client, db_session):
 
     r = await client.post("/api/transactions/", json={
         "portfolio_id": uid, "account_id": aid,
-        "date": _TODAY, "type": "Actif", "ticker": "DBX5.FRAC2",
+        "date": _TODAY, "type": "Actif", "ticker": "ETF.FRAC2",
         "currency": "EUR", "exchange_rate": 1.0,
-        "quantity": -28.0, "unit_price": 127.90,
+        "quantity": -30.0, "unit_price": 104.60,
         "additional_executions": [
-            {"date": _TODAY, "quantity": -22.0, "unit_price": 128.18, "exchange_rate": 1.0},
+            {"date": _TODAY, "quantity": -20.0, "unit_price": 104.95, "exchange_rate": 1.0},
         ],
     })
     assert r.status_code == 201
     parent_id = r.json()["id"]
 
-    # Parent has a balance_eur (a prior transaction exists): 5000 - 28 x 127.90
+    # Parent has a balance_eur (a prior transaction exists): 5000 - 30 x 104.60
     parent = (await db_session.execute(select(TxModel).where(TxModel.id == parent_id))).scalar_one()
-    assert parent.balance_eur == pytest.approx(1418.80, abs=0.01)
+    assert parent.balance_eur == pytest.approx(1862.00, abs=0.01)
 
     # Sibling should also have balance_eur calculated
     siblings = (await db_session.execute(
         select(TxModel).where(TxModel.fractional_parent_id == parent_id)
     )).scalars().all()
     assert len(siblings) == 1
-    # Sibling balance = parent balance + sibling total_amount_eur: 1418.80 - 22 x 128.18
-    assert siblings[0].balance_eur == pytest.approx(-1401.16, abs=0.01)
+    # Sibling balance = parent balance + sibling total_amount_eur: 1862.00 - 20 x 104.95
+    assert siblings[0].balance_eur == pytest.approx(-237.00, abs=0.01)
 
 
 @pytest.mark.asyncio

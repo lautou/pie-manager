@@ -37,6 +37,8 @@ Former hex value → interface token (`ui.*`, or the `var(--pf-t--global--*)` na
 | `#e8f0fe`, `#E3F2FD`, `#f0f8ff`, `#E8F4FD`, `#E7F3FF`, `#F0F7FF`, `#F0F4FF`, `#B3D4FF` background (selected / info tint) | `ui.background.info` |
 | `#FFF3E0`, `#FFF7E6`, `#FFF3CD`, `#FFFDE7` background (warning tint) | `ui.background.warning` |
 | `#E6F4EA`, `#D4EDDA` background (success tint) | `ui.background.success` |
+| `#1b1d21` background (dark masthead, sidebar, switcher), with white text | `ui.background.inverse` + `ui.text.onBrand` |
+| `#34A853`, `#E65100`, `#D93025`, `#C9190B` as a solid fill (indicator bar, status dot) | `ui.status.success` / `.warning` / `.danger` (`color--status--*--default`) |
 
 A hex value not in this table: pick the token with the same role, and list it in your report.
 

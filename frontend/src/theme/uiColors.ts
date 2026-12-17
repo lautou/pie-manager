@@ -24,6 +24,8 @@ export const ui = {
     info: token('color--nonstatus--blue--100'),
     warning: token('color--nonstatus--orange--100'),
     success: token('color--nonstatus--green--100'),
+    // Dark app chrome (masthead, sidebar, switcher), paired with text.onBrand.
+    inverse: token('background--color--inverse--default'),
   },
   border: {
     default: token('border--color--default'),
@@ -32,5 +34,11 @@ export const ui = {
     danger: token('border--color--status--danger--default'),
     success: token('border--color--status--success--default'),
     warning: token('border--color--status--warning--default'),
+  },
+  // Solid status fills (indicator bars, dots), where a text or border role doesn't fit.
+  status: {
+    success: token('color--status--success--default'),
+    warning: token('color--status--warning--default'),
+    danger: token('color--status--danger--default'),
   },
 } as const;

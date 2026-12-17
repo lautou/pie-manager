@@ -72,7 +72,7 @@
 
 /* ── App chrome: masthead ── */
 .pf-v6-c-masthead.cmn-masthead {
-  background-color: var(--pf-t--global--text--color--regular);
+  background-color: var(--pf-t--global--background--color--inverse--default);
 }
 
 .pf-v6-c-masthead__logo.cmn-masthead-logo {
@@ -144,7 +144,7 @@
 }
 
 .cmn-switcher-option {
-  background: var(--pf-t--global--text--color--regular);
+  background: var(--pf-t--global--background--color--inverse--default);
   color: var(--pf-t--global--text--color--on-brand--default);
 }
 
@@ -175,7 +175,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--pf-t--global--text--color--status--danger--default);
+  background: var(--pf-t--global--color--status--danger--default);
   margin-left: 6px;
   vertical-align: middle;
 }

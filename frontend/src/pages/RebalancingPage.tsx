@@ -20,7 +20,7 @@ import './portfolio.css';
 
 const DEFAULT_TOLERANCE_OK_PCT = 1;
 const DEFAULT_TOLERANCE_WARNING_PCT = 2;
-const SEVERITY_BAR_COLOR = { ok: ui.border.success, warning: ui.border.warning, danger: ui.border.danger } as const;
+const SEVERITY_BAR_COLOR = { ok: ui.status.success, warning: ui.status.warning, danger: ui.status.danger } as const;
 const SEVERITY_TEXT_COLOR = { ok: ui.text.success, warning: ui.text.warning, danger: ui.text.danger } as const;
 
 type SeverityLevel = keyof typeof SEVERITY_BAR_COLOR;

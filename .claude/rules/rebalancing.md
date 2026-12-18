@@ -118,6 +118,11 @@ to show up as a spurious under-target gap on every pool:
 - Hybride, not triggered: the apport goes to the pools below target, by shortfall, with no sell.
 - Targets summing to less than 100%: the money they leave over follows the target weights.
 
+A pool without a target that still holds money (a "Legacy" pool) is sold in full by Hybride and
+Rééquilibrage complet, so it gets a card too (`summarizeSimulation` keeps pools with
+`target_pct > 0` or `current_value > 0.01`); its bar is full or empty, never scaled on a zero
+target (`barPosition`). Showing only targeted pools once hid that sell order.
+
 The Hybride banner's "a gap persists" amount (`hybridResidualGap`) counts only the pools still
 short of target by at least `tolerance_ok_pct` of `total_after`. It once summed every shortfall,
 so a pool shown "✅ En cible" at -0.8% still raised a "partial rebalancing" warning.

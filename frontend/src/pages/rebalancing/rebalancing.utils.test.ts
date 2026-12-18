@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
 import {
-  afterTotalFor, barPosition, hybridResidualGap, isHybridSufficient, modeTrade,
+  afterTotalFor, barPosition, formatGapPct, hybridResidualGap, isHybridSufficient, modeTrade,
   poolSimulationView, severityLabelKey, severityLevel, summarizeSimulation,
 } from './rebalancing.utils';
 import type { RebalancingPoolResult, RebalancingResult } from '../../types';
@@ -46,10 +46,11 @@ describe('severityLabelKey', () => {
 });
 
 describe('summarizeSimulation', () => {
-  it('keeps only pools with a target and reads budget, totals and needed amount', () => {
-    const legacy = pool({ id: 2, name: 'Legacy', target_pct: 0 });
-    const s = summarizeSimulation(simulation({ pools: [pool(), legacy] }));
-    expect(s.pools.map((p) => p.id)).toEqual([1]);
+  it('keeps pools with a target or still holding money, and reads budget, totals and needed amount', () => {
+    const emptyLegacy = pool({ id: 2, name: 'Legacy', target_pct: 0, current_value: 0.01 });
+    const heldLegacy = pool({ id: 3, name: 'Old', target_pct: 0, current_value: 236 });
+    const s = summarizeSimulation(simulation({ pools: [pool(), emptyLegacy, heldLegacy] }));
+    expect(s.pools.map((p) => p.id)).toEqual([1, 3]);
     expect(s.budget).toBe(10000);
     expect(s.totalCurrent).toBe(100000);
     expect(s.totalNeeded).toBe(8000);
@@ -166,6 +167,21 @@ describe('barPosition', () => {
   it('places a percentage on a scale of 1.5× the target, capped at 100', () => {
     expect(barPosition(25, 25)).toBeCloseTo(66.667, 3);
     expect(barPosition(15, 20)).toBe(50);
+  });
+
+  it('is full for any holding of a pool without a target, empty without one', () => {
+    expect(barPosition(0.2, 0)).toBe(100);
+    expect(barPosition(0, 0)).toBe(0);
+  });
+});
+
+describe('formatGapPct', () => {
+  it('signs a gap and shows a gap rounding to zero as plain 0.0', () => {
+    expect(formatGapPct(0.84)).toBe('+0.8');
+    expect(formatGapPct(-1.26)).toBe('-1.3');
+    expect(formatGapPct(0.04)).toBe('0.0');
+    expect(formatGapPct(-0.04)).toBe('0.0');
+    expect(formatGapPct(0)).toBe('0.0');
     expect(barPosition(90, 20)).toBe(100);
   });
 });

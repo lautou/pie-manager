@@ -5,7 +5,7 @@ import { formatEUR } from '../../utils/format';
 import { STRATEGY_COLORS } from '../../theme/chartPalette';
 import { ui } from '../../theme/uiColors';
 import {
-  barPosition, poolSimulationView, severityLabelKey,
+  barPosition, formatGapPct, poolSimulationView, severityLabelKey,
   type RebalMode, type SeverityLevel,
 } from './rebalancing.utils';
 import type { RebalancingPoolResult } from '../../types';
@@ -28,7 +28,7 @@ function AllocationBarRow({ label, variant, pct, targetPct, level, gap, gapLabel
   return (
     <>
       <span className="pt-rb-bar-label">{label}</span>
-      {/* targetPct > 0 guaranteed by the target_pct > 0 filter — scale is always targetPct * 1.5 */}
+      {/* scale: 1.5 × targetPct; a pool without a target (Legacy) is full or empty, see barPosition */}
       <div className="pt-rb-track">
         <div className={`pt-rb-fill pt-rb-fill--${variant}`} style={{
           background: SEVERITY_BAR_COLOR[level],
@@ -40,7 +40,7 @@ function AllocationBarRow({ label, variant, pct, targetPct, level, gap, gapLabel
         {pct.toFixed(1)}%
       </span>
       <span className="pt-rb-gap" style={{ color: SEVERITY_TEXT_COLOR[level] }}>
-        {gapLabel} : <strong>{gap > 0 ? '+' : ''}{gap.toFixed(1)}%</strong>
+        {gapLabel} : <strong>{formatGapPct(gap)}%</strong>
       </span>
     </>
   );

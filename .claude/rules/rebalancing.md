@@ -102,16 +102,21 @@ exactly 100% of `total_current` by construction, so that basis would wrongly sup
 injection even when genuinely far below its post-injection euro target (see
 `test_tolerance_does_not_suppress_sole_pool_far_below_its_own_target`).
 
-**Fallback for a meaningful apport**: injecting a sum that's itself non-trivial (≥
-`tolerance_ok_pct`% of `total_current`) into an already well-balanced portfolio can still move
-no single pool's gap past tolerance of the new, larger total — per-pool suppression alone would
-then leave the *entire* apport unallocated, silently discarding a deliberate investment. When
-every pool's shortfall would be suppressed AND the apport itself clears that same tolerance
-threshold, `compute_rebalancing` falls back to the raw (tolerance-unaware) shortfall/hybrid
-formulas instead, so the money still lands somewhere. A trivial apport (the day's leftover
-liquidity) stays fully suppressed — see
-`test_tolerance_meaningful_apport_still_distributed_even_if_every_gap_rounds_to_ok` and
-`test_tolerance_all_pools_within_band_recommends_nothing`.
+**Injection seule and Hybride always place the whole apport (#285, a user decision).** Their
+amounts add up to `total_apport` to the cent (`_round_to_total` puts the rounding remainder on the
+largest amount). The "après" percentages divide by `total_after`, which counts the whole apport,
+so any euro left unplaced used to show up as a spurious under-target gap on every pool:
+- Injection seule: the apport is split by the shortfall of the pools past tolerance; when every
+  pool is within tolerance, by the raw shortfalls (`_apport_weights`), whatever the apport's
+  size, including the day's leftover cash.
+- Hybride: a pool within tolerance gets no trade of its own, and the money it frees up goes to the
+  pools that aren't selling, by shortfall (`_hybrid_amounts`). The old version gave it to nobody.
+- When no pool is below its target at all (targets summing to less than 100%), the apport
+  follows the target weights.
+
+Rééquilibrage complet has no apport and keeps the plain tolerance gate. See
+`test_hybrid_places_the_money_a_within_tolerance_pool_frees_up` and
+`test_tolerance_all_pools_within_band_still_places_small_apport_without_sells`.
 
 Backend now reads `rebalancing.tolerance_ok_pct` itself (`get_tolerance_ok_pct` in
 `rebalancing_service.py`, same `SystemSetting` key and default as the frontend) rather than only

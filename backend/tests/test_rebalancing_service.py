@@ -34,6 +34,12 @@ def _make_pools(values: list[tuple[str, str, float, float]]) -> list[PoolRebalan
     ]
 
 
+def _assert_apport_placed(results, apport: float) -> None:
+    """Injection seule and Hybride both place the whole apport, to the cent."""
+    assert sum(r.injection_amount for r in results) == pytest.approx(apport, abs=0.001)
+    assert sum(r.hybrid_amount for r in results) == pytest.approx(apport, abs=0.001)
+
+
 # ---------------------------------------------------------------------------
 # Basic sanity
 # ---------------------------------------------------------------------------
@@ -481,14 +487,12 @@ def test_tolerance_suppresses_hybrid_and_rebalance_amounts_symmetrically():
     assert by_name["Asie"].hybrid_amount < 0
 
 
-def test_tolerance_all_pools_within_band_recommends_nothing():
+def test_tolerance_all_pools_within_band_still_places_small_apport_without_sells():
     """
-    A well-balanced portfolio where every pool is already within tolerance:
-    no mode should propose any trade — the leftover cash simply stays
-    unallocated rather than being split into cosmetic micro-trades. Shape
-    (not the figures) matches what live testing against real portfolio data
-    surfaced: a small residual liquidity sweep on an already-balanced
-    4-pool portfolio.
+    A well-balanced portfolio where every pool is already within tolerance, with a small
+    leftover cash: the whole apport is still placed (the user wants every euro invested, never
+    left as unexplained cash that then reads as an imbalance), but only as buys of the pools
+    below target. No cosmetic sell, and rééquilibrage complet (no apport) proposes nothing.
     """
     pools = _make_pools([
         ("Asie",    "Offensive", 0.25, 25_000),
@@ -499,8 +503,10 @@ def test_tolerance_all_pools_within_band_recommends_nothing():
     results = compute_rebalancing(
         pools, liquidity_available=10.0, external_injection=0.0, tolerance_ok_pct=1.0
     )
-    assert all(r.injection_amount == 0.0 for r in results)
-    assert all(r.hybrid_amount == 0.0 for r in results)
+    by_name = {r.name: r for r in results}
+    _assert_apport_placed(results, 10.0)
+    assert all(r.injection_amount >= 0 and r.hybrid_amount >= 0 for r in results)
+    assert by_name["Yen"].injection_amount == 0.0 and by_name["Yen"].hybrid_amount == 0.0
     assert all(r.rebalance_amount == 0.0 for r in results)
 
 
@@ -523,10 +529,7 @@ def test_tolerance_meaningful_apport_still_distributed_even_if_every_gap_rounds_
     results = compute_rebalancing(
         pools, liquidity_available=10.0, external_injection=2_000.0, tolerance_ok_pct=1.0
     )
-    total_injection = sum(r.injection_amount for r in results)
-    total_hybrid = sum(r.hybrid_amount for r in results)
-    assert total_injection == pytest.approx(2_010.0, abs=0.02)
-    assert total_hybrid == pytest.approx(2_010.0, abs=0.02)
+    _assert_apport_placed(results, 2_010.0)
 
 
 def test_tolerance_does_not_suppress_sole_pool_far_below_its_own_target():
@@ -712,15 +715,58 @@ def test_rebalance_amounts_zero_within_tolerance():
     assert _rebalance_amounts(pools, 1000.0, 150.0) == {0: 0.0, 1: 0.0, 2: 0.0}
 
 
-def test_injection_amount_proportional_or_zero():
-    from app.services.rebalancing_service import _injection_amount
-    assert _injection_amount(25.0, 100.0, 40.0) == pytest.approx(10.0)
-    assert _injection_amount(0.0, 0.0, 40.0) == 0.0
+def test_distribute_proportional_or_zero():
+    from app.services.rebalancing_service import _distribute
+    assert _distribute(40.0, {1: 25.0, 2: 75.0}) == {1: pytest.approx(10.0), 2: pytest.approx(30.0)}
+    assert _distribute(40.0, {1: 0.0, 2: 0.0}) == {1: 0.0, 2: 0.0}
 
 
-def test_hybrid_amount_tolerance_and_raw_fallback():
-    from app.services.rebalancing_service import _hybrid_amount
-    (pool,) = _make_pools([("A", "Offensive", 0.5, 495.0)])
-    assert _hybrid_amount(pool, 1000.0, 1.0, False) == pytest.approx(5.0)
-    assert _hybrid_amount(pool, 1000.0, 10.0, False) == 0.0
-    assert _hybrid_amount(pool, 1000.0, 10.0, True) == pytest.approx(5.0)
+def test_apport_weights_fall_back_to_targets_when_no_pool_is_short():
+    """Targets summing to less than 100% (or a legacy pool) can leave no pool below target:
+    the apport then follows the target weights instead of vanishing."""
+    from app.services.rebalancing_service import _apport_weights
+    pools = _make_pools([("A", "Offensive", 0.3, 600.0), ("B", "Defensive", 0.2, 400.0)])
+    assert _apport_weights(pools, 1000.0) == {0: 0.3, 1: 0.2}
+    assert _apport_weights(pools, 4000.0) == {0: pytest.approx(600.0), 1: pytest.approx(400.0)}
+
+
+def test_round_to_total_puts_the_remainder_on_the_largest_amount():
+    from app.services.rebalancing_service import _round_to_total
+    assert _round_to_total({1: 33.333, 2: 33.333, 3: 33.334}, 100.0) == {1: 33.33, 2: 33.33, 3: 33.34}
+    assert _round_to_total({1: 10.004, 2: 50.004}, 60.0) == {1: 10.0, 2: 50.0}
+    assert _round_to_total({1: 0.0, 2: 0.0}, 0.0) == {1: 0.0, 2: 0.0}
+    assert sum(_round_to_total({1: 1 / 3, 2: 1 / 3, 3: 1 / 3}, 1.0).values()) == pytest.approx(1.0)
+
+
+def test_hybrid_places_the_money_a_within_tolerance_pool_frees_up():
+    """
+    The bug behind #285: a pool within tolerance got 0 in hybride, and its small gap was
+    redistributed to nobody, so the amounts added up to less than the apport and every pool
+    then read as under target in the "après" column.
+    """
+    pools = _make_pools([
+        ("Asie",    "Offensive", 0.25, 27_000),   # over by 1 500 after the apport: sells
+        ("Energie", "Offensive", 0.25, 25_200),   # under by 300: within the 510 tolerance
+        ("Yen",     "Defensive", 0.25, 21_500),   # under by 4 000
+        ("Or",      "Defensive", 0.25, 24_300),   # under by 1 200
+    ])
+    results = compute_rebalancing(
+        pools, liquidity_available=0.0, external_injection=4_000.0, tolerance_ok_pct=0.5
+    )
+    by_name = {r.name: r for r in results}
+    _assert_apport_placed(results, 4_000.0)
+    assert by_name["Asie"].hybrid_amount == pytest.approx(-1_500.0, abs=0.01)
+    # The 300 Energie's own trade would have taken is spread over the pools below target,
+    # by shortfall (300 / 4 000 / 1 200 out of 5 500).
+    assert by_name["Energie"].hybrid_amount == pytest.approx(16.36, abs=0.01)
+    assert by_name["Yen"].hybrid_amount == pytest.approx(4_218.18, abs=0.01)
+    assert by_name["Or"].hybrid_amount == pytest.approx(1_265.45, abs=0.01)
+    assert by_name["Energie"].injection_amount == 0.0
+
+
+def test_hybrid_residual_reaches_every_pool_when_none_is_a_receiver():
+    """Degenerate targets (all pools above target even after the apport): the residual still
+    lands, spread over every pool, rather than disappearing."""
+    pools = _make_pools([("A", "Offensive", 0.1, 500.0), ("B", "Defensive", 0.1, 500.0)])
+    results = compute_rebalancing(pools, liquidity_available=0.0, external_injection=100.0)
+    _assert_apport_placed(results, 100.0)

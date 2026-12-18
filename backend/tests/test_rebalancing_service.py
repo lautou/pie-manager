@@ -461,11 +461,17 @@ def test_tolerance_suppresses_tiny_injection_and_redistributes_to_real_shortfall
     assert by_name["Or"].injection_amount == pytest.approx(5_000.0, abs=0.02)
 
 
-def test_tolerance_suppresses_hybrid_and_rebalance_amounts_symmetrically():
+def _assert_sells_cover_buys(results) -> None:
+    """Rééquilibrage complet moves no money in or out: its amounts add up to zero, to the cent."""
+    assert sum(r.rebalance_amount for r in results) == pytest.approx(0.0, abs=0.001)
+
+
+def test_tolerance_is_a_global_trigger_then_every_pool_goes_to_target():
     """
-    Same near-target pool, both overweight-within-tolerance (Yen) and
-    underweight-within-tolerance (Energie) must get 0 in hybride AND in
-    rééquilibrage complet (rebalance_amount), not just in injection seule.
+    The tolerance decides whether rebalancing is worth it at all, not which pool trades: once
+    one pool is off target by the tolerance (Or, Asie), the pools within it (Energie, Yen) go
+    back to their target too, in hybride and in rééquilibrage complet, where the sells exactly
+    finance the buys. Filtering pool by pool used to leave the buys short of their funding.
     """
     pools = _make_pools([
         ("Energie", "Offensive", 0.25, 24_900),   # within tolerance (under)
@@ -476,15 +482,40 @@ def test_tolerance_suppresses_hybrid_and_rebalance_amounts_symmetrically():
     results = compute_rebalancing(
         pools, liquidity_available=0.0, external_injection=0.0, tolerance_ok_pct=1.0
     )
-    by_name = {r.name: r for r in results}
+    expected = {"Energie": 100.0, "Yen": -100.0, "Or": 5_000.0, "Asie": -5_000.0}
+    assert {r.name: r.rebalance_amount for r in results} == expected
+    assert {r.name: r.hybrid_amount for r in results} == expected
+    _assert_sells_cover_buys(results)
 
-    assert by_name["Energie"].hybrid_amount == 0.0
-    assert by_name["Energie"].rebalance_amount == 0.0
-    assert by_name["Yen"].hybrid_amount == 0.0
-    assert by_name["Yen"].rebalance_amount == 0.0
-    # The genuinely off-target pools are unaffected.
-    assert by_name["Or"].hybrid_amount > 0
-    assert by_name["Asie"].hybrid_amount < 0
+
+def test_full_rebalance_sells_finance_the_buys_when_small_gaps_would_not_trade_alone():
+    """
+    The case behind the user's report: one pool far below target, one far above, two slightly
+    above. The two small surpluses are sold too, so the buy is fully financed and every pool
+    lands on its target.
+    """
+    pools = _make_pools([
+        ("Asie",    "Offensive", 0.25, 20_000),   # 5 000 below
+        ("Yen",     "Defensive", 0.25, 29_000),   # 4 000 above
+        ("Energie", "Offensive", 0.25, 25_700),   # 700 above: within the 1 000 tolerance
+        ("Or",      "Defensive", 0.25, 25_300),   # 300 above: within the 1 000 tolerance
+    ])
+    results = compute_rebalancing(
+        pools, liquidity_available=3_000.0, external_injection=500.0, tolerance_ok_pct=1.0
+    )
+    by_name = {r.name: r.rebalance_amount for r in results}
+    assert by_name == {"Asie": 5_000.0, "Yen": -4_000.0, "Energie": -700.0, "Or": -300.0}
+    _assert_sells_cover_buys(results)
+
+
+def test_full_rebalance_stays_balanced_when_targets_sum_below_100_pct():
+    """Targets summing to 90%: the money the targets leave over follows the target weights, so
+    the sells still finance the buys exactly."""
+    pools = _make_pools([("A", "Offensive", 0.6, 700.0), ("B", "Defensive", 0.3, 300.0)])
+    results = compute_rebalancing(pools, liquidity_available=0.0, external_injection=0.0)
+    _assert_sells_cover_buys(results)
+    by_name = {r.name: r.rebalance_amount for r in results}
+    assert by_name == {"A": pytest.approx(-33.33, abs=0.01), "B": pytest.approx(33.33, abs=0.01)}
 
 
 def test_tolerance_all_pools_within_band_still_places_small_apport_without_sells():
@@ -708,7 +739,14 @@ def test_find_untargeted_pools_with_value_empty_when_all_pools_targeted():
 # Pure per-mode steps of compute_rebalancing
 # ---------------------------------------------------------------------------
 
-def test_rebalance_amounts_zero_within_tolerance():
+def test_needs_rebalancing_once_one_pool_reaches_the_tolerance():
+    from app.services.rebalancing_service import _needs_rebalancing
+    pools = _make_pools([("A", "Offensive", 0.5, 600.0), ("B", "Defensive", 0.5, 400.0)])
+    assert _needs_rebalancing(pools, 1000.0, 100.0)
+    assert not _needs_rebalancing(pools, 1000.0, 100.01)
+
+
+def test_rebalance_amounts_all_or_nothing():
     from app.services.rebalancing_service import _rebalance_amounts
     pools = _make_pools([("A", "Offensive", 0.5, 600.0), ("B", "Defensive", 0.5, 400.0), ("C", "Defensive", 0.0, 0.0)])
     assert _rebalance_amounts(pools, 1000.0, 5.0) == {0: -100.0, 1: 100.0, 2: 0.0}
@@ -738,11 +776,12 @@ def test_round_to_total_puts_the_remainder_on_the_largest_amount():
     assert sum(_round_to_total({1: 1 / 3, 2: 1 / 3, 3: 1 / 3}, 1.0).values()) == pytest.approx(1.0)
 
 
-def test_hybrid_places_the_money_a_within_tolerance_pool_frees_up():
+def test_hybrid_brings_a_within_tolerance_pool_to_target_once_triggered():
     """
     The bug behind #285: a pool within tolerance got 0 in hybride, and its small gap was
     redistributed to nobody, so the amounts added up to less than the apport and every pool
-    then read as under target in the "après" column.
+    then read as under target in the "après" column. Asie is off target by more than the
+    tolerance, so every pool, Energie included, now goes to its exact target.
     """
     pools = _make_pools([
         ("Asie",    "Offensive", 0.25, 27_000),   # over by 1 500 after the apport: sells
@@ -753,20 +792,16 @@ def test_hybrid_places_the_money_a_within_tolerance_pool_frees_up():
     results = compute_rebalancing(
         pools, liquidity_available=0.0, external_injection=4_000.0, tolerance_ok_pct=0.5
     )
-    by_name = {r.name: r for r in results}
     _assert_apport_placed(results, 4_000.0)
-    assert by_name["Asie"].hybrid_amount == pytest.approx(-1_500.0, abs=0.01)
-    # The 300 Energie's own trade would have taken is spread over the pools below target,
-    # by shortfall (300 / 4 000 / 1 200 out of 5 500).
-    assert by_name["Energie"].hybrid_amount == pytest.approx(16.36, abs=0.01)
-    assert by_name["Yen"].hybrid_amount == pytest.approx(4_218.18, abs=0.01)
-    assert by_name["Or"].hybrid_amount == pytest.approx(1_265.45, abs=0.01)
-    assert by_name["Energie"].injection_amount == 0.0
+    assert {r.name: r.hybrid_amount for r in results} == {
+        "Asie": -1_500.0, "Energie": 300.0, "Yen": 4_000.0, "Or": 1_200.0,
+    }
+    assert next(r for r in results if r.name == "Energie").injection_amount == 0.0
 
 
-def test_hybrid_residual_reaches_every_pool_when_none_is_a_receiver():
-    """Degenerate targets (all pools above target even after the apport): the residual still
-    lands, spread over every pool, rather than disappearing."""
+def test_hybrid_places_the_apport_when_targets_sum_below_100_pct():
+    """Degenerate targets (all pools above target even after the apport): the money the targets
+    leave over still lands, by target weight, rather than disappearing."""
     pools = _make_pools([("A", "Offensive", 0.1, 500.0), ("B", "Defensive", 0.1, 500.0)])
     results = compute_rebalancing(pools, liquidity_available=0.0, external_injection=100.0)
     _assert_apport_placed(results, 100.0)

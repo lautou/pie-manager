@@ -590,7 +590,7 @@
     "modeDesc": {
       "contribution": "💰 Contribution only — Directs injection toward pools below target. Proportional to individual shortfalls. No sales — tax-efficient.",
       "hybrid": "🔀 Hybrid — Inject first, then sell overweight pools if capital is insufficient. Best trade-off.",
-      "hard": "⚡ Full rebalancing — Sells overweight and reinvests in underweight. No external injection. Precise but potentially taxable."
+      "hard": "⚡ Full rebalancing — Sells overweight and reinvests exactly the sale proceeds in underweight. No external injection. Precise but potentially taxable."
     },
     "capitalToInject": "Capital to inject",
     "cashOnly": "Cash only",

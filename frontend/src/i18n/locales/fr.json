@@ -590,7 +590,7 @@
     "modeDesc": {
       "contribution": "💰 Injection seule — Dirige l'injection vers les pools sous leur cible. Proportionnel aux manques individuels. Sans ventes — fiscalement avantageux.",
       "hybrid": "🔀 Hybride — Injection d'abord, puis vente des pools surpondérés si le capital est insuffisant. Meilleur compromis.",
-      "hard": "⚡ Rééquilibrage complet — Vend les surpondérés et réinvestit dans les sous-pondérés. Sans injection externe. Précis mais potentiellement taxable."
+      "hard": "⚡ Rééquilibrage complet — Vend les surpondérés et réinvestit exactement le produit des ventes dans les sous-pondérés. Sans injection externe. Précis mais potentiellement taxable."
     },
     "capitalToInject": "Capital à injecter",
     "cashOnly": "Liquidités seules",

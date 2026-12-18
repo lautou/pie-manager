@@ -8,7 +8,12 @@ Logic:
     ratio emerges naturally from each pool's target allocation.
   - "Hybride": injection first, then sell overweight pools if needed.
   Both place the whole apport (liquidity + injection): their amounts always add up to it.
-  - "Full rebalance": buy/sell within current total to hit targets exactly.
+  - "Full rebalance": buy/sell within current total to hit targets exactly. No apport: the
+    sells finance the buys, to the cent.
+
+The tolerance (rebalancing.tolerance_ok_pct) is a global trigger for Hybride and Rééquilibrage
+complet: when at least one pool is off target by the tolerance or more, every pool goes back to
+its target, small gaps included; otherwise there is no sell at all (a user decision).
 """
 
 from dataclasses import dataclass
@@ -235,29 +240,43 @@ def _pool_result(
     )
 
 
+def _needs_rebalancing(pools: list[PoolRebalanceInput], total: float, tolerance: float) -> bool:
+    """The tolerance as a global trigger: rebalancing is worth it as soon as one pool is off its
+    target by the tolerance or more, in a portfolio of `total`."""
+    return any(abs(_gap(p, total)) >= tolerance for p in pools)
+
+
+def _full_rebalance(pools: list[PoolRebalanceInput], total: float, apport: float) -> dict[int, float]:
+    """Every pool exactly at its target in a portfolio of `total` (negative = sell). Buys minus
+    sells equal `apport`: 0 for Rééquilibrage complet, so the sells finance the buys. Targets
+    summing to less than 100% would leave money over; it follows the target weights."""
+    amounts = {p.id: _gap(p, total) for p in pools}
+    residual = apport - sum(amounts.values())
+    for pid, extra in _distribute(residual, {p.id: max(0.0, p.target_pct) for p in pools}).items():
+        amounts[pid] += extra
+    return amounts
+
+
 def _rebalance_amounts(
     pools: list[PoolRebalanceInput], total_current: float, tolerance_current: float,
 ) -> dict[int, float]:
-    """Rééquilibrage complet: each pool's buy/sell within the current total to reach its
-    target (negative = sell), 0 within tolerance of total_current."""
-    return {p.id: _beyond_tolerance(_gap(p, total_current), tolerance_current) for p in pools}
+    """Rééquilibrage complet: every pool back to its target within the current total, the sells
+    financing the buys; nothing at all while no pool is off target by the tolerance."""
+    if not _needs_rebalancing(pools, total_current, tolerance_current):
+        return {p.id: 0.0 for p in pools}
+    return _full_rebalance(pools, total_current, 0.0)
 
 
 def _hybrid_amounts(
     pools: list[PoolRebalanceInput], total_apport: float, total_after: float, tolerance_after: float,
 ) -> dict[int, float]:
-    """Hybride: what brings each pool to its target in the post-apport portfolio (overweight
-    pools sell less as the apport grows). A pool within tolerance of its target gets no trade of
-    its own; the money that frees up (or the whole apport, when every pool is within tolerance)
-    goes to the pools below their target, in proportion to their shortfall, so the amounts
-    always add up to the apport."""
-    amounts = {p.id: _beyond_tolerance(_gap(p, total_after), tolerance_after) for p in pools}
-    residual = total_apport - sum(amounts.values())
-    receivers = [p for p in pools if amounts[p.id] >= 0] or pools
-    weights = _apport_weights(receivers, total_after)
-    for pid, extra in _distribute(residual, weights).items():
-        amounts[pid] += extra
-    return amounts
+    """Hybride: every pool back to its target in the post-apport portfolio (overweight pools sell
+    less as the apport grows) once one pool is off target by the tolerance. Otherwise no sell:
+    the apport goes to the pools below their target, by shortfall. Either way the amounts add
+    up to the apport."""
+    if _needs_rebalancing(pools, total_after, tolerance_after):
+        return _full_rebalance(pools, total_after, total_apport)
+    return _distribute(total_apport, _apport_weights(pools, total_after))
 
 
 def compute_rebalancing(
@@ -275,9 +294,9 @@ def compute_rebalancing(
     if total_after <= 0:
         return []
 
-    # A gap smaller than tolerance_ok_pct (expressed as a euro amount of the total each
-    # mode targets) is already "on target" — the mode shouldn't propose a cosmetic trade
-    # for it. Gated on the mode's OWN total (total_after for injection/hybride, total_current
+    # tolerance_ok_pct, as a euro amount of the total each mode targets: a gap below it is
+    # "on target" (Injection seule leaves that pool out; Hybride and Rééquilibrage complet
+    # trade nothing while every pool is on target). Gated on the mode's OWN total (total_after for injection/hybride, total_current
     # for the no-injection full rebalance), never on the gap vs today's state alone: a lone
     # pool with target_pct=1.0 is always exactly 100% of total_current by construction, so
     # gating on that would wrongly suppress its injection even when it's genuinely far below
@@ -289,7 +308,8 @@ def compute_rebalancing(
         _injection_amounts(pools, total_apport, total_after, tolerance_after), total_apport)
     hybrid_amounts = _round_to_total(
         _hybrid_amounts(pools, total_apport, total_after, tolerance_after), total_apport)
-    rebalance_amounts = _rebalance_amounts(pools, total_current, tolerance_current)
+    rebalance_amounts = _round_to_total(
+        _rebalance_amounts(pools, total_current, tolerance_current), 0.0)
 
     return [
         _pool_result(

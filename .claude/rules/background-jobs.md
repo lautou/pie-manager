@@ -132,7 +132,12 @@ prevent overlapping runs of the same sync task — separate, not yet implemented
 - Triggered at **midnight** when the app is open (frontend detection, `useAutoRefresh`)
 - Excludes **weekends** (filter `EXTRACT(DOW) NOT IN (0, 6)`)
 - Based on prices from `asset_prices` (yfinance + manual)
-- The **Admin** page allows forced regeneration over a custom date range
+- The **Admin** page allows forced regeneration over a custom date range. It covers every
+  weekday holding a price plus every date that already has a snapshot (`recompute_days`): a
+  transaction dated on a holiday or a weekend creates a snapshot on a date with no price, which
+  a price-days-only recompute used to skip, leaving it stale
+- A transaction change (`trigger_snapshot_recompute`) recomputes only its own date, so later
+  snapshots stay stale until a range recompute
 
 ## Yahoo Finance price sync
 

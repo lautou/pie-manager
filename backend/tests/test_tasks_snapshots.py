@@ -377,3 +377,32 @@ async def test_run_recompute_snapshots_exception_per_portfolio_continues():
 
     assert snap_mock.call_count == 1
     assert result == {"total": 1}
+
+
+@pytest.mark.asyncio
+async def test_recompute_days_adds_snapshot_dates_without_prices(db_session):
+    """A recompute covers every weekday holding a price plus every date that already has a
+    snapshot, so a snapshot written on a bank holiday (no price) is recomputed too instead of
+    keeping the state it was first computed from."""
+    from app.models.portfolio import Portfolio
+    from app.models.price import AssetPrice
+    from app.models.product import Product
+    from app.models.snapshot import DailySnapshot
+    from app.tasks.snapshots import recompute_days
+
+    portfolio = Portfolio(name=f"RecomputeDays-{id(db_session)}")
+    db_session.add_all([portfolio, Product(ticker="RCD.TEST", name="Recompute days", category="Actif")])
+    await db_session.flush()
+    # 2030-01-01 is a Tuesday holiday with no price; 2030-01-05 a Saturday with a price.
+    db_session.add_all([
+        AssetPrice(ticker="RCD.TEST", date=date(2030, 1, 2), price=1.0, currency="EUR"),
+        AssetPrice(ticker="RCD.TEST", date=date(2030, 1, 5), price=1.0, currency="EUR"),
+        DailySnapshot(portfolio_id=portfolio.id, date=date(2030, 1, 1), total_eur=10.0),
+        DailySnapshot(portfolio_id=portfolio.id, date=date(2030, 1, 2), total_eur=10.0),
+        DailySnapshot(portfolio_id=portfolio.id, date=date(2030, 2, 1), total_eur=10.0),
+    ])
+    await db_session.flush()
+
+    days = await recompute_days(db_session, date(2030, 1, 1), date(2030, 1, 31))
+
+    assert days == [date(2030, 1, 1), date(2030, 1, 2)]

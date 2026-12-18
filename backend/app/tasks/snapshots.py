@@ -104,6 +104,19 @@ async def _fill_gaps(db, gaps: list[tuple]) -> int:
     return computed
 
 
+async def recompute_days(db, start: date, end: date) -> list[date]:
+    """The dates a snapshot recompute covers between start and end inclusive: every weekday
+    holding a price, plus every date that already has a snapshot. A snapshot written on a day
+    without prices (a bank holiday, or the date of a transaction entered later) must be
+    recomputed too, or it keeps whatever state it was first computed from."""
+    from app.models.snapshot import DailySnapshot
+
+    snapshot_dates = await db.execute(
+        select(DailySnapshot.date).where(DailySnapshot.date >= start, DailySnapshot.date <= end).distinct()
+    )
+    return sorted(set(await _weekday_price_dates(db, start, end)) | {r[0] for r in snapshot_dates.all()})
+
+
 async def _run_recompute_snapshots(start_date: str, end_date: str, run_id: int) -> dict:
     """Recompute daily snapshots for all users between start_date and end_date (inclusive).
 
@@ -113,18 +126,8 @@ async def _run_recompute_snapshots(start_date: str, end_date: str, run_id: int) 
     job_runs.update_progress, and never calls start_run/finish_run itself. The PgQueuer
     entrypoint handler (app/tasks/pgq_app.py) owns the terminal finish_run call on success or
     failure, mirroring how _run_tracked splits the same concerns for the other 5 tasks."""
-    from app.models.price import AssetPrice
-    from sqlalchemy import extract
-
     async with task_session() as db:
-        result = await db.execute(
-            select(AssetPrice.date).where(
-                AssetPrice.date >= date.fromisoformat(start_date),
-                AssetPrice.date <= date.fromisoformat(end_date),
-                extract('dow', AssetPrice.date).notin_([0, 6]),  # 0=Sunday, 6=Saturday
-            ).distinct().order_by(AssetPrice.date)
-        )
-        trading_days = [r[0] for r in result.all()]
+        trading_days = await recompute_days(db, date.fromisoformat(start_date), date.fromisoformat(end_date))
         total = len(trading_days)
 
         portfolios_list = await get_all_portfolios(db)

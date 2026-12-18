@@ -899,10 +899,17 @@ public repo's history for months (a plain removal commit never erases history â€
 rewrite does). **Fixed 2026-10-09** via `git filter-repo --replace-text` across every branch and
 all 42 affected release tags (every hash from that point forward changed; see `git log --grep
 'scrub remaining real'` for the rewritten commit). History was rewritten again on 2026-12-17
-(commit author email moved to the GitHub noreply address), so every hash changed once more. The pre-rewrite objects may still be served directly by SHA from GitHub's own servers
-for a window after a force-push (no branch/tag reaches them anymore, but GitHub's background
-garbage collection isn't instant) â€” not something a repo owner can force on demand, only request
-via GitHub Support.
+(commit author email moved to the GitHub noreply address), so every hash changed once more.
+
+**A rewrite doesn't reach the pull request refs.** Every PR keeps a `refs/pull/<n>/head` that no
+one, the repo owner included, can move or delete, and it keeps that commit and all its ancestors
+reachable for as long as the PR exists, so garbage collection never removes them. After the
+2026-12-17 rewrite, the 203 PRs opened before it still exposed the old history (their "Files
+changed" tab, `git fetch origin 'refs/pull/*/head'`). Only GitHub Support can drop those refs and
+purge cached commit views (requested on 2026-12-17). Commits no PR references stay readable by SHA
+until GitHub's own garbage collection, with no guaranteed delay. Text in PR and issue bodies or
+comments is untouched by both, so check it separately (each edit revision too: only the repo owner
+can delete one, from the "edited" menu).
 
 **`scripts/git-hooks/pre-commit`** is a local safety net for this specific, already-confirmed
 gap: it blocks a commit whose staged diff contains a known real portfolio-owner name (checked

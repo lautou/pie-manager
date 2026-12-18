@@ -60,7 +60,7 @@ back to update them. Distinguish:
   `job_runs` writes, no reason to mock straightforward DB code
 - Those in-memory tests never start the real `pgq run` CLI. `ci.yml`'s `integration-tests` job
   has a smoke step that starts the worker for 15s and fails if it exits. It exists because
-  typer 0.29 broke `pgq run` at startup on Python 3.14 while every test stayed green
+  typer 0.29 broke `pgq run` at startup on Python 3.14 (still on 3.15) while every test stayed green
   (janbjorge/pgqueuer#1097, fixed only in pgqueuer 2.1.0). `typer` stays pinned below 0.29 in
   `requirements.txt` (and ignored in `dependabot.yml`) until pgqueuer is on 2.1+ (#193).
 
@@ -417,7 +417,7 @@ and `conftest.py`'s `engine` fixture does `drop_all()`/`create_all()`/`drop_all(
 unconditionally, which would wipe it. Use CI (`ci.yml`'s `integration-tests` job, fully
 isolated) or a manually-named, differently-ported throwaway `postgres:18-alpine` container.
 
-**Match CI's Python version (3.14) when testing locally in a container — mismatches
+**Match CI's Python version (3.15) when testing locally in a container — mismatches
 silently under-report coverage, they don't fail.** Verified: running the exact same tests
 against the exact same DB under Python 3.12 (with 3.14 elsewhere identical — same
 `coverage`/`greenlet` versions) dropped `app/api/routers/transactions.py` from 100% to 47%,

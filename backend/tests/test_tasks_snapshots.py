@@ -33,8 +33,8 @@ def _make_portfolio(pid: int):
 def _make_full_session(mock_db):
     """Wrap mock_db in a session factory that works as async context manager.
 
-    Uses a plain class with async __aenter__/__aexit__ to avoid leaking
-    AsyncMock._execute_mock_call coroutines in Python 3.14's stricter GC.
+    Uses a plain class with async __aenter__/__aexit__ so no AsyncMock._execute_mock_call
+    coroutine is left to be garbage-collected unawaited (a RuntimeWarning at teardown).
     """
     class _FakeSession:
         async def __aenter__(self):

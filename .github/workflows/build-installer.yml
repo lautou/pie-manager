@@ -405,7 +405,7 @@ jobs:
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
-          $pythonVersion = "3.14.0"
+          $pythonVersion = "3.15.3"
           Invoke-WebRequest -Uri "https://www.python.org/ftp/python/$pythonVersion/python-$pythonVersion-embed-amd64.zip" -OutFile python-embed.zip
           Expand-Archive -Path python-embed.zip -DestinationPath python -Force
           Remove-Item python-embed.zip

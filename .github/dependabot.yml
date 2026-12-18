@@ -5,7 +5,7 @@ updates:
     schedule:
       interval: "weekly"
     ignore:
-      # typer 0.29 makes `pgq run` crash at startup on Python 3.14 (janbjorge/pgqueuer#1097),
+      # typer 0.29 makes `pgq run` crash at startup on Python 3.14+ (janbjorge/pgqueuer#1097),
       # fixed only in pgqueuer 2.1.0. Remove this rule with the typer pin in requirements.txt
       # when moving to pgqueuer 2.x (#193).
       - dependency-name: "typer"

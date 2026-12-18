@@ -31,7 +31,7 @@ machinery closes that gap uniformly, using only officially-supported PgQueuer pa
 schema, no advisory lock. It also protects a slow schedule tick from overlapping the *next* tick
 of itself, a case neither `job_runs` nor a hand-rolled lock would have covered for free.
 Crash recovery is inherited from PgQueuer's own heartbeat-based redelivery (default 30s
-timeout, confirmed in `adapters/persistence/queries.py`'s `dequeue()`): a worker that dies
+timeout, confirmed in `adapters/persistence/dequeue.py`'s dequeue query): a worker that dies
 mid-handler doesn't need any bespoke staleness logic here, since a stale "picked" job is simply
 re-picked without ever double-counting against `concurrency_limit` (confirmed from the same
 dequeue query's `stale` handling — a recovered row transfers ownership of its already-counted

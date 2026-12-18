@@ -767,8 +767,8 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
       closed in the middle of operation."
     - `startWorker` needs `cmd.Dir = backendAppDir(home)`: pgqueuer's own factory-loading
       (`adapters/cli/factories.py`) resolves `module:function` via `sys.path.insert(0,
-      os.getcwd())`, not an `--app-dir` flag — confirmed against the installed `pgqueuer==1.5.0`
-      source, no such flag exists.
+      str(Path.cwd()))`, not an `--app-dir` flag — confirmed against the installed
+      `pgqueuer==2.3.1` source, no such flag exists.
     - `startBackend`'s `cmd.Env` must prefix `PATH` with `pgBinDir(home)` — the
       backup/restore endpoints (`backup_service.py`) shell out to bare `pg_dump`/`pg_restore` by name, and the
       launcher's inherited `PATH` has no reason to include the bundled `pgsql\bin`.

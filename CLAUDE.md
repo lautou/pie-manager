@@ -62,10 +62,10 @@ back to update them. Distinguish:
   handler directly via `PgQueuer.in_memory()` (see `test_pgq_app.py`) — real Postgres for
   `job_runs` writes, no reason to mock straightforward DB code
 - Those in-memory tests never start the real `pgq run` CLI. `ci.yml`'s `integration-tests` job
-  has a smoke step that starts the worker for 15s and fails if it exits. It exists because
-  typer 0.29 broke `pgq run` at startup on Python 3.14 (still on 3.15) while every test stayed green
-  (janbjorge/pgqueuer#1097, fixed only in pgqueuer 2.1.0). `typer` stays pinned below 0.29 in
-  `requirements.txt` (and ignored in `dependabot.yml`) until pgqueuer is on 2.1+ (#193).
+  has a smoke step that starts the worker for 15s, after `alembic upgrade head`, and fails if it
+  exits. It exists because typer 0.29 broke `pgq run` at startup on Python 3.14 while every test
+  stayed green (janbjorge/pgqueuer#1097, fixed in pgqueuer 2.1.0). It also fails when a pgqueuer
+  bump needs a schema change no Alembic revision applies yet (see `.claude/rules/background-jobs.md`).
 
 ### Installer test coverage policy
 

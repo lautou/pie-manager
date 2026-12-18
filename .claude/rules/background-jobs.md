@@ -80,6 +80,15 @@ removed entirely in issue #66's final step. Present in `compose.yaml` and `compo
 also present in `installer/assets/compose-prod.yaml`, but that copy is generated at build time
 from the root file, not committed (see `.gitignore`) — no separate edit needed there.
 
+**PgQueuer's schema lives in Alembic, so a pgqueuer bump can need a revision.** The worker
+refuses to start on a schema older than its own version expects, and the pytest suite never
+notices (it builds tables with `create_all` and runs PgQueuer in memory); only `ci.yml`'s worker
+smoke step does. On a bump, run the new version's `pgq upgrade --plan` against a throwaway
+database at `alembic upgrade head` and commit its output as a revision, like `dd33ee44ff55`
+(1.3.2 to 1.5.0) and `hh77ii88jj99` (1.5.0 to 2.3.1). Check the downgrade with the previous
+version's `pgq upgrade --plan`, which must have nothing left to apply: the first draft of
+`hh77ii88jj99` recreated `pgqueuer_ep_prio_id_idx` without its `WHERE status = 'queued'`.
+
 **Neither `backend` nor `pgq-worker` uses `depends_on: postgres: condition: service_healthy`
 in either compose file — deliberately removed, not an oversight** (`git log --grep
 service_healthy`): that condition hangs `build-installer.yml`'s CI runner indefinitely on its
@@ -122,8 +131,8 @@ the shared `_run_tracked` helper. Confirmed live: killing `pgq-worker` mid-run l
 and redelivers the job to the same `job.id`, the handler correctly resumes against the *same*
 `run_id` rather than creating a duplicate row.
 
-Tracking: #66 (main migration, complete). Related: #67 (considering `concurrency_limit=1` to
-prevent overlapping runs of the same sync task — separate, not yet implemented).
+Tracking: #66 (main migration, complete). Related: #67 (`concurrency_limit=1` against
+overlapping runs of the same task, implemented: see `pgq_app.py`'s module docstring).
 
 ## Daily snapshot logic
 

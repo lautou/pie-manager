@@ -324,7 +324,7 @@ in-app update mechanism, no Scheduled Task, no manual re-run needed.
 
 ### Bundled PostgreSQL bumped from 16.14 to 18.4 (`git log --grep '16.14 to 18.4'`)
 
-`build-installer.yml`'s EDB Windows download URL pins PostgreSQL 18 (18.7 since #314; the
+`build-installer.yml`'s EDB Windows download URL pins PostgreSQL 18 (18.7 since #318; the
 major matches every other platform). Dependabot can't see that URL, so check EDB's latest 18.x
 minor at each release: a minor bump needs no dump/restore. It stayed on 18.4 for three minor
 releases before anyone noticed. This launcher's data directory (`%USERPROFILE%\PieManager\pgdata`) is a plain

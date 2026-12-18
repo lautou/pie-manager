@@ -127,7 +127,7 @@ See `frontend/tests/utils/react-query-wrapper.tsx`.
 ## Frontend test performance — resolved issue
 
 A 16-minute test hang was traced to `StalePriceWarning` (`pages/dashboard/StalePriceWarning.tsx`)'s infinite
-re-render loop — see the root `CLAUDE.md`'s "React pattern to avoid — setState with
+re-render loop — see `.claude/rules/frontend-architecture.md`'s "React pattern to avoid — setState with
 unmodified new array ref" section for the root cause and fix. Result: fast, clean exit.
 
 ### What does NOT work (do not retry)

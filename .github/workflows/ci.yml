@@ -28,6 +28,17 @@ jobs:
           python -c "import yaml; yaml.safe_load(open('compose.yaml'))"
           echo "compose.yaml is valid YAML"
 
+      - name: Check CLAUDE.md size budget
+        # CLAUDE.md is loaded in every Claude Code session under a shared size
+        # limit; subsystem detail belongs in a path-scoped .claude/rules/*.md file.
+        run: |
+          size=$(wc -c < CLAUDE.md)
+          echo "CLAUDE.md is ${size} characters (budget 40000)"
+          if [ "$size" -gt 40000 ]; then
+            echo "::error file=CLAUDE.md::CLAUDE.md is ${size} characters, over the 40000 budget. Move subsystem detail into a path-scoped .claude/rules/*.md file."
+            exit 1
+          fi
+
       - name: Check Python syntax
         run: |
           find backend -name "*.py" -exec python3 -m py_compile {} \;

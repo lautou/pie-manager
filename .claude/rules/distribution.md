@@ -44,8 +44,8 @@ filtering them out keeps the report limited to CVEs that can actually be fixed b
 pinned version.
 
 `msgpack`/`setuptools` (the two HIGH CVEs `requirements.txt` had no lever to fix — see #11) are
-now structurally gone from the backend image via the multi-stage build in #20 (see the root
-`CLAUDE.md`'s "Container architecture" section) rather than suppressed in the scan config.
+now structurally gone from the backend image via the multi-stage build in #20 (see
+`.claude/rules/containers-and-backup.md`'s "Container architecture" section) rather than suppressed in the scan config.
 
 **Real release gate since #21** (`exit-code: 1`, no `continue-on-error`) — the filtered scan ran
 clean (0 findings) across 6 consecutive releases (v1.3.2 through v1.4.3) before this was flipped,
@@ -68,8 +68,8 @@ and rejected too — `compose-prod.yaml`/the installer always pin the exact vers
 same progressive-hardening pattern as `test-linux-install`) runs a real
 `pg_dump`/`pg_restore` round-trip against the just-published backend image: starts a real
 `postgres:18-alpine` GitHub Actions service (no volume mount at all — a GitHub Actions service
-container uses its own ephemeral storage, so the PGDATA/mount-layout fix documented in the
-root `CLAUDE.md`'s "Database backup" section doesn't apply here), runs the image via
+container uses its own ephemeral storage, so the PGDATA/mount-layout fix documented in
+`.claude/rules/containers-and-backup.md`'s "Database backup" section doesn't apply here), runs the image via
 `podman run --network host` (so `localhost:5432` inside the container reaches the
 service's host-published port) with the same `alembic upgrade head && uvicorn ...` command as
 `compose-prod.yaml`, waits for `/api/admin/health`, seeds one portfolio, downloads
@@ -314,7 +314,7 @@ elevation: the package bundles its own Postgres binaries and an embeddable Pytho
 running the real backend directly as native child processes, orchestrated by
 `launcher-native.exe` (a WebView2 GUI shell). This fully replaced the old WSL2/Podman/winget
 installer in issue #84, once #82/#83 were verified stable — see the `#63` section above for why
-a hybrid Store-app-plus-elevated-installer design was never viable, and the root `CLAUDE.md`'s
+a hybrid Store-app-plus-elevated-installer design was never viable, and this file's
 "Installer test coverage policy" section (the `launcher-native/` entry) for the actual
 architecture: process orchestration, Postgres readiness (`pg_isready`, not a raw TCP dial),
 console-window suppression, the PgQueuer worker, and this module's own CI coverage (#114).
@@ -329,8 +329,8 @@ platform. This launcher's data directory (`%USERPROFILE%\PieManager\pgdata`) is 
 filesystem path, not a Podman volume mount, so the container installer's PGDATA-on-a-fresh-mount
 concern (`.claude/rules/containers-and-backup.md`'s "PostgreSQL major-version bumps") doesn't
 apply here — only version compatibility does, guarded by `pg_version_guard.go`'s
-`checkPostgresUpgradeCompatibility` (see the root `CLAUDE.md`'s "Non-obvious facts" list in the
-installer coverage-policy section for the mechanism).
+`checkPostgresUpgradeCompatibility` (see the "Non-obvious facts" list in this file's
+"Installer test coverage policy" section for the mechanism).
 
 ### Native window integration (wrapper.py / WebKitGTK) — Linux only
 
@@ -590,7 +590,7 @@ Podman/compose/image-pull concept at all), not a variant of this Podman-based in
 **PostgreSQL major-version mismatch guard (issue #58), Linux + macOS only.** Before
 `runInstall` pulls any new image on an upgrade, it checks whether the existing data volume's
 Postgres major version differs from the one the new `compose-prod.yaml` is about to start —
-see the root `CLAUDE.md`'s "Database backup" section for the full mechanism and why this
+see `.claude/rules/containers-and-backup.md`'s "Database backup" section for the full mechanism and why this
 exists. The old WSL2/Podman Windows install path this guard was never extended to has since
 been fully removed (issue #84). The native Windows launcher bundles its own fixed-version
 Postgres binaries rather than pulling a Dependabot-tracked image tag, so this specific
@@ -606,8 +606,8 @@ runner minutes are free and uncapped on public repos regardless of the 2x/10x-vs
 multiplier that applies to private-repo paid quotas — the only real cost is wall-clock time,
 not money. Windows has no equivalent full-install job of this kind anymore — the native
 launcher's own install+launch validation is a real MSIX package install + app launch, covered
-by `package-native-launcher-msix`'s own smoke test (see CLAUDE.md's `launcher-native/`
-coverage-policy section), not this Podman-based flow at all (issue #84 removed the old
+by `package-native-launcher-msix`'s own smoke test (see the `launcher-native/` entry of this file's
+"Installer test coverage policy" section), not this Podman-based flow at all (issue #84 removed the old
 WSL2/Podman `test-windows-install` job along with the install path it tested).
 
 **Gated by `detect-installer-changes`, not run on every release.** A full install test is
@@ -694,3 +694,106 @@ for this to keep working — `feat`→Added, `refactor`/`perf`→Changed, `fix`�
 Changelog section order); `docs`/`chore`/`ci`/`build`/`test`/`style`/merge commits are
 intentionally omitted from the changelog.
 
+## Installer test coverage policy
+
+The Go installer (`installer/`) splits into **fully testable** (pure logic, 100% covered) and
+**intentionally untestable** (real process/OS interaction, covered by CI smoke tests, never by
+mocking `podman`/`exec.Command`). Apply the same split to any new installer code.
+
+**`installer/` (container-based, Linux/macOS):**
+- Fully testable, in the untagged files shared by Linux/macOS (see "Installer structure" below and
+  `.claude/rules/distribution.md`): `findAvailablePort`, `readAppPort`, `readInstalledVersion`,
+  `updateEnvPort`, `detectComposeCmd`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
+  `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch` (the PostgreSQL
+  major-version mismatch guard, see `.claude/rules/containers-and-backup.md`),
+  `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`. Each file's tests sit in its
+  `<file>_test.go` (`//go:build linux`). `pullImages` pre-pulls the exact Postgres and HAProxy
+  references (tag + `@sha256:` digest) parsed from the embedded `compose-prod.yaml` by
+  `composeImageRef`, never a hand-written tag: a floating tag like `haproxy:alpine` pulled an
+  image compose never started, while the pinned one was fetched again at `compose up`.
+- Untestable (exec `podman`/OS directly — covered by the CI `go build + ./pie-manager version`
+  smoke test): `runInstall`, `runStartWithCompose`, `forceRecreate`, `notify`,
+  `podmanImageExists`, `focusExistingWindow`, `openBrowser`, `pgDataVolumeName`, `pgVersionMajor`,
+  `pullImages`, `removeOldImageVersions`, `symlinkBinaryIntoLocalBin`, `performInstall` (thin
+  sequencing glue — every decision it makes is covered by testing the pure functions it calls),
+  `checkPostgresUpgradeCompatibility`'s real mismatch-detection path, and everything in
+  `install_darwin.go`/`start_darwin.go`.
+
+**Installer structure:**
+- Shared by Linux and macOS (no build constraint), one concern per file:
+  - `common.go`: CLI entry point (`main`, `printUsage`), `Version`, `defaultPort`;
+  - `config.go`: the install directory's files (`.env` port, `VERSION`, `writeInstallConfig`);
+  - `images.go`: image repos, compose command, pull, recreate, old-version cleanup;
+  - `download.go`: GitHub release assets and `downloadFile`;
+  - `binary.go`: `copyFile`, `selfUpdateBinary`, the `~/.local/bin` symlink;
+  - `pg_guard.go`: the PostgreSQL major-version guard;
+  - `flow.go`: `performInstall`/`performStart`, the sequences both platforms share.
+- `install.go`, `start.go` — Linux only (`//go:build linux`), embedding the assets
+- `install_darwin.go`, `start_darwin.go` — macOS (`//go:build darwin`)
+- `launcher-native/` — separate Go module (issue #82): a native Windows launcher with no
+  Podman, orchestrating a bundled Postgres + Python backend directly. Same fully-tested/
+  untestable split as above; packaging assets (`AppxManifest.xml`,
+  `gen-assets/`, `winres/`) live in this module.
+  - Fully tested: `paths.go`, `ports.go`, the arg-builder functions in `postgres.go`/`backend.go`
+    (`buildInitdbArgs`, `buildPostgresArgs`, `buildPgCtlStopArgs`, `buildCreateDbArgs`,
+    `databaseURL`, `buildUvicornArgs`, `healthURL`, `buildPgqueuerArgs`), `runCapturedCommand`,
+    `stopChildProcess`, `waitForHealth`, `readPostmasterPid`, `hideWindow`, `startPostgres`,
+    `waitForPostgresReady`, `writePidRecord`/`readPidRecord`, `processStartTime`,
+    `checkPostgresUpgradeCompatibility`'s two no-op branches (fresh install, version unchanged),
+    and all of `staging.go`.
+  - Untestable (real process spawn / OS liveness check): `runInitdb`, `stopPostgres`,
+    `createAppDatabase`, `startBackend`, `startWorker`, `isPidRunning`,
+    `recoverFromPreviousSession`, `recoverOrphanedPostgres`, `recoverOrphanedPythonProcess`,
+    `killPid`, `startupSequence` (top-level orchestrator — its decisions are covered by testing
+    the pure functions it calls), and all of `main.go` (WebView2/window glue). Covered by the CI
+    install+launch smoke test (`package-native-launcher-msix` job): installs the real MSIX,
+    launches it via `shell:AppsFolder`, polls `/api/admin/version`.
+  - Non-obvious facts worth keeping (see `git log --grep '#<issue>'` for fix history):
+    - Data lives under `%USERPROFILE%\PieManager\`, never `AppData`/`LocalAppData` — MSIX
+      transparently redirects any write under `AppData` to a location wiped on uninstall.
+    - `hideWindow` sets `CreationFlags: CREATE_NO_WINDOW` (raw `0x08000000`, not exported by Go's
+      `syscall` on Windows) rather than `SysProcAttr.HideWindow`, which only hides a console
+      *after* Windows allocates one. Matters specifically for Postgres: its Windows `EXEC_BACKEND`
+      architecture (no `fork()`) has the postmaster relaunch itself via internal `CreateProcess`
+      calls per background worker, each of which would otherwise get its own visible console.
+    - `startPostgres` launches `postgres.exe` directly rather than via `pg_ctl start`, because
+      `pg_ctl` spawns `postgres.exe` through its own `CreateProcess` call with a console window
+      that `hideWindow()` on the `pg_ctl.exe` process has no influence over. A real Windows
+      service (`CreateService`/`pg_ctl register`) was considered and rejected — both hard-require
+      admin elevation, conflicting with this launcher's no-elevation design.
+    - `waitForPostgresReady` polls the bundled `pg_isready.exe`, not a raw TCP dial — a bare
+      `net.Dial` succeeds as soon as the listener socket is bound, measurably before the server
+      can complete a real connection handshake, which broke `runMigrations` with "connection was
+      closed in the middle of operation."
+    - `startWorker` needs `cmd.Dir = backendAppDir(home)`: pgqueuer's own factory-loading
+      (`adapters/cli/factories.py`) resolves `module:function` via `sys.path.insert(0,
+      os.getcwd())`, not an `--app-dir` flag — confirmed against the installed `pgqueuer==1.5.0`
+      source, no such flag exists.
+    - `startBackend`'s `cmd.Env` must prefix `PATH` with `pgBinDir(home)` — the
+      backup/restore endpoints (`backup_service.py`) shell out to bare `pg_dump`/`pg_restore` by name, and the
+      launcher's inherited `PATH` has no reason to include the bundled `pgsql\bin`.
+    - `backup_service.py`'s `pg_dump`/`pg_restore` subprocess calls decode stderr with `errors="replace"`,
+      never a bare `.decode()` — stderr encoding depends on the OS console codepage (a
+      French-locale Windows install emits cp1252, not UTF-8), and an undecodable byte must never
+      crash the handler before it can report the real underlying error. Both calls also catch
+      `OSError` around the launch itself, a distinct failure mode from a bad exit code (e.g.
+      Defender blocking an unsigned, never-run binary).
+    - `staging.go` re-stages the bundled pgsql/Python payloads on a version mismatch, tracked via
+      a `bundle-id.txt` manifest derived from each payload's actual build inputs — never this
+      app's own release `Version`, which changes every release regardless of whether these large
+      (~150-250MB), rarely-changing payloads did. Re-staging first clears any orphaned
+      `postgres.exe`/`python.exe` from an unclean previous session (Windows locks a directory a
+      running executable still holds open), tracked via a self-written `backend.pid`/`worker.pid`
+      record re-verified by process start time before being killed — closing the PID-reuse
+      false-positive gap `isPidRunning` otherwise has for a non-Postgres process.
+    - PostgreSQL is pinned to 18.4 (bumped from 16.14) to match every other platform — a PG18
+      backup couldn't be restored by this launcher's previously-bundled PG16 `pg_restore.exe`.
+      `pg_version_guard.go`'s `checkPostgresUpgradeCompatibility` refuses to start against an
+      incompatible on-disk data directory, mirroring the container installer's own guard, but
+      with different remediation text: the Microsoft Store silently replaces the previous package
+      on update, so there's no old binary left to reopen and back up with.
+- `testing/` — reproducible scripts to recreate the win11 libvirt/QEMU test VM from scratch on
+  a fresh Fedora host (not part of the shipped product; see its own `README.md`)
+- `testing/msix-loopback-poc/` — throwaway diagnostic confirming a full-trust MSIX-packaged
+  WebView2 control can reach `localhost` (the gating question for issue #63); not part of the
+  shipped product, see its own `README.md`

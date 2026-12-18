@@ -805,3 +805,11 @@ def test_hybrid_places_the_apport_when_targets_sum_below_100_pct():
     pools = _make_pools([("A", "Offensive", 0.1, 500.0), ("B", "Defensive", 0.1, 500.0)])
     results = compute_rebalancing(pools, liquidity_available=0.0, external_injection=100.0)
     _assert_apport_placed(results, 100.0)
+
+
+def test_shortfalls_leave_out_pools_above_target_or_within_tolerance():
+    from app.services.rebalancing_service import _shortfalls
+    pools = _make_pools([("A", "Offensive", 0.5, 400.0), ("B", "Defensive", 0.3, 290.0), ("C", "Defensive", 0.2, 310.0)])
+    # gaps at 1 000: A +100, B +10, C -110
+    assert _shortfalls(pools, 1000.0) == {0: 100.0, 1: 10.0, 2: 0.0}
+    assert _shortfalls(pools, 1000.0, 50.0) == {0: 100.0, 1: 0.0, 2: 0.0}

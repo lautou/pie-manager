@@ -153,20 +153,20 @@ def _gap(p: PoolRebalanceInput, total: float) -> float:
     return total * p.target_pct - p.current_value
 
 
-def _beyond_tolerance(gap: float, tolerance: float) -> float:
-    """The gap itself, or 0 when it is within the tolerance (no cosmetic trade)."""
-    return gap if abs(gap) >= tolerance else 0.0
-
-
-def _shortfalls(pools: list[PoolRebalanceInput], total_after: float) -> dict[int, float]:
-    """How far below its target each pool is in the post-apport portfolio (0 when at or above)."""
-    return {p.id: max(0.0, _gap(p, total_after)) for p in pools}
+def _shortfalls(pools: list[PoolRebalanceInput], total: float, tolerance: float = 0.0) -> dict[int, float]:
+    """How far below its target each pool is in a portfolio of `total`; 0 when at or above it,
+    or when the shortfall is smaller than `tolerance` (no cosmetic trade)."""
+    return {
+        p.id: gap if gap > 0 and gap >= tolerance else 0.0
+        for p in pools
+        for gap in [_gap(p, total)]
+    }
 
 
 def _apport_weights(pools: list[PoolRebalanceInput], total_after: float) -> dict[int, float]:
-    """Where apport money goes when no pool is off target by more than the tolerance: the
-    pools' raw shortfalls, or their target weights when no pool is below its target at all
-    (possible only when the targets don't sum to 100%)."""
+    """Where apport money goes without a sell (Injection seule with every pool within tolerance,
+    Hybride not triggered): the pools' raw shortfalls, or their target weights when no pool is
+    below its target at all (possible only when the targets don't sum to 100%)."""
     shortfalls = _shortfalls(pools, total_after)
     if sum(shortfalls.values()) > 0:
         return shortfalls
@@ -180,7 +180,7 @@ def _injection_amounts(
     total_after. Pools within tolerance of their target are left out, unless every pool is,
     in which case the apport still lands somewhere (_apport_weights): the user asked for all
     of it to be placed, never for part of it to stay as unexplained cash."""
-    shortfalls = {p.id: max(0.0, _beyond_tolerance(_gap(p, total_after), tolerance_after)) for p in pools}
+    shortfalls = _shortfalls(pools, total_after, tolerance_after)
     if sum(shortfalls.values()) <= 0:
         shortfalls = _apport_weights(pools, total_after)
     return _distribute(total_apport, shortfalls)

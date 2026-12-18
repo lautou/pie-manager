@@ -360,11 +360,14 @@ jobs:
         # PG16-initialized data directory from this same bump (or any future major bump) —
         # see its own doc comment for why the container installer's "reopen the old version and
         # back up first" messaging doesn't transfer to a Store app.
+        #
+        # Minor releases (18.4 -> 18.7) need no dump/restore and pass that guard, which compares
+        # majors only. Dependabot can't see this URL: check EDB's latest 18.x at each release.
         working-directory: installer/launcher-native
         shell: pwsh
         run: |
           $ProgressPreference = 'SilentlyContinue'
-          $url = "https://get.enterprisedb.com/postgresql/postgresql-18.4-1-windows-x64-binaries.zip"
+          $url = "https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip"
           Invoke-WebRequest -Uri $url -OutFile pg.zip
           Expand-Archive -Path pg.zip -DestinationPath pg_extracted -Force
           New-Item -ItemType Directory -Force -Path pgsql | Out-Null

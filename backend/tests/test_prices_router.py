@@ -152,6 +152,20 @@ async def test_list_prices_ordered_by_date_desc(client, db_session):
     assert dates == sorted(dates, reverse=True)
 
 
+async def test_list_prices_same_date_ordered_by_ticker(client, db_session):
+    """Rows sharing a date come back by ticker, whatever order they were inserted in."""
+    suffix = id(db_session)
+    tickers = [f"PRC.TIE.{letter}.{suffix}" for letter in "ZMA"]
+    for ticker in tickers:
+        await ensure_product(db_session, ticker)
+        db_session.add(AssetPrice(ticker=ticker, date=date(2025, 9, 12), price=5.0, currency="EUR"))
+    await db_session.flush()
+
+    r = await client.get("/api/prices/", params={"date_from": "2025-09-12", "date_to": "2025-09-12"})
+    assert r.status_code == 200
+    assert [d["ticker"] for d in r.json()] == sorted(tickers)
+
+
 # ---------------------------------------------------------------------------
 # POST /api/prices/ — upsert
 # ---------------------------------------------------------------------------

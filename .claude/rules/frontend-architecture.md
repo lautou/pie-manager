@@ -35,6 +35,13 @@ now an *optional peer* of react-charts instead of a hard dependency, so each one
 (directly or via a react-charts component) must be listed explicitly in `package.json` — v7
 brought all of them in for free.
 
+**Keep every `victory-*` package on the same version.** Each release pins `victory-core` (and
+`victory-vendor`) to its own exact version, so bumping one package alone nests a second copy of
+both under it. One-at-a-time Dependabot merges had built up three `victory-core` copies before
+they were aligned again on 37.4.1, which also cut about 20 KB of gzipped JS. `dependabot.yml`'s
+`victory` group now bumps them together; check `npm ls victory-core` shows a single version
+after any manual change.
+
 **`@patternfly/react-charts` v8, `@types/react`, and `@types/react-dom` also required
 one real code fix** during that same React 19 bump: `useRef<T>(null)`'s type changed from
 `RefObject<T>` to `RefObject<T | null>` (the old type was always inaccurate — a ref is genuinely

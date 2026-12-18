@@ -15,6 +15,12 @@ updates:
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    groups:
+      # Every victory-* release pins victory-core to its own exact version, so bumping them
+      # one PR at a time nests an extra victory-core copy under each bumped package.
+      victory:
+        patterns:
+          - "victory-*"
     ignore:
       # @patternfly/react-charts 8.x declares every victory-* package as a peer at ^37, so a
       # victory 38 bump fails `npm ci` with ERESOLVE (#201). Remove once react-charts accepts 38.

@@ -117,20 +117,17 @@ def test_parse_semver_invalid_returns_none(value):
 # _read_cache / _write_cache
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_read_cache_returns_none_when_no_row():
     db = _make_async_db(scalar_return=None)
     assert await _read_cache(db) is None
 
 
-@pytest.mark.asyncio
 async def test_read_cache_parses_json_value():
     setting = SystemSetting(key=CACHE_KEY, value=json.dumps({"latest_version": "1.4.6"}))
     db = _make_async_db(scalar_return=setting)
     assert await _read_cache(db) == {"latest_version": "1.4.6"}
 
 
-@pytest.mark.asyncio
 async def test_write_cache_creates_new_row_when_absent():
     db = _make_async_db(scalar_return=None)
     await _write_cache(db, {"latest_version": "1.4.6"})
@@ -141,7 +138,6 @@ async def test_write_cache_creates_new_row_when_absent():
     db.commit.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 async def test_write_cache_updates_existing_row():
     existing = SystemSetting(key=CACHE_KEY, value=json.dumps({"latest_version": "1.0.0"}))
     db = _make_async_db(scalar_return=existing)
@@ -155,7 +151,6 @@ async def test_write_cache_updates_existing_row():
 # compute_github_update_status
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_status_never_checked(monkeypatch):
     monkeypatch.setenv("APP_VERSION", "1.4.6")
     db = _make_async_db(scalar_return=None)
@@ -166,7 +161,6 @@ async def test_compute_status_never_checked(monkeypatch):
     }
 
 
-@pytest.mark.asyncio
 async def test_compute_status_error_when_only_failed_checks_ever_happened(monkeypatch):
     monkeypatch.setenv("APP_VERSION", "1.4.6")
     cached = {"latest_version": None, "release_url": None, "checked_at": "2026-08-18T00:00:00+00:00",
@@ -179,7 +173,6 @@ async def test_compute_status_error_when_only_failed_checks_ever_happened(monkey
     assert result["checked_at"] == "2026-08-18T00:00:00+00:00"
 
 
-@pytest.mark.asyncio
 async def test_compute_status_up_to_date(monkeypatch):
     monkeypatch.setenv("APP_VERSION", "1.4.6")
     cached = {"latest_version": "1.4.6", "release_url": "https://github.com/x/releases/tag/v1.4.6",
@@ -193,7 +186,6 @@ async def test_compute_status_up_to_date(monkeypatch):
     assert result["error"] is None
 
 
-@pytest.mark.asyncio
 async def test_compute_status_update_available(monkeypatch):
     monkeypatch.setenv("APP_VERSION", "1.4.2")
     cached = {"latest_version": "1.4.6", "release_url": "https://github.com/x/releases/tag/v1.4.6",
@@ -204,7 +196,6 @@ async def test_compute_status_update_available(monkeypatch):
     assert result["status"] == "update_available"
 
 
-@pytest.mark.asyncio
 async def test_compute_status_current_ahead_of_latest_is_up_to_date(monkeypatch):
     """A dev/pre-release build ahead of the last tagged release has nothing to update to."""
     monkeypatch.setenv("APP_VERSION", "9.9.9")
@@ -216,7 +207,6 @@ async def test_compute_status_current_ahead_of_latest_is_up_to_date(monkeypatch)
     assert result["status"] == "up_to_date"
 
 
-@pytest.mark.asyncio
 async def test_compute_status_unparseable_current_version_is_error(monkeypatch):
     monkeypatch.delenv("INSTALLER_VERSION", raising=False)
     monkeypatch.delenv("APP_VERSION", raising=False)  # → "UNKNOWN", unparseable
@@ -229,7 +219,6 @@ async def test_compute_status_unparseable_current_version_is_error(monkeypatch):
     assert "UNKNOWN" in result["error"]
 
 
-@pytest.mark.asyncio
 async def test_compute_status_ignores_stale_error_once_a_latest_version_is_cached(monkeypatch):
     """A transient failure after an earlier success must not regress the reported status —
     see run_github_update_check's own docstring for why the error field is layered on top of,
@@ -248,7 +237,6 @@ async def test_compute_status_ignores_stale_error_once_a_latest_version_is_cache
 # _fetch_latest_release
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_fetch_latest_release_strips_v_prefix_and_returns_html_url():
     response = _FakeResponse(200, {"tag_name": "v1.4.6", "html_url": "https://github.com/x/releases/tag/v1.4.6"})
     with patch("app.tasks.github_update.httpx", _make_httpx_mock(response)):
@@ -257,7 +245,6 @@ async def test_fetch_latest_release_strips_v_prefix_and_returns_html_url():
     assert url == "https://github.com/x/releases/tag/v1.4.6"
 
 
-@pytest.mark.asyncio
 async def test_fetch_latest_release_raises_on_http_error():
     response = _FakeResponse(404)
     with patch("app.tasks.github_update.httpx", _make_httpx_mock(response)):
@@ -269,7 +256,6 @@ async def test_fetch_latest_release_raises_on_http_error():
 # run_github_update_check
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_run_check_success_writes_cache(monkeypatch):
     db = _make_async_db(scalar_return=None)
     mock_eng, session_factory = _make_engine_mocks(db)
@@ -287,7 +273,6 @@ async def test_run_check_success_writes_cache(monkeypatch):
     mock_eng.dispose.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 async def test_run_check_failure_with_no_prior_cache_records_error_only():
     db = _make_async_db(scalar_return=None)
     mock_eng, session_factory = _make_engine_mocks(db)
@@ -306,7 +291,6 @@ async def test_run_check_failure_with_no_prior_cache_records_error_only():
     mock_eng.dispose.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 async def test_run_check_failure_after_prior_success_preserves_last_good_result():
     prior = {"latest_version": "1.4.2", "release_url": "https://github.com/x/releases/tag/v1.4.2",
              "checked_at": "2026-08-01T00:00:00+00:00", "error": None}

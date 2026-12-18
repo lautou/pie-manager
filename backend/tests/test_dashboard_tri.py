@@ -36,7 +36,6 @@ async def _get_tri(client, uid: int):
     return await client.get("/api/dashboard/tri", params={"portfolio_id": uid})
 
 
-@pytest.mark.asyncio
 async def test_tri_no_transactions_returns_404(client, db_session):
     uid = await async_create_portfolio(client, f"TRI-NoTx-{id(db_session)}")
     r = await _get_tri(client, uid)
@@ -44,7 +43,6 @@ async def test_tri_no_transactions_returns_404(client, db_session):
     assert r.json()["detail"]["code"] == "tri.no_cash_flows"
 
 
-@pytest.mark.asyncio
 async def test_tri_no_snapshot_returns_404(client, db_session):
     """Has a deposit but no DailySnapshot → 404 on the snapshot."""
     uid = await _tri_portfolio(db_session, "TRI-NoSnap", [(date(2025, 1, 1), 10_000.0)])
@@ -53,7 +51,6 @@ async def test_tri_no_snapshot_returns_404(client, db_session):
     assert r.json()["detail"]["code"] == "tri.no_snapshot"
 
 
-@pytest.mark.asyncio
 async def test_tri_with_full_data(client, db_session):
     """One 10k deposit worth 11k 151 days later: 1.1^(365.25/151) - 1 = 25.93 %/year."""
     uid = await _tri_portfolio(db_session, "TRI-Full", [(date(2025, 1, 1), 10_000.0)],
@@ -70,7 +67,6 @@ async def test_tri_with_full_data(client, db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_tri_with_withdrawal(client, db_session):
     """A withdrawal (negative LIQUIDITE.EURO amount) is money received back: it counts in
     total_retire, and as a positive flow in the IRR."""
@@ -89,7 +85,6 @@ async def test_tri_with_withdrawal(client, db_session):
     assert data["tri_pct"] == pytest.approx(29.66)
 
 
-@pytest.mark.asyncio
 async def test_tri_near_zero_derivative_keeps_the_initial_guess(client, db_session):
     """Every flow on the snapshot's own date: all time offsets are 0, the NPV derivative is
     0, so Newton stops at once and returns its 10% starting guess instead of dividing by
@@ -101,7 +96,6 @@ async def test_tri_near_zero_derivative_keeps_the_initial_guess(client, db_sessi
     assert r.json()["tri_pct"] == pytest.approx(10.0)
 
 
-@pytest.mark.asyncio
 async def test_tri_positive_return(client, db_session):
     """Two deposits (5k, then 3k six months later), worth 8.8k after a year: 12.33 %/year."""
     uid = await _tri_portfolio(
@@ -118,7 +112,6 @@ async def test_tri_positive_return(client, db_session):
     assert data["tri_pct"] == pytest.approx(12.33)
 
 
-@pytest.mark.asyncio
 async def test_tri_converges_exactly(client, db_session):
     """10k worth 11k after 366 days (2024 is a leap year): 1.1^(365.25/366) - 1 = 9.98 %."""
     uid = await _tri_portfolio(db_session, "TRI-Conv", [(date(2024, 1, 2), 10_000.0)],

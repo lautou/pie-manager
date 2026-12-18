@@ -23,7 +23,6 @@ from tests.snapshots_setup import add_daily, snapshot_setup
 # GET /api/snapshots/twrr: total, strategy and pool series
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_twrr_endpoint_empty_portfolio(client, db_session):
     """No snapshots → returns empty lists."""
     uid, _, _, _ = await snapshot_setup(db_session)
@@ -38,7 +37,6 @@ async def test_twrr_endpoint_empty_portfolio(client, db_session):
     assert body["pools"] == {}
 
 
-@pytest.mark.asyncio
 async def test_twrr_endpoint_basic_structure(client, db_session):
     """TWRR returns correct keys and base-100 start."""
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
@@ -64,7 +62,6 @@ async def test_twrr_endpoint_basic_structure(client, db_session):
     assert body["pools"]["Asie"][0]["index"] == pytest.approx(100.0)
 
 
-@pytest.mark.asyncio
 async def test_twrr_endpoint_gain_reflected(client, db_session):
     """10% portfolio gain → TWRR total goes from 100 to 110."""
     uid, aid, ticker, pool_id = await snapshot_setup(db_session)
@@ -82,7 +79,6 @@ async def test_twrr_endpoint_gain_reflected(client, db_session):
     assert total[1]["index"] == pytest.approx(110.0, rel=1e-3)
 
 
-@pytest.mark.asyncio
 async def test_twrr_endpoint_idle_deposit_is_neither_gain_nor_loss(client, db_session):
     """The total TWRR measures the whole portfolio, pools + cash, with deposits and withdrawals
     as its flows. A 5k deposit left in cash on day 2 raises the value by 5k and is a 5k inflow:
@@ -120,7 +116,6 @@ async def test_twrr_endpoint_idle_deposit_is_neither_gain_nor_loss(client, db_se
     assert [p["index"] for p in total] == [100.0, 100.0, 100.0]
 
 
-@pytest.mark.asyncio
 async def test_twrr_endpoint_pool_flow_neutralised(client, db_session):
     """
     Buying a new position in the pool (inflow) should not inflate TWRR.
@@ -149,7 +144,6 @@ async def test_twrr_endpoint_pool_flow_neutralised(client, db_session):
     assert pool_twrr[1]["index"] == pytest.approx(100.0, abs=0.5)
 
 
-@pytest.mark.asyncio
 async def test_twrr_defensive_strategy_flow(client, db_session):
     """
     Transactions for a Defensive pool fill strat_flows_def.
@@ -183,7 +177,6 @@ async def test_twrr_defensive_strategy_flow(client, db_session):
     assert [p["index"] for p in body["defensive"]] == [pytest.approx(100.0), pytest.approx(100.0)]
 
 
-@pytest.mark.asyncio
 async def test_twrr_multiple_daily_snapshots_consecutive_dates(client, db_session):
     """
     TWRR with snapshots on consecutive dates.
@@ -212,7 +205,6 @@ async def test_twrr_multiple_daily_snapshots_consecutive_dates(client, db_sessio
     assert total[1]["index"] == pytest.approx(110.0, rel=0.01)
 
 
-@pytest.mark.asyncio
 async def test_twrr_cash_category_pool_product_sign(client, db_session):
     """A Cash-instrument pool product's flow keeps its sign (not negated): a forex deposit
     (positive qty, positive amount) is an inflow to the pool."""
@@ -255,7 +247,6 @@ async def test_twrr_cash_category_pool_product_sign(client, db_session):
     assert [p["index"] for p in pool_twrr] == [pytest.approx(100.0), pytest.approx(100.0)]
 
 
-@pytest.mark.asyncio
 async def test_twrr_no_active_pools(client, db_session):
     """
     Empty pools dict when portfolio has no active pools.
@@ -280,7 +271,6 @@ async def test_twrr_no_active_pools(client, db_session):
     assert body["pools"] == {}
 
 
-@pytest.mark.asyncio
 async def test_twrr_endpoint_dedup_keeps_higher_id_snapshot(client, db_session):
     """
     `if s.date not in seen_dates or s.id > seen_dates[s.date].id`
@@ -340,7 +330,6 @@ async def test_twrr_endpoint_dedup_keeps_higher_id_snapshot(client, db_session):
     assert total[1]["index"] == pytest.approx(110.0, rel=0.05)
 
 
-@pytest.mark.asyncio
 async def test_twrr_endpoint_pool_with_all_zero_values_excluded(client, db_session):
     """
     When `series` is empty for a pool (all pool_daily values are 0

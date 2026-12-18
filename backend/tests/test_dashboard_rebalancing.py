@@ -18,7 +18,6 @@ from tests.helpers import create_portfolio as async_create_portfolio, full_dashb
 # POST /api/dashboard/rebalancing
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_rebalancing_no_pools_returns_404(client, db_session):
     uid = await async_create_portfolio(client, f"Reb-NoPools-{id(db_session)}")
     r = await client.post("/api/dashboard/rebalancing",
@@ -27,7 +26,6 @@ async def test_rebalancing_no_pools_returns_404(client, db_session):
     assert r.json()["detail"]["code"] == "rebalancing.no_pools"
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_basic(client, db_session):
     setup = await _full_setup(db_session, f"reb-basic-{id(db_session)}")
     uid = setup["portfolio_id"]
@@ -45,7 +43,6 @@ async def test_rebalancing_basic(client, db_session):
     assert data["injection_blocking_pools"] == []
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_with_injection(client, db_session):
     setup = await _full_setup(db_session, f"reb-inject-{id(db_session)}")
     uid = setup["portfolio_id"]
@@ -60,7 +57,6 @@ async def test_rebalancing_with_injection(client, db_session):
     assert data["total_after"] == pytest.approx(data["total_current"] + data["total_apport"], abs=1.0)
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_injection_amounts_sum_correctly(client, db_session):
     setup = await _full_setup(db_session, f"reb-sum-{id(db_session)}")
     uid = setup["portfolio_id"]
@@ -78,7 +74,6 @@ async def test_rebalancing_injection_amounts_sum_correctly(client, db_session):
 # and Manuel asset → price IS total value
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_rebalancing_ticker_with_no_price_is_skipped(client, db_session):
     """
     A pool with two tickers: one has no price,
@@ -123,7 +118,6 @@ async def test_rebalancing_ticker_with_no_price_is_skipped(client, db_session):
     assert data["pools"][0]["current_value"] == pytest.approx(550.0, rel=1e-2)
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_injection_total_needed_reflects_underweight_pool(client, db_session):
     """
     One pool underweight (20k vs a 25% target on a 100k total, needing 5k to
@@ -177,7 +171,6 @@ async def test_rebalancing_injection_total_needed_reflects_underweight_pool(clie
     assert data["injection_total_needed"] == pytest.approx(6_666.67, abs=1.0)
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_legacy_pool_with_value_blocks_injection_only(client, db_session):
     """
     End-to-end reproduction of the real-world case that originally looked
@@ -234,7 +227,6 @@ async def test_rebalancing_legacy_pool_with_value_blocks_injection_only(client, 
     assert data["injection_blocking_pools"][0]["current_value"] == pytest.approx(10_000.0, rel=1e-2)
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_gold_asset_uses_price_as_total_value(client, db_session):
     """
     Or physique assets (OR.PHYSIQUE): price in asset_prices IS the position's total value,

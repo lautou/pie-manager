@@ -21,7 +21,7 @@ are tested in test_pgq_app.py.
 
 import pytest
 from datetime import date
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from app.models.equity_premium import EquityPremiumConfig
 from app.tasks.equity_premium import (
@@ -31,6 +31,7 @@ from app.tasks.equity_premium import (
     _parse_trailing_pe_yield,
     _run_equity_premium_refresh,
 )
+from tests.task_mocks import make_db_mocks, make_httpx_mock, yahoo_no_data_payload
 
 
 # ---------------------------------------------------------------------------
@@ -53,34 +54,6 @@ def _summary_detail_payload(trailing_pe=None, yield_value=None):
     if yield_value is not None:
         summary_detail["yield"] = {"raw": yield_value}
     return {"quoteSummary": {"error": None, "result": [{"summaryDetail": summary_detail}]}}
-
-
-def _no_data_payload():
-    return {"quoteSummary": {"result": [], "error": {"code": "Not Found"}}}
-
-
-def _make_db_mocks():
-    mock_db = AsyncMock()
-    mock_db.execute = AsyncMock()
-    mock_db.commit = AsyncMock()
-
-    session_instance = AsyncMock()
-    session_instance.__aenter__ = AsyncMock(return_value=mock_db)
-    session_instance.__aexit__ = AsyncMock(return_value=False)
-    session_factory = MagicMock(return_value=session_instance)
-
-    mock_eng = MagicMock()
-    mock_eng.dispose = AsyncMock()
-
-    return mock_eng, session_factory, mock_db
-
-
-def _make_httpx_mock():
-    mock_client_obj = AsyncMock()
-    mock_httpx = MagicMock()
-    mock_httpx.AsyncClient.return_value.__aenter__ = AsyncMock(return_value=mock_client_obj)
-    mock_httpx.AsyncClient.return_value.__aexit__ = AsyncMock(return_value=False)
-    return mock_httpx, mock_client_obj
 
 
 _ONE_COUNTRY = [
@@ -114,7 +87,7 @@ def test_parse_trailing_pe_yield_zero_returns_none():
 
 
 def test_parse_trailing_pe_yield_empty_result_returns_none():
-    assert _parse_trailing_pe_yield(_no_data_payload()) is None
+    assert _parse_trailing_pe_yield(yahoo_no_data_payload()) is None
 
 
 # ---------------------------------------------------------------------------
@@ -132,7 +105,7 @@ def test_parse_bond_yield_missing_returns_none():
 
 
 def test_parse_bond_yield_empty_result_returns_none():
-    assert _parse_bond_yield(_no_data_payload()) is None
+    assert _parse_bond_yield(yahoo_no_data_payload()) is None
 
 
 # ---------------------------------------------------------------------------
@@ -140,7 +113,6 @@ def test_parse_bond_yield_empty_result_returns_none():
 # fetch_quote_summary_module(module="summaryDetail", ...)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_fetch_equity_yield_success():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _summary_detail_payload(trailing_pe=25.0)))
@@ -150,7 +122,6 @@ async def test_fetch_equity_yield_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_equity_yield_missing_trailing_pe():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _summary_detail_payload()))
@@ -159,7 +130,6 @@ async def test_fetch_equity_yield_missing_trailing_pe():
     assert error == "trailingPE missing"
 
 
-@pytest.mark.asyncio
 async def test_fetch_bond_yield_success():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _summary_detail_payload(yield_value=0.015)))
@@ -169,7 +139,6 @@ async def test_fetch_bond_yield_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_bond_yield_missing():
     """Mirrors a known-gap country's real fund + empty yield field."""
     client = AsyncMock()
@@ -183,9 +152,8 @@ async def test_fetch_bond_yield_missing():
 # _run_equity_premium_refresh
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_run_refresh_no_countries_returns_empty_success():
-    mock_eng, session_factory, _ = _make_db_mocks()
+    mock_eng, session_factory, _ = make_db_mocks()
     with patch("app.tasks.equity_premium.list_premium_configs",
                new_callable=AsyncMock, return_value=[]), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
@@ -196,10 +164,9 @@ async def test_run_refresh_no_countries_returns_empty_success():
     assert result["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_crumb_failure_aborts_cleanly():
-    mock_eng, session_factory, _ = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, _ = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
     with patch("app.tasks.equity_premium.list_premium_configs",
                new_callable=AsyncMock, return_value=_ONE_COUNTRY), \
          patch("app.tasks.equity_premium.get_yahoo_session_crumb",
@@ -214,10 +181,9 @@ async def test_run_refresh_crumb_failure_aborts_cleanly():
     assert result["total_tickers"] == 2  # 1 country x 2 legs
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_both_legs_succeed():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
     today = date.today()
 
     with patch("app.tasks.equity_premium.list_premium_configs",
@@ -245,13 +211,12 @@ async def test_run_refresh_both_legs_succeed():
     assert series_written["premium_us_bond_yield"] == [(today, 0.015)]
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_per_leg_independence_equity_ok_bond_fails():
     """A country's equity leg succeeding while its bond leg fails must still write the equity
     series — this is what lets a known-gap country self-heal without any code change once
     Yahoo starts exposing its yield."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     with patch("app.tasks.equity_premium.list_premium_configs",
                new_callable=AsyncMock, return_value=_ONE_COUNTRY), \
@@ -274,10 +239,9 @@ async def test_run_refresh_per_leg_independence_equity_ok_bond_fails():
     assert written_series == {"premium_us_equity_yield"}
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_multi_country_bookkeeping():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     async def fake_equity(client, crumb, ticker):
         return ticker, (0.04 if ticker == "SPY" else 0.05), None
@@ -304,10 +268,9 @@ async def test_run_refresh_multi_country_bookkeeping():
     mock_db.commit.assert_called_once()
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_all_fail_is_failed_status():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     with patch("app.tasks.equity_premium.list_premium_configs",
                new_callable=AsyncMock, return_value=_ONE_COUNTRY), \

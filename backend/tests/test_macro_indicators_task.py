@@ -16,39 +16,16 @@ Celery task function here.
 
 import pytest
 from datetime import date, datetime, timezone
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from app.models.macro_indicator import MacroRegion
 from app.tasks.macro_indicators import _run_macro_indicators_refresh
+from tests.task_mocks import make_db_mocks, make_httpx_mock
 
 
 # ---------------------------------------------------------------------------
 # Helpers shared across tests
 # ---------------------------------------------------------------------------
-
-def _make_db_mocks():
-    mock_db = AsyncMock()
-    mock_db.execute = AsyncMock()
-    mock_db.commit = AsyncMock()
-
-    session_instance = AsyncMock()
-    session_instance.__aenter__ = AsyncMock(return_value=mock_db)
-    session_instance.__aexit__ = AsyncMock(return_value=False)
-    session_factory = MagicMock(return_value=session_instance)
-
-    mock_eng = MagicMock()
-    mock_eng.dispose = AsyncMock()
-
-    return mock_eng, session_factory, mock_db
-
-
-def _make_httpx_mock():
-    mock_client_obj = AsyncMock()
-    mock_httpx = MagicMock()
-    mock_httpx.AsyncClient.return_value.__aenter__ = AsyncMock(return_value=mock_client_obj)
-    mock_httpx.AsyncClient.return_value.__aexit__ = AsyncMock(return_value=False)
-    return mock_httpx, mock_client_obj
-
 
 _SETTINGS = {"oil": "CL=F", "gold": "GC=F", "ma_years": 7.0}
 
@@ -71,8 +48,8 @@ _HISTORY_FLOOR_TS = int(datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp())
 
 async def _run(errors: dict[str, str]):
     """Run the refresh with every ticker fetched, except those in `errors` (ticker -> error)."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, client = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, client = make_httpx_mock()
     fetch_results = [
         (t, None, errors[t]) if t in errors else (t, _POINTS, None) for t in _TICKERS
     ]
@@ -89,7 +66,6 @@ async def _run(errors: dict[str, str]):
     return result, mock_fetch, mock_replace, mock_db, mock_eng, client, (before, after)
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_fetches_every_series_over_the_full_window_and_stores_each():
     result, mock_fetch, mock_replace, mock_db, mock_eng, client, (before, after) = await _run({})
 
@@ -108,7 +84,6 @@ async def test_run_refresh_fetches_every_series_over_the_full_window_and_stores_
     assert result["started_at"] <= result["finished_at"]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("errors, status, stored, failed", [
     ({"GOVT": "HTTP 500"}, "partial", [s for s in _SERIES if s != "us_bond"], ["us_bond(GOVT):HTTP 500"]),
     ({t: "boom" for t in _TICKERS}, "failed", [], [f"{s}({t}):boom" for s, t in zip(_SERIES, _TICKERS)]),

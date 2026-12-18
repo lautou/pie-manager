@@ -9,7 +9,6 @@ validation rules in import_rows.py/import_service.py.
 """
 import io
 
-import pytest
 from openpyxl import load_workbook
 
 from app.models import Broker, Portfolio, PortfolioAccount, Product
@@ -37,7 +36,6 @@ async def _seed_full_reference_data(db_session, uid_suffix):
     return portfolio, broker
 
 
-@pytest.mark.asyncio
 async def test_download_template_returns_xlsx(client, db_session):
     suffix = id(db_session)
     await _seed_full_reference_data(db_session, suffix)
@@ -54,7 +52,6 @@ async def test_download_template_returns_xlsx(client, db_session):
     assert header == TRANSACTION_COLUMNS
 
 
-@pytest.mark.asyncio
 async def test_template_instructions_sheet_has_content(client, db_session):
     suffix = id(db_session)
     await _seed_full_reference_data(db_session, suffix)
@@ -66,7 +63,6 @@ async def test_template_instructions_sheet_has_content(client, db_session):
     assert "VALEUR TOTALE" in all_text
 
 
-@pytest.mark.asyncio
 async def test_template_example_rows_pass_self_consistency_validation(client, db_session):
     """The core guard: every generated example row must resolve to status="ok" when
     re-submitted through /validate — a structural check against template/validation drift."""
@@ -88,7 +84,6 @@ async def test_template_example_rows_pass_self_consistency_validation(client, db
     assert body["summary"]["duplicates"] == 0
 
 
-@pytest.mark.asyncio
 async def test_template_with_no_data_still_returns_valid_empty_workbook(client, db_session):
     """A fresh install with no portfolios/brokers/products yet must not crash the endpoint —
     it degrades to a template with headers only, no example rows."""
@@ -99,7 +94,6 @@ async def test_template_with_no_data_still_returns_valid_empty_workbook(client, 
     assert ws.max_row == 1  # header only
 
 
-@pytest.mark.asyncio
 async def test_template_with_account_but_no_products_produces_no_example_rows(client, db_session):
     """An account exists (so _pick_account succeeds) but zero products are seeded — every
     "if <product found>:" block in _build_example_rows must independently evaluate to False
@@ -121,7 +115,6 @@ async def test_template_with_account_but_no_products_produces_no_example_rows(cl
     assert ws.max_row == 1  # header only, no products to build an example row from
 
 
-@pytest.mark.asyncio
 async def test_template_with_partial_product_coverage_only_uses_whats_available(client, db_session):
     """An account with only a Frais product (no ETF/Action/Cash/Or physique) must still
     produce a valid, self-consistent template — every "product missing" branch in

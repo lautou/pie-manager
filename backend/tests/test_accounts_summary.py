@@ -19,7 +19,6 @@ from tests.helpers import create_portfolio
 # GET /api/brokers/summary
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_summary_no_accounts_returns_empty(client, db_session):
     uid = await create_portfolio(client, f"AccSum-NoAcc-{id(db_session)}")
     r = await client.get("/api/brokers/summary", params={"portfolio_id": uid})
@@ -27,7 +26,6 @@ async def test_summary_no_accounts_returns_empty(client, db_session):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_summary_account_with_no_positions(client, db_session):
     """Account exists but no transactions — should return account with empty positions."""
     uid = await create_portfolio(client, f"AccSum-NoPosn-{id(db_session)}")
@@ -43,7 +41,6 @@ async def test_summary_account_with_no_positions(client, db_session):
     assert summaries[0]["total_eur"] == 500.0
 
 
-@pytest.mark.asyncio
 async def test_summary_with_etf_position(client, db_session):
     """Account holds an ETF — value_eur = qty * price."""
     suffix = id(db_session)
@@ -88,7 +85,6 @@ async def test_summary_with_etf_position(client, db_session):
     assert pos["value_eur"] == pytest.approx(1200.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_summary_with_cash_position(client, db_session):
     """Transactions of category=Cash hold qty positively."""
     suffix = id(db_session)
@@ -121,7 +117,6 @@ async def test_summary_with_cash_position(client, db_session):
     assert any(p["ticker"] == ticker for p in s["positions"])
 
 
-@pytest.mark.asyncio
 async def test_summary_with_or_physique_instrument_type(client, db_session):
     """Or physique instrument type: price IS the total value, not per-unit."""
     suffix = id(db_session)
@@ -161,7 +156,6 @@ async def test_summary_with_or_physique_instrument_type(client, db_session):
     assert pos["instrument_type"] == "Or physique"
 
 
-@pytest.mark.asyncio
 async def test_summary_zero_quantity_excluded(client, db_session):
     """A buy + sell that nets to zero should not appear in positions."""
     suffix = id(db_session)
@@ -190,7 +184,6 @@ async def test_summary_zero_quantity_excluded(client, db_session):
     assert all(p["ticker"] != ticker for p in s["positions"])
 
 
-@pytest.mark.asyncio
 async def test_summary_no_price_defaults_to_zero(client, db_session):
     """Position with no price entry should still appear (value_eur = 0 → excluded by held check)."""
     suffix = id(db_session)
@@ -222,7 +215,6 @@ async def test_summary_no_price_defaults_to_zero(client, db_session):
     assert summaries[0]["cash_balance_eur"] == 200.0
 
 
-@pytest.mark.asyncio
 async def test_summary_multiple_accounts(client, db_session):
     """Multiple accounts for one user all appear in the summary."""
     suffix = id(db_session)
@@ -238,7 +230,6 @@ async def test_summary_multiple_accounts(client, db_session):
     assert set(names) == {"Degiro", "BourseDir", "Bourso"}
 
 
-@pytest.mark.asyncio
 async def test_summary_position_with_zero_held_is_skipped(client, db_session):
     """
     `continue` when held == 0.
@@ -284,7 +275,6 @@ async def test_summary_position_with_zero_held_is_skipped(client, db_session):
     assert summaries[0]["total_eur"] == pytest.approx(100.0)
 
 
-@pytest.mark.asyncio
 async def test_r2_rounding_in_summary(client, db_session):
     """Values are rounded to 2 decimal places (r2 helper)."""
     suffix = id(db_session)
@@ -318,7 +308,6 @@ async def test_r2_rounding_in_summary(client, db_session):
     assert s["total_eur"] == 62572.28
 
 
-@pytest.mark.asyncio
 async def test_summary_no_positions_all_tickers_empty(client, db_session):
     """
     Accounts exist but ALL have zero non-LIQUIDITE transactions.
@@ -339,7 +328,6 @@ async def test_summary_no_positions_all_tickers_empty(client, db_session):
     assert summaries[0]["total_eur"] == pytest.approx(200.0)
 
 
-@pytest.mark.asyncio
 async def test_summary_sorted_positions_by_name_asc(client, db_session):
     """
     Positions are sorted alphabetically by product_name (case-insensitive) ascending.

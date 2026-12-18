@@ -17,7 +17,6 @@ from tests.helpers import create_portfolio as async_create_portfolio, full_dashb
 # GET /api/dashboard/holdings
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_holdings_empty_no_transactions(client, db_session):
     uid = await async_create_portfolio(client, f"Pos-Empty-{id(db_session)}")
     r = await client.get("/api/dashboard/holdings", params={"portfolio_id": uid})
@@ -25,7 +24,6 @@ async def test_holdings_empty_no_transactions(client, db_session):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_holdings_returns_held_assets(client, db_session):
     setup = await _full_setup(db_session, f"poshold-{id(db_session)}")
     uid = setup["portfolio_id"]
@@ -41,7 +39,6 @@ async def test_holdings_returns_held_assets(client, db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_holdings_includes_pool_info(client, db_session):
     setup = await _full_setup(db_session, f"pospool-{id(db_session)}")
     uid = setup["portfolio_id"]
@@ -58,7 +55,6 @@ async def test_holdings_includes_pool_info(client, db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_holdings_or_physique_instrument_type_exposed(client, db_session):
     """
     instrument_type='Or physique' must appear in the positions response so the
@@ -98,7 +94,6 @@ async def test_holdings_or_physique_instrument_type_exposed(client, db_session):
     assert or_pos["value_eur"] == pytest.approx(25480.50, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_holdings_sorted_by_name_asc(client, db_session):
     """Positions are sorted alphabetically by product_name ascending (case-insensitive)."""
     suffix = f"possorted-{id(db_session)}"
@@ -133,7 +128,6 @@ async def test_holdings_sorted_by_name_asc(client, db_session):
 # GET /api/dashboard/holdings/history
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_holdings_history_returns_snapshot(client, db_session):
     setup = await _full_setup(db_session, f"poshist-{id(db_session)}")
     uid = setup["portfolio_id"]
@@ -146,7 +140,6 @@ async def test_holdings_history_returns_snapshot(client, db_session):
     assert values == {setup["ticker_off"]: pytest.approx(1100.0), setup["ticker_def"]: pytest.approx(1100.0)}
 
 
-@pytest.mark.asyncio
 async def test_holdings_history_no_transactions(client, db_session):
     uid = await async_create_portfolio(client, f"PosHistEmpty-{id(db_session)}")
     r = await client.get("/api/dashboard/holdings/history",
@@ -155,7 +148,6 @@ async def test_holdings_history_no_transactions(client, db_session):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_holdings_history_excludes_future_transactions(client, db_session):
     suffix = f"poshist-excl-{id(db_session)}"
     uid = (await add_portfolio(db_session, f"PosHistExcl-{suffix}")).id
@@ -186,7 +178,6 @@ async def test_holdings_history_excludes_future_transactions(client, db_session)
 # Triggered in GET /api/dashboard/holdings when a Cash product is held.
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_holdings_includes_cash_product(client, db_session):
     """
     Category == "Cash" → held = max(0.0, qty)
@@ -227,7 +218,6 @@ async def test_holdings_includes_cash_product(client, db_session):
 # get_holdings_at_date (holdings/history endpoint)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_holdings_history_cash_category(client, db_session):
     """
     Category == "Cash" → held = max(0.0, raw_qty) in positions/history.
@@ -263,7 +253,6 @@ async def test_holdings_history_cash_category(client, db_session):
     assert (pos["quantity"], pos["value_eur"]) == (3000.0, pytest.approx(3000.0))
 
 
-@pytest.mark.asyncio
 async def test_holdings_history_zero_held_noncash_skipped(client, db_session):
     """
     Held == 0 and category != "Manuel" → continue.
@@ -295,7 +284,6 @@ async def test_holdings_history_zero_held_noncash_skipped(client, db_session):
     assert all(p["ticker"] != ticker for p in r.json())
 
 
-@pytest.mark.asyncio
 async def test_holdings_history_zero_value_eur_skipped(client, db_session):
     """
     Value_eur <= 0 → continue.
@@ -332,7 +320,6 @@ async def test_holdings_history_zero_value_eur_skipped(client, db_session):
 # (ticker_to_pool missing, product_names missing)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_holdings_no_pool_membership(client, db_session):
     """
     Ticker held but not assigned to any pool →
@@ -368,7 +355,6 @@ async def test_holdings_no_pool_membership(client, db_session):
     assert pos["value_eur"] == pytest.approx(440.0, rel=0.01)
 
 
-@pytest.mark.asyncio
 async def test_holdings_ticker_no_price(client, db_session):
     """
     Price_tuple is None → last_price = 0.0, value_eur = 0.
@@ -401,7 +387,6 @@ async def test_holdings_ticker_no_price(client, db_session):
     assert pos["value_eur"] == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_holdings_manuel_category_uses_price_as_total(client, db_session):
     """
     Category == "Manuel" → value_eur = price_eur_unit (not qty × price).
@@ -439,7 +424,6 @@ async def test_holdings_manuel_category_uses_price_as_total(client, db_session):
 # get_holdings_at_date — Manuel category in history
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_holdings_history_manuel_category(client, db_session):
     """
     Manuel category in history endpoint.
@@ -476,7 +460,6 @@ async def test_holdings_history_manuel_category(client, db_session):
     assert pos["value_eur"] == pytest.approx(8000.0)
 
 
-@pytest.mark.asyncio
 async def test_holdings_history_fx_spot_rate(client, db_session):
     """
     get_spot_rates(as_of=snap_date) called for FX conversion in history.
@@ -530,7 +513,6 @@ async def test_holdings_history_fx_spot_rate(client, db_session):
 # FRAIS.COURTAGE.JPY (type=Frais, currency=JPY, total_amount=-X) reduces JPYEUR=X
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_holdings_forex_deducts_foreign_currency_fees(client, db_session):
     """
     Regression: fees charged in JPY (FRAIS.COURTAGE.JPY) were not deducted
@@ -586,7 +568,6 @@ async def test_holdings_forex_deducts_foreign_currency_fees(client, db_session):
     assert pos["quantity"] == pytest.approx(299_815.0, rel=0.001)
 
 
-@pytest.mark.asyncio
 async def test_holdings_history_forex_deducts_foreign_currency_fees(client, db_session):
     """
     Regression: get_holdings_at_date used to hand-roll its own quantity query and never
@@ -632,7 +613,6 @@ async def test_holdings_history_forex_deducts_foreign_currency_fees(client, db_s
     assert pos["quantity"] == pytest.approx(299_835.0, rel=0.001)
 
 
-@pytest.mark.asyncio
 async def test_holdings_foreign_equity_not_confused_with_forex_position(client, db_session):
     """
     Regression guard: a held foreign-currency EQUITY (instrument_type='Action', not 'Cash')
@@ -681,7 +661,6 @@ async def test_holdings_foreign_equity_not_confused_with_forex_position(client, 
     assert pos["quantity"] == pytest.approx(10.0, rel=0.001)
 
 
-@pytest.mark.asyncio
 async def test_holdings_forex_position_with_no_matching_fee_is_unadjusted(client, db_session):
     """
     A genuine Cash/forex position (instrument_type='Cash') held with zero Frais
@@ -721,13 +700,11 @@ async def test_holdings_forex_position_with_no_matching_fee_is_unadjusted(client
 # GET /api/dashboard/holdings/{ticker}/composition
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_ticker_composition_404_for_missing_product(client, db_session):
     r = await client.get(f"/api/dashboard/holdings/NOPE.{id(db_session)}/composition")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_ticker_composition_returns_top_holdings_and_sectors(client, db_session):
     from app.services.etf_holdings_service import replace_etf_holdings, replace_sector_weightings
 
@@ -753,7 +730,6 @@ async def test_ticker_composition_returns_top_holdings_and_sectors(client, db_se
     assert body["holdings_updated_at"] is None
 
 
-@pytest.mark.asyncio
 async def test_ticker_composition_exposes_bond_metrics(client, db_session):
     from app.services.etf_holdings_service import save_etf_fetch_result
     from datetime import datetime, timezone

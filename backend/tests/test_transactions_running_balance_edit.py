@@ -6,7 +6,6 @@ After an edit or a delete, every later row's balance_eur and balance_currency mu
 what creating the remaining rows in order would have produced. The balance_currency chain
 of a non-EUR row used to be left alone on edit, and a delete shifted no chain at all.
 """
-import pytest
 
 from tests.test_transactions_running_balance_start import _account, _balances, _body, _post, _rows
 
@@ -27,21 +26,18 @@ async def _usd_pair(client, db_session):
 
 # ── Edit ──────────────────────────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_amount_edit_of_a_usd_row_shifts_its_usd_chain(client, db_session):
     pid, aid, first = await _usd_pair(client, db_session)
     await _put(client, first["id"], {"quantity": 900})
     assert _balances(await _rows(db_session, aid)) == [(810, 900), (900, 1000)]
 
 
-@pytest.mark.asyncio
 async def test_moving_a_usd_row_later_rebuilds_its_usd_balance(client, db_session):
     pid, aid, first = await _usd_pair(client, db_session)
     await _put(client, first["id"], {"date": "2026-03-10"})
     assert _balances(await _rows(db_session, aid)) == [(90, 100), (990, 1100)]
 
 
-@pytest.mark.asyncio
 async def test_moving_a_usd_row_earlier_shifts_the_rows_it_now_precedes(client, db_session):
     pid, aid, first = await _usd_pair(client, db_session)
     last = (await _rows(db_session, aid))[-1]
@@ -49,7 +45,6 @@ async def test_moving_a_usd_row_earlier_shifts_the_rows_it_now_precedes(client, 
     assert _balances(await _rows(db_session, aid)) == [(90, 100), (990, 1100)]
 
 
-@pytest.mark.asyncio
 async def test_an_edit_changing_nothing_rewrites_no_usd_balance(client, db_session):
     """The form resends every field: a stored balance that doesn't match a recomputation
     (shaped by older history) must survive an edit that changes nothing."""
@@ -61,7 +56,6 @@ async def test_an_edit_changing_nothing_rewrites_no_usd_balance(client, db_sessi
     assert [row.balance_currency for row in await _rows(db_session, aid)] == [1234.56, 1100]
 
 
-@pytest.mark.asyncio
 async def test_changing_a_row_from_usd_to_eur_leaves_the_usd_chain(client, db_session):
     pid, aid = await _account(db_session, id(db_session), currency="EUR", cash_currencies=["USD"])
     usd = await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
@@ -71,7 +65,6 @@ async def test_changing_a_row_from_usd_to_eur_leaves_the_usd_chain(client, db_se
     assert (await _rows(db_session, aid))[-1].balance_currency == 100
 
 
-@pytest.mark.asyncio
 async def test_changing_a_row_from_eur_to_usd_joins_the_usd_chain(client, db_session):
     pid, aid = await _account(db_session, id(db_session), currency="EUR", cash_currencies=["USD"])
     eur = await _post(client, _body(pid, aid, "LIQUIDITE.EURO", 500, 1, d="2026-03-01", currency="EUR"))
@@ -81,7 +74,6 @@ async def test_changing_a_row_from_eur_to_usd_joins_the_usd_chain(client, db_ses
     assert (await _rows(db_session, aid))[-1].balance_currency == 600
 
 
-@pytest.mark.asyncio
 async def test_a_usd_row_leaving_the_usd_chain_loses_its_usd_balance(client, db_session):
     """Turning a USD purchase into a share grant takes it out of every chain."""
     pid, aid = await _account(db_session, id(db_session))
@@ -95,7 +87,6 @@ async def test_a_usd_row_leaving_the_usd_chain_loses_its_usd_balance(client, db_
 
 # ── Delete ────────────────────────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_deleting_earlier_rows_shifts_both_chains_back(client, db_session):
     pid, aid = await _account(db_session, id(db_session), currency="EUR", cash_currencies=["USD"])
     eur = await _post(client, _body(pid, aid, "LIQUIDITE.EURO", 1000, 1, d="2026-03-01", currency="EUR"))
@@ -107,7 +98,6 @@ async def test_deleting_earlier_rows_shifts_both_chains_back(client, db_session)
     assert _balances(await _rows(db_session, aid)) == [(100, 100), (145, 50)]
 
 
-@pytest.mark.asyncio
 async def test_deleting_a_trade_takes_its_fees_and_executions_out_of_the_chains(client, db_session):
     pid, aid = await _account(db_session, id(db_session))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
@@ -120,7 +110,6 @@ async def test_deleting_a_trade_takes_its_fees_and_executions_out_of_the_chains(
     assert _balances(await _rows(db_session, aid)) == [(900, 1000), (990, 1100)]
 
 
-@pytest.mark.asyncio
 async def test_deleting_a_share_grant_shifts_no_chain(client, db_session):
     pid, aid = await _account(db_session, id(db_session))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))

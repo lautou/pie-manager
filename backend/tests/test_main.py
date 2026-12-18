@@ -64,7 +64,6 @@ def _patch_startup_tasks(fake_queries):
         yield
 
 
-@pytest.mark.asyncio
 async def test_lifespan_enqueues_every_startup_job_once_with_a_startup_payload(fake_queries):
     async with lifespan(app):
         pass
@@ -72,7 +71,6 @@ async def test_lifespan_enqueues_every_startup_job_once_with_a_startup_payload(f
     assert fake_queries.calls == [(job, b"startup") for job in STARTUP_JOBS]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("failing_job", STARTUP_JOBS)
 async def test_lifespan_a_failing_startup_job_blocks_neither_startup_nor_the_others(
     fake_queries, failing_job,
@@ -88,7 +86,6 @@ async def test_lifespan_a_failing_startup_job_blocks_neither_startup_nor_the_oth
     assert fake_queries.calls == [(job, b"startup") for job in STARTUP_JOBS]
 
 
-@pytest.mark.asyncio
 async def test_lifespan_calls_init_and_close_pgq_pool():
     """init_pgq_pool() runs once at startup, close_pgq_pool() once at shutdown."""
     with patch("app.core.pgq.init_pgq_pool", new_callable=AsyncMock) as mock_init, \

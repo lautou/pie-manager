@@ -112,7 +112,6 @@ def test_to_eur_warns_once_per_currency_without_rate(caplog, monkeypatch):
 
 # ── Wallet storage ────────────────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_move_wallet_creates_moves_and_ignores_no_ops(db_session):
     pid, broker = await _account(db_session, id(db_session))
     await move_wallet(db_session, pid, broker.id, "USD", 12.345)
@@ -125,7 +124,6 @@ async def test_move_wallet_creates_moves_and_ignores_no_ops(db_session):
     assert await db_session.get(AccountCashBalance, (999_999, broker.id, "USD")) is None
 
 
-@pytest.mark.asyncio
 async def test_recorded_wallet_falls_back_to_the_rule_for_a_row_without_one(db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
     legacy = Transaction(portfolio_id=pid, account_id=broker.id, ticker="X", type="Actif", currency="USD",
@@ -140,7 +138,6 @@ async def test_recorded_wallet_falls_back_to_the_rule_for_a_row_without_one(db_s
     assert await recorded_wallet(db_session, grant) is None
 
 
-@pytest.mark.asyncio
 async def test_account_wallets_filters_by_broker(db_session):
     pid, b1 = await _account(db_session, id(db_session), eur=5.0)
     b2 = await add_broker_account(db_session, pid, f"Other-{id(db_session)}", wallets={"EUR": 7.0})
@@ -148,7 +145,6 @@ async def test_account_wallets_filters_by_broker(db_session):
     assert [w.balance for w in await account_wallets(db_session, pid, b2.id)] == [7.0]
 
 
-@pytest.mark.asyncio
 async def test_ensure_cash_products_creates_missing_ones_only(db_session):
     db_session.add(Product(ticker="LIQUIDITE.CHF", name="Mine", category="Actif", instrument_type="Cash", currency="CHF"))
     await db_session.flush()
@@ -161,7 +157,6 @@ async def test_ensure_cash_products_creates_missing_ones_only(db_session):
 
 # ── Broker wallet changes ─────────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_check_wallets_change_refuses_removing_a_wallet_holding_cash(db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
     await move_wallet(db_session, pid, broker.id, "USD", 3.0)
@@ -170,7 +165,6 @@ async def test_check_wallets_change_refuses_removing_a_wallet_holding_cash(db_se
     assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_not_empty", "USD")
 
 
-@pytest.mark.asyncio
 async def test_check_wallets_change_refuses_removing_a_wallet_transactions_use(db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
     await _products(db_session, ("STKU.T", "USD", "Action"))
@@ -183,7 +177,6 @@ async def test_check_wallets_change_refuses_removing_a_wallet_transactions_use(d
     assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_in_use", "USD")
 
 
-@pytest.mark.asyncio
 async def test_check_wallets_change_deletes_an_empty_removed_wallet(db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
     await move_wallet(db_session, pid, broker.id, "USD", 0.004)  # rounding residue counts as zero
@@ -192,7 +185,6 @@ async def test_check_wallets_change_deletes_an_empty_removed_wallet(db_session):
     assert await db_session.get(AccountCashBalance, (pid, broker.id, "USD"), populate_existing=True) is None
 
 
-@pytest.mark.asyncio
 async def test_check_wallets_change_refuses_a_wallet_in_a_forex_position_currency(db_session):
     pid, broker = await _account(db_session, id(db_session))
     await _products(db_session, ("JPYEUR=X", "EUR", "Cash"))
@@ -209,7 +201,6 @@ async def test_check_wallets_change_refuses_a_wallet_in_a_forex_position_currenc
 
 # ── Transactions moving wallets ───────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_usd_deposit_trade_and_delete_move_the_usd_wallet(client, db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"], eur=100.0)
     await _products(db_session, ("LIQUIDITE.USD", "USD", "Cash"), ("STKU.T", "USD", "Action"))
@@ -224,7 +215,6 @@ async def test_usd_deposit_trade_and_delete_move_the_usd_wallet(client, db_sessi
     assert await wallet_balance(db_session, pid, broker.id, "USD") == 500
 
 
-@pytest.mark.asyncio
 async def test_usd_trade_on_eur_broker_without_usd_wallet_has_no_usd_running_balance(client, db_session):
     pid, broker = await _account(db_session, id(db_session), eur=1000.0)
     await _products(db_session, ("STKU.T", "USD", "Action"))
@@ -234,7 +224,6 @@ async def test_usd_trade_on_eur_broker_without_usd_wallet_has_no_usd_running_bal
     assert await wallet_balance(db_session, pid, broker.id, "EUR") == 820
 
 
-@pytest.mark.asyncio
 async def test_currency_without_wallet_on_a_usd_broker_is_rejected(client, db_session):
     pid, broker = await _account(db_session, id(db_session), currency="USD")
     await _products(db_session, ("AIR.T", "EUR", "Action"))
@@ -243,7 +232,6 @@ async def test_currency_without_wallet_on_a_usd_broker_is_rejected(client, db_se
     assert (r.json()["detail"]["code"], r.json()["detail"]["params"]["currency"]) == ("cash.no_wallet", "EUR")
 
 
-@pytest.mark.asyncio
 async def test_forex_position_refused_where_the_currency_is_held_in_cash(client, db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["JPY"])
     await _products(db_session, ("JPYEUR=X", "EUR", "Cash"))
@@ -251,7 +239,6 @@ async def test_forex_position_refused_where_the_currency_is_held_in_cash(client,
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_edit_keeps_the_recorded_wallet_and_moves_only_the_difference(client, db_session):
     pid, broker = await _account(db_session, id(db_session), eur=1000.0)
     await _products(db_session, ("STKU.T", "USD", "Action"))
@@ -275,7 +262,6 @@ async def test_edit_keeps_the_recorded_wallet_and_moves_only_the_difference(clie
     assert await wallet_balance(db_session, pid, broker.id, "USD") == -300
 
 
-@pytest.mark.asyncio
 async def test_forex_fee_feeds_its_currency_running_balance(client, db_session):
     """A JPY fee linked to a JPYEUR=X row is taken from the JPY position, so it feeds the JPY
     running balance even though its cash comes from the EUR wallet."""
@@ -302,7 +288,6 @@ async def test_forex_fee_feeds_its_currency_running_balance(client, db_session):
     assert await wallet_balance(db_session, pid, broker.id, "EUR") == 1000
 
 
-@pytest.mark.asyncio
 async def test_unlinked_legacy_fee_without_running_balance_gets_one_on_edit(client, db_session):
     pid, broker = await _account(db_session, id(db_session))
     await _products(db_session, ("JPYEUR=X", "EUR", "Cash"))
@@ -322,7 +307,6 @@ async def test_unlinked_legacy_fee_without_running_balance_gets_one_on_edit(clie
 
 # ── Brokers API ───────────────────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_create_broker_normalizes_wallets_and_creates_cash_products(client, db_session):
     pid = (await client.post("/api/portfolios/", json={"name": f"BW-{id(db_session)}"})).json()["id"]
     r = await client.post("/api/brokers/", json={
@@ -336,13 +320,11 @@ async def test_create_broker_normalizes_wallets_and_creates_cash_products(client
 
 
 @pytest.mark.parametrize("body", [{"currency": "EURO"}, {"cash_currencies": ["U1D"]}])
-@pytest.mark.asyncio
 async def test_create_broker_rejects_bad_currency_codes(client, body):
     r = await client.post("/api/brokers/", json={"name": "bad", **body})
     assert r.status_code == 422
 
 
-@pytest.mark.asyncio
 async def test_update_broker_wallets(client, db_session):
     pid, broker = await _account(db_session, id(db_session), eur=0.0)
     r = await client.put(f"/api/brokers/{broker.id}", json={"cash_currencies": ["USD"]})
@@ -355,14 +337,12 @@ async def test_update_broker_wallets(client, db_session):
     assert (await client.put(f"/api/brokers/{broker.id}", json={"currency": None})).status_code == 422
 
 
-@pytest.mark.asyncio
 async def test_update_broker_refuses_dropping_a_wallet_with_cash(client, db_session):
     pid, broker = await _account(db_session, id(db_session), eur=10.0)
     r = await client.put(f"/api/brokers/{broker.id}", json={"currency": "USD"})
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_relinking_portfolios_keeps_existing_wallets(client, db_session):
     pid, broker = await _account(db_session, id(db_session), eur=42.0)
     other = (await client.post("/api/portfolios/", json={"name": f"BW2-{id(db_session)}"})).json()["id"]
@@ -374,7 +354,6 @@ async def test_relinking_portfolios_keeps_existing_wallets(client, db_session):
     assert r.json()["portfolio_ids"] == [other]
 
 
-@pytest.mark.asyncio
 async def test_summary_and_dashboard_value_every_wallet_at_todays_rate(client, db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"], eur=100.0)
     await move_wallet(db_session, pid, broker.id, "USD", 50.0)
@@ -391,7 +370,6 @@ async def test_summary_and_dashboard_value_every_wallet_at_todays_rate(client, d
     assert await get_liquidity_eur(db_session, pid) == 145.0
 
 
-@pytest.mark.asyncio
 async def test_liquidity_is_zero_without_wallets(db_session):
     portfolio = Portfolio(name=f"NoWallet-{id(db_session)}")
     db_session.add(portfolio)
@@ -401,7 +379,6 @@ async def test_liquidity_is_zero_without_wallets(db_session):
 
 # ── Price sync ────────────────────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_active_tickers_include_the_rate_of_every_currency_in_use(db_session):
     db_session.add_all([
         Product(ticker="VOD.T", name="v", category="Actif", instrument_type="Action", currency="GBp"),
@@ -419,7 +396,6 @@ async def test_active_tickers_include_the_rate_of_every_currency_in_use(db_sessi
     assert (sek.name, sek.instrument_type, sek.currency) == ("SEK/EUR", "Cash", "EUR")
 
 
-@pytest.mark.asyncio
 async def test_first_usd_rows_of_a_usd_wallet_start_the_usd_running_balance(client, db_session):
     """The first USD rows of an account start the USD chain from zero (issue #209), even when
     the EUR chain already has a balance: the sale, then its fractional execution, then its
@@ -447,7 +423,6 @@ async def test_first_usd_rows_of_a_usd_wallet_start_the_usd_running_balance(clie
     assert await wallet_balance(db_session, pid, broker.id, "USD") == pytest.approx(200 + 101 - 1)
 
 
-@pytest.mark.asyncio
 async def test_update_broker_with_null_cash_currencies_clears_them(client, db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
     r = await client.put(f"/api/brokers/{broker.id}", json={"cash_currencies": None})
@@ -455,7 +430,6 @@ async def test_update_broker_with_null_cash_currencies_clears_them(client, db_se
     assert r.json()["cash_currencies"] is None
 
 
-@pytest.mark.asyncio
 async def test_dashboard_details_cash_per_currency(client, db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"], eur=100.0)
     b2 = Broker(name=f"Second-{id(db_session)}", currency="USD")
@@ -478,7 +452,6 @@ async def test_dashboard_details_cash_per_currency(client, db_session):
     assert r.json()["liquidity_eur"] == 154.0
 
 
-@pytest.mark.asyncio
 async def test_cash_by_currency_is_empty_without_wallets(db_session):
     from app.services.dashboard_service import get_cash_by_currency
     portfolio = Portfolio(name=f"NoCash-{id(db_session)}")

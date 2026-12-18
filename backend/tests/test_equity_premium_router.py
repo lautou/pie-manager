@@ -30,14 +30,12 @@ async def _seed_country(
 # GET /equity-premium (ranking)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_equity_premium_empty_universe_returns_empty_list(client, db_session):
     r = await client.get("/api/indicators/equity-premium")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_get_equity_premium_computes_premium(client, db_session):
     await _seed_country(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     await _seed_series(db_session, "premium_us_equity_yield", {FIXED_TODAY: 0.04})
@@ -56,7 +54,6 @@ async def test_get_equity_premium_computes_premium(client, db_session):
     assert body[0]["asof_date"] == FIXED_TODAY.isoformat()
 
 
-@pytest.mark.asyncio
 async def test_get_equity_premium_excludes_country_missing_a_leg(client, db_session):
     await _seed_country(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     await _seed_series(db_session, "premium_us_equity_yield", {FIXED_TODAY: 0.04})
@@ -70,14 +67,12 @@ async def test_get_equity_premium_excludes_country_missing_a_leg(client, db_sess
 # Country CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_premium_countries_empty(client, db_session):
     r = await client.get("/api/indicators/equity-premium/countries")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_create_and_list_premium_countries(client, db_session):
     r = await client.post("/api/indicators/equity-premium/countries", json={
         "code": "us", "label": "États-Unis", "equity_ticker": "SPY", "bond_ticker": "IEF",
@@ -94,7 +89,6 @@ async def test_create_and_list_premium_countries(client, db_session):
     assert [c["code"] for c in r.json()] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_create_premium_country_invalid_code_returns_400(client, db_session):
     r = await client.post("/api/indicators/equity-premium/countries", json={
         "code": "USA", "label": "États-Unis", "equity_ticker": "SPY", "bond_ticker": "IEF",
@@ -103,7 +97,6 @@ async def test_create_premium_country_invalid_code_returns_400(client, db_sessio
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_premium_country_duplicate_code_returns_400(client, db_session):
     await _seed_country(db_session, "us")
     r = await client.post("/api/indicators/equity-premium/countries", json={
@@ -113,7 +106,6 @@ async def test_create_premium_country_duplicate_code_returns_400(client, db_sess
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_premium_country(client, db_session):
     await _seed_country(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     r = await client.put("/api/indicators/equity-premium/countries/us", json={
@@ -127,7 +119,6 @@ async def test_update_premium_country(client, db_session):
     assert body["bond_label"] == "US Treasury 7-10y"
 
 
-@pytest.mark.asyncio
 async def test_update_premium_country_unknown_returns_404(client, db_session):
     r = await client.put("/api/indicators/equity-premium/countries/zz", json={
         "label": "Nowhere", "equity_ticker": "X", "bond_ticker": "Y",
@@ -136,7 +127,6 @@ async def test_update_premium_country_unknown_returns_404(client, db_session):
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_premium_country(client, db_session):
     await _seed_country(db_session, "us")
     await _seed_country(db_session, "fr")
@@ -147,13 +137,11 @@ async def test_delete_premium_country(client, db_session):
     assert [c["code"] for c in r.json()] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_delete_premium_country_unknown_returns_404(client, db_session):
     r = await client.delete("/api/indicators/equity-premium/countries/zz")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_last_premium_country_returns_400(client, db_session):
     """Unlike sector-performance's no-guard delete, this tab must always keep at least one
     country configured — mirrors macro_regions' own last-row guard."""
@@ -169,7 +157,6 @@ async def test_delete_last_premium_country_returns_400(client, db_session):
 # refresh + sync-status
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries = MagicMock()
     mock_queries.enqueue = AsyncMock(return_value=[11])
@@ -185,7 +172,6 @@ async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries.enqueue.assert_called_once_with("refresh_equity_premium", payload=b"on_demand")
 
 
-@pytest.mark.asyncio
 async def test_sync_status_never_synced(client, db_session):
     with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
         r = await client.get("/api/indicators/equity-premium/sync-status")
@@ -195,7 +181,6 @@ async def test_sync_status_never_synced(client, db_session):
     assert body["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_sync_status_returns_last_sync(client, db_session):
     from datetime import datetime
 

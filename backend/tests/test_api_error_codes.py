@@ -99,7 +99,6 @@ def test_api_error_is_an_http_exception():
     assert (exc.status_code, exc.detail["message"]) == (409, "Ticker 'A' taken")
 
 
-@pytest.mark.asyncio
 async def test_api_error_handler_renders_the_same_detail():
     exc = ApiError(400, "import.missing_sheet", "No sheet")
     assert str(exc) == "No sheet"
@@ -108,7 +107,6 @@ async def test_api_error_handler_renders_the_same_detail():
     assert json.loads(response.body) == {"detail": {"code": "import.missing_sheet", "message": "No sheet", "params": {}}}
 
 
-@pytest.mark.asyncio
 async def test_a_custom_validator_error_carries_its_code_in_the_422_list(client):
     r = await client.post("/api/brokers/", json={"name": "Bad currency", "currency": "EURO"})
     assert r.status_code == 422
@@ -118,7 +116,6 @@ async def test_a_custom_validator_error_carries_its_code_in_the_422_list(client)
     )
 
 
-@pytest.mark.asyncio
 async def test_a_domain_error_reaches_the_client_as_a_coded_detail(client):
     r = await client.post("/api/indicators/regions", json={
         "code": "BAD!", "label": "x", "equity_ticker": "x", "bond_ticker": "x", "equity_label": "x", "bond_label": "x",

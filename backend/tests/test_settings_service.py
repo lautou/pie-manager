@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Unit tests for services/settings_service.py and services/health_service.py, called
 directly with db_session (the admin router tests cover them over HTTP)."""
-import pytest
 
 from app.services.health_service import database_is_reachable
 from app.services.settings_service import delete_setting, get_setting, set_setting
 
 
-@pytest.mark.asyncio
 async def test_set_get_and_delete_setting(db_session):
     key = f"test.setting.{id(db_session)}"
     assert await get_setting(db_session, key) is None
@@ -24,6 +22,5 @@ async def test_set_get_and_delete_setting(db_session):
     assert await delete_setting(db_session, key) is False
 
 
-@pytest.mark.asyncio
 async def test_database_is_reachable(db_session):
     assert await database_is_reachable(db_session) is True

@@ -29,7 +29,6 @@ async def _deposit(db, uid: int, account_id: int, amount: float, day: date = dat
 # GET /api/dashboard/?portfolio_id=N
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_dashboard_no_pools_returns_empty(client, db_session):
     uid = await (async_create_portfolio(client, f"Dash-NoPools-{id(db_session)}"))
     data = await _get_dashboard(client, uid)
@@ -39,7 +38,6 @@ async def test_dashboard_no_pools_returns_empty(client, db_session):
     assert data["last_updated"] is None
 
 
-@pytest.mark.asyncio
 async def test_dashboard_with_pools_and_prices(client, db_session):
     setup = await _full_setup(db_session, str(id(db_session)))
     data = await _get_dashboard(client, setup["portfolio_id"])
@@ -49,7 +47,6 @@ async def test_dashboard_with_pools_and_prices(client, db_session):
     assert data["liquidity_eur"] == pytest.approx(1000.0)
 
 
-@pytest.mark.asyncio
 async def test_dashboard_pool_current_pct(client, db_session):
     setup = await _full_setup(db_session, f"pct-{id(db_session)}")
     data = await _get_dashboard(client, setup["portfolio_id"])
@@ -61,14 +58,12 @@ async def test_dashboard_pool_current_pct(client, db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_dashboard_last_updated_from_snapshot(client, db_session):
     setup = await _full_setup(db_session, f"lastup-{id(db_session)}")
     data = await _get_dashboard(client, setup["portfolio_id"])
     assert data["last_updated"] == "2025-01-10"
 
 
-@pytest.mark.asyncio
 async def test_dashboard_no_snapshot_last_updated_none(client, db_session):
     """If no DailySnapshot exists, last_updated should be null."""
     suffix = f"nosnap-{id(db_session)}"
@@ -81,7 +76,6 @@ async def test_dashboard_no_snapshot_last_updated_none(client, db_session):
     assert data["last_updated"] is None
 
 
-@pytest.mark.asyncio
 async def test_dashboard_offensive_defensive_split(client, db_session):
     setup = await _full_setup(db_session, f"offdef-{id(db_session)}")
     data = await _get_dashboard(client, setup["portfolio_id"])
@@ -89,7 +83,6 @@ async def test_dashboard_offensive_defensive_split(client, db_session):
     assert data["defensive_eur"] == pytest.approx(1100.0, abs=1.0)
 
 
-@pytest.mark.asyncio
 async def test_dashboard_gold_pool(client, db_session):
     """Or physique: price IS the position's total value (not per unit)."""
     suffix = f"manuel-{id(db_session)}"
@@ -111,7 +104,6 @@ async def test_dashboard_gold_pool(client, db_session):
     assert data["total_eur"] == pytest.approx(5000.0, abs=1.0)
 
 
-@pytest.mark.asyncio
 async def test_dashboard_pools_with_no_products_uses_empty_prices(client, db_session):
     """An active pool with no product: no ticker to price, the pool is worth 0 and the
     dashboard shows only the liquidity."""
@@ -126,7 +118,6 @@ async def test_dashboard_pools_with_no_products_uses_empty_prices(client, db_ses
     assert data["liquidity_eur"] == pytest.approx(500.0)
 
 
-@pytest.mark.asyncio
 async def test_dashboard_liquidite_euro_in_pool_is_skipped(client, db_session):
     """LIQUIDITE.EURO assigned to a pool adds nothing to the pool's value: liquidity is
     tracked separately."""
@@ -140,7 +131,6 @@ async def test_dashboard_liquidite_euro_in_pool_is_skipped(client, db_session):
     assert data["liquidity_eur"] == pytest.approx(1000.0)
 
 
-@pytest.mark.asyncio
 async def test_dashboard_non_eur_ticker_with_spot_rate(client, db_session):
     """A USD-priced position is valued in EUR at the USDEUR=X spot rate."""
     suffix = f"fxpool-{id(db_session)}"
@@ -167,7 +157,6 @@ async def test_dashboard_non_eur_ticker_with_spot_rate(client, db_session):
     assert data["pools"][0]["current_value_eur"] == pytest.approx(920.0, rel=0.01)
 
 
-@pytest.mark.asyncio
 async def test_dashboard_total_zero_gives_zero_current_pct(client, db_session):
     """A pool whose only product has no price is worth 0: nothing is invested, so its
     current_pct is 0 rather than a division by zero."""
@@ -185,7 +174,6 @@ async def test_dashboard_total_zero_gives_zero_current_pct(client, db_session):
     assert data["pools"][0]["current_pct"] == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_liquidity_uses_account_cash_balance_not_liquidite_transactions(client, db_session):
     """
     Regression: the old get_liquidity_eur() summed LIQUIDITE.EURO transactions,

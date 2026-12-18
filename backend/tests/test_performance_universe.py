@@ -64,13 +64,11 @@ def test_fx_conventions():
 # compute_universe_performance
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_empty_configs_returns_empty(db_session):
     assert await compute_universe_performance(db_session, _UNIVERSE, []) == []
     assert await compute_universe_performance(db_session, _UNIVERSE, [], top_n=3) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_builds_universe_result_class_and_applies_fx(db_session):
     await _seed(db_session, "test_aa_px", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 110.0)])
     await _seed(db_session, "fx_usd", [(ANCHOR_TARGET, 0.9), (FIXED_TODAY, 0.95)])
@@ -85,7 +83,6 @@ async def test_compute_builds_universe_result_class_and_applies_fx(db_session):
     assert (r.latest_date, r.anchor_date) == (FIXED_TODAY, ANCHOR_TARGET)
 
 
-@pytest.mark.asyncio
 async def test_compute_excludes_row_without_valid_data(db_session):
     await _seed(db_session, "test_aa_px", [(ANCHOR_TARGET, 100.0)])
     assert await compute_universe_performance(db_session, _UNIVERSE, [_row("aa")]) == []
@@ -97,21 +94,18 @@ async def _seed_perfs(db_session, perfs: dict[str, float]) -> list[_Row]:
     return [_row(code) for code in perfs]
 
 
-@pytest.mark.asyncio
 async def test_compute_without_top_n_returns_all_ascending(db_session):
     rows = await _seed_perfs(db_session, {"aa": 5.0, "bb": -3.0, "cc": 20.0})
     results = await compute_universe_performance(db_session, _UNIVERSE, rows)
     assert [r.code for r in results] == ["bb", "aa", "cc"]
 
 
-@pytest.mark.asyncio
 async def test_compute_with_top_n_keeps_best_then_sorts_ascending(db_session):
     rows = await _seed_perfs(db_session, {"aa": 5.0, "bb": -3.0, "cc": 20.0, "dd": 10.0})
     results = await compute_universe_performance(db_session, _UNIVERSE, rows, top_n=2)
     assert [r.code for r in results] == ["dd", "cc"]
 
 
-@pytest.mark.asyncio
 async def test_compute_top_n_larger_than_valid_rows_no_padding(db_session):
     rows = await _seed_perfs(db_session, {"aa": 5.0, "bb": -3.0})
     results = await compute_universe_performance(db_session, _UNIVERSE, rows, top_n=10)
@@ -140,7 +134,6 @@ def _make_httpx_mock():
     return mock_httpx
 
 
-@pytest.mark.asyncio
 async def test_refresh_no_rows_returns_empty_success():
     mock_eng, session_factory, _ = _make_db_mocks()
     list_configs = AsyncMock(return_value=[])
@@ -154,7 +147,6 @@ async def test_refresh_no_rows_returns_empty_success():
     assert result["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_refresh_uses_universe_series_keys_and_shared_fx():
     mock_eng, session_factory, mock_db = _make_db_mocks()
     rows = [_row("aa", "USD"), _row("bb", "USD"), _row("cc")]

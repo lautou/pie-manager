@@ -32,7 +32,6 @@ from tests.helpers import raises_api_error, seed_series_points as _seed_series
 # get_macro_settings
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_macro_settings_all_defaults_when_unset(db_session):
     settings = await get_macro_settings(db_session)
     for series, ticker in DEFAULT_TICKERS.items():
@@ -42,7 +41,6 @@ async def test_get_macro_settings_all_defaults_when_unset(db_session):
     assert settings["ma_years"] == DEFAULT_MA_YEARS
 
 
-@pytest.mark.asyncio
 async def test_get_macro_settings_overrides_and_parses_ma_years(db_session):
     db_session.add(SystemSetting(key="macro.ticker.oil", value="BZ=F"))
     db_session.add(SystemSetting(key="macro.ticker.oil.label", value="Brent"))
@@ -61,12 +59,10 @@ async def test_get_macro_settings_overrides_and_parses_ma_years(db_session):
 # Region CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_regions_empty(db_session):
     assert await list_regions(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_create_region_and_list_sorted_by_code(db_session):
     await create_region(db_session, "world", "Monde", "MWEQ.L", "BNDW", "Actions Monde", "Obligations Monde")
     await create_region(db_session, "fr", "France", "^FCHI", "MTE.PA", "CAC 40", "Obligations zone euro")
@@ -79,20 +75,17 @@ async def test_create_region_and_list_sorted_by_code(db_session):
     assert regions[0].bond_label == "Obligations zone euro"
 
 
-@pytest.mark.asyncio
 async def test_create_region_rejects_invalid_code(db_session):
     with raises_api_error("indicators.invalid_region_code"):
         await create_region(db_session, "US!", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
 
 
-@pytest.mark.asyncio
 async def test_create_region_rejects_duplicate_code(db_session):
     await create_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
     with raises_api_error("indicators.region_exists"):
         await create_region(db_session, "us", "USA (bis)", "^GSPC", "TLT", "S&P 500", "Treasury")
 
 
-@pytest.mark.asyncio
 async def test_update_region_changes_label_and_tickers_but_not_code(db_session):
     await create_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
     updated = await update_region(db_session, "us", "USA", "^GSPC", "TLT", "S&P 500", "Treasury")
@@ -105,17 +98,14 @@ async def test_update_region_changes_label_and_tickers_but_not_code(db_session):
     assert updated.bond_label == "Treasury"
 
 
-@pytest.mark.asyncio
 async def test_update_region_unknown_code_returns_none(db_session):
     assert await update_region(db_session, "zz", "Nowhere", "X", "Y", "X label", "Y label") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_region_unknown_code_returns_none(db_session):
     assert await delete_region(db_session, "zz") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_region_succeeds_when_others_remain(db_session):
     await create_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
     await create_region(db_session, "fr", "France", "^FCHI", "MTE.PA", "CAC 40", "Obligations zone euro")
@@ -125,7 +115,6 @@ async def test_delete_region_succeeds_when_others_remain(db_session):
     assert [r.code for r in remaining] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_delete_region_rejects_last_remaining_region(db_session):
     await create_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
     with raises_api_error("indicators.last_region"):
@@ -151,7 +140,6 @@ def test_rolling_average_drops_points_outside_window():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
 async def test_compute_ratio_indicator_no_common_dates_returns_empty(db_session):
     await _seed_series(db_session, "num", [(date(2020, 1, 1), 10.0)])
     result = await compute_ratio_indicator(db_session, "num", "den", ma_years=7.0)
@@ -160,7 +148,6 @@ async def test_compute_ratio_indicator_no_common_dates_returns_empty(db_session)
     }
 
 
-@pytest.mark.asyncio
 async def test_compute_ratio_indicator_rebase_to_100_and_status_above(db_session):
     dates = [date(2020, 1, 1), date(2020, 1, 2), date(2020, 1, 3)]
     await _seed_series(db_session, "num", [(d, v) for d, v in zip(dates, [10.0, 20.0, 30.0])])
@@ -177,7 +164,6 @@ async def test_compute_ratio_indicator_rebase_to_100_and_status_above(db_session
     assert result["ma_years"] == 100.0
 
 
-@pytest.mark.asyncio
 async def test_compute_ratio_indicator_status_below_on_declining_series(db_session):
     dates = [date(2020, 1, 1), date(2020, 1, 2), date(2020, 1, 3)]
     await _seed_series(db_session, "num", [(d, v) for d, v in zip(dates, [30.0, 20.0, 10.0])])
@@ -188,7 +174,6 @@ async def test_compute_ratio_indicator_status_below_on_declining_series(db_sessi
     assert result["status"] == "below"  # latest ratio 33.3 < cumulative average
 
 
-@pytest.mark.asyncio
 async def test_compute_ratio_indicator_inner_join_clips_to_common_range(db_session):
     # 'num' has an extra earlier date the 'den' series doesn't have — must be excluded,
     # mirroring the real SP500 (1984+) vs oil (2000+) history-depth mismatch.
@@ -277,7 +262,6 @@ def test_compute_confidence_near_zero_deviation_is_near_zero():
 # compute_quadrant
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_quadrant_combines_growth_and_inflation(db_session):
     dates = [date(2020, 1, 1) + timedelta(days=i) for i in range(35)]
     # Growth ratio (equity/oil): rising → "above" its own cumulative MA.
@@ -300,7 +284,6 @@ async def test_compute_quadrant_combines_growth_and_inflation(db_session):
     assert result["latest_date"] == dates[-1].isoformat()
 
 
-@pytest.mark.asyncio
 async def test_compute_quadrant_no_data_yields_none_quadrant_and_confidence(db_session):
     result = await compute_quadrant(db_session, "zz_missing", ma_years=7.0)
     assert result["quadrant"] is None

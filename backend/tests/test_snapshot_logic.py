@@ -46,7 +46,6 @@ async def _setup_portfolio(db) -> tuple[int, int, int]:
 # Daily snapshot — basic valuation
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_positive_value(db_session):
     """
     A portfolio holding 10 units at a price of 50 EUR should produce a
@@ -77,7 +76,6 @@ async def test_daily_snapshot_positive_value(db_session):
     assert snapshot.total_eur == pytest.approx(500.0)
 
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_zero_when_no_price(db_session):
     """
     If no price exists for any position, total_eur must be 0 (not an error).
@@ -104,7 +102,6 @@ async def test_daily_snapshot_zero_when_no_price(db_session):
     assert snapshot.total_eur == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_upsert_idempotent(db_session):
     """
     Calling compute_daily_snapshot twice for the same (user, date) must
@@ -139,7 +136,6 @@ async def test_daily_snapshot_upsert_idempotent(db_session):
 # Monthly snapshot — performance index
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_monthly_snapshot_first_index_is_100(db_session):
     """
     When there is no previous monthly snapshot, performance_index must start
@@ -163,7 +159,6 @@ async def test_monthly_snapshot_first_index_is_100(db_session):
     assert monthly.performance_pct == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_monthly_snapshot_index_compounds(db_session):
     """
     Given two consecutive monthly snapshots:
@@ -203,7 +198,6 @@ async def test_monthly_snapshot_index_compounds(db_session):
     assert monthly.performance_index == pytest.approx(110.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_monthly_snapshot_negative_performance(db_session):
     """
     If the portfolio loses value with no contributions, performance must be
@@ -235,7 +229,6 @@ async def test_monthly_snapshot_negative_performance(db_session):
     assert monthly.performance_index < 100.0
 
 
-@pytest.mark.asyncio
 async def test_monthly_snapshot_contributions_excluded_from_performance(db_session):
     """
     A cash deposit (LIQUIDITE.EURO Actif transaction) must not inflate the
@@ -304,7 +297,6 @@ async def test_monthly_snapshot_contributions_excluded_from_performance(db_sessi
 # snapshot_service coverage
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_skips_liquidite_euro(db_session):
     """
     LIQUIDITE.EURO positions are excluded from pool valuation.
@@ -335,7 +327,6 @@ async def test_daily_snapshot_skips_liquidite_euro(db_session):
     assert snapshot.total_eur == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_gold_uses_price_as_total(db_session):
     """
     Or physique: the price in asset_prices IS the position's total value, counted while the
@@ -363,7 +354,6 @@ async def test_daily_snapshot_gold_uses_price_as_total(db_session):
     assert snapshot.total_eur == pytest.approx(15_000.0)
 
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_zero_quantity_excluded(db_session):
     """
     If a position has qty=0, it contributes 0 to the snapshot.
@@ -395,7 +385,6 @@ async def test_daily_snapshot_zero_quantity_excluded(db_session):
     assert snapshot.total_eur == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_manuel_no_price_excluded(db_session):
     """
     Manuel category with NO price in asset_prices → excluded from pool total.
@@ -424,7 +413,6 @@ async def test_daily_snapshot_manuel_no_price_excluded(db_session):
     assert snapshot.total_eur == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_compute_monthly_raises_when_no_daily_snapshot(db_session):
     """
     compute_monthly_snapshot raises ValueError if no daily snapshot exists.
@@ -440,7 +428,6 @@ async def test_compute_monthly_raises_when_no_daily_snapshot(db_session):
 # fill_missing_snapshots — weekend-skipping logic (unit-level)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_weekend_days_excluded_from_trading_days(db_session):
     """fill_missing_snapshots only fills weekdays: of the dates holding a price, a Saturday
     and a Sunday are left out (PostgreSQL DOW 6 and 0), and so is anything outside the
@@ -462,7 +449,6 @@ async def test_weekend_days_excluded_from_trading_days(db_session):
 # dashboard_service.get_holdings with as_of + forex fees
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_daily_snapshot_forex_fee_with_as_of(db_session):
     """
     dashboard_service: `if as_of is not None: fee_clauses.append(...)`.

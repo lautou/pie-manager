@@ -19,7 +19,6 @@ _LAST_WEEK = (date.today() - timedelta(days=7)).isoformat()
 # balance_eur computed on create
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_transaction_auto_calculates_balance_eur(client, db_session):
     """
     When balance_eur is not provided, the backend auto-calculates it from the
@@ -66,7 +65,6 @@ async def test_create_transaction_auto_calculates_balance_eur(client, db_session
     assert data["balance_currency"] == pytest.approx(458.36, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker(client, db_session):
     """
     Regression test: a broker (account_id) shared by two portfolios must NOT
@@ -137,7 +135,6 @@ async def test_create_transaction_balance_eur_scoped_per_portfolio_shared_broker
     )
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_first_row_of_a_new_account_starts_balance_eur(client, db_session):
     """
     The first transaction of a new account starts the running balance from zero (issue #209).
@@ -160,7 +157,6 @@ async def test_create_transaction_first_row_of_a_new_account_starts_balance_eur(
     assert r.json()["balance_currency"] == pytest.approx(100.0)
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_uses_prior_balance_not_future(client, db_session):
     """
     Regression: when a transaction is inserted at a PAST date, balance_eur must be
@@ -224,7 +220,6 @@ async def test_create_transaction_uses_prior_balance_not_future(client, db_sessi
 # A re-save fills a missing running balance
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_transaction_auto_calculates_balance_eur_when_null(client, db_session):
     """
     Editing and re-saving a transaction with balance_eur=null triggers auto-calculation.
@@ -277,7 +272,6 @@ async def test_update_transaction_auto_calculates_balance_eur_when_null(client, 
     )
 
 
-@pytest.mark.asyncio
 async def test_update_non_eur_transaction_auto_calculates_balance_currency(client, db_session):
     """
     Editing and re-saving a non-EUR transaction with balance_currency=null triggers

@@ -56,7 +56,6 @@ async def _seed_movements(db, pid, bid):
     await db.flush()
 
 
-@pytest.mark.asyncio
 async def test_wallets_roll_back_from_today_by_what_each_movement_applied(db_session):
     pid, bid = await _portfolio(db_session, "rollback", {"EUR": 1000.0, "USD": 500.0}, ["USD"])
     await _seed_movements(db_session, pid, bid)
@@ -67,7 +66,6 @@ async def test_wallets_roll_back_from_today_by_what_each_movement_applied(db_ses
     assert await wallet_balances_at(db_session, pid, date(2026, 2, 15)) == {(bid, "EUR"): 1000.0, (bid, "USD"): 500.0}
 
 
-@pytest.mark.asyncio
 async def test_cash_eur_at_values_each_wallet_at_that_days_rate(db_session):
     pid, bid = await _portfolio(db_session, "rate", {"EUR": 1000.0, "USD": 500.0}, ["USD"])
     await _seed_movements(db_session, pid, bid)
@@ -76,7 +74,6 @@ async def test_cash_eur_at_values_each_wallet_at_that_days_rate(db_session):
     assert await cash_eur_at(db_session, pid, date(2026, 2, 28)) == pytest.approx(1000.0 + 500.0 * 0.95)
 
 
-@pytest.mark.asyncio
 async def test_daily_snapshot_stores_the_cash(db_session):
     pid, bid = await _portfolio(db_session, "snap", {"EUR": 1000.0, "USD": 500.0}, ["USD"])
     await _seed_movements(db_session, pid, bid)
@@ -93,7 +90,6 @@ def test_portfolio_value_counts_no_cash_until_it_is_computed():
     assert portfolio_value(DailySnapshot(total_eur=100.0, cash_eur=25.0)) == 125.0
 
 
-@pytest.mark.asyncio
 async def test_backfill_fills_only_snapshots_without_cash_and_is_idempotent(db_session):
     pid, bid = await _portfolio(db_session, "backfill", {"EUR": 1000.0, "USD": 500.0}, ["USD"])
     await _seed_movements(db_session, pid, bid)
@@ -109,7 +105,6 @@ async def test_backfill_fills_only_snapshots_without_cash_and_is_idempotent(db_s
     assert await backfill_snapshot_cash(db_session) == 0
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("stored_cash", [10_000.0, None])
 async def test_irr_counts_idle_cash_in_the_terminal_value(db_session, stored_cash):
     """10k deposited a year ago and never invested is worth 10k: 0%, not -100%. A snapshot
@@ -126,7 +121,6 @@ async def test_irr_counts_idle_cash_in_the_terminal_value(db_session, stored_cas
     assert tri["tri_pct"] == pytest.approx(0.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_monthly_performance_measures_pools_plus_cash(db_session):
     """Pools 1000 + cash 500 at January's end; a 500 deposit kept in cash in February: no gain."""
     pid, bid = await _portfolio(db_session, "monthly", {"EUR": 1000.0})
@@ -145,7 +139,6 @@ async def test_monthly_performance_measures_pools_plus_cash(db_session):
     assert monthly.performance_pct == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_monthly_performance_falls_back_on_the_previous_rows_value(db_session):
     """No daily snapshot on the previous month end: its stored (invested) value is the base."""
     pid, _ = await _portfolio(db_session, "monthly-fallback", {"EUR": 0.0})
@@ -165,7 +158,6 @@ def test_remap_flows_moves_each_flow_to_the_next_snapshot_date():
     assert remap_flows(flows, dates) == {date(2026, 3, 2): 15.0, date(2026, 3, 6): 1.0}
 
 
-@pytest.mark.asyncio
 async def test_twrr_of_a_portfolio_holding_only_cash(db_session):
     """Nothing invested yet: the whole-portfolio index still runs on the cash, the pool and
     strategy series are empty."""
@@ -183,7 +175,6 @@ async def test_twrr_of_a_portfolio_holding_only_cash(db_session):
     assert report["offensive"] == [] and report["pools"] == {} and report["positions"] == {}
 
 
-@pytest.mark.asyncio
 async def test_a_conversion_into_a_forex_position_is_not_a_flow(db_session):
     """EUR cash converted into a JPYEUR=X position (a LIQUIDITE.EURO withdrawal plus a forex buy)
     stays inside the portfolio: neither the TWRR nor the IRR reads it as money withdrawn."""
@@ -206,7 +197,6 @@ async def test_a_conversion_into_a_forex_position_is_not_a_flow(db_session):
     assert (tri["total_investi"], tri["total_retire"], tri["nb_flux"]) == (10_000.0, 0.0, 1)
 
 
-@pytest.mark.asyncio
 async def test_a_forex_move_with_no_cash_side_is_a_flow(db_session):
     """A forex position sold with no LIQUIDITE row: the money left the value tracked here, so it
     is a withdrawal, not a loss."""
@@ -224,7 +214,6 @@ async def test_a_forex_move_with_no_cash_side_is_a_flow(db_session):
     assert [p["index"] for p in report["total"]] == [100.0, 100.0]
 
 
-@pytest.mark.asyncio
 async def test_monthly_performance_ignores_a_conversion_into_a_forex_position(db_session):
     """Cash converted into a JPYEUR=X position during the month: no contribution, no gain.
     The monthly figures once summed the LIQUIDITE rows alone and read it as a 40% gain."""
@@ -244,7 +233,6 @@ async def test_monthly_performance_ignores_a_conversion_into_a_forex_position(db
     assert monthly.performance_pct == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_a_share_grant_is_a_contribution_not_a_gain(db_session):
     """Shares granted for 500 (an Attribution, recorded like a buy) came from outside: the
     TWRR, the IRR and the monthly figures count them as money paid in, not as a 50% gain."""

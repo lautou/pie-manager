@@ -55,6 +55,9 @@ back to update them. Distinguish:
 - Installer (Go): `cd installer && go test ./... -cover` — covers all pure utility functions
 - Pre-commit real-data scan: `cd scripts/git-hooks && python -m pytest test_real_data_scan.py --cov=real_data_scan --cov-branch`
 - Use `db_session.flush()` (never `commit()`) in test fixtures
+- Don't decorate backend tests with `@pytest.mark.asyncio`: `pytest.ini` sets
+  `asyncio_mode = auto`, which runs every `async def test_*` already. 934 redundant marks
+  were removed in one pass.
 - For PgQueuer tasks (`app/tasks/pgq_app.py`): exercise the `@pgq.schedule`/`@pgq.entrypoint`
   handler directly via `PgQueuer.in_memory()` (see `test_pgq_app.py`) — real Postgres for
   `job_runs` writes, no reason to mock straightforward DB code
@@ -513,7 +516,8 @@ is just the map of where tests live and which CI job runs them.)
   - `test_cash_wallets.py` — cash wallets per currency (issue #186, `cash_service.py`)
   - `test_pv_service.py` — WACOP and capital gains calculation
   - `test_rebalancing_service.py` — rebalancing logic (pure Python, no DB)
-  - `test_price_sync.py` — Yahoo Finance price sync (httpx mocks, no DB)
+  - `test_price_sync.py` — Yahoo Finance price sync (httpx mocks, no DB); it and the
+    `test_*_task.py` files share their engine/session and httpx mocks from `tests/task_mocks.py`
   - `test_snapshots_list.py`, `test_snapshots_twrr.py`, `test_snapshots_twrr_positions.py`
     — the /api/snapshots endpoints (shared setup in `tests/snapshots_setup.py`)
   - `test_products_router.py`, etc.

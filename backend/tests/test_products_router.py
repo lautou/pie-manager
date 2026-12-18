@@ -11,7 +11,6 @@ Integration tests for /api/products — full coverage of all four endpoints.
 Uses the `client` fixture from conftest.py (test DB injected).
 """
 
-import pytest
 from datetime import date as _date
 from app.models.transaction import Transaction
 from app.models.broker import Broker
@@ -37,7 +36,6 @@ async def _create(client, ticker: str, category: str = "Actif") -> dict:
 # list_products with category filter
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_products_category_filter(client, db_session):
     """GET /api/products?category=X returns only products of that category."""
     suffix = str(id(db_session))
@@ -54,7 +52,6 @@ async def test_list_products_category_filter(client, db_session):
 # update_product
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_product_name(client, db_session):
     ticker = f"UPD.{id(db_session)}"
     await _create(client, ticker)
@@ -63,7 +60,6 @@ async def test_update_product_name(client, db_session):
     assert r.json()["name"] == "Updated Name"
 
 
-@pytest.mark.asyncio
 async def test_update_product_category(client, db_session):
     ticker = f"CATUPD.{id(db_session)}"
     await _create(client, ticker, "Actif")
@@ -72,7 +68,6 @@ async def test_update_product_category(client, db_session):
     assert r.json()["category"] == "Manuel"
 
 
-@pytest.mark.asyncio
 async def test_update_product_not_found(client):
     r = await client.put("/api/products/MISSING.XX", json={"name": "X"})
     assert r.status_code == 404
@@ -82,7 +77,6 @@ async def test_update_product_not_found(client):
 # delete_product
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_delete_product(client, db_session):
     ticker = f"DEL.{id(db_session)}"
     await _create(client, ticker)
@@ -92,13 +86,11 @@ async def test_delete_product(client, db_session):
     assert not any(p["ticker"] == ticker for p in r_list.json())
 
 
-@pytest.mark.asyncio
 async def test_delete_product_not_found(client):
     r = await client.delete("/api/products/GHOST.XX")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_product_blocked_by_transaction(client, db_session):
     """DELETE /api/products/{ticker} returns 400 when transactions reference the product."""
     suffix = str(id(db_session))
@@ -142,7 +134,6 @@ async def test_delete_product_blocked_by_transaction(client, db_session):
 # create_product — explicit coverage
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_product_minimal(client, db_session):
     """POST with ticker, name and category → 201, unspecified isin/notes remain None."""
     ticker = f"MIN.{id(db_session)}"
@@ -158,7 +149,6 @@ async def test_create_product_minimal(client, db_session):
     assert data["notes"] is None
 
 
-@pytest.mark.asyncio
 async def test_create_product_duplicate_ticker_returns_409(client, db_session):
     """A second product with an existing ticker → 409 with a coded error, not a 500."""
     ticker = f"DUP.{id(db_session)}"
@@ -174,7 +164,6 @@ async def test_create_product_duplicate_ticker_returns_409(client, db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_create_product_all_fields(client, db_session):
     """POST with all optional fields populated → 201, all fields returned."""
     ticker = f"FULL.{id(db_session)}"
@@ -198,7 +187,6 @@ async def test_create_product_all_fields(client, db_session):
 # list_products — no filter
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_products_no_filter_returns_all(client, db_session):
     """GET /api/products/ without filter returns all products (includes created ones)."""
     suffix = str(id(db_session))
@@ -214,7 +202,6 @@ async def test_list_products_no_filter_returns_all(client, db_session):
     assert ticker_b in tickers
 
 
-@pytest.mark.asyncio
 async def test_update_product_is_ttf_eligible(client):
     """PUT /api/products/{ticker} can set is_ttf_eligible."""
     await create_product(client, "TTF.TEST", name="TTF Test", category="Actif")
@@ -229,7 +216,6 @@ async def test_update_product_is_ttf_eligible(client):
     assert r2.json()["is_ttf_eligible"] is False
 
 
-@pytest.mark.asyncio
 async def test_list_products_includes_is_ttf_eligible(client):
     """GET /api/products/ includes is_ttf_eligible field."""
     await create_product(client, "TTF.LIST", name="TTF List", category="Actif")

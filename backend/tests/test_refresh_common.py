@@ -63,7 +63,6 @@ def test_crumb_failed_result():
     assert result["error"] == CRUMB_FAILED_ERROR
 
 
-@pytest.mark.asyncio
 async def test_task_session_disposes_engine_even_on_error():
     mock_eng = MagicMock()
     mock_eng.dispose = AsyncMock()

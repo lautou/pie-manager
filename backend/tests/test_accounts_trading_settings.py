@@ -14,7 +14,6 @@ from tests.helpers import create_portfolio, create_broker
 # PUT /api/brokers/{id}/commission
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_commission_schedule(client, db_session):
     """PUT /api/accounts/{id}/commission updates commission_schedule."""
     pid = await create_portfolio(client, "CommissionTest")
@@ -29,7 +28,6 @@ async def test_update_commission_schedule(client, db_session):
     assert data["commission_schedule"] == schedule
 
 
-@pytest.mark.asyncio
 async def test_update_commission_schedule_not_found(client):
     """PUT commission on non-existent account returns 404."""
     r = await client.put("/api/brokers/999999/commission",
@@ -41,7 +39,6 @@ async def test_update_commission_schedule_not_found(client):
 # PUT /api/brokers/{id}/allowed-tickers
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_allowed_tickers(client, db_session):
     """PUT /api/accounts/{id}/allowed-tickers sets the whitelist."""
     pid = await create_portfolio(client, "AllowedTickersTest")
@@ -55,7 +52,6 @@ async def test_update_allowed_tickers(client, db_session):
     assert r.json()["allowed_tickers"] == tickers
 
 
-@pytest.mark.asyncio
 async def test_update_allowed_tickers_null_removes_restriction(client, db_session):
     """PUT with null removes the whitelist restriction."""
     pid = await create_portfolio(client, "AllowedTickersNullTest")
@@ -68,7 +64,6 @@ async def test_update_allowed_tickers_null_removes_restriction(client, db_sessio
     assert r.json()["allowed_tickers"] is None
 
 
-@pytest.mark.asyncio
 async def test_update_allowed_tickers_not_found(client):
     """PUT on non-existent account returns 404."""
     r = await client.put("/api/brokers/999999/allowed-tickers",
@@ -80,7 +75,6 @@ async def test_update_allowed_tickers_not_found(client):
 # PUT /api/brokers/{id}/sale-rate
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_commission_sale_rate(client, db_session):
     """PUT /api/accounts/{id}/sale-rate updates commission_sale_rate."""
     pid = await create_portfolio(client, "SaleRateTest")
@@ -93,7 +87,6 @@ async def test_update_commission_sale_rate(client, db_session):
     assert r.json()["commission_sale_rate"] == pytest.approx(0.03)
 
 
-@pytest.mark.asyncio
 async def test_update_commission_sale_rate_not_found(client):
     """PUT sale-rate on non-existent account returns 404."""
     r = await client.put("/api/brokers/999999/sale-rate",
@@ -105,7 +98,6 @@ async def test_update_commission_sale_rate_not_found(client):
 # PUT /api/brokers/{id}/include-fees
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_include_fees_in_cump(client, db_session):
     """PUT /api/accounts/{id}/include-fees updates include_fees_in_cump."""
     pid = await create_portfolio(client, "IncludeFeesTest")
@@ -123,7 +115,6 @@ async def test_update_include_fees_in_cump(client, db_session):
     assert r2.json()["include_fees_in_cump"] is True
 
 
-@pytest.mark.asyncio
 async def test_update_include_fees_not_found(client):
     """PUT include-fees on non-existent account returns 404."""
     r = await client.put("/api/brokers/999999/include-fees",
@@ -135,7 +126,6 @@ async def test_update_include_fees_not_found(client):
 # PUT /api/brokers/{id}/fx-commission
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_fx_commission(client, db_session):
     """PUT /api/accounts/{id}/fx-commission sets monthly FX params."""
     pid = await create_portfolio(client, "FXCommTest")
@@ -154,7 +144,6 @@ async def test_update_fx_commission(client, db_session):
     assert data["weekend_rate"] == pytest.approx(0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_fx_commission_null_clears_params(client, db_session):
     """PUT fx-commission with null monthly_free_eur disables monthly limit."""
     pid = await create_portfolio(client, "FXClear")
@@ -171,7 +160,6 @@ async def test_update_fx_commission_null_clears_params(client, db_session):
     assert r.json()["weekend_rate"] is None
 
 
-@pytest.mark.asyncio
 async def test_update_fx_commission_not_found(client):
     """PUT fx-commission on non-existent account returns 404."""
     r = await client.put("/api/brokers/999999/fx-commission", json={

@@ -42,7 +42,6 @@ async def _setup(db):
                            orphan=orphan, active=active)
 
 
-@pytest.mark.asyncio
 async def test_empty_portfolio_has_no_holdings_and_no_accounts(db_session):
     portfolio = Portfolio(name=f"Svc-empty-{id(db_session)}")
     db_session.add(portfolio)
@@ -51,14 +50,12 @@ async def test_empty_portfolio_has_no_holdings_and_no_accounts(db_session):
     assert await build_accounts_summary(db_session, portfolio.id) == []
 
 
-@pytest.mark.asyncio
 async def test_pool_map_ignores_inactive_pools(db_session):
     s = await _setup(db_session)
     pools = await get_ticker_to_pool_map(db_session, s.pid)
     assert pools == {s.etf: s.active}
 
 
-@pytest.mark.asyncio
 async def test_live_holdings_keep_unpriced_positions_sorted_by_name(db_session):
     s = await _setup(db_session)
     rows = await list_priced_holdings(db_session, s.pid)
@@ -71,7 +68,6 @@ async def test_live_holdings_keep_unpriced_positions_sorted_by_name(db_session):
     assert (etf["last_price"], etf["last_price_date"], etf["currency"]) == (120.0, date(2025, 6, 1), "USD")
 
 
-@pytest.mark.asyncio
 async def test_past_holdings_use_that_date_prices_and_drop_worthless_positions(db_session):
     s = await _setup(db_session)
     rows = await list_priced_holdings(db_session, s.pid, as_of=date(2025, 3, 1))
@@ -80,7 +76,6 @@ async def test_past_holdings_use_that_date_prices_and_drop_worthless_positions(d
     assert rows[0]["value_eur"] == pytest.approx(2 * 100.0 * 0.9)
 
 
-@pytest.mark.asyncio
 async def test_accounts_summary_values_wallets_and_positions(db_session):
     s = await _setup(db_session)
     db_session.add(_buy(s.pid, s.broker.id, s.orphan, 1))
@@ -100,7 +95,6 @@ async def test_accounts_summary_values_wallets_and_positions(db_session):
     assert (summary["id"], summary["currency"]) == (s.broker.id, "EUR")
 
 
-@pytest.mark.asyncio
 async def test_accounts_summary_skips_sold_out_positions(db_session):
     s = await _setup(db_session)
     sell = _buy(s.pid, s.broker.id, s.unpriced, -3)

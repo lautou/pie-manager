@@ -22,7 +22,6 @@ _TODAY = date.today().isoformat()
 # Courtage + TTF: atomic Frais creation and cascade delete
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_actif_with_courtage_creates_linked_frais(client, db_session):
     """POST with a EUR courtage fee line creates the parent Actif + 1 linked Frais."""
     from app.models.portfolio import Portfolio
@@ -75,7 +74,6 @@ async def test_create_actif_with_courtage_creates_linked_frais(client, db_sessio
     assert (await eur_cash(db_session, pa)) == pytest.approx(expected_balance, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_actif_with_courtage_and_ttf(client, db_session):
     """POST with courtage + TTF fee lines creates 3 transactions."""
     from app.models.portfolio import Portfolio
@@ -129,7 +127,6 @@ async def test_create_actif_with_courtage_and_ttf(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(expected, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_actif_with_courtage_propagates_fee_to_subsequent_transaction(client, db_session):
     """
     Backfilling a past Achat+courtage must shift the running balance_eur/balance_currency
@@ -180,7 +177,6 @@ async def test_create_actif_with_courtage_propagates_fee_to_subsequent_transacti
     assert refreshed.balance_currency == pytest.approx(49.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_delete_actif_also_deletes_linked_frais(client, db_session):
     """DELETE of parent Actif removes linked Frais and fully restores cash balance."""
     from app.models.portfolio import Portfolio
@@ -242,7 +238,6 @@ async def test_delete_actif_also_deletes_linked_frais(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(initial_balance, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_non_actif_with_fee_lines_is_rejected(client, db_session):
     """Only an Actif transaction carries linked fees (issue #173): a fee line on a Frais row is a
     400, never silently dropped (the old courtage_eur field was silently ignored there)."""
@@ -270,7 +265,6 @@ async def test_create_non_actif_with_fee_lines_is_rejected(client, db_session):
     assert res.scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_update_actif_replaces_linked_frais(client, db_session):
     """PUT with new fee lines replaces the linked Frais whose amount changed."""
     from app.models.portfolio import Portfolio
@@ -337,7 +331,6 @@ async def test_update_actif_replaces_linked_frais(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(expected, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     """
     Regression test: editing an Actif transaction (e.g. fixing a wrong unit_price)
@@ -403,7 +396,6 @@ async def test_update_actif_recreated_frais_get_balance_eur(client, db_session):
     assert frais[1].balance_eur == pytest.approx(-0.29, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_without_frais_fields_leaves_linked_frais_unchanged(client, db_session):
     """PUT without a fees list leaves linked Frais untouched."""
     from app.models.product import Product

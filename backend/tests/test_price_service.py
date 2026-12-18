@@ -24,7 +24,6 @@ from app.services.price_service import (
 # get_active_tickers
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_active_tickers_returns_actif(db_session):
     suffix = id(db_session)
     ticker = f"ACT.{suffix}"
@@ -34,7 +33,6 @@ async def test_get_active_tickers_returns_actif(db_session):
     assert (ticker, "EUR") in tickers
 
 
-@pytest.mark.asyncio
 async def test_get_active_tickers_excludes_manuel(db_session):
     suffix = id(db_session)
     ticker = f"MAN.{suffix}"
@@ -45,7 +43,6 @@ async def test_get_active_tickers_excludes_manuel(db_session):
     assert ticker not in ticker_names
 
 
-@pytest.mark.asyncio
 async def test_get_active_tickers_excludes_frais(db_session):
     suffix = id(db_session)
     ticker = f"FRA.{suffix}"
@@ -56,7 +53,6 @@ async def test_get_active_tickers_excludes_frais(db_session):
     assert ticker not in ticker_names
 
 
-@pytest.mark.asyncio
 async def test_get_active_tickers_picks_primary_currency(db_session):
     """currency field is returned directly."""
     suffix = id(db_session)
@@ -69,7 +65,6 @@ async def test_get_active_tickers_picks_primary_currency(db_session):
     assert found[0][1] == "USD"  # primary = first
 
 
-@pytest.mark.asyncio
 async def test_get_active_tickers_includes_cash_category(db_session):
     """Cash category is NOT excluded (only Manuel and Frais are)."""
     suffix = id(db_session)
@@ -85,7 +80,6 @@ async def test_get_active_tickers_includes_cash_category(db_session):
 # upsert_price
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_upsert_price_inserts_new(db_session):
     suffix = id(db_session)
     ticker = f"UPS.{suffix}"
@@ -102,7 +96,6 @@ async def test_upsert_price_inserts_new(db_session):
     assert currency == "EUR"
 
 
-@pytest.mark.asyncio
 async def test_upsert_price_updates_existing(db_session):
     """Calling upsert_price twice for same (ticker, date) updates the price."""
     suffix = id(db_session)
@@ -121,7 +114,6 @@ async def test_upsert_price_updates_existing(db_session):
     assert price == pytest.approx(250.0)
 
 
-@pytest.mark.asyncio
 async def test_upsert_price_with_custom_source(db_session):
     """Source is stored correctly."""
     suffix = id(db_session)
@@ -144,7 +136,6 @@ async def test_upsert_price_with_custom_source(db_session):
 # get_price_on_date
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_exact(db_session):
     suffix = id(db_session)
     ticker = f"GPD.{suffix}"
@@ -160,7 +151,6 @@ async def test_get_price_on_date_exact(db_session):
     assert currency == "EUR"
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_most_recent_before(db_session):
     """Returns the most recent price at or before on_date."""
     suffix = id(db_session)
@@ -179,7 +169,6 @@ async def test_get_price_on_date_most_recent_before(db_session):
     assert price == pytest.approx(100.0)
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_returns_latest_when_multiple(db_session):
     """Among multiple prices at or before on_date, returns the latest one."""
     suffix = id(db_session)
@@ -197,7 +186,6 @@ async def test_get_price_on_date_returns_latest_when_multiple(db_session):
     assert price == pytest.approx(70.0)
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_no_price_returns_none(db_session):
     suffix = id(db_session)
     ticker = f"GPDNONE.{suffix}"
@@ -207,7 +195,6 @@ async def test_get_price_on_date_no_price_returns_none(db_session):
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_future_date_excluded(db_session):
     """Prices after on_date should not be returned."""
     suffix = id(db_session)
@@ -265,7 +252,6 @@ def test_held_quantity(raw_qty, instrument_type, expected):
     assert held_quantity(raw_qty, instrument_type) == expected
 
 
-@pytest.mark.asyncio
 async def test_upsert_price_returns_stored_row(db_session):
     """upsert_price returns the stored row, updated in place on a conflict."""
     suffix = id(db_session)

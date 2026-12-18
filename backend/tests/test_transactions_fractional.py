@@ -23,7 +23,6 @@ _TODAY = date.today().isoformat()
 # Fractional orders
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_fractional_order_creates_siblings(client, db_session):
     """POST with additional_executions creates parent + sibling transactions."""
     from app.models.portfolio import Portfolio
@@ -80,7 +79,6 @@ async def test_create_fractional_order_creates_siblings(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(expected, abs=0.02)
 
 
-@pytest.mark.asyncio
 async def test_delete_parent_deletes_siblings(client, db_session):
     """DELETE of fractional parent also removes all siblings."""
     from app.models.portfolio import Portfolio
@@ -142,7 +140,6 @@ async def test_delete_parent_deletes_siblings(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(initial_balance, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_delete_sibling_leaves_parent(client, db_session):
     """DELETE of a fractional sibling leaves parent and other siblings intact."""
     from app.models.portfolio import Portfolio
@@ -208,7 +205,6 @@ async def test_delete_sibling_leaves_parent(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(balance_before - sibling_amount, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_fractional_with_courtage_links_to_parent(client, db_session):
     """Courtage Frais is linked to parent execution only; siblings have no linked Frais."""
     from app.models.product import Product
@@ -260,7 +256,6 @@ async def test_fractional_with_courtage_links_to_parent(client, db_session):
     assert len(sibling_frais) == 0
 
 
-@pytest.mark.asyncio
 async def test_fractional_siblings_get_balance_eur(client, db_session):
     """Fractional sibling executions get balance_eur calculated."""
     from app.models.product import Product
@@ -309,7 +304,6 @@ async def test_fractional_siblings_get_balance_eur(client, db_session):
     assert siblings[0].balance_eur == pytest.approx(-237.00, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_fractional_sibling_non_eur_no_balance_currency(client, db_session):
     """Non-EUR sibling: balance_eur set but balance_currency stays None."""
     from app.models.product import Product
@@ -354,7 +348,6 @@ async def test_fractional_sibling_non_eur_no_balance_currency(client, db_session
     assert siblings[0].balance_currency is None
 
 
-@pytest.mark.asyncio
 async def test_auto_frais_get_balance_eur(client, db_session):
     """Auto-created Frais (courtage) get balance_eur calculated."""
     from app.models.product import Product
@@ -405,7 +398,6 @@ async def test_auto_frais_get_balance_eur(client, db_session):
 
 # ── Running balances of a backdated multi-execution order ────────────────────
 
-@pytest.mark.asyncio
 async def test_backdated_fractional_order_shifts_later_balances_by_every_execution(client, db_session):
     """Each extra execution shifts the later rows' balances, like the first one does: they
     used to move by the first execution only."""

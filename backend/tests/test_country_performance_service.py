@@ -31,12 +31,10 @@ _fixed_today = make_fixed_today_fixture("app.services.performance_universe")
 # Country CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_country_configs_empty(db_session):
     assert await list_country_configs(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_create_country_config_and_list_sorted_by_code(db_session):
     await create_country_config(db_session, "us", "États-Unis", "^GSPC", "USD", "S&P 500")
     await create_country_config(db_session, "de", "Allemagne", "^GDAXI", "EUR", "DAX 40")
@@ -49,26 +47,22 @@ async def test_create_country_config_and_list_sorted_by_code(db_session):
     assert countries[0].index_label == "DAX 40"
 
 
-@pytest.mark.asyncio
 async def test_create_country_config_rejects_invalid_code(db_session):
     with raises_api_error("indicators.invalid_country_code"):
         await create_country_config(db_session, "USA", "États-Unis", "^GSPC", "USD", "S&P 500")
 
 
-@pytest.mark.asyncio
 async def test_create_country_config_rejects_invalid_currency(db_session):
     with raises_api_error("indicators.invalid_currency"):
         await create_country_config(db_session, "us", "États-Unis", "^GSPC", "usd", "S&P 500")
 
 
-@pytest.mark.asyncio
 async def test_create_country_config_rejects_duplicate_code(db_session):
     await create_country_config(db_session, "us", "États-Unis", "^GSPC", "USD", "S&P 500")
     with raises_api_error("indicators.country_exists"):
         await create_country_config(db_session, "us", "USA (bis)", "^SPXEW", "USD", "S&P 500 EW")
 
 
-@pytest.mark.asyncio
 async def test_update_country_config_changes_fields_but_not_code(db_session):
     await create_country_config(db_session, "us", "États-Unis", "^GSPC", "USD", "S&P 500")
     updated = await update_country_config(db_session, "us", "USA", "^SPXEW", "USD", "S&P 500 EW")
@@ -79,24 +73,20 @@ async def test_update_country_config_changes_fields_but_not_code(db_session):
     assert updated.index_label == "S&P 500 EW"
 
 
-@pytest.mark.asyncio
 async def test_update_country_config_rejects_invalid_currency(db_session):
     await create_country_config(db_session, "us", "États-Unis", "^GSPC", "USD", "S&P 500")
     with raises_api_error("indicators.invalid_currency"):
         await update_country_config(db_session, "us", "USA", "^GSPC", "usd", "S&P 500")
 
 
-@pytest.mark.asyncio
 async def test_update_country_config_unknown_code_returns_none(db_session):
     assert await update_country_config(db_session, "zz", "Nowhere", "X", "EUR", "Index") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_country_config_unknown_code_returns_none(db_session):
     assert await delete_country_config(db_session, "zz") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_country_config_succeeds_even_as_last_row(db_session):
     """Unlike MacroRegion, there is deliberately no 'last remaining row' guard — the
     universe can be emptied out entirely, yielding an empty leaderboard."""
@@ -109,26 +99,22 @@ async def test_delete_country_config_succeeds_even_as_last_row(db_session):
 # get_top_n
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_top_n_default_when_unset(db_session):
     assert await get_top_n(db_session) == DEFAULT_TOP_N
 
 
-@pytest.mark.asyncio
 async def test_get_top_n_reads_valid_override(db_session):
     db_session.add(SystemSetting(key="country_perf.top_n", value="8"))
     await db_session.flush()
     assert await get_top_n(db_session) == 8
 
 
-@pytest.mark.asyncio
 async def test_get_top_n_falls_back_on_unparsable_value(db_session):
     db_session.add(SystemSetting(key="country_perf.top_n", value="not-a-number"))
     await db_session.flush()
     assert await get_top_n(db_session) == DEFAULT_TOP_N
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("bad_value", ["0", "-5"])
 async def test_get_top_n_falls_back_on_non_positive(db_session, bad_value):
     db_session.add(SystemSetting(key="country_perf.top_n", value=bad_value))
@@ -140,12 +126,10 @@ async def test_get_top_n_falls_back_on_non_positive(db_session, bad_value):
 # compute_country_performance
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_no_countries_returns_empty(db_session):
     assert await compute_country_performance(db_session, top_n=15) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_eur_country_skips_fx(db_session):
     await create_country_config(db_session, "de", "Allemagne", "^GDAXI", "EUR", "DAX 40")
     await _seed(db_session, "country_de_equity", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 150.0)])
@@ -158,7 +142,6 @@ async def test_compute_country_performance_eur_country_skips_fx(db_session):
     assert results[0].index_label == "DAX 40"
 
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_non_eur_country_applies_fx(db_session):
     await create_country_config(db_session, "us", "États-Unis", "^GSPC", "USD", "S&P 500")
     await _seed(db_session, "country_us_equity", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 110.0)])
@@ -171,7 +154,6 @@ async def test_compute_country_performance_non_eur_country_applies_fx(db_session
     assert results[0].perf_pct == pytest.approx(expected)
 
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_shares_fx_series_across_same_currency(db_session):
     """Two countries with the same currency must fetch the shared fx_{currency} series only
     once (fx_cache), not once per country."""
@@ -194,7 +176,6 @@ async def test_compute_country_performance_shares_fx_series_across_same_currency
     assert len(results) == 2
 
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_excludes_missing_index_latest(db_session):
     """Index series has an anchor point but nothing recent enough for 'today'."""
     await create_country_config(db_session, "de", "Allemagne", "^GDAXI", "EUR", "DAX 40")
@@ -202,7 +183,6 @@ async def test_compute_country_performance_excludes_missing_index_latest(db_sess
     assert await compute_country_performance(db_session, top_n=15) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_fewer_than_top_n_returns_all(db_session):
     await create_country_config(db_session, "de", "Allemagne", "^GDAXI", "EUR", "DAX 40")
     await create_country_config(db_session, "fr", "France", "^FCHI", "EUR", "CAC 40")
@@ -213,7 +193,6 @@ async def test_compute_country_performance_fewer_than_top_n_returns_all(db_sessi
     assert len(results) == 2
 
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_top_n_selects_best_and_sorts_ascending(db_session):
     seed_data = [
         ("aa", -5.0), ("bb", 50.0), ("cc", 10.0), ("dd", 20.0),
@@ -230,7 +209,6 @@ async def test_compute_country_performance_top_n_selects_best_and_sorts_ascendin
     assert results[1].perf_pct == pytest.approx(50.0)
 
 
-@pytest.mark.asyncio
 async def test_compute_country_performance_uses_get_top_n_when_not_provided(db_session):
     db_session.add(SystemSetting(key="country_perf.top_n", value="1"))
     await db_session.flush()

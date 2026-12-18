@@ -28,14 +28,12 @@ async def _seed_country(
 # GET /country-performance (ranking)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_country_performance_empty_universe_returns_empty_list(client, db_session):
     r = await client.get("/api/indicators/country-performance")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_get_country_performance_ranks_eur_country(client, db_session):
     await _seed_country(db_session, "de", "Allemagne", "^GDAXI", "EUR", "DAX 40")
     await _seed_series(db_session, "country_de_equity", {ANCHOR_TARGET: 100.0, FIXED_TODAY: 120.0})
@@ -51,7 +49,6 @@ async def test_get_country_performance_ranks_eur_country(client, db_session):
     assert body[0]["index_label"] == "DAX 40"
 
 
-@pytest.mark.asyncio
 async def test_get_country_performance_applies_fx_for_non_eur_country(client, db_session):
     await _seed_country(db_session, "us", "États-Unis", "^GSPC", "USD")
     await _seed_series(db_session, "country_us_equity", {ANCHOR_TARGET: 100.0, FIXED_TODAY: 110.0})
@@ -68,14 +65,12 @@ async def test_get_country_performance_applies_fx_for_non_eur_country(client, db
 # Country CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_countries_empty(client, db_session):
     r = await client.get("/api/indicators/country-performance/countries")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_create_and_list_countries(client, db_session):
     r = await client.post("/api/indicators/country-performance/countries", json={
         "code": "de", "label": "Allemagne", "index_ticker": "^GDAXI", "currency": "EUR", "index_label": "DAX 40",
@@ -90,7 +85,6 @@ async def test_create_and_list_countries(client, db_session):
     assert [c["code"] for c in r.json()] == ["de"]
 
 
-@pytest.mark.asyncio
 async def test_create_country_invalid_code_returns_400(client, db_session):
     r = await client.post("/api/indicators/country-performance/countries", json={
         "code": "DEU", "label": "Allemagne", "index_ticker": "^GDAXI", "currency": "EUR", "index_label": "DAX 40",
@@ -98,7 +92,6 @@ async def test_create_country_invalid_code_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_country_invalid_currency_returns_400(client, db_session):
     r = await client.post("/api/indicators/country-performance/countries", json={
         "code": "de", "label": "Allemagne", "index_ticker": "^GDAXI", "currency": "eur", "index_label": "DAX 40",
@@ -106,7 +99,6 @@ async def test_create_country_invalid_currency_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_country_duplicate_code_returns_400(client, db_session):
     await _seed_country(db_session, "de")
     r = await client.post("/api/indicators/country-performance/countries", json={
@@ -115,7 +107,6 @@ async def test_create_country_duplicate_code_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_country(client, db_session):
     await _seed_country(db_session, "de", "Allemagne", "^GDAXI", "EUR")
     r = await client.put("/api/indicators/country-performance/countries/de", json={
@@ -128,7 +119,6 @@ async def test_update_country(client, db_session):
     assert body["index_label"] == "DAX ETF"
 
 
-@pytest.mark.asyncio
 async def test_update_country_invalid_currency_returns_400(client, db_session):
     await _seed_country(db_session, "de")
     r = await client.put("/api/indicators/country-performance/countries/de", json={
@@ -137,7 +127,6 @@ async def test_update_country_invalid_currency_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_country_unknown_returns_404(client, db_session):
     r = await client.put("/api/indicators/country-performance/countries/zz", json={
         "label": "Nowhere", "index_ticker": "X", "currency": "EUR", "index_label": "X Index",
@@ -145,7 +134,6 @@ async def test_update_country_unknown_returns_404(client, db_session):
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_country(client, db_session):
     await _seed_country(db_session, "us")
     await _seed_country(db_session, "fr")
@@ -156,13 +144,11 @@ async def test_delete_country(client, db_session):
     assert [c["code"] for c in r.json()] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_delete_country_unknown_returns_404(client, db_session):
     r = await client.delete("/api/indicators/country-performance/countries/zz")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_last_country_succeeds_no_guard(client, db_session):
     """Unlike regions, there's deliberately no 'last remaining' guard for countries."""
     await _seed_country(db_session, "us")
@@ -177,7 +163,6 @@ async def test_delete_last_country_succeeds_no_guard(client, db_session):
 # refresh + sync-status
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries = MagicMock()
     mock_queries.enqueue = AsyncMock(return_value=[11])
@@ -193,7 +178,6 @@ async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries.enqueue.assert_called_once_with("refresh_country_performance", payload=b"on_demand")
 
 
-@pytest.mark.asyncio
 async def test_sync_status_never_synced(client, db_session):
     with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
         r = await client.get("/api/indicators/country-performance/sync-status")
@@ -203,7 +187,6 @@ async def test_sync_status_never_synced(client, db_session):
     assert body["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_sync_status_returns_last_sync(client, db_session):
     from datetime import datetime
 

@@ -73,7 +73,6 @@ def _balances(rows):
 
 # ── Chains starting from zero ─────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_a_new_account_starts_both_running_balances(client, db_session):
     """Deposit, buy and its linked fee on a fresh USD account all get balances."""
     pid, aid = await _account(db_session, id(db_session))
@@ -83,7 +82,6 @@ async def test_a_new_account_starts_both_running_balances(client, db_session):
     assert _balances(await _rows(db_session, aid)) == [(900, 1000), (720, 800), (719.1, 799)]
 
 
-@pytest.mark.asyncio
 async def test_a_backfill_before_the_first_row_starts_the_chain_and_shifts_later_rows(client, db_session):
     pid, aid = await _account(db_session, id(db_session))
     await _post(client, _body(pid, aid, "LIQUIDITE.USD", 1000, 1, d="2026-03-01"))
@@ -91,7 +89,6 @@ async def test_a_backfill_before_the_first_row_starts_the_chain_and_shifts_later
     assert _balances(await _rows(db_session, aid)) == [(45, 50), (945, 1050)]
 
 
-@pytest.mark.asyncio
 async def test_an_earlier_share_grant_does_not_hold_the_chain_back(client, db_session):
     """An Attribution never carries a balance, so it is no reason to keep the next row null."""
     pid, aid = await _account(db_session, id(db_session))
@@ -102,7 +99,6 @@ async def test_an_earlier_share_grant_does_not_hold_the_chain_back(client, db_se
     assert (created["balance_eur"], created["balance_currency"]) == (180, 200)
 
 
-@pytest.mark.asyncio
 async def test_a_usd_trade_settled_in_eur_does_not_hold_a_new_usd_chain_back(client, db_session):
     """A USD row whose money moved in EUR is outside the USD chain (issue #186): the first USD
     deposit after the broker gets a USD wallet starts that chain from zero."""
@@ -116,7 +112,6 @@ async def test_a_usd_trade_settled_in_eur_does_not_hold_a_new_usd_chain_back(cli
 
 # ── Legacy rows without a balance: nothing to build on ────────────────────────
 
-@pytest.mark.asyncio
 async def test_rows_after_a_legacy_row_without_balance_stay_null(client, db_session):
     """Main row, fractional execution and linked fee all keep null balances."""
     pid, aid = await _account(db_session, id(db_session))
@@ -129,7 +124,6 @@ async def test_rows_after_a_legacy_row_without_balance_stay_null(client, db_sess
     assert _balances(await _rows(db_session, aid)) == [(None, None)] * 4
 
 
-@pytest.mark.asyncio
 async def test_usd_rows_after_a_legacy_usd_row_keep_a_null_usd_balance(client, db_session):
     """Here the EUR chain is known but the USD one isn't: balance_eur is built, balance_currency
     stays null for the main row, its fractional execution and its linked fee."""
@@ -145,7 +139,6 @@ async def test_usd_rows_after_a_legacy_usd_row_keep_a_null_usd_balance(client, d
     assert [row.balance_eur for row in rows] == pytest.approx([720, 629.1, 628.2])
 
 
-@pytest.mark.asyncio
 async def test_moving_a_row_behind_a_legacy_row_leaves_it_without_balance(client, db_session):
     pid, aid = await _account(db_session, id(db_session), currency="EUR")
     db_session.add(_row(pid, aid, date(2025, 1, 1), "LIQUIDITE.EURO", "EUR", 100))
@@ -157,7 +150,6 @@ async def test_moving_a_row_behind_a_legacy_row_leaves_it_without_balance(client
     assert (r.json()["balance_eur"], r.json()["balance_currency"]) == (None, None)
 
 
-@pytest.mark.asyncio
 async def test_editing_the_amount_of_a_row_after_a_legacy_row_keeps_it_null(client, db_session):
     pid, aid = await _account(db_session, id(db_session), currency="EUR")
     db_session.add(_row(pid, aid, date(2025, 1, 1), "LIQUIDITE.EURO", "EUR", 100))
@@ -169,7 +161,6 @@ async def test_editing_the_amount_of_a_row_after_a_legacy_row_keeps_it_null(clie
     assert (r.json()["balance_eur"], r.json()["balance_currency"]) == (None, None)
 
 
-@pytest.mark.asyncio
 async def test_editing_a_usd_row_after_a_legacy_usd_row_keeps_its_usd_balance_null(client, db_session):
     pid, aid = await _account(db_session, id(db_session))
     db_session.add(_row(pid, aid, date(2025, 1, 1), "LIQUIDITE.USD", "USD", 1000, rate=USD_RATE, balance_eur=900))
@@ -183,7 +174,6 @@ async def test_editing_a_usd_row_after_a_legacy_usd_row_keeps_its_usd_balance_nu
 
 # ── Editing a row whose balance gets filled in ────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_filling_a_null_balance_while_changing_the_amount_counts_the_change_once(client, db_session):
     """The filled balance is built from the new amount: the amount change isn't added again."""
     pid, aid = await _account(db_session, id(db_session), currency="EUR")

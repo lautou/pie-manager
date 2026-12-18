@@ -4,7 +4,6 @@ Tests for POST /api/portfolios/demo — the fictional demo-portfolio generator.
 """
 from datetime import date as date_cls
 
-import pytest
 from sqlalchemy import select
 
 from tests.helpers import wallet_balance
@@ -48,7 +47,6 @@ async def _seed_broker_and_products(db_session, commission_schedule=None):
     return broker
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_empty_install(client):
     """No brokers, no products at all: still creates a portfolio with 2 pools, no crash."""
     r = await client.post("/api/portfolios/demo")
@@ -57,7 +55,6 @@ async def test_demo_portfolio_empty_install(client):
     assert data["name"] == "Démo"
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_links_all_brokers_and_pools(client, db_session):
     broker = await _seed_broker_and_products(db_session)
 
@@ -76,7 +73,6 @@ async def test_demo_portfolio_links_all_brokers_and_pools(client, db_session):
     assert strategies == {"Offensive", "Defensive"}
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_seeds_cash_and_example_products(client, db_session):
     broker = await _seed_broker_and_products(db_session)
 
@@ -100,7 +96,6 @@ async def test_demo_portfolio_seeds_cash_and_example_products(client, db_session
     assert tickers == {"DEMO.ETF", "DEMO.GOLD", "DEMO.ACTION"}
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_seeds_two_buys_per_asset_and_one_sell(client, db_session):
     """A single buy would make CUMP trivially equal to that one price — this asserts the
     richer sample (2 buys at different prices/dates, plus a partial sell on the ETF) is
@@ -161,7 +156,6 @@ async def test_demo_portfolio_seeds_two_buys_per_asset_and_one_sell(client, db_s
     )).scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_creates_linked_courtage_fees_from_real_schedule(client, db_session):
     """Every buy/sell gets a linked courtage Frais transaction sized from the broker's own
     real commission_schedule — a demo isn't exempt from looking realistic."""
@@ -179,7 +173,6 @@ async def test_demo_portfolio_creates_linked_courtage_fees_from_real_schedule(cl
     assert all(tx.linked_transaction_id is not None for tx in fee_txs)
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_tiered_commission_schedule(client, db_session):
     """A trade amount past the first tier's `up_to` must fall through to the next tier —
     exercises the schedule's loop-continue branch, not just a single-tier match."""
@@ -197,7 +190,6 @@ async def test_demo_portfolio_tiered_commission_schedule(client, db_session):
     assert all(tx.total_amount_eur != -1.25 for tx in fee_txs)
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_no_fee_transactions_without_a_schedule(client, db_session):
     """A broker with no commission_schedule (e.g. this install's real BNP Paribas/Revolut)
     must not get fabricated fee transactions — _estimate_commission returns 0."""
@@ -212,7 +204,6 @@ async def test_demo_portfolio_no_fee_transactions_without_a_schedule(client, db_
     assert fee_txs == []
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_or_physique_convention(client, db_session):
     """Or physique: quantity always -1 per lot, unit_price carries each lot's total value."""
     await _seed_broker_and_products(db_session)
@@ -228,7 +219,6 @@ async def test_demo_portfolio_or_physique_convention(client, db_session):
     assert {tx.unit_price for tx in txs} == {500.0, 350.0}
 
 
-@pytest.mark.asyncio
 async def test_demo_portfolio_reruns_with_unique_name(client, db_session):
     await _seed_broker_and_products(db_session)
 

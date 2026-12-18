@@ -21,7 +21,6 @@ from tests.helpers import create_portfolio
 # GET /api/brokers/summary: foreign currencies and forex positions
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_summary_with_usd_position(client, db_session):
     """
     A non-EUR position requires spot-rate conversion via to_eur.
@@ -73,7 +72,6 @@ async def test_summary_with_usd_position(client, db_session):
     assert usd_pos["value_eur"] == pytest.approx(1840.0, rel=0.01)
 
 
-@pytest.mark.asyncio
 async def test_jpyeur_cash_position_no_double_conversion(client, db_session):
     """
     Regression: when JPYEUR=X has currency='EUR' in asset_prices, to_eur()
@@ -134,7 +132,6 @@ async def test_jpyeur_cash_position_no_double_conversion(client, db_session):
     )
 
 
-@pytest.mark.asyncio
 async def test_summary_forex_deducts_foreign_currency_fees(client, db_session):
     """
     Regression: fees charged in a foreign currency (e.g. FRAIS.COURTAGE.JPY)
@@ -186,7 +183,6 @@ async def test_summary_forex_deducts_foreign_currency_fees(client, db_session):
     assert pos["quantity"] == pytest.approx(299_815.0, rel=0.001)
 
 
-@pytest.mark.asyncio
 async def test_summary_forex_fee_with_fully_sold_position(client, db_session):
     """
     Broker A holds JPYEUR=X (still open). Broker B bought and fully sold the same ticker,

@@ -2,6 +2,23 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.9.1] - 2026-12-18
+
+### Added
+
+- **pools:** Manage a pool's products from its edit button (#286) (#289)
+
+### Changed
+
+- **rebalancing:** One shortfall helper with an optional tolerance (#293)
+
+### Fixed
+
+- **rebalancing:** Injection and hybrid modes place the whole apport (#285) (#287)
+- **ui:** Hybrid banner honours the tolerance; no infinite MAX % (#290)
+- **rebalancing:** The tolerance is a global trigger; sells finance buys (#291)
+- **rebalancing:** Show the card of a Legacy pool that gets sold (#292)
+
 ## [1.9.0] - 2026-12-17
 
 ### Added

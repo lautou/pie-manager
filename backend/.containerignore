@@ -1,0 +1,11 @@
+# Local artifacts never go into the image, so a local build matches the one CI makes from a
+# fresh checkout.
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+celerybeat-schedule*
+.env
+.env.local

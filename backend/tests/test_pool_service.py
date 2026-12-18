@@ -30,7 +30,7 @@ async def test_create_get_update_delete_pool(db_session):
     await db_session.flush()
 
     assert await pool_service.get_pool(db_session, pool.id) is pool
-    assert [x.id for x in await pool_service.list_pools(db_session, p.id)] == [pool.id]
+    assert await pool_service.list_pools(db_session, p.id) == [(pool, 0)]
 
     pool_service.update_pool(pool, {"target_pct": 0.3})
     assert pool.target_pct == 0.3
@@ -72,6 +72,8 @@ async def test_ticker_assignment_lifecycle(db_session):
     assert await pool_service.get_pool_product(db_session, second.id, "AAA") is None
     found = await pool_service.get_pool_product(db_session, first.id, "AAA")
     assert found is pp
+    rows = await pool_service.list_pools(db_session, p.id)
+    assert sorted(rows, key=lambda row: row[0].name) == [(first, 1), (second, 0)]
     await pool_service.remove_pool_product(db_session, found)
     await db_session.flush()
     assert await pool_service.list_pool_products(db_session, first.id) == []

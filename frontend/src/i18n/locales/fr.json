@@ -392,7 +392,8 @@
       "strategy": "Stratégie",
       "target": "Cible (%)",
       "color": "Couleur",
-      "active": "Actif"
+      "active": "Actif",
+      "products": "Produits"
     },
     "strategies": {
       "offensive": "Offensive",
@@ -403,7 +404,11 @@
     "removeTicker": "Retirer",
     "searchTicker": "Rechercher un actif",
     "nameRequired": "Le nom est requis",
-    "invalidTarget": "Cible invalide (0–100%)"
+    "invalidTarget": "Cible invalide (0–100%)",
+    "editHint": "Modifier le pool et ses produits",
+    "noProducts": "Aucun produit dans ce pool",
+    "productsAfterSave": "Vous pourrez ajouter des produits à ce pool après l'avoir enregistré.",
+    "productsSavedImmediately": "Chaque ajout ou retrait de produit est enregistré immédiatement."
   },
   "capitalGains": {
     "title": "Plus-values",
@@ -662,7 +667,7 @@
     "assignedAccounts": "🔗 Comptes assignés",
     "assignedAccountsDesc": "Sélectionnez les comptes à associer à ce portefeuille. Les comptes sont définis globalement dans Configuration générale.",
     "poolManagement": "⚖️ Gestion des pools",
-    "poolManagementDesc": "Créez, modifiez ou supprimez des pools. Cliquez sur un pool pour assigner ou retirer des actifs.",
+    "poolManagementDesc": "Créez, modifiez ou supprimez des pools. Cliquez sur ✏️ (ou sur la ligne du pool) pour modifier ses paramètres et lui assigner ou retirer des actifs.",
     "poolAssetsTitle": "Actifs du pool {{name}}",
     "noAvailableAssets": "Aucun actif disponible pour \"{{search}}\"."
   },

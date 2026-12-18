@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@patternfly/react-core';
 import type { Pool } from '../../types';
 import type { PoolFormState, PoolStrategy } from './usePoolForm';
 
-/** Inline form creating a pool (id 0) or editing an existing one. */
-export default function PoolForm({ editingPool, form }: { editingPool: Pool; form: PoolFormState }) {
+/**
+ * Inline form creating a pool (id 0) or editing an existing one, with `children` (the pool's
+ * products panel) below its fields. A new pool has no products yet: a hint says they come once
+ * it is saved.
+ */
+export default function PoolForm({ editingPool, form, children }: {
+  editingPool: Pool;
+  form: PoolFormState;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   return (
     <div className="adm-pool-form">
@@ -33,6 +42,7 @@ export default function PoolForm({ editingPool, form }: { editingPool: Pool; for
         </div>
       </div>
       {form.error && <div className="adm-error">{form.error}</div>}
+      {editingPool.id === 0 ? <p className="adm-hint">{t('pools.productsAfterSave')}</p> : children}
     </div>
   );
 }

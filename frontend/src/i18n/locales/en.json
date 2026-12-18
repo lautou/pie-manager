@@ -392,7 +392,8 @@
       "strategy": "Strategy",
       "target": "Target (%)",
       "color": "Color",
-      "active": "Active"
+      "active": "Active",
+      "products": "Products"
     },
     "strategies": {
       "offensive": "Offensive",
@@ -403,7 +404,11 @@
     "removeTicker": "Remove",
     "searchTicker": "Search an asset",
     "nameRequired": "Name is required",
-    "invalidTarget": "Invalid target (0–100%)"
+    "invalidTarget": "Invalid target (0–100%)",
+    "editHint": "Edit the pool and its products",
+    "noProducts": "No products in this pool",
+    "productsAfterSave": "You can add products to this pool once it is saved.",
+    "productsSavedImmediately": "Each product you add or remove is saved immediately."
   },
   "capitalGains": {
     "title": "Capital Gains",
@@ -662,7 +667,7 @@
     "assignedAccounts": "🔗 Assigned accounts",
     "assignedAccountsDesc": "Select the accounts to associate with this portfolio. Accounts are defined globally in General Configuration.",
     "poolManagement": "⚖️ Pool management",
-    "poolManagementDesc": "Create, edit or delete pools. Click a pool to assign or remove assets.",
+    "poolManagementDesc": "Create, edit or delete pools. Click ✏️ (or the pool's row) to edit its settings and assign or remove assets.",
     "poolAssetsTitle": "Assets in pool {{name}}",
     "noAvailableAssets": "No assets available for \"{{search}}\"."
   },

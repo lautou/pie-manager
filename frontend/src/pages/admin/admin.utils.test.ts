@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
 import { makeProduct } from '../../../tests/utils/factories';
-import type { Pool } from '../../types';
+import type { PoolListItem } from '../../types';
 import { availablePoolProducts, parseTargetPct, poolSortValue } from './admin.utils';
 
-const pool: Pool = { id: 1, portfolio_id: 1, name: 'Core', strategy: 'Defensive', target_pct: 0.3, is_active: false, color: null };
+const pool: PoolListItem = {
+  id: 1, portfolio_id: 1, name: 'Core', strategy: 'Defensive', target_pct: 0.3, is_active: false, color: null, product_count: 4,
+};
 
 describe('poolSortValue', () => {
   it('sorts on the raw field, active as 1/0', () => {
     expect(poolSortValue(pool, 'name')).toBe('Core');
     expect(poolSortValue(pool, 'strategy')).toBe('Defensive');
     expect(poolSortValue(pool, 'target_pct')).toBe(0.3);
+    expect(poolSortValue(pool, 'product_count')).toBe(4);
     expect(poolSortValue(pool, 'is_active')).toBe(0);
     expect(poolSortValue({ ...pool, is_active: true }, 'is_active')).toBe(1);
   });

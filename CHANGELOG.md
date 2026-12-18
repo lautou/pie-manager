@@ -2,6 +2,12 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.9.2] - 2026-12-18
+
+### Fixed
+
+- **snapshots:** Recompute every date that has a snapshot, not only price days (#294)
+
 ## [1.9.1] - 2026-12-18
 
 ### Added

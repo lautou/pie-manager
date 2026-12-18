@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * AdminPage: adding a ticker to the selected pool from the search results, and removing one.
+ * AdminPage: adding a ticker to the edited pool from the search results, and removing one.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -35,7 +35,7 @@ vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-m
   removeTickerFromPool: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockPool = { id: 1, portfolio_id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, is_active: true };
+const mockPool = { id: 1, portfolio_id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, is_active: true, product_count: 0 };
 
 import { addTickerToPool, removeTickerFromPool } from '../api/queries';
 import AdminPage from './AdminPage';
@@ -44,7 +44,7 @@ const selectAsieAndSearch = async (user: ReturnType<typeof userEvent.setup>) => 
   const poolRow = screen.getByText('Asie').closest('tr')!;
   await user.click(poolRow);
   await user.type(screen.getByPlaceholderText('Rechercher un actif'), 'AAPL');
-  return { poolRow, result: screen.getByText('+ Ajouter').closest('.adm-result') as HTMLElement };
+  return screen.getByText('+ Ajouter').closest('.adm-result') as HTMLElement;
 };
 
 describe('AdminPage — adding and removing pool tickers', () => {
@@ -60,22 +60,12 @@ describe('AdminPage — adding and removing pool tickers', () => {
   it('clicking a search result adds its ticker to the pool, refetches the pool tickers and clears the search', async () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
-    const { result } = await selectAsieAndSearch(user);
+    const result = await selectAsieAndSearch(user);
     await user.click(result);
     expect(addTickerToPool).toHaveBeenCalledWith(1, 'AAPL');
     await waitFor(() => expect(mockRefetchProducts).toHaveBeenCalled());
     expect(screen.getByPlaceholderText('Rechercher un actif')).toHaveValue('');
     expect(screen.queryByText('+ Ajouter')).toBeNull();
-  }, 10000);
-
-  it('a search result left over after the pool is deselected adds nothing', async () => {
-    const user = userEvent.setup({ delay: null });
-    render(<AdminPage />);
-    const { poolRow, result } = await selectAsieAndSearch(user);
-    fireEvent.click(poolRow);
-    expect(screen.queryByPlaceholderText('Rechercher un actif')).toBeNull();
-    fireEvent.click(result);
-    expect(addTickerToPool).not.toHaveBeenCalled();
   }, 10000);
 
   async function removeFirstTicker() {

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { Pool, Product } from '../../types';
+import type { PoolListItem, Product } from '../../types';
 
 /** Sortable columns of the pools table. */
-export type PoolSortCol = 'name' | 'strategy' | 'target_pct' | 'is_active';
+export type PoolSortCol = 'name' | 'strategy' | 'target_pct' | 'product_count' | 'is_active';
 
 /** Sort value of a pool for a column of the pools table. */
-export function poolSortValue(p: Pool, col: PoolSortCol): string | number {
-  return col === 'target_pct' ? p.target_pct : col === 'is_active' ? (p.is_active ? 1 : 0) : p[col];
+export function poolSortValue(p: PoolListItem, col: PoolSortCol): string | number {
+  return col === 'is_active' ? (p.is_active ? 1 : 0) : p[col];
 }
 
 /** Target share typed as a percentage, as a 0-1 ratio; null when not a number within 0-100. */

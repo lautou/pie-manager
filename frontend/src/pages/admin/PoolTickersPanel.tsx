@@ -1,28 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Pool, Product } from '../../types';
 import { ui } from '../../theme/uiColors';
+import { availablePoolProducts } from './admin.utils';
 
-/** The selected pool's tickers, removable, and a search to add products not yet in it. */
-export default function PoolTickersPanel({
-  pool, poolProducts, availableProducts, tickerSearch, onSearchChange, onAdd, onRemove, onClose,
-}: {
+/**
+ * The edited pool's products, removable, and a search to add products not yet in it. Each add
+ * or remove is saved at once, independently of the pool form's Save button. `onAdd` resolves
+ * true when the product was added, which clears the search.
+ */
+export default function PoolTickersPanel({ pool, poolProducts, products, onAdd, onRemove }: {
   pool: Pool;
   poolProducts: { ticker: string }[];
-  availableProducts: Product[];
-  tickerSearch: string;
-  onSearchChange: (search: string) => void;
-  onAdd: (ticker: string) => void;
+  products: Product[];
+  onAdd: (ticker: string) => Promise<boolean>;
   onRemove: (ticker: string) => void;
-  onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const [search, setSearch] = useState('');
+  const available = availablePoolProducts(products, poolProducts, search);
+  const add = async (ticker: string) => { if (await onAdd(ticker)) setSearch(''); };
+
   return (
     <div className="adm-tickers-panel">
-      <div className="adm-toolbar">
-        <strong className="adm-strong">{t('admin.poolAssetsTitle', { name: pool.name })}</strong>
-        <button onClick={onClose} className="adm-close-btn">✕</button>
-      </div>
+      <strong className="adm-strong">{t('admin.poolAssetsTitle', { name: pool.name })}</strong>
+      <p className="adm-hint">{t('pools.productsSavedImmediately')}</p>
 
       {/* Current tickers */}
       {poolProducts.length === 0
@@ -40,13 +43,13 @@ export default function PoolTickersPanel({
 
       {/* Add ticker search */}
       <div className="adm-search-row">
-        <input placeholder={t('pools.searchTicker')} value={tickerSearch} onChange={e => onSearchChange(e.target.value)}
+        <input placeholder={t('pools.searchTicker')} value={search} onChange={e => setSearch(e.target.value)}
           className="adm-input adm-input-grow" />
       </div>
-      {tickerSearch && availableProducts.length > 0 && (
+      {search && available.length > 0 && (
         <div className="adm-results">
-          {availableProducts.map(p => (
-            <div key={p.ticker} onClick={() => onAdd(p.ticker)}
+          {available.map(p => (
+            <div key={p.ticker} onClick={() => add(p.ticker)}
               className="adm-result"
               onMouseEnter={e => (e.currentTarget.style.background = ui.background.secondary)}
               onMouseLeave={e => (e.currentTarget.style.background = '')}>
@@ -56,8 +59,8 @@ export default function PoolTickersPanel({
           ))}
         </div>
       )}
-      {tickerSearch && availableProducts.length === 0 && (
-        <p className="adm-empty-search">{t('admin.noAvailableAssets', { search: tickerSearch })}</p>
+      {search && available.length === 0 && (
+        <p className="adm-empty-search">{t('admin.noAvailableAssets', { search })}</p>
       )}
     </div>
   );

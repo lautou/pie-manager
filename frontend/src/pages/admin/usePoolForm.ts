@@ -11,7 +11,8 @@ export type PoolStrategy = 'Offensive' | 'Defensive';
 
 /**
  * State and actions of the inline pool form: open it blank (new pool, id 0) or filled from a
- * pool, validate, create or update, then refetch the pools list.
+ * pool, validate, create or update, then refetch the pools list. Creating a pool keeps the form
+ * open on the saved pool, so its products can be assigned right away; updating one closes it.
  */
 export function usePoolForm(portfolioId: string, refetchPools: () => unknown) {
   const { t } = useTranslation();
@@ -43,11 +44,11 @@ export function usePoolForm(portfolioId: string, refetchPools: () => unknown) {
     if (pct === null) { setError(t('pools.invalidTarget')); return; }
     try {
       if (editingPool!.id === 0) {
-        await createPool({ portfolio_id: Number(portfolioId), name: name.trim(), strategy, target_pct: pct, is_active: true, color });
+        openEdit(await createPool({ portfolio_id: Number(portfolioId), name: name.trim(), strategy, target_pct: pct, is_active: true, color }));
       } else {
         await updatePool(editingPool!.id, { name: name.trim(), strategy, target_pct: pct, color });
+        cancel();
       }
-      setEditingPool(null); setError('');
       refetchPools();
     } catch (e) { setError(extractApiErrorMessage(e, t('error.saveFailed'))); }
   };

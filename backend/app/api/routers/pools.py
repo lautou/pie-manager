@@ -48,6 +48,12 @@ class PoolOut(BaseModel):
     color: Optional[str] = None
 
 
+class PoolListOut(PoolOut):
+    """A pool in the pools list, with its number of assigned tickers."""
+
+    product_count: int
+
+
 class PoolProductOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -80,12 +86,15 @@ async def _get_pool_or_404(db: AsyncSession, pool_id: int) -> Pool:
     return pool
 
 
-@router.get("/", response_model=list[PoolOut])
+@router.get("/", response_model=list[PoolListOut])
 async def list_pools(
     portfolio_id: int = Query(...),
     db: AsyncSession = Depends(get_db),
 ):
-    return await pool_service.list_pools(db, portfolio_id)
+    return [
+        PoolListOut(**PoolOut.model_validate(pool).model_dump(), product_count=count)
+        for pool, count in await pool_service.list_pools(db, portfolio_id)
+    ]
 
 
 @router.post("/", response_model=PoolOut, status_code=201)

@@ -4,13 +4,13 @@ import apiClient from './client';
 import { qk } from './queryKeys';
 import { invalidatePoolDependents } from './invalidation';
 import { useInvalidatingMutation } from './mutation';
-import type { Pool, PoolAllocation } from '../types';
+import type { Pool, PoolAllocation, PoolListItem } from '../types';
 
 export function usePools(userId: number | string | undefined) {
-  return useQuery<Pool[]>({
+  return useQuery<PoolListItem[]>({
     queryKey: qk.pools(userId),
     queryFn: async () =>
-      (await apiClient.get<Pool[]>('/api/pools/', { params: { portfolio_id: userId } })).data,
+      (await apiClient.get<PoolListItem[]>('/api/pools/', { params: { portfolio_id: userId } })).data,
     enabled: !!userId,
   });
 }

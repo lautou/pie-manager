@@ -10,6 +10,11 @@ export interface Pool {
   color?: string | null;
 }
 
+/** A pool as the pools list returns it, with its number of assigned products. */
+export interface PoolListItem extends Pool {
+  product_count: number;
+}
+
 export interface PoolAllocationEntry {
   key: string;
   label: string;

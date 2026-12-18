@@ -50,6 +50,20 @@ async def test_list_pools_returns_created(client, db_session):
     r = await client.get("/api/pools/", params={"portfolio_id": uid})
     assert len(r.json()) == 1
     assert r.json()[0]["name"] == "Or"
+    assert r.json()[0]["product_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_list_pools_counts_each_pool_products(client, db_session):
+    uid = await _create_portfolio(client, f"PoolCount-{id(db_session)}")
+    full = await _create_pool(client, uid, "Full", "Offensive")
+    await _create_pool(client, uid, "Empty", "Defensive")
+    for suffix in ("A", "B"):
+        ticker = f"CNT{suffix}.{id(db_session)}"
+        await _create_product(client, ticker)
+        await client.post(f"/api/pools/{full['id']}/products", json={"ticker": ticker})
+    r = await client.get("/api/pools/", params={"portfolio_id": uid})
+    assert {p["name"]: p["product_count"] for p in r.json()} == {"Full": 2, "Empty": 0}
 
 
 # ---------------------------------------------------------------------------

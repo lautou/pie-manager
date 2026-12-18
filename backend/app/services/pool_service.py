@@ -8,16 +8,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.models import Pool, PoolProduct
 
 
-async def list_pools(db: AsyncSession, portfolio_id: int) -> list[Pool]:
-    result = await db.execute(select(Pool).where(Pool.portfolio_id == portfolio_id))
-    return list(result.scalars().all())
+async def list_pools(db: AsyncSession, portfolio_id: int) -> list[tuple[Pool, int]]:
+    """The portfolio's pools, each with its number of assigned tickers (0 for an empty pool)."""
+    result = await db.execute(
+        select(Pool, func.count(PoolProduct.ticker))
+        .outerjoin(PoolProduct, PoolProduct.pool_id == Pool.id)
+        .where(Pool.portfolio_id == portfolio_id)
+        .group_by(Pool.id)
+    )
+    return [(pool, count) for pool, count in result.all()]
 
 
 async def get_pool(db: AsyncSession, pool_id: int) -> Pool | None:

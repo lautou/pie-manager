@@ -167,16 +167,6 @@ jobs:
       # Coverage is verified locally via npm run test:coverage.
       # When the root hang issue is resolved, re-enable this step.
 
-      - name: Install Python test dependencies
-        working-directory: backend
-        run: pip install pytest pytest-asyncio httpx
-
-      - name: Run backend health-check test (no DB required)
-        working-directory: backend
-        run: |
-          python -m pytest tests/test_api_health.py::test_health_no_db -v --no-header 2>/dev/null \
-            || echo "Skipped: requires app imports"
-
   integration-tests:
     runs-on: ubuntu-latest
     services:
@@ -205,7 +195,7 @@ jobs:
 
       - name: Install backend dependencies
         working-directory: backend
-        run: pip install -r requirements.txt pytest pytest-asyncio httpx pytest-cov
+        run: pip install -r requirements.txt -r tests/requirements-test.txt
 
       - name: Test the pre-commit real-data scan
         working-directory: scripts/git-hooks

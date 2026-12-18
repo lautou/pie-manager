@@ -1,0 +1,10 @@
+# Local artifacts never go into the image. Without this, `COPY . .` in the Containerfile copied a
+# checkout's own node_modules over the one `npm ci` had just installed from package-lock.json, so
+# a local build could run other package versions than the lockfile. CI builds from a fresh
+# checkout, so only local builds were affected.
+node_modules
+dist
+coverage
+.pytest_cache
+.env
+.env.local

@@ -88,6 +88,14 @@ Containerfile's `CMD` and in `compose.yaml`'s dev override), never via `npm run`
 itself doesn't depend on npm's bundled `node_modules` at runtime. As with the backend, **both
 `FROM` lines must be bumped to the same digest together** on a future base-image update.
 
+**Keep `frontend/.containerignore` and `backend/.containerignore`.** Both Containerfiles end their
+build stage with `COPY . .`. Before these files existed, a local build copied the checkout's own
+`node_modules` over the one `npm ci` had just installed, so a dev image ran stale packages
+(found when a regression test showed `victory-core` 37.3.6 in an image whose lockfile said
+37.4.1). CI builds from a fresh checkout and was never affected. After changing frontend
+dependencies, the dev stack also needs its `frontend_node_modules` volume recreated: a named
+volume is filled from the image only while empty.
+
 ### Development (compose.yaml)
 
 ```

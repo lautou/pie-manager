@@ -97,7 +97,7 @@ create-transaction code path as manual UI entry.
 |-------|-----------|
 | Frontend | React 19 + TypeScript + PatternFly 6 + TanStack Query v5 + Vite |
 | Backend | Python FastAPI + SQLAlchemy 2.0 async + PgQueuer |
-| Database | PostgreSQL 18 |
+| Database | PostgreSQL 19 |
 | Deployment | **Podman** Compose (never Docker) |
 | Containerfiles | `Containerfile` (never `Dockerfile`) |
 
@@ -192,7 +192,7 @@ services reach by name) instead of relying on `podman-compose`'s implicit shared
 `podman image prune -af`, which would delete images from other projects on the machine.
 
 **Fedora/RHEL short image names** — always use fully qualified names
-(`docker.io/library/postgres:18-alpine`) to avoid "short-name resolution enforced" errors in
+(`docker.io/library/postgres:19-alpine`) to avoid "short-name resolution enforced" errors in
 non-interactive contexts.
 
 **Ad hoc container smoke tests (`podman run -p ...` outside compose) — see the global
@@ -411,14 +411,13 @@ a property of *what it is* (the product/ticker), not of the individual transacti
 
 Backend tests require a running PostgreSQL instance.
 
-**Never point `DATABASE_URL` at `compose.yaml`'s `postgres` service.** `compose.yaml` (dev)
-and the production installer's `compose-prod.yaml` (`~/.local/share/pie-manager/`) both
-resolve to the same podman-compose volume, `pie-manager_postgres_data` (verified via `podman
-volume ls`) — since both directories share the basename `pie-manager` and neither sets an
-explicit project name. Testing against it risks mounting the **real personal-data database**,
-and `conftest.py`'s `engine` fixture does `drop_all()`/`create_all()`/`drop_all()`
-unconditionally, which would wipe it. Use CI (`ci.yml`'s `integration-tests` job, fully
-isolated) or a manually-named, differently-ported throwaway `postgres:18-alpine` container.
+**Never point `DATABASE_URL` at a compose `postgres` service.** `conftest.py`'s `engine`
+fixture does `drop_all()`/`create_all()`/`drop_all()` unconditionally, which would wipe the dev
+database (`pie-manager-dev_postgres19_data`, which `real_data_scan.py` reads) or the production
+one (`pie-manager_postgres19_data`, real personal data); the `name:` keys keep the two apart.
+Volumes named `*_postgres_data` are the PostgreSQL 18 copies kept after the migration to 19. Use
+CI (`ci.yml`'s `integration-tests` job, fully isolated) or a manually-named, differently-ported
+throwaway `postgres:19-alpine` container.
 
 **Match CI's Python version (3.15) when testing locally in a container — mismatches
 silently under-report coverage, they don't fail.** Verified: running the exact same tests
@@ -541,7 +540,7 @@ system locales were found` (Alpine ships no locale data, Postgres falls back to 
 no locale-sensitive collation in this app's schema/queries) and `initdb: warning: enabling
 "trust" authentication for local connections` (initdb's default for local Unix-socket
 connections when only `POSTGRES_PASSWORD` is set; the ephemeral, network-isolated CI container
-is torn down at job end, never exposed). Both come from `postgres:18-alpine`'s own `initdb`
+is torn down at job end, never exposed). Both come from `postgres:19-alpine`'s own `initdb`
 bootstrap, not this repo's config — not something to fix.
 
 Also expected: `ERROR: duplicate key value violates unique constraint

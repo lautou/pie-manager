@@ -407,7 +407,7 @@ podman logs pie-manager_worker_1
 
 ### Les données semblent perdues
 
-Les données sont dans le volume Podman `pie-manager_postgres_data`. Ce volume n'est pas supprimé par `podman compose down` (sans `--volumes`). Si vous avez lancé `down --volumes`, les données sont perdues — restaurer depuis une sauvegarde.
+Les données sont dans le volume Podman `pie-manager_postgres19_data` (le nom suit la version majeure de PostgreSQL). Ce volume n'est pas supprimé par `podman compose down` (sans `--volumes`). Si vous avez lancé `down --volumes`, les données sont perdues — restaurer depuis une sauvegarde.
 
 Voir [SAUVEGARDE.md](SAUVEGARDE.md).
 

@@ -769,3 +769,117 @@ jobs:
           echo "::error::Linux install: health check never succeeded"
           exit 1
 
+
+  test-linux-upgrade:
+    # Upgrade test: install the previous release, give it demo data, run this release's installer
+    # over it, and check the data survived. When the PostgreSQL major changed in between, this is
+    # the only place the installer's data migration (installer/pg_migrate.go) runs for real.
+    # The previous release's binary is built from its tag: the build job deletes older releases.
+    needs: [build, detect-installer-changes]
+    if: needs.detect-installer-changes.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      INSTALL_DIR: /home/runner/.local/share/pie-manager
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check out the previous release
+        id: prev
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD~1)
+          echo "tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+          git worktree add prev "$PREV_TAG"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: prev/installer/go.mod
+          cache: false
+
+      - name: Build the previous release's installer
+        working-directory: prev
+        run: |
+          mkdir -p installer/assets
+          cp compose-prod.yaml packaging/pie-manager.desktop packaging/pie-manager.svg \
+            packaging/pie-manager-macos-info.plist installer/assets/
+          cd installer
+          PREV="${{ steps.prev.outputs.tag }}"
+          CGO_ENABLED=0 go build -ldflags="-s -w -X main.Version=${PREV#v}" -o /tmp/pie-prev .
+
+      - name: Download this release's binary
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pie-manager-linux-amd64
+
+      - name: Install Podman
+        # podman-compose for the same reason as test-linux-install.
+        run: |
+          sudo apt-get update && sudo apt-get install -y podman
+          pip install podman-compose
+
+      - name: Wait for images to be published to Quay.io
+        # Same race as test-linux-install's step (issue #16).
+        run: |
+          deadline=$((SECONDS + 600))
+          for img in pie-manager-backend pie-manager-frontend; do
+            until curl -sf "https://quay.io/api/v1/repository/ltourreau/${img}/tag/?specificTag=${VERSION}&onlyActiveTags=true" \
+              | jq -e '.tags | length > 0' >/dev/null 2>&1; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::Timed out waiting for quay.io/ltourreau/${img}:${VERSION}"
+                exit 1
+              fi
+              sleep 10
+            done
+          done
+
+      - name: Install the previous release and seed it
+        run: |
+          /tmp/pie-prev install
+          wait_healthy() {
+            for i in $(seq 1 60); do
+              curl -4sf http://127.0.0.1:14943/api/admin/health && return 0
+              sleep 2
+            done
+            echo "::error::$1: health check never succeeded"; exit 1
+          }
+          wait_healthy "previous release"
+          curl -4sf -X POST http://127.0.0.1:14943/api/portfolios/demo >/dev/null
+          curl -4sf http://127.0.0.1:14943/api/portfolios/ | jq -S . > /tmp/portfolios-before.json
+          curl -4sf "http://127.0.0.1:14943/api/transactions/?portfolio_id=$(jq '.[0].id' /tmp/portfolios-before.json)" \
+            | jq -S . > /tmp/transactions-before.json
+          jq length /tmp/portfolios-before.json /tmp/transactions-before.json
+          podman volume ls
+
+      - name: Upgrade to this release
+        run: |
+          chmod +x "pie-manager-linux-amd64-${VERSION}"
+          # The upgrade prompt waits for Enter.
+          echo | ./"pie-manager-linux-amd64-${VERSION}" install
+
+      - name: Verify the data, the worker and the old volume
+        run: |
+          for i in $(seq 1 60); do
+            curl -4sf http://127.0.0.1:14943/api/admin/health && break
+            [ "$i" = 60 ] && { echo "::error::upgraded release: health check never succeeded"; exit 1; }
+            sleep 2
+          done
+          curl -4sf http://127.0.0.1:14943/api/portfolios/ | jq -S . > /tmp/portfolios-after.json
+          curl -4sf "http://127.0.0.1:14943/api/transactions/?portfolio_id=$(jq '.[0].id' /tmp/portfolios-after.json)" \
+            | jq -S . > /tmp/transactions-after.json
+          diff /tmp/portfolios-before.json /tmp/portfolios-after.json
+          diff /tmp/transactions-before.json /tmp/transactions-after.json
+          podman exec pie-manager_postgres_1 postgres --version
+          podman ps --format '{{.Names}} {{.Status}}'
+          podman ps --format '{{.Names}}' | grep -qx pie-manager_pgq-worker_1 \
+            || { echo "::error::pgq-worker is not running"; exit 1; }
+          old=$(git show "${{ steps.prev.outputs.tag }}:compose-prod.yaml" | grep -oE '^\s*- \w+:/var/lib/postgresql/data' | sed -E 's/^\s*- (\w+):.*/\1/')
+          new=$(grep -oE '^\s*- \w+:/var/lib/postgresql/data' compose-prod.yaml | sed -E 's/^\s*- (\w+):.*/\1/')
+          if [ "$old" != "$new" ]; then
+            echo "Volume ${old} -> ${new}: the old one must still exist, and the dump be kept."
+            podman volume exists "pie-manager_${old}" || { echo "::error::old volume pie-manager_${old} is gone"; exit 1; }
+            ls -la "${INSTALL_DIR}/backups/"*.dump
+          fi

@@ -10,19 +10,16 @@ name: pie-manager
 services:
   postgres:
     restart: unless-stopped
-    image: docker.io/library/postgres:18-alpine@sha256:63bdc97d67b5133bf0e5ebd500bec6d046fa851dc81340d838f0347e616107e8
+    image: docker.io/library/postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pie}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pie_password}
       POSTGRES_DB: ${POSTGRES_DB:-pie_db}
-      # PostgreSQL 18's official image defaults PGDATA to a version-scoped subdirectory
-      # under a new /var/lib/postgresql VOLUME (issue #58) — pinning it back to the pre-18
-      # single-directory convention avoids restructuring every existing data volume.
-      # Verified empirically: postgres:18-alpine starts cleanly on a fresh volume mounted
-      # exactly like this, and a real dump/restore round-trip preserved all data.
-      PGDATA: /var/lib/postgresql/data
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      # The image's own layout: the volume holds /var/lib/postgresql, PGDATA stays at its default
+      # /var/lib/postgresql/19/docker. Mounting a subdirectory instead would leave the image's
+      # VOLUME /var/lib/postgresql to an anonymous volume, a new one on every container creation.
+      - postgres19_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pie} -d ${POSTGRES_DB:-pie_db}"]
       interval: 5s
@@ -76,4 +73,6 @@ services:
       - backend
 
 volumes:
-  postgres_data:
+  # Named after the PostgreSQL major: a new major gets a new volume, and the installer
+  # migrates the data into it, leaving the old one untouched (installer/pg_migrate.go).
+  postgres19_data:

@@ -53,7 +53,7 @@ pour une sauvegarde optionnelle allant au-delà du `.dump` quotidien.
 
 ## 2. Où sont stockées les données
 
-Toutes les données de PIE Manager sont dans la base de données PostgreSQL 18, stockée dans le volume Podman `pie-manager_postgres_data`.
+Toutes les données de PIE Manager sont dans la base de données PostgreSQL 19, stockée dans le volume Podman `pie-manager_postgres19_data`. Le nom du volume suit la version majeure de PostgreSQL (voir [section 9](#9-migration-entre-versions-majeures-de-postgresql)).
 
 Ce volume est géré par Podman et persiste indépendamment du cycle de vie des containers :
 
@@ -78,7 +78,7 @@ les données restent en place tant qu'elles ne sont pas supprimées manuellement
 ```bash
 podman machine ssh
 # puis, dans le shell de la VM :
-ls ~/.local/share/containers/storage/volumes/pie-manager_postgres_data/
+ls ~/.local/share/containers/storage/volumes/pie-manager_postgres19_data/
 ```
 
 > ⚠️ Sur macOS comme sur Windows, supprimer la Podman Machine (`podman machine rm`) **détruit irrémédiablement** le volume et toutes les données. La sauvegarde logique quotidienne est donc indispensable.
@@ -124,7 +124,7 @@ podman cp pie-manager_backend_1:/tmp/backup.dump \
   ~/Downloads/pie-backup-$(date +%Y-%m-%d).dump
 ```
 
-> Note : utiliser le container **backend** (qui dispose de `pg_dump` v18) et non le container postgres directement.
+> Note : utiliser le container **backend** (qui dispose de `pg_dump` v19) et non le container postgres directement.
 
 **Sur Windows (app native)** : ces méthodes en ligne de commande ne s'appliquent pas — il n'y a
 ni `.env` ni containers Podman. Le port de l'app est choisi dynamiquement à chaque lancement et
@@ -258,34 +258,41 @@ podman exec -e PGPASSWORD=pie_password pie-manager_backend_1 \
 
 ## 9. Migration entre versions majeures de PostgreSQL
 
-Une mise à jour de PIE Manager peut, occasionnellement, changer la version majeure de PostgreSQL utilisée (par exemple 16 → 18). Contrairement à une mise à jour normale, **PostgreSQL refuse de démarrer directement sur des données écrites par une version majeure différente** — ce n'est pas un bug, c'est une règle stricte de compatibilité de PostgreSQL lui-même.
+Une mise à jour de PIE Manager peut, occasionnellement, changer la version majeure de PostgreSQL (par exemple 18 → 19). PostgreSQL ne démarre pas sur des données écrites par une autre version majeure : c'est une règle de PostgreSQL lui-même, pas un bug.
 
-**Bonne nouvelle : l'installateur détecte cette situation automatiquement** et refuse de procéder tant que la migration n'a pas été faite manuellement — il ne touche jamais à vos données existantes sans confirmation.
+**Sur Linux et macOS, l'installateur migre les données automatiquement**, en suivant la procédure officielle de PostgreSQL (sauvegarde avec le `pg_dump` de la nouvelle version, puis restauration) :
 
-> Cette détection automatique concerne l'installateur Linux/macOS (basé sur Podman). L'app
-> native Windows embarque une version fixe de PostgreSQL par mise à jour Store et n'a pas
-> encore de détection équivalente — en cas de doute avant une mise à jour Windows, faites
-> systématiquement une sauvegarde `.dump` au préalable (section 3).
+1. Il arrête PIE Manager et démarre l'ancienne et la nouvelle version de PostgreSQL côte à côte.
+2. Il sauvegarde les données de l'ancienne version et garde ce fichier dans `~/.local/share/pie-manager/backups/` (`~/Library/Application Support/PieManager/backups/` sur macOS).
+3. Il les restaure dans un **nouveau** volume, nommé d'après la nouvelle version (par exemple `pie-manager_postgres19_data`).
+4. Il compare chaque table (nombre de lignes et empreinte du contenu) avant et après, et ne continue la mise à jour que si tout est identique.
 
-### Ce qui se passe concrètement
+L'ancien volume (par exemple `pie-manager_postgres_data` pour PostgreSQL 18) n'est jamais modifié ni supprimé. Faites quand même une sauvegarde `.dump` avant la mise à jour (section 3) : l'installateur vous le rappelle et attend que vous appuyiez sur Entrée.
 
-Si vous lancez une mise à jour qui nécessite une nouvelle version majeure de PostgreSQL, l'installateur affiche un message du type :
+> L'app native Windows embarque sa propre version de PostgreSQL et n'est pas concernée par
+> cette migration automatique. Avant une mise à jour Windows, faites systématiquement une
+> sauvegarde `.dump` (section 3).
 
+### Si la migration échoue
+
+L'installateur affiche l'erreur et s'arrête **avant** d'installer la nouvelle version : la version déjà installée reste en place et redémarre avec `pie-manager start`, sur ses données d'origine. Relancer l'installateur reprend la migration depuis le début.
+
+Si l'installateur indique que la migration ne peut pas être automatique, il affiche une procédure manuelle et ne modifie rien. Elle consiste à :
+
+1. Télécharger une sauvegarde depuis la version installée (**Administration système → Télécharger une sauvegarde**, voir [Sauvegarde depuis l'interface](#3-sauvegarde-depuis-linterface)).
+2. Arrêter PIE Manager, supprimer le volume indiqué, puis relancer l'installateur.
+3. Restaurer la sauvegarde dans la nouvelle version (**Administration système → Restaurer une sauvegarde**, voir [Restauration depuis l'interface](#7-restauration-depuis-linterface)).
+
+### Revenir à la version précédente
+
+Relancez l'installateur de la version précédente : il réutilise l'ancien volume, resté intact. Les modifications faites depuis la migration n'y figurent pas.
+
+### Supprimer l'ancien volume
+
+Une fois la nouvelle version vérifiée, vous pouvez libérer l'espace disque de l'ancien volume. L'installateur affiche la commande à la fin de la migration, par exemple :
+
+```bash
+podman volume rm pie-manager_postgres_data
 ```
-✗ PostgreSQL major version mismatch: your data is on PostgreSQL 16, but PIE Manager
-  X.Y.Z requires PostgreSQL 18.
-```
 
-et s'arrête immédiatement, sans rien modifier.
-
-### Procédure de migration
-
-1. **Si l'ancienne version de PIE Manager tourne encore**, ouvrez-la et allez dans **Administration système → Télécharger une sauvegarde**. Conservez précieusement le fichier `.dump` téléchargé (voir [Sauvegarde depuis l'interface](#3-sauvegarde-depuis-linterface)).
-2. Arrêtez PIE Manager, puis supprimez l'ancien volume de données indiqué dans le message de l'installateur :
-   ```bash
-   podman volume rm pie-manager_postgres_data
-   ```
-3. Relancez l'installateur — il démarre alors sur une base neuve, avec la nouvelle version de PostgreSQL.
-4. Une fois l'application démarrée, allez dans **Administration système → Restaurer une sauvegarde** et sélectionnez le fichier `.dump` de l'étape 1 (voir [Restauration depuis l'interface](#7-restauration-depuis-linterface)).
-
-Cette procédure garantit qu'aucune donnée n'est perdue — le volume supprimé à l'étape 2 n'est retiré qu'après confirmation que la sauvegarde de l'étape 1 est bien en votre possession.
+Après cette suppression, revenir à la version précédente n'est plus possible que par restauration d'une sauvegarde `.dump`.

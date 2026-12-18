@@ -44,7 +44,7 @@ remainder rather than implying completeness. `products.bond_duration`/`bond_matu
 captured for bond funds — present in Yahoo's API but never shown on Yahoo's own site.
 
 Runs weekly via PgQueuer (`0 4 * * 0` UTC, Sunday) plus once at backend startup, mirroring the
-price-sync task's structure — see the root `CLAUDE.md`'s "Background job processing" section for the Celery→PgQueuer
+price-sync task's structure — see `.claude/rules/background-jobs.md`'s "Background job processing" section for the Celery→PgQueuer
 cutover and the cron UTC-shift gotcha.
 
 **Frontend**: `TickerLink` (`frontend/src/components/TickerLink.tsx`) renders a ticker as

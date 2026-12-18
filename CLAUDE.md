@@ -5,9 +5,35 @@
 **After every code change that impacts user-facing behaviour, installation, or architecture:**
 1. Update `docs/INSTALLATION.md` and `docs/SAUVEGARDE.md` if installation or backup steps change
 2. Update `README.md` if prerequisites, commands, or features change
-3. Update `CLAUDE.md` if architecture, key rules, or technical patterns change
+3. Update `CLAUDE.md` or the matching `.claude/rules/*.md` file if architecture, key rules, or technical patterns change
 
 Failing to update docs creates drift between code and documentation, which misleads future users and developers.
+
+**This file holds only what applies whatever is touched; it must stay under 40,000 characters**
+(CI's `Check CLAUDE.md size budget` step fails above that). Claude Code loads it in every session,
+alongside the user's own global instructions, under one shared size limit. A lesson about one
+subsystem goes into the path-scoped rule file for it (`paths:` frontmatter), created if none fits,
+plus a line in the index below. Path-scoped rules load only once Claude reads a matching file:
+before creating a new file in a subsystem, read its rule file first.
+
+| Rule file | Covers |
+|-----------|--------|
+| `.claude/rules/cash-and-transactions.md` | cash wallets per currency, transaction ledger layout, linked fee lines, forex position adjustment, `balance_eur`/`balance_currency` running balances |
+| `.claude/rules/performance-and-allocation.md` | the IRR/TWRR/monthly performance boundary (cash included), allocation % on invested value |
+| `.claude/rules/frontend-architecture.md` | frontend dependency pins, the narrow-viewport sidebar, React and React Query patterns |
+| `.claude/rules/frontend-test-tooling.md` | vitest performance and tooling |
+| `.claude/rules/distribution.md` | installer, native Windows launcher, packaging, release, installer test coverage policy |
+| `.claude/rules/containers-and-backup.md` | container images, compose, database backup, PostgreSQL major-version bumps |
+| `.claude/rules/background-jobs.md` | PgQueuer jobs and `job_runs` |
+| `.claude/rules/alembic-migrations.md` | testing data migrations against a throwaway database |
+| `.claude/rules/capital-gains.md` | capital gains and tax rules |
+| `.claude/rules/rebalancing.md` | rebalancing simulation rules |
+| `.claude/rules/transaction-import.md` | bulk Excel import |
+| `.claude/rules/etf-holdings.md` | ETF look-through holdings |
+| `.claude/rules/macro-indicators.md` | macro indicators and code-keyed CRUD universes |
+| `.claude/rules/chart-zoom.md` | drag-to-zoom charts |
+| `.claude/rules/ui-colors.md` | colours and styles |
+| `.claude/rules/github-actions-ci.md` | workflow files and Dependabot |
 
 **Never hardcode a snapshot count** (test case count, function count, "N tests pass in Xs")
 in this file. These numbers drift the moment more code is added and nobody reliably comes
@@ -40,107 +66,10 @@ back to update them. Distinguish:
 
 ### Installer test coverage policy
 
-The Go installer (`installer/`) splits into **fully testable** (pure logic, 100% covered) and
-**intentionally untestable** (real process/OS interaction, covered by CI smoke tests, never by
-mocking `podman`/`exec.Command`). Apply the same split to any new installer code.
-
-**`installer/` (container-based, Linux/macOS):**
-- Fully testable, in the untagged files shared by Linux/macOS (see "Installer structure" below and
-  `.claude/rules/distribution.md`): `findAvailablePort`, `readAppPort`, `readInstalledVersion`,
-  `updateEnvPort`, `detectComposeCmd`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
-  `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch` (the PostgreSQL
-  major-version mismatch guard, see `.claude/rules/containers-and-backup.md`),
-  `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`. Each file's tests sit in its
-  `<file>_test.go` (`//go:build linux`). `pullImages` pre-pulls the exact Postgres and HAProxy
-  references (tag + `@sha256:` digest) parsed from the embedded `compose-prod.yaml` by
-  `composeImageRef`, never a hand-written tag: a floating tag like `haproxy:alpine` pulled an
-  image compose never started, while the pinned one was fetched again at `compose up`.
-- Untestable (exec `podman`/OS directly — covered by the CI `go build + ./pie-manager version`
-  smoke test): `runInstall`, `runStartWithCompose`, `forceRecreate`, `notify`,
-  `podmanImageExists`, `focusExistingWindow`, `openBrowser`, `pgDataVolumeName`, `pgVersionMajor`,
-  `pullImages`, `removeOldImageVersions`, `symlinkBinaryIntoLocalBin`, `performInstall` (thin
-  sequencing glue — every decision it makes is covered by testing the pure functions it calls),
-  `checkPostgresUpgradeCompatibility`'s real mismatch-detection path, and everything in
-  `install_darwin.go`/`start_darwin.go`.
-
-**Installer structure:**
-- Shared by Linux and macOS (no build constraint), one concern per file:
-  - `common.go`: CLI entry point (`main`, `printUsage`), `Version`, `defaultPort`;
-  - `config.go`: the install directory's files (`.env` port, `VERSION`, `writeInstallConfig`);
-  - `images.go`: image repos, compose command, pull, recreate, old-version cleanup;
-  - `download.go`: GitHub release assets and `downloadFile`;
-  - `binary.go`: `copyFile`, `selfUpdateBinary`, the `~/.local/bin` symlink;
-  - `pg_guard.go`: the PostgreSQL major-version guard;
-  - `flow.go`: `performInstall`/`performStart`, the sequences both platforms share.
-- `install.go`, `start.go` — Linux only (`//go:build linux`), embedding the assets
-- `install_darwin.go`, `start_darwin.go` — macOS (`//go:build darwin`)
-- `launcher-native/` — separate Go module (issue #82): a native Windows launcher with no
-  Podman, orchestrating a bundled Postgres + Python backend directly. Same fully-tested/
-  untestable split as above; packaging assets (`AppxManifest.xml`,
-  `gen-assets/`, `winres/`) live in this module.
-  - Fully tested: `paths.go`, `ports.go`, the arg-builder functions in `postgres.go`/`backend.go`
-    (`buildInitdbArgs`, `buildPostgresArgs`, `buildPgCtlStopArgs`, `buildCreateDbArgs`,
-    `databaseURL`, `buildUvicornArgs`, `healthURL`, `buildPgqueuerArgs`), `runCapturedCommand`,
-    `stopChildProcess`, `waitForHealth`, `readPostmasterPid`, `hideWindow`, `startPostgres`,
-    `waitForPostgresReady`, `writePidRecord`/`readPidRecord`, `processStartTime`,
-    `checkPostgresUpgradeCompatibility`'s two no-op branches (fresh install, version unchanged),
-    and all of `staging.go`.
-  - Untestable (real process spawn / OS liveness check): `runInitdb`, `stopPostgres`,
-    `createAppDatabase`, `startBackend`, `startWorker`, `isPidRunning`,
-    `recoverFromPreviousSession`, `recoverOrphanedPostgres`, `recoverOrphanedPythonProcess`,
-    `killPid`, `startupSequence` (top-level orchestrator — its decisions are covered by testing
-    the pure functions it calls), and all of `main.go` (WebView2/window glue). Covered by the CI
-    install+launch smoke test (`package-native-launcher-msix` job): installs the real MSIX,
-    launches it via `shell:AppsFolder`, polls `/api/admin/version`.
-  - Non-obvious facts worth keeping (see `git log --grep '#<issue>'` for fix history):
-    - Data lives under `%USERPROFILE%\PieManager\`, never `AppData`/`LocalAppData` — MSIX
-      transparently redirects any write under `AppData` to a location wiped on uninstall.
-    - `hideWindow` sets `CreationFlags: CREATE_NO_WINDOW` (raw `0x08000000`, not exported by Go's
-      `syscall` on Windows) rather than `SysProcAttr.HideWindow`, which only hides a console
-      *after* Windows allocates one. Matters specifically for Postgres: its Windows `EXEC_BACKEND`
-      architecture (no `fork()`) has the postmaster relaunch itself via internal `CreateProcess`
-      calls per background worker, each of which would otherwise get its own visible console.
-    - `startPostgres` launches `postgres.exe` directly rather than via `pg_ctl start`, because
-      `pg_ctl` spawns `postgres.exe` through its own `CreateProcess` call with a console window
-      that `hideWindow()` on the `pg_ctl.exe` process has no influence over. A real Windows
-      service (`CreateService`/`pg_ctl register`) was considered and rejected — both hard-require
-      admin elevation, conflicting with this launcher's no-elevation design.
-    - `waitForPostgresReady` polls the bundled `pg_isready.exe`, not a raw TCP dial — a bare
-      `net.Dial` succeeds as soon as the listener socket is bound, measurably before the server
-      can complete a real connection handshake, which broke `runMigrations` with "connection was
-      closed in the middle of operation."
-    - `startWorker` needs `cmd.Dir = backendAppDir(home)`: pgqueuer's own factory-loading
-      (`adapters/cli/factories.py`) resolves `module:function` via `sys.path.insert(0,
-      os.getcwd())`, not an `--app-dir` flag — confirmed against the installed `pgqueuer==1.5.0`
-      source, no such flag exists.
-    - `startBackend`'s `cmd.Env` must prefix `PATH` with `pgBinDir(home)` — the
-      backup/restore endpoints (`backup_service.py`) shell out to bare `pg_dump`/`pg_restore` by name, and the
-      launcher's inherited `PATH` has no reason to include the bundled `pgsql\bin`.
-    - `backup_service.py`'s `pg_dump`/`pg_restore` subprocess calls decode stderr with `errors="replace"`,
-      never a bare `.decode()` — stderr encoding depends on the OS console codepage (a
-      French-locale Windows install emits cp1252, not UTF-8), and an undecodable byte must never
-      crash the handler before it can report the real underlying error. Both calls also catch
-      `OSError` around the launch itself, a distinct failure mode from a bad exit code (e.g.
-      Defender blocking an unsigned, never-run binary).
-    - `staging.go` re-stages the bundled pgsql/Python payloads on a version mismatch, tracked via
-      a `bundle-id.txt` manifest derived from each payload's actual build inputs — never this
-      app's own release `Version`, which changes every release regardless of whether these large
-      (~150-250MB), rarely-changing payloads did. Re-staging first clears any orphaned
-      `postgres.exe`/`python.exe` from an unclean previous session (Windows locks a directory a
-      running executable still holds open), tracked via a self-written `backend.pid`/`worker.pid`
-      record re-verified by process start time before being killed — closing the PID-reuse
-      false-positive gap `isPidRunning` otherwise has for a non-Postgres process.
-    - PostgreSQL is pinned to 18.4 (bumped from 16.14) to match every other platform — a PG18
-      backup couldn't be restored by this launcher's previously-bundled PG16 `pg_restore.exe`.
-      `pg_version_guard.go`'s `checkPostgresUpgradeCompatibility` refuses to start against an
-      incompatible on-disk data directory, mirroring the container installer's own guard, but
-      with different remediation text: the Microsoft Store silently replaces the previous package
-      on update, so there's no old binary left to reopen and back up with.
-- `testing/` — reproducible scripts to recreate the win11 libvirt/QEMU test VM from scratch on
-  a fresh Fedora host (not part of the shipped product; see its own `README.md`)
-- `testing/msix-loopback-poc/` — throwaway diagnostic confirming a full-trust MSIX-packaged
-  WebView2 control can reach `localhost` (the gating question for issue #63); not part of the
-  shipped product, see its own `README.md`
+The Go installer splits into fully testable pure logic (100% covered) and intentionally
+untestable process/OS glue (covered by CI smoke tests, never by mocking `podman`/`exec.Command`).
+The per-function split, the installer file layout and the native Windows launcher's facts are
+in `.claude/rules/distribution.md` ("Installer test coverage policy").
 
 ## Absolute rule: refactor after every change
 
@@ -169,64 +98,9 @@ create-transaction code path as manual UI entry.
 | Deployment | **Podman** Compose (never Docker) |
 | Containerfiles | `Containerfile` (never `Dockerfile`) |
 
-**Keep `@patternfly/react-icons` on the same major as `@patternfly/react-core`/`react-table`
-(currently v6) — do not bump it alone.** A version mismatch reintroduces a dual-glyph icon
-rendering bug (an old design + a "RH-UI" redesign overlaid, unstyled) that v6 core's own CSS
-resolves by default (`.pf-v6-icon-rh-ui { display: none }`) when all three packages match. No
-test catches a purely visual regression like this, so this has to stay a manual discipline.
-Full v5→v6 migration history: #59.
+Frontend dependency pins (PatternFly, recharts, react-charts) and the sidebar fix: see
+`.claude/rules/frontend-architecture.md`.
 
-**`recharts` is on v3** (bumped from v2, issue #3) — the only chart type it's used for is the
-Dashboard's Treemap (`pages/dashboard/AllocationCharts.tsx`), since PatternFly-charts/Victory has no Treemap
-equivalent. v3's `Treemap` requires an index signature (`[key: string]: unknown`) on custom
-data node types to pass extra fields (`pool`, `poolColor`, `pct`) through to the `content`
-render prop — add it to any new `TreemapNode`-like interface, or those fields silently come
-back `undefined`. Trade-off accepted: v3's internal rewrite onto `@reduxjs/toolkit` adds ~8%
-to the production bundle size.
-
-**`@patternfly/react-charts` is on v8** (bumped from v7 for the React 19 migration, issue #110/
-#111) — v8 dropped the bare `'@patternfly/react-charts'` entry point entirely (it resolves to
-an empty module) in favor of two explicit subpaths, `/victory` (the same Victory-based API as
-v7, prop-for-prop identical for every component this app uses) and `/echarts` (a new,
-unrelated rewrite this app does not use). Always import from `'@patternfly/react-charts/victory'`
-— including in `vi.mock(...)` calls in tests, which must mock that exact subpath, not the bare
-package name. Every `victory-*` package (`victory-chart`, `victory-zoom-container`, etc.) is
-now an *optional peer* of react-charts instead of a hard dependency, so each one actually used
-(directly or via a react-charts component) must be listed explicitly in `package.json` — v7
-brought all of them in for free.
-
-**`@patternfly/react-charts` v8, `@types/react`, and `@types/react-dom` also required
-one real code fix** during that same React 19 bump: `useRef<T>(null)`'s type changed from
-`RefObject<T>` to `RefObject<T | null>` (the old type was always inaccurate — a ref is genuinely
-`null` before mount). Any prop typed `React.RefObject<HTMLDivElement>` that receives such a ref
-(e.g. `IndexChart`'s `chartContainerRef`) must be typed `React.RefObject<HTMLDivElement | null>`
-instead.
-
-**`app/PortfolioLayout.tsx`'s `PortfolioLayout` drives the sidebar's narrow-viewport visibility itself
-(`app/useNarrowViewport.ts` + a direct inline `style` override on `<PageSidebar>`) — never go back to
-PatternFly's own `isManagedSidebar`/`onPageResize` mobile detection for this.** Below PatternFly
-v6's `xl` breakpoint (1200px), `.pf-v6-c-page__sidebar` only becomes visible via PatternFly's own
-CSS when its `Page`-level `isMobile` context flag is true — a flag computed once via a
-`ResizeObserver` near mount, which races the native WebView2 launcher's asynchronous initial
-window-bounds call and never self-corrects (the window isn't resized again after launch). This is
-a real, unfixable-from-userland race in PatternFly's own detection in this host environment
-(issue #118), not something `isManagedSidebar` can paper over.
-
-The fix: track narrowness with a plain `window.innerWidth` check, polled every 500ms for the
-component's entire lifetime (cheap — React bails out of re-rendering on an unchanged boolean), not
-on any bounded startup window — the launcher's startup delay before its real window bounds settle
-isn't bounded (slower under virtualization), and WebView2 isn't guaranteed to fire a real `resize`
-DOM event for a programmatic `PutBounds` call the way it does for a user drag-resize, so a
-`resize`-listener-only fallback can't be trusted either. Force the sidebar's `transform`/`opacity`
-via a direct inline `style` (highest CSS specificity, wins regardless of PatternFly's own class
-state). Above 1200px, no override is applied — PatternFly's own CSS already makes the sidebar
-visible unconditionally there.
-
-Also ruled out before finding the real cause — no commit trail for these, pure dead ends, worth
-remembering so a future similar-looking display glitch doesn't re-litigate the environment first:
-QXL/SPICE virtual GPU, RDP codec/gfx pipeline, host-compositor stale repaint. The actual signal was
-a user's own resolution testing (fails below ~1200px, works above it) pointing at a real CSS
-breakpoint.
 ## Mandatory conventions
 
 - **Code in English** — all source code, variable names, function names, comments, commit messages, and PR descriptions MUST be in English. Exception: README.md and user-facing documentation files may be in French. The UI itself is translated via i18n (fr/en).
@@ -351,45 +225,7 @@ already maps 1:1 to the host caller instead of chowning anything.
 
 - **`portfolio_accounts`** — join table Broker × Portfolio = the "Account", key
   `(portfolio_id, broker_id)`. Its cash lives in `account_cash_balances`, see "Cash wallets per
-  currency" below.
-
-## Cash wallets per currency (issue #186) — critical business rule
-
-`account_cash_balances(portfolio_id, broker_id, currency, balance)` is the single source of truth
-for cash: one wallet per account and currency, `balance` in that currency, never converted. Never
-sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
-- An account holds wallets in its broker's main currency (`Broker.currency`, editable) plus
-  `Broker.cash_currencies`. `check_wallets_change` refuses removing a wallet that still holds
-  cash or that a transaction still records, and a wallet in a currency the broker holds a
-  `XXXEUR=X` forex position in (the two can't share an account).
-- `settlement_currency` picks the wallet a new row moves: none for a forex-position row (not a
-  fee) or a share grant; the row's currency if the account holds it (native `total_amount`);
-  otherwise the EUR wallet by `total_amount_eur` on a EUR broker; otherwise a 400.
-- The row records it in `transactions.cash_currency`; edit and delete reverse that recorded
-  wallet. An edit re-decides it only when currency/ticker/type/operation really changed.
-- Totals (`cash_balance_eur` in the accounts summary, dashboard liquidity, rebalancing) value
-  every wallet at today's `<CUR>EUR=X` rate. The price sync creates and fetches that rate for
-  every currency in use (`get_active_tickers`); `price_service.to_eur` logs a missing rate once.
-- `balance_currency` (non-EUR chain) only follows rows whose currency's money really moved
-  (`transaction_balances.tracks_currency_balance`): a USD trade a EUR broker settled in EUR has none.
-- LIQUIDITE.* rows are excluded from holdings and positions everywhere (`cash_ticker_clause`),
-  and they are the external flows of performance and IRR (every currency, in EUR; see
-  "Performance measures the whole portfolio" below).
-
-**Transaction ledger logic lives in `app/services/transaction_service.py`, not the router**
-(`git log --grep 'extract transaction ledger'`). It is the routers' single entry point; the steps
-it runs live in `transaction_balances.py` (running-balance chains), `transaction_fees.py` (linked
-fees) and `transaction_update_steps.py` (the steps of an edit). `create_transaction_core`/
-`update_transaction_core`/`delete_transaction_core` hold everything each mutating endpoint does
-up to (not including) commit/refresh/snapshot-trigger; the router's own endpoint functions are
-thin wrappers: fetch-or-404, call the `*_core` function, commit/refresh,
-`trigger_snapshot_recompute`. The list endpoint calls `list_transactions` (filters, ordering,
-pagination). `TransactionCreate`/`TransactionUpdate` (including
-`TransactionCreate`'s derived-field validator) live in `transaction_schemas.py`, imported by
-`transaction_service` (routers import them from there), to avoid a router-imports-service /
-service-imports-router cycle;
-`TransactionOut` (the response schema) stays in the router, since it's a pure FastAPI output
-contract with nothing the service needs.
+  currency" in `.claude/rules/cash-and-transactions.md`.
 
 - `portfolios` — portfolios (Portfolio 1 / Portfolio 2, separate tax households)
 - `transactions` — all transactions (Actif/Frais/Revenu)
@@ -441,40 +277,8 @@ longer exist. Two dedicated sub-classification fields carry that detail instead:
 etc. all have `category='Actif', instrument_type='Cash'`. There is no separate "Cash"
 category value.
 
-**Linked fees are fee lines, each entered in its own currency (issue #173).** A transaction
-carries `fees: list[FeeLine{ticker, amount}]` (`transaction_schemas.py`, logic in `transaction_fees.py`), replacing the old
-`courtage_eur`/`ttf_eur` fields. Rules:
-- A line's currency is its fee product's currency, which must be EUR or the transaction's own
-  currency. Its EUR equivalent is `amount × tx.exchange_rate`, so a broker's USD fee is typed
-  exactly as shown, never converted by hand.
-- Only an `Actif` transaction that isn't an Attribution may carry fees (deposits and
-  withdrawals included). `FRAIS.COURTAGE.EUR`/`FRAIS.TTF.EUR` are auto-created if missing,
-  since no migration seeds them.
-- On update, `fees=None` leaves linked fees alone. A list is synced diff-based: a fee matching
-  a line (ticker, amount, date, and parent rate unchanged for a non-EUR fee) is never
-  rewritten. Prod data holds fees recorded at slightly different rates or roundings, and
-  re-saving must keep them byte-identical. The form therefore loads each fee by its own ticker
-  and `unit_price` (the native amount, `quantity` is always -1).
-- The edit form fetches the edited row's fees on their own (`useLinkedFees`,
-  `GET /api/transactions/?linked_transaction_id=`), never from the page's list: that list is
-  filtered by ticker/currency, and a form built from it would send `fees: []` and delete the
-  fees it never saw. If they fail to load, the form omits `fees` (left untouched).
-- `update_transaction_core` recomputes derived EUR amounts only when `exchange_rate`,
-  `quantity` or `unit_price` actually changed, not merely because they were resent.
-- A broker's `default_fee_tickers` (`PUT /api/brokers/{id}/default-fees`, set in the broker
-  modal) pre-fills empty lines on a new trade. The commission estimate only ever fills the EUR
-  courtage/TTF lines, the TTF at the `ttf_rate` system setting (Configuration générale,
-  `resolveTtfRate`, 0.4% when unset). In edit mode, the withdrawal-fee and Revolut FX
-  auto-fills never run.
-
-Linked fees use dedicated `FRAIS.*` tickers, never the parent's ticker. This was a regression at some point (git history predates the public
-squash, exact commit unknown) — 2024 production data already used dedicated tickers; a
-window of transactions created after the regression reused the parent asset's ticker.
-Migration `mm66nn77oo88` retargets the affected historical rows (verified: exactly 9 rows,
-8 parent transactions — 7 single-fee = courtage only, 1 two-fee = courtage then TTF, in
-that creation order). **If you ever touch that retargeting SQL again**, read
-`.claude/rules/alembic-migrations.md` first — a naive 3-sequential-UPDATE version silently
-dropped the 2-fee group's TTF leg there.
+Linked fee lines (issue #173) and the `FRAIS.*` ticker regression: see
+`.claude/rules/cash-and-transactions.md`.
 
 ## Transaction conventions
 
@@ -507,25 +311,7 @@ dropped the 2-fee group's TTF leg there.
   `subcategory` field on `Transaction` — that was tried and reverted (see "Fee subcategory"
   design decision below); the typing lives on `Product`, not `Transaction`.
 
-## Forex position adjustment (fees and income) — critical business rule
-
-A forex position (e.g. `JPYEUR=X`) is moved by two kinds of row besides its own Actif rows:
-- Fees denominated in that currency (e.g. `FRAIS.COURTAGE.JPY`, type=Frais, currency=JPY)
-  are deducted from it. In fee rows `quantity` is the number of fee events, not currency
-  units; `total_amount` holds the actual amount.
-- Income booked on the forex ticker itself in that currency (interest credited in JPY:
-  type=Revenu, ticker=`JPYEUR=X`, currency=JPY) is added to it (issue #179). A dividend on a
-  share is never matched: only `instrument_type='Cash'` tickers are adjusted.
-
-A fee linked to a non-Cash parent (e.g. a JPY commission on a share trade) is excluded: the
-broker charges it on the trade, not by drawing on the forex position (issue #173).
-
-`price_service.get_forex_position_adjustments()` computes both amounts;
-`dashboard_service.get_holdings()` and `accounts_summary_service.build_accounts_summary()`
-(per account) apply them. The
-Dashboard computes each broker's position separately, clamps it at 0, then sums, so one
-broker's leftover fees can't eat into another broker's holding. Both pass zero-sum and negative Cash positions to it too, since a
-position whose Actif rows net to zero can still be held thanks to its income alone.
+## Service layer boundaries
 
 **Prices, FX rates and pool values have one public home each** (never import a `_private`
 helper across modules, and never import a router from a service):
@@ -548,159 +334,6 @@ returning `None`, then `api_error(404, ...)`), the transaction boundary (`commit
 `except IntegrityError` → 400 where one exists) and the mapping to its response schema. A service
 raises `ApiError` for a business-rule refusal, never `HTTPException`, and never imports a router.
 
-## Performance measures the whole portfolio, cash included — critical business rule
-
-IRR (`tri_service`), the whole-portfolio TWRR (`twrr_service.portfolio_twrr`) and the monthly
-`performance_pct`/`contributions_eur` (`snapshot_service.compute_monthly_snapshot`) use one
-boundary:
-- value = invested + cash, `snapshot_service.portfolio_value` (`total_eur + cash_eur`);
-- external flows = what crossed the boundary each day, `flow_service.load_external_flows` (the
-  only definition, never re-derive it):
-  - LIQUIDITE.* deposits/withdrawals, net of the forex-position rows (XXXEUR=X) they fund. A
-    wallet-to-JPYEUR=X conversion (a LIQUIDITE withdrawal + a forex buy) is internal and cancels
-    out;
-  - share grants (Attribution, e.g. vested RSUs) are contributions worth their recorded amount,
-    not gains (a user decision, issue #205). A grant recorded at a zero price contributes
-    nothing, so its value reads as a gain;
-  - trades, income, fees and taxes are never flows.
-
-The monthly contributions once summed the LIQUIDITE.* rows alone, so a conversion read as a
-gain or a loss there while the TWRR and IRR cancelled it.
-
-Mixing boundaries (flows = deposits, value = pools only) once counted every uninvested deposit
-as a loss and every conversion as a gain. Pool, strategy and position TWRRs keep their own
-boundary (the pool's value, its buys as inflows), and allocation % stay on invested value.
-
-`daily_snapshots.cash_eur` comes from `cash_service.wallet_balances_at`: today's stored wallet
-balances minus every movement dated after the snapshot (what `apply_transaction_cash` applied),
-never a forward sum. `compute_daily_snapshot` fills it; for older rows (NULL), the backend's
-startup job `fill_missing_snapshots` ends with `backfill_snapshot_cash`, idempotent. A negative
-rolled-back balance means the recorded history misses movements (e.g. deposits never entered):
-fix the data, don't clamp.
-
-## Pool/strategy allocation % excludes uninvested cash — critical business rule
-
-`GET /api/dashboard/` (`dashboard_summary_service.build_dashboard`) returns both `total_eur` (pools + liquidity) and
-`invested_eur` (pools only). Every allocation percentage — per-pool `current_pct`/`gap_pct`, the
-Offensive/Defensive split, and any individual position's "% of X" — must be computed against
-`invested_eur`, never `total_eur`. Uninvested cash sits outside the Offensive/Defensive pool
-strategy entirely; dividing by `total_eur` dilutes every pool's share and makes its gap vs.
-`target_pct` look wrong by the portfolio's cash ratio. `total_eur` is only ever used as a raw EUR
-amount (the "Total portfolio" headline figure) — never as a percentage denominator.
-
-## Transaction running-balance display — `balance_eur` vs `balance_currency` (do not confuse)
-
-Each `Transaction` row carries two running-balance columns computed at create/update time:
-- `balance_eur` — a naive cumulative sum, `prev_balance_eur + total_amount_eur`, scoped per
-  `(portfolio_id, account_id)` **across all currencies mixed together**. This is *not* a
-  reliable "EUR cash on hand" figure once an account trades both EUR assets and a foreign
-  currency (JPYEUR=X): buying/selling the forex position also feeds into this same additive
-  chain, so treating it as a checkbook balance is misleading.
-- `balance_currency` — the same running sum but scoped per `(portfolio_id, account_id,
-  currency)`, i.e. one chain per native currency (e.g. a pure JPY ledger for JPYEUR=X trades).
-
-**Critical: the frontend does NOT always display `balance_eur`.** In
-`pages/transactions/transactionsTable.utils.ts` (`balanceEurCell`), the "Contrevaleur solde EUR"
-column uses this logic:
-```
-tx.currency !== 'EUR' && tx.balance_currency != null
-  ? formatEUR(tx.balance_currency * tx.exchange_rate)   // non-EUR rows
-  : formatEUR(tx.balance_eur)                            // EUR rows only
-```
-So for any non-EUR-currency transaction (JPYEUR=X, etc.), the displayed value is
-`balance_currency × exchange_rate` — the raw `balance_eur` column is computed and stored but
-**never shown on screen** for those rows. Do not use `balance_eur` to judge correctness on a
-non-EUR row; recompute `balance_currency × exchange_rate` instead.
-
-**Also critical: only one row per day is ever displayed.** `endOfDayCurrencyIds` in
-`pages/transactions/transactionsTable.utils.ts` shows a balance only on the transaction with the **highest id** for a
-given `(date, currency)` group (assumed to be the day's closing state) — every other
-same-day-same-currency row shows "—" regardless of what its own `balance_eur`/
-`balance_currency` columns actually contain. A raw-data "chain consistency" check
-(`balance == prev + amount`) will flag many rows that are never rendered at all.
-
-**The account cash balance had the same contamination risk as `balance_eur`, for the same root
-cause:** it used to add `total_amount_eur` for *every* transaction type/currency uniformly
-(JPYEUR=X buys/sells included), so on any broker mixing EUR activity with a forex position
-(Revolut, IBKR) it diverged from the real EUR cash position. Forex-position rows (a `XXXEUR=X`
-ticker, not a fee) now move no wallet (`cash_service._moves_no_cash`): a forex buy/sell tracks a
-*currency conversion*, whose EUR side is the separate, manually-entered LIQUIDITE.EURO row. A fee
-sharing that ticker still moves cash (a real cost).
-
-**A stored balance is a stateful running total shaped by years of deleted/edited transactions; it
-cannot be safely reconstructed from today's transaction snapshot** (confirmed:
-`SUM(total_amount_eur) WHERE currency='EUR'` ≠ either broker's real, confirmed balance — see the
-two contradictory examples below). A currently-wrong account must be corrected with a one-time,
-targeted `UPDATE account_cash_balances SET balance = <verified value>` for that specific
-`(portfolio_id, broker_id, currency)` row — never a formula, never a bulk rewrite. Revolut/
-Portfolio 1 was corrected this way, to the user-confirmed real balance. The issue #186 migration
-copied each old `portfolio_accounts.cash_balance_eur` into its account's EUR wallet unchanged.
-
-**There is no single derived SQL formula that reliably reconstructs the true EUR cash balance
-across brokers — do not assume one, and do not invent one under pressure to "fix" a reported
-gap.** Two formulas were each individually confirmed correct for *different* brokers in the same
-investigation, and each was *wrong* for the other:
-- Revolut/Portfolio 1: `cash_balance_eur` was negative (wrong). `SUM(total_amount_eur) WHERE
-  currency='EUR'` matched the user-confirmed real EUR wallet exactly (right, by luck of Revolut's
-  fully-segregated EUR/JPY wallet architecture).
-- IBKR/Portfolio 1: `cash_balance_eur` matched the user-confirmed real EUR balance exactly
-  (right, this time). `SUM(total_amount_eur) WHERE currency='EUR'` was off by tens of euros
-  (wrong here).
-
-This means the two brokers settle currency activity differently in ways this app's data model
-doesn't cleanly capture, and no single query safely tells you which broker behaves which way.
-**When a "wrong balance" is reported: verify the specific number against the user's actual
-brokerage app/bank statement before proposing *any* fix** — including a "corrected" ground-truth
-formula. Degiro's historical bulk-correction (anchored on `cash_balance_eur`) was safe only
-because Degiro is 100% EUR with no forex activity at all, eliminating the ambiguity entirely —
-do not generalize that approach to any broker with foreign-currency transactions.
-
-**Known bug, fixed in code but not retroactively corrected everywhere** (`git log --grep 'scope
-balance_eur'`): several `balance_eur`/`balance_currency` lookups filtered only by `account_id`,
-not `(account_id, portfolio_id)`, letting one portfolio's running balance leak into another's
-"previous balance" lookup on a broker shared across portfolios. Degiro's historical data was
-bulk-corrected (safe — 100% EUR, no forex ambiguity). Revolut/IBKR's *transaction-level*
-`balance_eur`/`balance_currency` history was **left uncorrected** — a bulk fix there needs
-computing across mixed EUR+JPY activity, which isn't a simple sum (see above); don't attempt one
-without re-deriving the exact formula first. Separate from the account's EUR wallet, which
-IBKR's has always been accurate and Revolut's is now individually corrected.
-
-**Known bug, fixed (`git log --grep 'propagate fee delta'`): an auto-linked courtage/TTF `Frais`
-row never shifted the running balance of transactions already recorded at a later date.**
-`create_fee_transaction` computed the fee's own `balance_eur` but never called
-`propagate_balance_eur_delta` — the fee's cash impact reached the account balance correctly, but
-never the "Contrevaleur solde EUR" display of a transaction entered earlier and dated later (the
-normal case when backfilling a past trade after more recent ones already exist). A second,
-related gap in the same function: `propagate_balance_eur_delta` only updated `balance_eur`,
-never `balance_currency` — for an EUR row the two must always be equal, so a propagated shift
-silently made them diverge (visible as the two columns disagreeing on one row). Both fixed (now in
-`transaction_fees.py`/`transaction_balances.py`). The affected real rows were corrected with a
-one-time, verified `UPDATE` per row, cross-checked against the account's own cash balance — same
-discipline as the corrections above, safe here because that account is 100% EUR with no forex
-activity.
-
-**An edit reconciles the wallets once, after both branches** (`transaction_update_steps.move_wallet_after_update`), so
-editing date and amount together keeps the amount's cash impact (the `date_changed` branch once
-dropped it silently).
-
-**A running balance starts from zero only when its chain has no earlier row at all** (issue
-#209, `transaction_balances._prev_balance`): a new account's first row, or a backfill dated before its first row.
-When earlier rows exist but none carries a balance (legacy history), the row stays NULL ("—")
-rather than restarting from zero. Attributions are never part of a chain, and the
-`balance_currency` chain only counts rows whose money moved in that currency.
-
-**Every new row goes through `transaction_balances.enter_running_balances`**, a trade and each of its fractional
-executions alike: it sets the row's balances and shifts every later row's by its amount. The
-extra executions once skipped the shift, so a backfilled multi-execution order moved later
-balances by its first execution only.
-
-**Edits and deletes keep both chains in line** (issue #213): `transaction_update_steps.sync_currency_chain` moves a
-non-EUR row's amount through its currency chain on edit, the counterpart of the `balance_eur`
-logic, and `transaction_balances.remove_row` takes a deleted row (and its fees and fractional executions) out of
-both chains. An edit that changes nothing affecting a chain never rewrites a stored balance.
-`propagate_balance_eur_delta` sets an EUR row's `balance_currency` to its `balance_eur`, so a
-backdated row realigns legacy EUR rows whose two columns disagreed.
-
 ## Health check endpoint
 
 - `GET /api/admin/health` — returns `{"status": "healthy"}` (200) or 503 if DB unreachable
@@ -709,72 +342,6 @@ backdated row realigns legacy EUR rows whose two columns disagreed.
 - HAProxy config: `parse-resolv-conf` reads DNS from `/etc/resolv.conf` (portable across Docker/Podman)
   + `resolve-prefer ipv4` prevents dual-stack IPv6 issue in rootless Podman
   + `init-addr libc,none` allows HAProxy to start before backend is up
-
-## Frontend startup resilience
-
-`usePortfolios()` is configured with `retry: 30, retryDelay: 2000` — shows spinner for up
-to 60s while backend warms up after container restart. Without this, the portfolio selection
-page shows "Erreur lors du chargement" if the backend is still starting when the user opens
-the app.
-
-## React pattern to avoid — setState with unmodified new array ref
-
-**Witnessed bug (fixed before the public v1.0.0 squash, so no commit to cite):** infinite re-render loop causing a 16-minute test hang.
-
-**Dangerous pattern:**
-```tsx
-// filter() ALWAYS returns a new array, even if nothing changes
-const handleFresh = (name: string) => {
-  setStaleNames(prev => prev.filter(n => n !== name));
-};
-```
-
-**Correct pattern:**
-```tsx
-// Return prev unchanged if nothing to do + useCallback for stable reference
-const handleFresh = useCallback((name: string) => {
-  setStaleNames(prev => {
-    const idx = prev.indexOf(name);
-    return idx === -1 ? prev : prev.filter(n => n !== name);
-  });
-}, []);
-```
-
-**Rule:** any callback passed as a prop to a child component that uses it in a `useEffect` **must** be wrapped in `useCallback`. Otherwise each parent re-render creates a new callback → child's useEffect re-fires → setState → re-render → infinite loop.
-
-## React Query cache invalidation — scope to every affected screen, not just the triggering page
-
-**Witnessed bug:** assigning/removing a ticker from a pool (`pages/admin/PoolManager.tsx`)
-only refetched that page's own pool-products list. Holdings/Dashboard/Rebalancing
-(`useHoldings`/`useDashboard`) kept serving React Query's cached pre-assignment result (5-minute
-global `staleTime`, `main.tsx`), showing the ticker as "Non assigné" and Offensive+Defensive
-pool totals not summing to the expected share of the portfolio — even though the backend always
-computed pool membership live and correctly.
-
-**Rule:** any mutation that changes pool/holdings composition must invalidate `['holdings']` and
-`['dashboard']` query keys, not just refetch its own page-local list. When a screen looks stale
-despite a confirmed-correct backend response, suspect a missing `invalidateQueries` call before
-suspecting the data.
-
-**The API layer owns every key and every refresh; pages and hooks never list keys.** Layout of
-`frontend/src/api/`:
-- `queryKeys.ts` (`qk`) builds every query key. It turns portfolio ids into strings, since a URL
-  gives a string and the API a number, and TanStack compares keys strictly.
-- `invalidation.ts` holds the lists of screens a change refreshes: `invalidatePortfolioQueries`
-  (any transaction change), `invalidatePoolDependents` (pools and pool tickers),
-  `invalidateBrokerDependents` (creating a broker, or changing its currencies or CTO flag) and
-  `REFRESH_KEYS`/`invalidateLiveData` (price sync). Add a key there, never at a call site.
-- One file per domain (`brokers.ts`, `pools.ts`...), re-exported by `queries.ts`. Pages import
-  from `queries.ts` and tests mock it. Only `api/` imports `apiClient`.
-- Every write is a mutation hook that refreshes what it affects once it succeeds: TanStack's
-  `useMutation`, or `useInvalidatingMutation` (`mutation.ts`), which returns a function with the
-  API call's own signature so a page keeps its own loading and error state.
-
-In tests, `tests/utils/queries-mock.ts`'s `withMutationHooks` turns each mocked mutation hook
-into the mocked API function it wraps, so a page test asserts on `createProduct` and the like.
-Which keys each mutation refreshes is tested in `api/mutations.test.ts`. An invalidated key must
-match a real query key: `['accounts']` and `'positions'` once matched nothing and refreshed
-nothing.
 
 ## UX design decisions — do not revisit
 
@@ -813,8 +380,8 @@ paths** is impossible in the current workflow.
 **This does not mean a stored cash balance can't be wrong.** A single-path *logic* bug can still
 corrupt it — confirmed for real: Revolut/Portfolio 1's balance read a negative amount against a
 user-confirmed real balance, caused by forex-position transactions contaminating the EUR balance inside the
-update path itself (see "Transaction running-balance display" above for the fix and the manual
-one-time correction). If a *different* kind of staleness/correctness concern is raised in the
+update path itself (see "Transaction running-balance display" in
+`.claude/rules/cash-and-transactions.md` for the fix and the manual one-time correction). If a *different* kind of staleness/correctness concern is raised in the
 future (not the two-path desync this decision rejects), evaluate it on its own merits rather than
 citing this decision as blanket proof the balance is always trustworthy.
 

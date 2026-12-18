@@ -13,7 +13,7 @@ paths:
 
 ## Container architecture
 
-**`backend/Containerfile` runs Python 3.14** (matches CI's `integration-tests` job — see
+**`backend/Containerfile` runs Python 3.15** (matches CI's `integration-tests` job — see
 the root `CLAUDE.md`'s "Backend tests" section). Bumping the Python version here is not risk-free just because CI's
 test job already passes on that version: CI's job does a bare `pip install` on the GitHub
 runner (which ships a lot of build tooling already), it never builds this Containerfile.
@@ -26,16 +26,17 @@ not just by trusting CI.
 'multi-stage build'`, closes #20) — the final image no longer carries `pip`, `setuptools`,
 `build-essential`, `curl`, or `gnupg`, none of which the app needs after `pip install` finishes
 at build time. This structurally closes a class of Trivy finding that `requirements.txt` has no
-lever to fix: HIGH CVEs in pip's own vendored `msgpack` and in `setuptools` itself (both ship
-pre-installed in the `python:3.14-slim` base image, not from anything this Containerfile's own
-`RUN` steps add). `builder` installs Python deps into an isolated `--prefix=/install` (kept
+lever to fix: HIGH CVEs in pip's own vendored `msgpack` (pip ships pre-installed in the
+`python:3.15-slim` base image, not from anything this Containerfile's own `RUN` steps add;
+older bases also shipped `setuptools`/`wheel`, flagged for a CVE of their own, but the 3.15
+images no longer do). `builder` installs Python deps into an isolated `--prefix=/install` (kept
 separate from the base image's own pip) and stages `pg_dump`/`pg_restore` plus their full
 transitive shared-library closure into `/pg-runtime/` via an `ldd`-based walk (self-computing on
 every build, not a hand-maintained `.so` list that goes stale). `runtime` starts fresh from the
-same base+digest, removes the base image's own pip/setuptools/wheel
-(`python -m pip uninstall -y pip setuptools wheel` — uses pip's own RECORD manifest so
-companion files like the `_distutils_hack` `.pth` shim are removed correctly, not a `rm -rf`
-glob), then copies both artifacts in. A `RUN` step at the end of the `runtime` stage — a real
+same base+digest, removes the base image's own pip
+(`python -m pip uninstall -y pip` — uses pip's own RECORD manifest so its companion files are
+removed correctly, not a `rm -rf` glob; if a future base image brings `setuptools`/`wheel`
+back, add them to that command again), then copies both artifacts in. A `RUN` step at the end of the `runtime` stage — a real
 import of `app.main`/`app.tasks.pgq_app` plus `pg_dump --version`/`pg_restore --version` —
 fails the build itself immediately if either copy is incomplete, instead of only surfacing at
 container start. **Both `FROM` lines must be bumped to the same digest together** — a future

@@ -4,7 +4,6 @@ Shared test fixtures for the PIE Manager backend test suite.
 
 All tests use an isolated `pie_test` database — never touches production.
 """
-import asyncio
 import os
 import pytest
 from httpx import AsyncClient, ASGITransport
@@ -21,14 +20,6 @@ TEST_DB_URL = os.environ.get(
     "DATABASE_URL",
     "postgresql+asyncpg://pie:pie_password@localhost:5432/pie_test",
 )
-
-
-@pytest.fixture(scope="session")
-def event_loop():
-    """Session-scoped event loop (required for session-scoped async fixtures)."""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest.fixture(scope="session")

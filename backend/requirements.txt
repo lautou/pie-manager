@@ -4,7 +4,7 @@ sqlalchemy[asyncio]==2.1.3
 asyncpg==0.32.0
 alembic==1.20.1
 pgqueuer==1.5.0
-# typer is pgqueuer's CLI dependency. 0.29 makes `pgq run` crash at startup on Python 3.14
+# typer is pgqueuer's CLI dependency. 0.29 makes `pgq run` crash at startup on Python 3.14+
 # (janbjorge/pgqueuer#1097, fixed only in pgqueuer 2.1.0). Keep below 0.29 until then.
 typer==0.28.0
 croniter==7.0.0

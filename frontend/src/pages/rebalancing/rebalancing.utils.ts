@@ -29,7 +29,8 @@ export function severityLabelKey(level: SeverityLevel): 'onTargetLabel' | 'warni
 
 /** What the banners need from a simulation, independent of the selected mode. */
 export interface SimulationSummary {
-  /** Pools with a target (target_pct > 0): the only ones shown as cards. */
+  /** The pools shown as cards: those with a target, and those without one that still hold money
+   *  (a "Legacy" pool), since Hybride and Rééquilibrage complet sell them. */
   pools: RebalancingPoolResult[];
   /** Total capital distributed: liquidity plus the typed injection. */
   budget: number;
@@ -41,8 +42,20 @@ export interface SimulationSummary {
   blockingNames: string;
 }
 
+/** Above this value (EUR) a pool without a target still holds money, as in the backend's
+ *  find_untargeted_pools_with_value. */
+const HELD_VALUE_EUR = 0.01;
+
+/** A gap in percentage points as displayed: one decimal, signed, and "0.0" (never "+0.0" or
+ *  "-0.0") when it rounds to zero. */
+export function formatGapPct(gap: number): string {
+  const rounded = gap.toFixed(1);
+  if (Number(rounded) === 0) return '0.0';
+  return gap > 0 ? `+${rounded}` : rounded;
+}
+
 export function summarizeSimulation(sim: RebalancingResult): SimulationSummary {
-  const pools = (sim.pools ?? []).filter((p) => p.target_pct > 0);
+  const pools = (sim.pools ?? []).filter((p) => p.target_pct > 0 || p.current_value > HELD_VALUE_EUR);
   const budget = (sim.total_apport ?? 0);
   // injection_total_needed is computed server-side (single source of truth, shared with the
   // actual "injection seule" allocation algorithm) — see compute_injection_total_needed in
@@ -145,6 +158,8 @@ export function poolSimulationView(
 
 /** Position (0-100%) of a percentage on a bar whose full width is 1.5× the target. */
 export function barPosition(pct: number, targetPct: number): number {
+  // A pool without a target (Legacy) has no scale: any holding fills the bar, none leaves it empty.
+  if (targetPct <= 0) return pct > 0 ? 100 : 0;
   const scale = targetPct * 1.5;
   return Math.min(100, pct / scale * 100);
 }

@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Integration tests for /api/prices — list with filters, upsert, and delete.
-
-Covers prices.py lines: 42-51 (list with filters), 56-67 (upsert), 70-74 (fetch).
+Integration tests for /api/prices: list with filters and ordering, upsert, and the on-demand
+fetch trigger.
 """
 
 import pytest
@@ -20,8 +19,28 @@ from tests.factories import ensure_product
 # ---------------------------------------------------------------------------
 
 
+async def _ticker(db_session, label: str) -> str:
+    """A product ticker unique to this test's session, created in the database."""
+    ticker = f"PRC.{label}.{id(db_session)}"
+    await ensure_product(db_session, ticker)
+    return ticker
+
+
+async def _seed(db_session, ticker: str, rows: list[tuple[date, float]], **fields) -> None:
+    for price_date, price in rows:
+        db_session.add(AssetPrice(ticker=ticker, date=price_date, price=price,
+                                  currency="EUR", **fields))
+    await db_session.flush()
+
+
+async def _list(client, **params) -> list[dict]:
+    r = await client.get("/api/prices/", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
 async def _upsert(client, ticker: str, price_date: date, price: float,
-                   currency: str = "EUR", source: str = "manual") -> dict:
+                  currency: str = "EUR", source: str = "manual") -> dict:
     r = await client.post("/api/prices/", json={
         "ticker": ticker,
         "date": price_date.isoformat(),
@@ -38,118 +57,62 @@ async def _upsert(client, ticker: str, price_date: date, price: float,
 # ---------------------------------------------------------------------------
 
 async def test_list_prices_no_filter(client, db_session):
-    suffix = id(db_session)
-    ticker = f"PRC.LIST.{suffix}"
-    await ensure_product(db_session, ticker)
+    ticker = await _ticker(db_session, "LIST")
+    await _seed(db_session, ticker, [(date(2025, 1, 10), 10.0), (date(2025, 1, 20), 20.0)],
+                source="yfinance")
 
-    db_session.add(AssetPrice(ticker=ticker, date=date(2025, 1, 10),
-                               price=10.0, currency="EUR", source="yfinance"))
-    db_session.add(AssetPrice(ticker=ticker, date=date(2025, 1, 20),
-                               price=20.0, currency="EUR", source="yfinance"))
-    await db_session.flush()
-
-    r = await client.get("/api/prices/")
-    assert r.status_code == 200
-    data = r.json()
-    tickers_in_response = [d["ticker"] for d in data]
-    assert ticker in tickers_in_response
+    assert ticker in [d["ticker"] for d in await _list(client)]
 
 
 async def test_list_prices_filter_by_ticker(client, db_session):
-    suffix = id(db_session)
-    ticker_a = f"PRC.A.{suffix}"
-    ticker_b = f"PRC.B.{suffix}"
-    await ensure_product(db_session, ticker_a)
-    await ensure_product(db_session, ticker_b)
+    ticker_a = await _ticker(db_session, "A")
+    ticker_b = await _ticker(db_session, "B")
+    await _seed(db_session, ticker_a, [(date(2025, 2, 1), 100.0)])
+    await _seed(db_session, ticker_b, [(date(2025, 2, 1), 200.0)])
 
-    db_session.add(AssetPrice(ticker=ticker_a, date=date(2025, 2, 1),
-                               price=100.0, currency="EUR"))
-    db_session.add(AssetPrice(ticker=ticker_b, date=date(2025, 2, 1),
-                               price=200.0, currency="EUR"))
-    await db_session.flush()
-
-    r = await client.get("/api/prices/", params={"ticker": ticker_a})
-    assert r.status_code == 200
-    data = r.json()
+    data = await _list(client, ticker=ticker_a)
     assert all(d["ticker"] == ticker_a for d in data)
     assert any(d["price"] == pytest.approx(100.0) for d in data)
 
 
-async def test_list_prices_filter_by_date_from(client, db_session):
-    suffix = id(db_session)
-    ticker = f"PRC.FROM.{suffix}"
-    await ensure_product(db_session, ticker)
+@pytest.mark.parametrize("bounds, expected_dates", [
+    ({"date_from": "2025-03-15"}, ["2025-06-01", "2025-03-15"]),
+    ({"date_to": "2025-03-15"}, ["2025-03-15", "2025-01-01"]),
+    ({"date_from": "2025-02-01", "date_to": "2025-05-01"}, ["2025-03-15"]),
+])
+async def test_list_prices_date_bounds_are_inclusive(client, db_session, bounds, expected_dates):
+    ticker = await _ticker(db_session, "BOUNDS")
+    await _seed(db_session, ticker, [
+        (date(2025, 1, 1), 10.0), (date(2025, 3, 15), 20.0), (date(2025, 6, 1), 30.0),
+    ])
 
-    db_session.add(AssetPrice(ticker=ticker, date=date(2025, 3, 1),
-                               price=10.0, currency="EUR"))
-    db_session.add(AssetPrice(ticker=ticker, date=date(2025, 3, 15),
-                               price=20.0, currency="EUR"))
-    db_session.add(AssetPrice(ticker=ticker, date=date(2025, 4, 1),
-                               price=30.0, currency="EUR"))
-    await db_session.flush()
-
-    r = await client.get("/api/prices/", params={"ticker": ticker, "date_from": "2025-03-15"})
-    assert r.status_code == 200
-    data = r.json()
-    dates_returned = [d["date"] for d in data]
-    assert "2025-03-01" not in dates_returned
-    assert "2025-03-15" in dates_returned
-    assert "2025-04-01" in dates_returned
-
-
-async def test_list_prices_filter_by_date_to(client, db_session):
-    suffix = id(db_session)
-    ticker = f"PRC.TO.{suffix}"
-    await ensure_product(db_session, ticker)
-
-    db_session.add(AssetPrice(ticker=ticker, date=date(2025, 5, 1),
-                               price=50.0, currency="EUR"))
-    db_session.add(AssetPrice(ticker=ticker, date=date(2025, 5, 31),
-                               price=60.0, currency="EUR"))
-    await db_session.flush()
-
-    r = await client.get("/api/prices/", params={"ticker": ticker, "date_to": "2025-05-15"})
-    assert r.status_code == 200
-    data = r.json()
-    dates_returned = [d["date"] for d in data]
-    assert "2025-05-01" in dates_returned
-    assert "2025-05-31" not in dates_returned
-
-
-async def test_list_prices_filter_combined(client, db_session):
-    suffix = id(db_session)
-    ticker = f"PRC.COMB.{suffix}"
-    await ensure_product(db_session, ticker)
-
-    for d, p in [(date(2025, 1, 1), 10), (date(2025, 3, 1), 20), (date(2025, 6, 1), 30)]:
-        db_session.add(AssetPrice(ticker=ticker, date=d, price=p, currency="EUR"))
-    await db_session.flush()
-
-    r = await client.get("/api/prices/", params={
-        "ticker": ticker,
-        "date_from": "2025-02-01",
-        "date_to": "2025-05-01",
-    })
-    assert r.status_code == 200
-    data = r.json()
-    assert len(data) == 1
-    assert data[0]["price"] == pytest.approx(20.0)
+    data = await _list(client, ticker=ticker, **bounds)
+    assert [d["date"] for d in data] == expected_dates
 
 
 async def test_list_prices_ordered_by_date_desc(client, db_session):
-    suffix = id(db_session)
-    ticker = f"PRC.ORD.{suffix}"
-    await ensure_product(db_session, ticker)
+    ticker = await _ticker(db_session, "ORD")
+    await _seed(db_session, ticker, [
+        (date(2025, 7, 1), 1.0), (date(2025, 7, 15), 2.0), (date(2025, 7, 31), 3.0),
+    ])
 
-    for d, p in [(date(2025, 7, 1), 1), (date(2025, 7, 15), 2), (date(2025, 7, 31), 3)]:
-        db_session.add(AssetPrice(ticker=ticker, date=d, price=p, currency="EUR"))
-    await db_session.flush()
-
-    r = await client.get("/api/prices/", params={"ticker": ticker})
-    assert r.status_code == 200
-    data = r.json()
-    dates = [d["date"] for d in data]
+    dates = [d["date"] for d in await _list(client, ticker=ticker)]
     assert dates == sorted(dates, reverse=True)
+
+
+async def test_list_prices_same_date_ordered_by_ticker(client, db_session):
+    """Rows sharing a date come back by ticker, whatever order they were inserted in."""
+    tickers = [await _ticker(db_session, f"TIE.{letter}") for letter in "ZMA"]
+    for ticker in tickers:
+        await _seed(db_session, ticker, [(date(2025, 9, 12), 5.0)])
+
+    data = await _list(client, date_from="2025-09-12", date_to="2025-09-12")
+    assert [d["ticker"] for d in data] == sorted(tickers)
+
+
+async def test_list_prices_empty_returns_list(client, db_session):
+    """Sanity check: endpoint returns 200 with empty list for unknown ticker."""
+    assert await _list(client, ticker="COMPLETELY.UNKNOWN.TICKER.XYZ") == []
 
 
 # ---------------------------------------------------------------------------
@@ -157,19 +120,9 @@ async def test_list_prices_ordered_by_date_desc(client, db_session):
 # ---------------------------------------------------------------------------
 
 async def test_upsert_price_creates_new(client, db_session):
-    suffix = id(db_session)
-    ticker = f"PRC.NEW.{suffix}"
-    await ensure_product(db_session, ticker)
+    ticker = await _ticker(db_session, "NEW")
 
-    r = await client.post("/api/prices/", json={
-        "ticker": ticker,
-        "date": "2025-08-01",
-        "price": 150.0,
-        "currency": "EUR",
-        "source": "manual",
-    })
-    assert r.status_code == 201
-    data = r.json()
+    data = await _upsert(client, ticker, date(2025, 8, 1), 150.0)
     assert data["ticker"] == ticker
     assert data["date"] == "2025-08-01"
     assert data["price"] == pytest.approx(150.0)
@@ -179,48 +132,21 @@ async def test_upsert_price_creates_new(client, db_session):
 
 async def test_upsert_price_updates_existing(client, db_session):
     """POSTing the same (ticker, date) twice should update the price."""
-    suffix = id(db_session)
-    ticker = f"PRC.UPD.{suffix}"
-    await ensure_product(db_session, ticker)
+    ticker = await _ticker(db_session, "UPD")
 
     await _upsert(client, ticker, date(2025, 9, 1), 100.0)
-    r2 = await client.post("/api/prices/", json={
-        "ticker": ticker,
-        "date": "2025-09-01",
-        "price": 200.0,
-        "currency": "EUR",
-        "source": "manual",
-    })
-    assert r2.status_code == 201
-    assert r2.json()["price"] == pytest.approx(200.0)
+    data = await _upsert(client, ticker, date(2025, 9, 1), 200.0)
+    assert data["price"] == pytest.approx(200.0)
 
 
 async def test_upsert_price_returns_full_object(client, db_session):
     """The response should include all fields of PriceOut."""
-    suffix = id(db_session)
-    ticker = f"PRC.FULL.{suffix}"
-    await ensure_product(db_session, ticker)
+    ticker = await _ticker(db_session, "FULL")
 
-    r = await client.post("/api/prices/", json={
-        "ticker": ticker,
-        "date": "2025-10-01",
-        "price": 75.5,
-        "currency": "USD",
-        "source": "yfinance",
-    })
-    assert r.status_code == 201
-    data = r.json()
-    required_fields = {"id", "ticker", "date", "price", "currency", "source"}
-    assert required_fields <= set(data.keys())
+    data = await _upsert(client, ticker, date(2025, 10, 1), 75.5, currency="USD", source="yfinance")
+    assert {"id", "ticker", "date", "price", "currency", "source"} <= set(data.keys())
     assert data["currency"] == "USD"
     assert data["source"] == "yfinance"
-
-
-async def test_list_prices_empty_returns_list(client, db_session):
-    """Sanity check: endpoint returns 200 with empty list for unknown ticker."""
-    r = await client.get("/api/prices/", params={"ticker": "COMPLETELY.UNKNOWN.TICKER.XYZ"})
-    assert r.status_code == 200
-    assert r.json() == []
 
 
 # ---------------------------------------------------------------------------

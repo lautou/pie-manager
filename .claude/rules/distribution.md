@@ -324,8 +324,10 @@ in-app update mechanism, no Scheduled Task, no manual re-run needed.
 
 ### Bundled PostgreSQL bumped from 16.14 to 18.4 (`git log --grep '16.14 to 18.4'`)
 
-`build-installer.yml`'s EDB Windows download URL pins PostgreSQL 18.4, matching every other
-platform. This launcher's data directory (`%USERPROFILE%\PieManager\pgdata`) is a plain
+`build-installer.yml`'s EDB Windows download URL pins PostgreSQL 18 (18.7 since #318; the
+major matches every other platform). Dependabot can't see that URL, so check EDB's latest 18.x
+minor at each release: a minor bump needs no dump/restore. It stayed on 18.4 for three minor
+releases before anyone noticed. This launcher's data directory (`%USERPROFILE%\PieManager\pgdata`) is a plain
 filesystem path, not a Podman volume mount, so the container installer's PGDATA-on-a-fresh-mount
 concern (`.claude/rules/containers-and-backup.md`'s "PostgreSQL major-version bumps") doesn't
 apply here — only version compatibility does, guarded by `pg_version_guard.go`'s
@@ -786,7 +788,7 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
       running executable still holds open), tracked via a self-written `backend.pid`/`worker.pid`
       record re-verified by process start time before being killed — closing the PID-reuse
       false-positive gap `isPidRunning` otherwise has for a non-Postgres process.
-    - PostgreSQL is pinned to 18.4 (bumped from 16.14) to match every other platform — a PG18
+    - PostgreSQL is pinned to 18.x (16.14 to 18.4, then 18.7) to match every other platform — a PG18
       backup couldn't be restored by this launcher's previously-bundled PG16 `pg_restore.exe`.
       `pg_version_guard.go`'s `checkPostgresUpgradeCompatibility` refuses to start against an
       incompatible on-disk data directory, mirroring the container installer's own guard, but

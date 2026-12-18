@@ -94,7 +94,10 @@ async def list_prices(
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
 ) -> list[AssetPrice]:
-    """Stored prices, optionally for one ticker and within date bounds, newest first."""
+    """Stored prices, optionally for one ticker and within date bounds, newest first.
+
+    Same-date rows are ordered by ticker: sorting on the date alone leaves their order to the
+    server, and PostgreSQL 19 returns them in a different order than 18 does."""
     stmt = select(AssetPrice)
     if ticker:
         stmt = stmt.where(AssetPrice.ticker == ticker)
@@ -102,7 +105,7 @@ async def list_prices(
         stmt = stmt.where(AssetPrice.date >= date_from)
     if date_to:
         stmt = stmt.where(AssetPrice.date <= date_to)
-    stmt = stmt.order_by(AssetPrice.date.desc())
+    stmt = stmt.order_by(AssetPrice.date.desc(), AssetPrice.ticker)
     result = await db.execute(stmt)
     return list(result.scalars().all())
 

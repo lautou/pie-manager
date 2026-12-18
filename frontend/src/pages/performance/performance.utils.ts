@@ -65,10 +65,10 @@ function patrimoineRef(sorted: DailySnapshot[], period: Period): number | null {
   return found && found.total_eur !== 0 ? found.total_eur : null;
 }
 
-/** Change of the wealth value over `period`, in %. */
+/** Change of the wealth value over `period`, in %; null from a zero start (MAX on a portfolio that began empty). */
 export function patrimoinePct(sorted: DailySnapshot[], period: Period): number | null {
   const ref = patrimoineRef(sorted, period);
-  if (ref === null || sorted.length < 2) return null;
+  if (!ref || sorted.length < 2) return null;
   return (sorted[sorted.length - 1].total_eur / ref - 1) * 100;
 }
 

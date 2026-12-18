@@ -42,10 +42,15 @@ export function SufficiencyBanner({ summary, liquidityNote }: { summary: Simulat
   );
 }
 
-/** "Hybride" banner: euros still missing after the hybrid trades, if any. */
-export function HybridBanner({ summary, totalAfter, liquidityNote }: { summary: SimulationSummary; totalAfter: number; liquidityNote: string }) {
+/** "Hybride" banner: euros still missing after the hybrid trades, past the tolerance, if any. */
+export function HybridBanner({ summary, totalAfter, okPct, liquidityNote }: {
+  summary: SimulationSummary;
+  totalAfter: number;
+  okPct: number;
+  liquidityNote: string;
+}) {
   const { t } = useTranslation();
-  const residualGap = hybridResidualGap(summary.pools, totalAfter);
+  const residualGap = hybridResidualGap(summary.pools, totalAfter, okPct);
   const sufficient = isHybridSufficient(residualGap);
   return (
     <div className={sufficient ? 'pt-rb-banner pt-rb-banner--ok' : 'pt-rb-banner pt-rb-banner--warning'}>

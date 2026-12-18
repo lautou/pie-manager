@@ -64,12 +64,16 @@ export function summarizeSimulation(sim: RebalancingResult): SimulationSummary {
   };
 }
 
-/** Euros still missing, after the hybrid trades, to bring every pool up to its target. */
-export function hybridResidualGap(pools: RebalancingPoolResult[], totalAfter: number): number {
+/**
+ * Euros still missing, after the hybrid trades, to bring up the pools still short of their target
+ * by at least the "on target" tolerance (`okPct`, in points of `totalAfter`). A smaller shortfall
+ * is on target, as the pool card says, and the backend never trades it (#285).
+ */
+export function hybridResidualGap(pools: RebalancingPoolResult[], totalAfter: number, okPct: number): number {
+  const tolerance = totalAfter * okPct / 100;
   return pools.reduce((sum, p) => {
-    const afterValue = p.current_value + p.hybrid_amount;
-    const targetValue = totalAfter * p.target_pct;
-    return sum + Math.max(0, targetValue - afterValue);
+    const shortfall = totalAfter * p.target_pct - (p.current_value + p.hybrid_amount);
+    return shortfall >= tolerance ? sum + shortfall : sum;
   }, 0.0);
 }
 

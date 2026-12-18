@@ -114,7 +114,7 @@ export default function RebalancingPage() {
 
         {/* Banner Hybrid */}
         {rebalMode === 'hybrid' && (
-          <HybridBanner summary={summary} totalAfter={sim.total_after} liquidityNote={liquidityNote} />
+          <HybridBanner summary={summary} totalAfter={sim.total_after} okPct={toleranceOkPct} liquidityNote={liquidityNote} />
         )}
 
         {/* Pool simulation grid */}

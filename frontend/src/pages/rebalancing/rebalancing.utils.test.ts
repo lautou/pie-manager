@@ -93,11 +93,19 @@ describe('hybridResidualGap / isHybridSufficient', () => {
   it('adds up only the shortfalls below target after the hybrid trades', () => {
     const under = pool({ target_pct: 0.5, current_value: 40000, hybrid_amount: 5000 }); // target 50000 → 5000 short
     const over = pool({ id: 2, target_pct: 0.5, current_value: 60000, hybrid_amount: 0 }); // above target → 0
-    expect(hybridResidualGap([under, over], 100000)).toBe(5000);
+    expect(hybridResidualGap([under, over], 100000, 1)).toBe(5000);
+  });
+
+  it('leaves out a shortfall within the on-target tolerance, counts one at the tolerance', () => {
+    // tolerance 1% of 100000 = 1000 €
+    const within = pool({ target_pct: 0.5, current_value: 49100, hybrid_amount: 0 }); // 900 short → on target
+    const atTolerance = pool({ id: 2, target_pct: 0.5, current_value: 49000, hybrid_amount: 0 }); // 1000 short
+    expect(hybridResidualGap([within], 100000, 1)).toBe(0);
+    expect(hybridResidualGap([within, atTolerance], 100000, 1)).toBe(1000);
   });
 
   it('is 0 for no pools', () => {
-    expect(hybridResidualGap([], 100000)).toBe(0);
+    expect(hybridResidualGap([], 100000, 1)).toBe(0);
   });
 
   it('is sufficient strictly below 0.50 €', () => {

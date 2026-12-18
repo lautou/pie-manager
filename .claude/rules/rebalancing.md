@@ -114,6 +114,11 @@ so any euro left unplaced used to show up as a spurious under-target gap on ever
 - When no pool is below its target at all (targets summing to less than 100%), the apport
   follows the target weights.
 
+The Hybride banner's "a gap persists" amount (`hybridResidualGap`) follows the same tolerance: it
+counts only the pools still short of target by at least `tolerance_ok_pct` of `total_after`. It
+once summed every shortfall, so a pool shown "✅ En cible" at -0.8% still raised a "partial
+rebalancing" warning for money the backend never meant to trade.
+
 Rééquilibrage complet has no apport and keeps the plain tolerance gate. See
 `test_hybrid_places_the_money_a_within_tolerance_pool_frees_up` and
 `test_tolerance_all_pools_within_band_still_places_small_apport_without_sells`.

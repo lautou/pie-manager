@@ -69,6 +69,11 @@ describe('patrimoinePct / patrimoineAbsChange', () => {
   it('are null when the reference value is zero', () => {
     expect(patrimoinePct([snap('2023-01-01', 0), snap('2024-06-01', 5)], '1Y')).toBeNull();
   });
+  it('keep the MAX change in EUR but give no % from a portfolio that began empty', () => {
+    const fromEmpty = [snap('2023-01-01', 0), snap('2024-06-01', 5)];
+    expect(patrimoinePct(fromEmpty, 'MAX')).toBeNull();
+    expect(patrimoineAbsChange(fromEmpty, 'MAX')).toBe(5);
+  });
 });
 
 describe('scaleToDateRange', () => {

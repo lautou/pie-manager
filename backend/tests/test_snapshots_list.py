@@ -18,7 +18,6 @@ from tests.snapshots_setup import add_daily, snapshot_setup
 # GET /api/snapshots/daily-with-pools
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_returns_pool_breakdown(client, db_session):
     uid, _, _, pool_id = await snapshot_setup(db_session)
     await add_daily(db_session, uid, pool_id, date(2024, 6, 3), 10_000, off=10_000, pool_val=10_000)
@@ -33,7 +32,6 @@ async def test_daily_with_pools_returns_pool_breakdown(client, db_session):
     assert data[0]["pools"][0]["pool_name"] == "Asie"
 
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_date_from_filter(client, db_session):
     uid, _, _, pool_id = await snapshot_setup(db_session)
     await add_daily(db_session, uid, pool_id, date(2024, 1, 2), 5_000, off=5_000, pool_val=5_000)
@@ -48,7 +46,6 @@ async def test_daily_with_pools_date_from_filter(client, db_session):
     assert len(data) == 1
 
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_deduplicates_pool_snapshots(client, db_session):
     """
     If two DailyPoolSnapshot rows exist for the same pool on the same day,
@@ -70,7 +67,6 @@ async def test_daily_with_pools_deduplicates_pool_snapshots(client, db_session):
     assert len(data[0]["pools"]) == 1  # deduplicated: only one pool entry
 
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_empty(client, db_session):
     uid, _, _, _ = await snapshot_setup(db_session)
     await db_session.flush()
@@ -79,7 +75,6 @@ async def test_daily_with_pools_empty(client, db_session):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_date_from_no_results(client, db_session):
     """
     date_from filter produces empty result when all snaps are before date_from.
@@ -95,7 +90,6 @@ async def test_daily_with_pools_date_from_no_results(client, db_session):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_inactive_pool_not_in_dict(client, db_session):
     """
     `if pool:` check — pool_snapshot for a pool that is inactive
@@ -131,7 +125,6 @@ async def test_daily_with_pools_inactive_pool_not_in_dict(client, db_session):
     assert pool_id in pool_ids
 
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_multiple_dates_ordered(client, db_session):
     """
     Results are sorted ascending by date after dedup.
@@ -154,7 +147,6 @@ async def test_daily_with_pools_multiple_dates_ordered(client, db_session):
     assert data[0]["total_eur"] == pytest.approx(9_000)
 
 
-@pytest.mark.asyncio
 async def test_daily_with_pools_dedup_keeps_higher_id_snapshot(client, db_session):
     """
     `if snap.date not in seen or snap.id > seen[snap.date].id`
@@ -210,7 +202,6 @@ async def test_daily_with_pools_dedup_keeps_higher_id_snapshot(client, db_sessio
 # GET /api/snapshots/daily
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_daily_snapshots_basic(client, db_session):
     uid, _, _, pool_id = await snapshot_setup(db_session)
     await add_daily(db_session, uid, pool_id, date(2025, 3, 3), 9_000)
@@ -222,7 +213,6 @@ async def test_list_daily_snapshots_basic(client, db_session):
     assert (snap["date"], snap["total_eur"]) == ("2025-03-03", pytest.approx(9_000))
 
 
-@pytest.mark.asyncio
 async def test_list_daily_snapshots_date_from(client, db_session):
     uid, _, _, pool_id = await snapshot_setup(db_session)
     await add_daily(db_session, uid, pool_id, date(2023, 12, 29), 7_000)
@@ -235,7 +225,6 @@ async def test_list_daily_snapshots_date_from(client, db_session):
     assert all(d["date"] >= "2025-01-01" for d in r.json())
 
 
-@pytest.mark.asyncio
 async def test_list_daily_snapshots_date_to(client, db_session):
     uid, _, _, pool_id = await snapshot_setup(db_session)
     await add_daily(db_session, uid, pool_id, date(2024, 6, 1), 6_000)
@@ -248,7 +237,6 @@ async def test_list_daily_snapshots_date_to(client, db_session):
     assert all(d["date"] <= "2024-12-31" for d in r.json())
 
 
-@pytest.mark.asyncio
 async def test_list_daily_snapshots_both_filters(client, db_session):
     """
     Both date_from and date_to together filter correctly.
@@ -270,7 +258,6 @@ async def test_list_daily_snapshots_both_filters(client, db_session):
     assert len(data) == 2
 
 
-@pytest.mark.asyncio
 async def test_list_daily_snapshots_no_filters(client, db_session):
     """
     GET /api/snapshots/daily without date filters returns all rows for portfolio.
@@ -292,7 +279,6 @@ async def test_list_daily_snapshots_no_filters(client, db_session):
 # GET /api/snapshots/monthly
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_monthly_snapshots(client, db_session):
     uid, _, _, _ = await snapshot_setup(db_session)
     await add_monthly_snapshot(db_session, uid, date(2025, 1, 31), 10_000, 100.0)
@@ -308,7 +294,6 @@ async def test_list_monthly_snapshots(client, db_session):
     assert any(abs(d["performance_index"] - 110.0) < 0.01 for d in data)
 
 
-@pytest.mark.asyncio
 async def test_list_monthly_snapshots_empty(client, db_session):
     uid, _, _, _ = await snapshot_setup(db_session)
     await db_session.flush()
@@ -319,7 +304,6 @@ async def test_list_monthly_snapshots_empty(client, db_session):
     assert user_snaps == []
 
 
-@pytest.mark.asyncio
 async def test_list_monthly_snapshots_ordered_desc(client, db_session):
     """
     Monthly snapshots returned newest first.
@@ -343,7 +327,6 @@ async def test_list_monthly_snapshots_ordered_desc(client, db_session):
 # POST /api/snapshots/monthly
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_monthly_snapshot_via_api(client, db_session):
     """
     POST /api/snapshots/monthly creates and returns a monthly snapshot
@@ -365,7 +348,6 @@ async def test_create_monthly_snapshot_via_api(client, db_session):
     assert body["performance_index"] == pytest.approx(100.0, abs=0.1)
 
 
-@pytest.mark.asyncio
 async def test_create_monthly_snapshot_no_daily_returns_422(client, db_session):
     """
     POST /api/snapshots/monthly returns 422 when no daily snapshot exists.
@@ -384,7 +366,6 @@ async def test_create_monthly_snapshot_no_daily_returns_422(client, db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_create_monthly_snapshot_wrong_portfolio(client, db_session):
     """
     POST /api/snapshots/monthly with a portfolio_id that has

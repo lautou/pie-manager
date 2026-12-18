@@ -13,13 +13,11 @@ conftest override (which short-circuits the dependency), so we call the
 generator directly here.
 """
 
-import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db, Base  # noqa: F401 — registers models
 
 
-@pytest.mark.asyncio
 async def test_get_db_yields_async_session():
     """
     Calling get_db() directly exercises its body:
@@ -39,7 +37,6 @@ async def test_get_db_yields_async_session():
         await gen.aclose()
 
 
-@pytest.mark.asyncio
 async def test_get_db_session_is_usable():
     """
     The yielded session should be usable (not already closed).

@@ -9,7 +9,6 @@ exists at the HTTP/parsing layer.
 import io
 from datetime import date
 
-import pytest
 from openpyxl import Workbook
 
 from app.models import Transaction
@@ -52,7 +51,6 @@ def _row(portfolio, broker, product, **overrides):
     return base
 
 
-@pytest.mark.asyncio
 async def test_validate_missing_transactions_sheet_returns_400(client, db_session):
     content = _make_xlsx([], sheet_name="Autre")
     r = await client.post("/api/transactions/import/validate", files=_upload_files(content))
@@ -60,7 +58,6 @@ async def test_validate_missing_transactions_sheet_returns_400(client, db_sessio
     assert r.json()["detail"]["code"] == "import.missing_sheet"
 
 
-@pytest.mark.asyncio
 async def test_validate_corrupt_non_xlsx_file_returns_400_not_500(client, db_session):
     """A non-.xlsx upload (wrong file type, corrupted file) must fail cleanly with a 400 —
     openpyxl raises zipfile.BadZipFile/InvalidFileException for this, neither a ValueError
@@ -70,7 +67,6 @@ async def test_validate_corrupt_non_xlsx_file_returns_400_not_500(client, db_ses
     assert r.json()["detail"]["code"] == "import.unreadable_file"
 
 
-@pytest.mark.asyncio
 async def test_validate_empty_file_returns_zero_rows(client, db_session):
     content = _make_xlsx([])
     r = await client.post("/api/transactions/import/validate", files=_upload_files(content))
@@ -80,7 +76,6 @@ async def test_validate_empty_file_returns_zero_rows(client, db_session):
     assert body["rows"] == []
 
 
-@pytest.mark.asyncio
 async def test_validate_skips_fully_blank_rows(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -101,14 +96,12 @@ async def test_validate_skips_fully_blank_rows(client, db_session):
     assert body["rows"][0]["status"] == "ok"
 
 
-@pytest.mark.asyncio
 async def test_validate_zero_byte_file_returns_400_not_500(client, db_session):
     r = await client.post("/api/transactions/import/validate", files=_upload_files(b""))
     assert r.status_code == 400
     assert r.json()["detail"]["code"] == "import.unreadable_file"
 
 
-@pytest.mark.asyncio
 async def test_validate_header_with_stray_whitespace_still_resolves(client, db_session):
     """A header cell like "Portefeuille " (trailing space — e.g. a manually retyped header)
     must not make every row in that column silently read as missing. Found via live QA
@@ -131,7 +124,6 @@ async def test_validate_header_with_stray_whitespace_still_resolves(client, db_s
     assert body["rows"][0]["status"] == "ok", body["rows"][0]["errors"]
 
 
-@pytest.mark.asyncio
 async def test_validate_row_with_fewer_cells_than_header_reports_missing_fields(client, db_session):
     """A truncated/ragged row (fewer cells than the header row — e.g. trailing columns left
     empty and stripped by Excel) must degrade to clean "missing field" errors, never crash."""
@@ -151,7 +143,6 @@ async def test_validate_row_with_fewer_cells_than_header_reports_missing_fields(
     assert any("Date manquante" in e for e in body["rows"][0]["errors"])
 
 
-@pytest.mark.asyncio
 async def test_validate_unevaluated_formula_cell_reports_missing_field(client, db_session):
     """A formula cell with no cached value (e.g. a file built programmatically, or opened but
     never recalculated) reads as None via data_only=True — must degrade to a clean validation
@@ -177,7 +168,6 @@ async def test_validate_unevaluated_formula_cell_reports_missing_field(client, d
     assert any("Quantité" in e for e in body["rows"][0]["errors"])
 
 
-@pytest.mark.asyncio
 async def test_validate_detects_in_file_duplicate(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -195,7 +185,6 @@ async def test_validate_detects_in_file_duplicate(client, db_session):
     assert dup_row["duplicate_of"]["row_number"] == 2
 
 
-@pytest.mark.asyncio
 async def test_validate_detects_in_db_duplicate(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -219,7 +208,6 @@ async def test_validate_detects_in_db_duplicate(client, db_session):
     assert dup_row["duplicate_of"]["transaction_id"] == existing.id
 
 
-@pytest.mark.asyncio
 async def test_validate_does_not_flag_different_amount_as_duplicate(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -238,7 +226,6 @@ async def test_validate_does_not_flag_different_amount_as_duplicate(client, db_s
     assert body["rows"][0]["status"] == "ok"
 
 
-@pytest.mark.asyncio
 async def test_validate_row_with_error_is_not_checked_for_duplicates(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -249,7 +236,6 @@ async def test_validate_row_with_error_is_not_checked_for_duplicates(client, db_
     assert body["rows"][0]["duplicate_of"] is None
 
 
-@pytest.mark.asyncio
 async def test_validate_never_writes_to_db(client, db_session):
     """A pure dry-run: even for otherwise-valid rows, /validate must never insert anything."""
     suffix = id(db_session)

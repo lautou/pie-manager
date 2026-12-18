@@ -3,7 +3,6 @@
 Integration tests for /api/brokers: list, create, update, delete and portfolio assignment.
 """
 
-import pytest
 from datetime import date
 
 from app.models.product import Product
@@ -17,7 +16,6 @@ from tests.helpers import create_portfolio, create_broker
 # GET /api/brokers/: list
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_accounts_empty(client, db_session):
     uid = await create_portfolio(client, f"AccList-Empty-{id(db_session)}")
     r = await client.get("/api/brokers/", params={"portfolio_id": uid})
@@ -25,7 +23,6 @@ async def test_list_accounts_empty(client, db_session):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_list_accounts_returns_created(client, db_session):
     uid = await create_portfolio(client, f"AccList-{id(db_session)}")
     await create_broker(client, uid, "Degiro")
@@ -37,7 +34,6 @@ async def test_list_accounts_returns_created(client, db_session):
     assert "BourseDir" in names
 
 
-@pytest.mark.asyncio
 async def test_list_accounts_isolates_by_user(client, db_session):
     uid_a = await create_portfolio(client, f"AccIso-A-{id(db_session)}")
     uid_b = await create_portfolio(client, f"AccIso-B-{id(db_session)}")
@@ -46,7 +42,6 @@ async def test_list_accounts_isolates_by_user(client, db_session):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_list_accounts_returns_all_fields(client, db_session):
     """
     List_accounts returns id, portfolio_id, name, currency fields.
@@ -65,7 +60,6 @@ async def test_list_accounts_returns_all_fields(client, db_session):
     assert a["currency"] == "EUR"
 
 
-@pytest.mark.asyncio
 async def test_list_accounts_includes_commission_schedule(client, db_session):
     """GET /api/accounts/ includes commission_schedule field."""
     pid = await create_portfolio(client, "CommissionListTest")
@@ -78,7 +72,6 @@ async def test_list_accounts_includes_commission_schedule(client, db_session):
     assert "commission_schedule" in accounts[0]
 
 
-@pytest.mark.asyncio
 async def test_list_accounts_includes_allowed_tickers(client, db_session):
     """GET /api/accounts/ includes allowed_tickers field."""
     pid = await create_portfolio(client, "AllowedTickersListTest")
@@ -91,7 +84,6 @@ async def test_list_accounts_includes_allowed_tickers(client, db_session):
     assert "allowed_tickers" in accounts[0]
 
 
-@pytest.mark.asyncio
 async def test_list_all_accounts_no_portfolio_filter(client, db_session):
     """GET /api/accounts/ without portfolio_id returns all accounts."""
     pid1 = await create_portfolio(client, "AllAccP1")
@@ -111,7 +103,6 @@ async def test_list_all_accounts_no_portfolio_filter(client, db_session):
 # POST /api/brokers/: create
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_broker(client, db_session):
     uid = await create_portfolio(client, f"AccCreate-{id(db_session)}")
     r = await client.post("/api/brokers/", json={
@@ -125,7 +116,6 @@ async def test_create_broker(client, db_session):
     assert data["is_cto"] is False
 
 
-@pytest.mark.asyncio
 async def test_create_broker_with_is_cto(client, db_session):
     uid = await create_portfolio(client, f"AccCreateCto-{id(db_session)}")
     r = await client.post("/api/brokers/", json={
@@ -139,7 +129,6 @@ async def test_create_broker_with_is_cto(client, db_session):
 # PUT /api/brokers/{id}: update
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_broker_toggles_is_cto_and_omitting_it_keeps_it(client, db_session):
     uid = await create_portfolio(client, f"AccUpdCto-{id(db_session)}")
     broker_id = (await client.post("/api/brokers/", json={
@@ -159,7 +148,6 @@ async def test_update_broker_toggles_is_cto_and_omitting_it_keeps_it(client, db_
     assert [b["is_cto"] for b in listed] == [True]
 
 
-@pytest.mark.asyncio
 async def test_update_broker_rejects_null_is_cto(client, db_session):
     uid = await create_portfolio(client, f"AccUpdCtoNull-{id(db_session)}")
     broker_id = (await client.post("/api/brokers/", json={
@@ -169,7 +157,6 @@ async def test_update_broker_rejects_null_is_cto(client, db_session):
     assert r.status_code == 422
 
 
-@pytest.mark.asyncio
 async def test_update_account_name_and_color(client, db_session):
     """PUT /api/accounts/{id} updates name and color."""
     pid = await create_portfolio(client, "UpdateAccTest")
@@ -183,7 +170,6 @@ async def test_update_account_name_and_color(client, db_session):
     assert data["color"] == "#FF4D4F"
 
 
-@pytest.mark.asyncio
 async def test_update_account_not_found(client):
     """PUT account on non-existent id returns 404."""
     r = await client.put("/api/brokers/999999", json={"name": "X"})
@@ -194,7 +180,6 @@ async def test_update_account_not_found(client):
 # DELETE /api/brokers/{id}
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_delete_account_no_transactions(client, db_session):
     """DELETE account with no transactions succeeds."""
     pid = await create_portfolio(client, "DeleteAccTest")
@@ -209,14 +194,12 @@ async def test_delete_account_no_transactions(client, db_session):
     assert all(a["id"] != acc_id for a in r2.json())
 
 
-@pytest.mark.asyncio
 async def test_delete_account_not_found(client):
     """DELETE non-existent account returns 404."""
     r = await client.delete("/api/brokers/999999")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_account_with_transactions_returns_400(client, db_session):
     """DELETE account with linked transactions returns 400."""
     portfolio = await add_portfolio(db_session, f"DelAccTx-{id(db_session)}")
@@ -246,7 +229,6 @@ async def test_delete_account_with_transactions_returns_400(client, db_session):
 # PUT /api/brokers/{id}/portfolios
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_account_portfolios(client, db_session):
     """PUT /api/accounts/{id}/portfolios replaces portfolio assignments."""
     pid1 = await create_portfolio(client, f"UpdPorts-P1-{id(db_session)}")
@@ -277,7 +259,6 @@ async def test_update_account_portfolios(client, db_session):
     assert any(a["id"] == acc_id for a in r.json())
 
 
-@pytest.mark.asyncio
 async def test_update_account_portfolios_404(client, db_session):
     """PUT /api/accounts/{id}/portfolios returns 404 for unknown account."""
     r = await client.put("/api/brokers/999999/portfolios", json={"portfolio_ids": []})

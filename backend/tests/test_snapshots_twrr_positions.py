@@ -30,7 +30,6 @@ async def _name_position(db, ticker: str, name: str) -> None:
 # GET /api/snapshots/twrr: positions
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_twrr_positions_key_exists(client, db_session):
     """
     TWRR endpoint returns a 'positions' key when there are daily snapshots
@@ -50,7 +49,6 @@ async def test_twrr_positions_key_exists(client, db_session):
     assert body["positions"] == {}
 
 
-@pytest.mark.asyncio
 async def test_twrr_positions_basic_computation(client, db_session):
     """
     TWRR positions: a single ETF position bought at 50, held for 2 days at 55.
@@ -93,7 +91,6 @@ async def test_twrr_positions_basic_computation(client, db_session):
     assert pos_series[1]["index"] == pytest.approx(110.0, rel=1e-2)
 
 
-@pytest.mark.asyncio
 async def test_twrr_positions_inflow_neutralised(client, db_session):
     """
     TWRR positions: buying in two tranches neutralises the second purchase.
@@ -145,7 +142,6 @@ async def test_twrr_positions_inflow_neutralised(client, db_session):
     assert pos_series[1]["index"] == pytest.approx(100.0, abs=1.0)
 
 
-@pytest.mark.asyncio
 async def test_twrr_positions_weekend_flow_remapped(client, db_session):
     """
     remap_flows: a transaction on a non-snapshot date is
@@ -201,7 +197,6 @@ async def test_twrr_positions_weekend_flow_remapped(client, db_session):
     assert pos_series[1]["index"] == pytest.approx(100.0, abs=1.0)
 
 
-@pytest.mark.asyncio
 async def test_twrr_positions_no_price_skipped(client, db_session):
     """
     If a ticker has transactions but no prices, it is skipped.
@@ -233,7 +228,6 @@ async def test_twrr_positions_no_price_skipped(client, db_session):
     assert "No Price ETF" not in body["positions"]
 
 
-@pytest.mark.asyncio
 async def test_twrr_positions_price_after_snap_date_skipped(client, db_session):
     """If the first available price is after a snapshot date, that snapshot is skipped for
     the position (price not yet available)."""
@@ -270,7 +264,6 @@ async def test_twrr_positions_price_after_snap_date_skipped(client, db_session):
     assert pos_series[0]["index"] == pytest.approx(100.0)
 
 
-@pytest.mark.asyncio
 async def test_twrr_positions_or_physique_price_is_the_total_value(client, db_session):
     """An Or physique position's price is its total value, never multiplied by the units
     held: two 1-unit buys of 10k each, valued 10k then 22k (all units +10%), give +10%."""
@@ -313,7 +306,6 @@ async def test_twrr_positions_or_physique_price_is_the_total_value(client, db_se
     assert [p["index"] for p in pos_series] == [pytest.approx(100.0), pytest.approx(110.0)]
 
 
-@pytest.mark.asyncio
 async def test_twrr_positions_all_zero_values_skipped(client, db_session):
     """
     When all position values are 0 (e.g. fully sold position),
@@ -356,7 +348,6 @@ async def test_twrr_positions_all_zero_values_skipped(client, db_session):
     assert "Sold ETF" not in body["positions"]
 
 
-@pytest.mark.asyncio
 async def test_twrr_remap_flows_no_future_snapshot_drops_flow(client, db_session):
     """
     remap_flows edge case: if there is no snapshot after the transaction date,

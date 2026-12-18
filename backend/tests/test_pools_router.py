@@ -18,7 +18,6 @@ _create_product = create_product
 # List pools
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_pools_empty(client, db_session):
     uid = await _create_portfolio(client, f"PoolTest-{id(db_session)}")
     r = await client.get("/api/pools/", params={"portfolio_id": uid})
@@ -30,7 +29,6 @@ async def test_list_pools_empty(client, db_session):
 # Create pool
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_pool(client, db_session):
     uid = await _create_portfolio(client, f"PoolCreate-{id(db_session)}")
     r = await client.post("/api/pools/", json={
@@ -43,7 +41,6 @@ async def test_create_pool(client, db_session):
     assert r.json()["target_pct"] == pytest.approx(0.25)
 
 
-@pytest.mark.asyncio
 async def test_list_pools_returns_created(client, db_session):
     uid = await _create_portfolio(client, f"PoolList-{id(db_session)}")
     await _create_pool(client, uid, "Or", "Defensive")
@@ -53,7 +50,6 @@ async def test_list_pools_returns_created(client, db_session):
     assert r.json()[0]["product_count"] == 0
 
 
-@pytest.mark.asyncio
 async def test_list_pools_counts_each_pool_products(client, db_session):
     uid = await _create_portfolio(client, f"PoolCount-{id(db_session)}")
     full = await _create_pool(client, uid, "Full", "Offensive")
@@ -70,7 +66,6 @@ async def test_list_pools_counts_each_pool_products(client, db_session):
 # Update pool
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_pool(client, db_session):
     uid = await _create_portfolio(client, f"PoolUpd-{id(db_session)}")
     pool = await _create_pool(client, uid, "Yen")
@@ -80,7 +75,6 @@ async def test_update_pool(client, db_session):
     assert r.json()["target_pct"] == pytest.approx(0.30)
 
 
-@pytest.mark.asyncio
 async def test_update_pool_not_found(client):
     r = await client.put("/api/pools/99999", json={"name": "X"})
     assert r.status_code == 404
@@ -90,7 +84,6 @@ async def test_update_pool_not_found(client):
 # Delete pool
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_delete_pool(client, db_session):
     uid = await _create_portfolio(client, f"PoolDel-{id(db_session)}")
     pool = await _create_pool(client, uid, "ToDelete")
@@ -99,7 +92,6 @@ async def test_delete_pool(client, db_session):
     assert (await client.get("/api/pools/", params={"portfolio_id": uid})).json() == []
 
 
-@pytest.mark.asyncio
 async def test_delete_pool_not_found(client):
     r = await client.delete("/api/pools/99999")
     assert r.status_code == 404
@@ -109,7 +101,6 @@ async def test_delete_pool_not_found(client):
 # Pool products — list
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_pool_products_empty(client, db_session):
     uid = await _create_portfolio(client, f"PP-Empty-{id(db_session)}")
     pool = await _create_pool(client, uid)
@@ -122,7 +113,6 @@ async def test_list_pool_products_empty(client, db_session):
 # Pool products — add
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_add_product_to_pool(client, db_session):
     uid = await _create_portfolio(client, f"PP-Add-{id(db_session)}")
     ticker = f"TEST.P.{id(db_session)}"
@@ -134,13 +124,11 @@ async def test_add_product_to_pool(client, db_session):
     assert any(p["ticker"] == ticker for p in products)
 
 
-@pytest.mark.asyncio
 async def test_add_product_pool_not_found(client):
     r = await client.post("/api/pools/99999/products", json={"ticker": "X.PA"})
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_add_duplicate_product_rejected(client, db_session):
     uid = await _create_portfolio(client, f"PP-Dup-{id(db_session)}")
     ticker = f"DUP.P.{id(db_session)}"
@@ -155,7 +143,6 @@ async def test_add_duplicate_product_rejected(client, db_session):
 # Pool products — remove
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_remove_product_from_pool(client, db_session):
     uid = await _create_portfolio(client, f"PP-Rem-{id(db_session)}")
     ticker = f"REM.P.{id(db_session)}"
@@ -167,7 +154,6 @@ async def test_remove_product_from_pool(client, db_session):
     assert (await client.get(f"/api/pools/{pool['id']}/products")).json() == []
 
 
-@pytest.mark.asyncio
 async def test_remove_product_not_found(client, db_session):
     uid = await _create_portfolio(client, f"PP-RemNF-{id(db_session)}")
     pool = await _create_pool(client, uid)
@@ -179,7 +165,6 @@ async def test_remove_product_not_found(client, db_session):
 # Business rule: one ticker → at most one pool per portfolio
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_ticker_cannot_belong_to_two_pools(client, db_session):
     """Assigning the same ticker to a second pool in the same portfolio must return 409."""
     uid = await _create_portfolio(client, f"PP-OnePool-{id(db_session)}")
@@ -196,7 +181,6 @@ async def test_ticker_cannot_belong_to_two_pools(client, db_session):
     assert r2.json()["detail"]["code"] == "pool.ticker_taken"
 
 
-@pytest.mark.asyncio
 async def test_ticker_can_belong_to_different_portfolios(client, db_session):
     """The same ticker CAN appear in pools of different portfolios."""
     uid_a = await _create_portfolio(client, f"PP-MultiA-{id(db_session)}")
@@ -217,7 +201,6 @@ async def test_ticker_can_belong_to_different_portfolios(client, db_session):
 # list_pool_products returns the added items
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_pool_products_returns_added_product(client, db_session):
     """GET /{pool_id}/products returns the products after add."""
     uid = await _create_portfolio(client, f"PP-List-{id(db_session)}")
@@ -237,7 +220,6 @@ async def test_list_pool_products_returns_added_product(client, db_session):
     assert ticker2 in tickers
 
 
-@pytest.mark.asyncio
 async def test_update_pool_strategy_and_active(client, db_session):
     """Update strategy and is_active fields."""
     uid = await _create_portfolio(client, f"PoolUpd2-{id(db_session)}")
@@ -252,7 +234,6 @@ async def test_update_pool_strategy_and_active(client, db_session):
     assert data["is_active"] is False
 
 
-@pytest.mark.asyncio
 async def test_create_pool_inactive(client, db_session):
     """Create a pool with is_active=False."""
     uid = await _create_portfolio(client, f"PoolInactive-{id(db_session)}")
@@ -271,14 +252,12 @@ async def test_create_pool_inactive(client, db_session):
 # GET /api/pools/{pool_id}/allocation
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_pool_allocation_404_for_missing_pool(client, db_session):
     uid = await _create_portfolio(client, f"AllocMissing-{id(db_session)}")
     r = await client.get("/api/pools/9999999/allocation", params={"portfolio_id": uid})
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_pool_allocation_empty_pool(client, db_session):
     uid = await _create_portfolio(client, f"AllocEmpty-{id(db_session)}")
     pool = await _create_pool(client, uid, "Energie", "Offensive")
@@ -290,7 +269,6 @@ async def test_pool_allocation_empty_pool(client, db_session):
     assert body["by_sector"] == []
 
 
-@pytest.mark.asyncio
 async def test_pool_allocation_merges_direct_and_etf_exposure(client, db_session):
     """End-to-end: create the pool + held positions via HTTP, hit the real endpoint."""
     from datetime import date

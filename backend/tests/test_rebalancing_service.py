@@ -584,19 +584,16 @@ def test_tolerance_does_not_suppress_sole_pool_far_below_its_own_target():
 # get_tolerance_ok_pct
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_tolerance_ok_pct_default_when_unset(db_session):
     assert await get_tolerance_ok_pct(db_session) == DEFAULT_TOLERANCE_OK_PCT
 
 
-@pytest.mark.asyncio
 async def test_get_tolerance_ok_pct_reads_valid_override(db_session):
     db_session.add(SystemSetting(key="rebalancing.tolerance_ok_pct", value="2.5"))
     await db_session.flush()
     assert await get_tolerance_ok_pct(db_session) == 2.5
 
 
-@pytest.mark.asyncio
 async def test_get_tolerance_ok_pct_falls_back_on_unparsable_value(db_session):
     db_session.add(SystemSetting(key="rebalancing.tolerance_ok_pct", value="not-a-number"))
     await db_session.flush()

@@ -49,7 +49,6 @@ async def _empty_portfolio(db):
     return portfolio.id
 
 
-@pytest.mark.asyncio
 async def test_capital_gains_report_values_open_positions_at_the_latest_price(db_session):
     s = await _setup(db_session)
     report = await build_capital_gains_report(db_session, s.pid)
@@ -60,7 +59,6 @@ async def test_capital_gains_report_values_open_positions_at_the_latest_price(db
     assert (report["total_unrealized_pv"], report["total_realized_pv"], report["total_pv"]) == (-12.0, 8.0, -4.0)
 
 
-@pytest.mark.asyncio
 async def test_capital_gains_report_of_an_empty_portfolio(db_session):
     pid = await _empty_portfolio(db_session)
     assert await build_capital_gains_report(db_session, pid) == {
@@ -68,7 +66,6 @@ async def test_capital_gains_report_of_an_empty_portfolio(db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_current_year_pv_lists_the_year_sales_and_loss_candidates(db_session):
     s = await _setup(db_session)
     result = await compute_current_year_pv(db_session, s.pid, 2025)
@@ -83,7 +80,6 @@ async def test_current_year_pv_lists_the_year_sales_and_loss_candidates(db_sessi
     assert (other_year["details"], other_year["net_realized_pv"]) == ([], 0.0)
 
 
-@pytest.mark.asyncio
 async def test_current_year_pv_without_a_cto_account_is_empty(db_session):
     s = await _setup(db_session, is_cto=False)
     assert await compute_current_year_pv(db_session, s.pid, 2025) == {
@@ -91,7 +87,6 @@ async def test_current_year_pv_without_a_cto_account_is_empty(db_session):
     }
 
 
-@pytest.mark.asyncio
 async def test_loss_candidates_skip_forex_sold_out_and_unpriced_positions(db_session):
     def held(ticker, qty):
         return SimpleNamespace(ticker=ticker, product_name=ticker, qty_held=qty, cost_basis_eur=100.0)
@@ -102,7 +97,6 @@ async def test_loss_candidates_skip_forex_sold_out_and_unpriced_positions(db_ses
     assert await get_loss_harvesting_candidates(db_session, gains) == []
 
 
-@pytest.mark.asyncio
 async def test_dashboard_splits_pools_and_cash(db_session):
     s = await _setup(db_session)
     result = await build_dashboard(db_session, s.pid)
@@ -112,14 +106,12 @@ async def test_dashboard_splits_pools_and_cash(db_session):
     assert result["last_updated"] is None
 
 
-@pytest.mark.asyncio
 async def test_dashboard_of_a_portfolio_without_pools(db_session):
     pid = await _empty_portfolio(db_session)
     result = await build_dashboard(db_session, pid)
     assert (result["total_eur"], result["pools"], result["cash_by_currency"]) == (0.0, [], [])
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_simulation(db_session):
     s = await _setup(db_session)
     result = await simulate_rebalancing(db_session, s.pid, external_injection=100.0)
@@ -128,18 +120,15 @@ async def test_rebalancing_simulation(db_session):
     assert result["injection_blocking_pools"] == []
 
 
-@pytest.mark.asyncio
 async def test_rebalancing_simulation_without_pools_is_none(db_session):
     assert await simulate_rebalancing(db_session, await _empty_portfolio(db_session)) is None
 
 
-@pytest.mark.asyncio
 async def test_committing_no_row_creates_nothing(db_session):
     result = await commit_import(db_session, [], set())
     assert (result.created_ids, result.first_date, result.portfolio_id) == ([], None, None)
 
 
-@pytest.mark.asyncio
 async def test_committing_an_unknown_row_is_rejected(db_session):
     with pytest.raises(HTTPException) as exc:
         await commit_import(db_session, [], {7})

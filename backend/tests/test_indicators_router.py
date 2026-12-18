@@ -23,7 +23,6 @@ async def _seed_region(
     await db_session.flush()
 
 
-@pytest.mark.asyncio
 async def test_get_growth_indicator_defaults_to_us(client, db_session):
     from datetime import date
     await _seed_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
@@ -42,7 +41,6 @@ async def test_get_growth_indicator_defaults_to_us(client, db_session):
     assert body["denominator_label"] is None  # unset: the frontend shows its own default
 
 
-@pytest.mark.asyncio
 async def test_get_growth_indicator_no_data_returns_empty(client, db_session):
     await _seed_region(db_session, "us")
     r = await client.get("/api/indicators/growth")
@@ -52,7 +50,6 @@ async def test_get_growth_indicator_no_data_returns_empty(client, db_session):
     assert body["status"] is None
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("region", ["us", "fr", "world"])
 async def test_get_growth_indicator_per_region(client, db_session, region):
     from datetime import date
@@ -65,13 +62,11 @@ async def test_get_growth_indicator_per_region(client, db_session, region):
     assert r.json()["ratio"] == pytest.approx([100.0, 120.0])
 
 
-@pytest.mark.asyncio
 async def test_get_growth_indicator_unknown_region_returns_404(client, db_session):
     r = await client.get("/api/indicators/growth", params={"region": "atlantis"})
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_get_inflation_indicator_defaults_to_us(client, db_session):
     from datetime import date
     await _seed_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
@@ -90,7 +85,6 @@ async def test_get_inflation_indicator_defaults_to_us(client, db_session):
     assert body["denominator_label"] is None
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("region", ["us", "fr", "world"])
 async def test_get_inflation_indicator_per_region(client, db_session, region):
     from datetime import date
@@ -103,13 +97,11 @@ async def test_get_inflation_indicator_per_region(client, db_session, region):
     assert r.json()["ratio"] == pytest.approx([100.0, 75.0])
 
 
-@pytest.mark.asyncio
 async def test_get_inflation_indicator_unknown_region_returns_404(client, db_session):
     r = await client.get("/api/indicators/inflation", params={"region": "atlantis"})
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_get_quadrant_combines_both_indicators(client, db_session):
     from datetime import date
     await _seed_region(db_session, "us", "États-Unis", "^SPXEW", "GOVT", "S&P 500 Equal Weight", "Obligations Trésor")
@@ -131,13 +123,11 @@ async def test_get_quadrant_combines_both_indicators(client, db_session):
     assert body["overall_confidence"] is None
 
 
-@pytest.mark.asyncio
 async def test_get_quadrant_unknown_region_returns_404(client, db_session):
     r = await client.get("/api/indicators/quadrant", params={"region": "atlantis"})
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries = MagicMock()
     mock_queries.enqueue = AsyncMock(return_value=[9])
@@ -153,7 +143,6 @@ async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries.enqueue.assert_called_once_with("refresh_macro_indicators", payload=b"on_demand")
 
 
-@pytest.mark.asyncio
 async def test_sync_status_never_synced(client, db_session):
     with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
         r = await client.get("/api/indicators/sync-status")
@@ -163,7 +152,6 @@ async def test_sync_status_never_synced(client, db_session):
     assert body["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_sync_status_returns_last_sync(client, db_session):
     from datetime import datetime
 
@@ -185,14 +173,12 @@ async def test_sync_status_returns_last_sync(client, db_session):
 # Region CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_regions_empty(client, db_session):
     r = await client.get("/api/indicators/regions")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_create_and_list_regions(client, db_session):
     r = await client.post("/api/indicators/regions", json={
         "code": "de", "label": "Allemagne", "equity_ticker": "^GDAXI", "bond_ticker": "BUND",
@@ -209,7 +195,6 @@ async def test_create_and_list_regions(client, db_session):
     assert [r_["code"] for r_ in r.json()] == ["de"]
 
 
-@pytest.mark.asyncio
 async def test_create_region_invalid_code_returns_400(client, db_session):
     r = await client.post("/api/indicators/regions", json={
         "code": "DE!", "label": "Allemagne", "equity_ticker": "^GDAXI", "bond_ticker": "BUND",
@@ -218,7 +203,6 @@ async def test_create_region_invalid_code_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_region_duplicate_code_returns_400(client, db_session):
     await _seed_region(db_session, "de")
     r = await client.post("/api/indicators/regions", json={
@@ -228,7 +212,6 @@ async def test_create_region_duplicate_code_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_region(client, db_session):
     await _seed_region(db_session, "de", "Allemagne", "^GDAXI", "BUND", "DAX 40", "Bund 10 ans")
     r = await client.put("/api/indicators/regions/de", json={
@@ -243,7 +226,6 @@ async def test_update_region(client, db_session):
     assert body["bond_label"] == "Bund 10-15 ans"
 
 
-@pytest.mark.asyncio
 async def test_update_region_unknown_returns_404(client, db_session):
     r = await client.put("/api/indicators/regions/zz", json={
         "label": "Nowhere", "equity_ticker": "X", "bond_ticker": "Y",
@@ -252,7 +234,6 @@ async def test_update_region_unknown_returns_404(client, db_session):
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_region(client, db_session):
     await _seed_region(db_session, "us")
     await _seed_region(db_session, "fr")
@@ -263,13 +244,11 @@ async def test_delete_region(client, db_session):
     assert [r_["code"] for r_ in r.json()] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_delete_region_unknown_returns_404(client, db_session):
     r = await client.delete("/api/indicators/regions/zz")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_last_region_returns_400(client, db_session):
     await _seed_region(db_session, "us")
     r = await client.delete("/api/indicators/regions/us")

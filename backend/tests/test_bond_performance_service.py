@@ -28,12 +28,10 @@ _fixed_today = make_fixed_today_fixture("app.services.performance_universe")
 # Bond-market CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_bond_configs_empty(db_session):
     assert await list_bond_configs(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_create_bond_config_and_list_sorted_by_code(db_session):
     await create_bond_config(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain 7-10 ans (IEF)")
     await create_bond_config(db_session, "fr", "France", "IFRB.AS", "EUR", "Obligations françaises")
@@ -46,26 +44,22 @@ async def test_create_bond_config_and_list_sorted_by_code(db_session):
     assert countries[0].index_label == "Obligations françaises"
 
 
-@pytest.mark.asyncio
 async def test_create_bond_config_rejects_invalid_code(db_session):
     with raises_api_error("indicators.invalid_country_code"):
         await create_bond_config(db_session, "US", "États-Unis", "IEF", "USD", "Trésor américain")
 
 
-@pytest.mark.asyncio
 async def test_create_bond_config_rejects_invalid_currency(db_session):
     with raises_api_error("indicators.invalid_currency"):
         await create_bond_config(db_session, "us", "États-Unis", "IEF", "usd", "Trésor américain")
 
 
-@pytest.mark.asyncio
 async def test_create_bond_config_rejects_duplicate_code(db_session):
     await create_bond_config(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain")
     with raises_api_error("indicators.country_exists"):
         await create_bond_config(db_session, "us", "USA (bis)", "IEF", "USD", "Trésor américain")
 
 
-@pytest.mark.asyncio
 async def test_update_bond_config_changes_fields_but_not_code(db_session):
     await create_bond_config(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain")
     updated = await update_bond_config(db_session, "us", "USA", "IEF", "USD", "US Treasury 7-10y")
@@ -75,24 +69,20 @@ async def test_update_bond_config_changes_fields_but_not_code(db_session):
     assert updated.index_label == "US Treasury 7-10y"
 
 
-@pytest.mark.asyncio
 async def test_update_bond_config_rejects_invalid_currency(db_session):
     await create_bond_config(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain")
     with raises_api_error("indicators.invalid_currency"):
         await update_bond_config(db_session, "us", "États-Unis", "IEF", "usd", "Trésor américain")
 
 
-@pytest.mark.asyncio
 async def test_update_bond_config_unknown_code_returns_none(db_session):
     assert await update_bond_config(db_session, "zz", "Nowhere", "X", "USD", "Bond") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_bond_config_unknown_code_returns_none(db_session):
     assert await delete_bond_config(db_session, "zz") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_bond_config_succeeds_even_as_last_row(db_session):
     """No 'last remaining row' guard — the universe can be emptied out entirely, yielding an
     empty chart."""
@@ -105,12 +95,10 @@ async def test_delete_bond_config_succeeds_even_as_last_row(db_session):
 # compute_bond_performance
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_bond_performance_no_countries_returns_empty(db_session):
     assert await compute_bond_performance(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_bond_performance_eur_country_skips_fx(db_session):
     await create_bond_config(db_session, "fr", "France", "IFRB.AS", "EUR", "Obligations françaises")
     await _seed(db_session, "bond_fr_govt", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 105.0)])
@@ -123,7 +111,6 @@ async def test_compute_bond_performance_eur_country_skips_fx(db_session):
     assert results[0].index_label == "Obligations françaises"
 
 
-@pytest.mark.asyncio
 async def test_compute_bond_performance_non_eur_country_applies_fx(db_session):
     await create_bond_config(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain")
     await _seed(db_session, "bond_us_govt", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 95.0)])
@@ -136,7 +123,6 @@ async def test_compute_bond_performance_non_eur_country_applies_fx(db_session):
     assert results[0].perf_pct == pytest.approx(expected)
 
 
-@pytest.mark.asyncio
 async def test_compute_bond_performance_shares_fx_series_across_same_currency(db_session):
     """Two bond-market rows sharing a currency must fetch the shared fx_{currency} series
     only once (fx_cache), not once per row."""
@@ -159,7 +145,6 @@ async def test_compute_bond_performance_shares_fx_series_across_same_currency(db
     assert len(results) == 2
 
 
-@pytest.mark.asyncio
 async def test_compute_bond_performance_excludes_missing_price_latest(db_session):
     """Price series has an anchor point but nothing recent enough for 'today'."""
     await create_bond_config(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain")
@@ -167,7 +152,6 @@ async def test_compute_bond_performance_excludes_missing_price_latest(db_session
     assert await compute_bond_performance(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_bond_performance_sorts_ascending_no_truncation(db_session):
     """No Top-N — every valid row is returned, sorted ascending by perf_pct for left-to-right
     chart display."""

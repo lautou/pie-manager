@@ -29,14 +29,12 @@ async def _seed_country(
 # GET /bond-performance (ranking)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_bond_performance_empty_universe_returns_empty_list(client, db_session):
     r = await client.get("/api/indicators/bond-performance")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_get_bond_performance_computes_eur_country(client, db_session):
     await _seed_country(db_session, "fr", "France", "IFRB.AS", "EUR", "Obligations françaises")
     await _seed_series(db_session, "bond_fr_govt", {ANCHOR_TARGET: 100.0, FIXED_TODAY: 108.0})
@@ -52,7 +50,6 @@ async def test_get_bond_performance_computes_eur_country(client, db_session):
     assert body[0]["index_label"] == "Obligations françaises"
 
 
-@pytest.mark.asyncio
 async def test_get_bond_performance_applies_fx_for_non_eur_country(client, db_session):
     await _seed_country(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain")
     await _seed_series(db_session, "bond_us_govt", {ANCHOR_TARGET: 100.0, FIXED_TODAY: 95.0})
@@ -69,14 +66,12 @@ async def test_get_bond_performance_applies_fx_for_non_eur_country(client, db_se
 # Bond-market CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_bond_countries_empty(client, db_session):
     r = await client.get("/api/indicators/bond-performance/countries")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_create_and_list_bond_countries(client, db_session):
     r = await client.post("/api/indicators/bond-performance/countries", json={
         "code": "us", "label": "États-Unis", "index_ticker": "IEF", "currency": "USD",
@@ -93,7 +88,6 @@ async def test_create_and_list_bond_countries(client, db_session):
     assert [c["code"] for c in r.json()] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_create_bond_country_invalid_code_returns_400(client, db_session):
     r = await client.post("/api/indicators/bond-performance/countries", json={
         "code": "US", "label": "États-Unis", "index_ticker": "IEF", "currency": "USD",
@@ -102,7 +96,6 @@ async def test_create_bond_country_invalid_code_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_bond_country_invalid_currency_returns_400(client, db_session):
     r = await client.post("/api/indicators/bond-performance/countries", json={
         "code": "us", "label": "États-Unis", "index_ticker": "IEF", "currency": "usd",
@@ -111,7 +104,6 @@ async def test_create_bond_country_invalid_currency_returns_400(client, db_sessi
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_bond_country_duplicate_code_returns_400(client, db_session):
     await _seed_country(db_session, "us")
     r = await client.post("/api/indicators/bond-performance/countries", json={
@@ -120,7 +112,6 @@ async def test_create_bond_country_duplicate_code_returns_400(client, db_session
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_bond_country(client, db_session):
     await _seed_country(db_session, "us", "États-Unis", "IEF", "USD", "Trésor américain")
     r = await client.put("/api/indicators/bond-performance/countries/us", json={
@@ -132,7 +123,6 @@ async def test_update_bond_country(client, db_session):
     assert body["index_label"] == "US Treasury 7-10y"
 
 
-@pytest.mark.asyncio
 async def test_update_bond_country_invalid_currency_returns_400(client, db_session):
     await _seed_country(db_session, "us")
     r = await client.put("/api/indicators/bond-performance/countries/us", json={
@@ -141,7 +131,6 @@ async def test_update_bond_country_invalid_currency_returns_400(client, db_sessi
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_bond_country_unknown_returns_404(client, db_session):
     r = await client.put("/api/indicators/bond-performance/countries/zz", json={
         "label": "Nowhere", "index_ticker": "X", "currency": "USD", "index_label": "X",
@@ -149,7 +138,6 @@ async def test_update_bond_country_unknown_returns_404(client, db_session):
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_bond_country(client, db_session):
     await _seed_country(db_session, "us")
     await _seed_country(db_session, "fr")
@@ -160,13 +148,11 @@ async def test_delete_bond_country(client, db_session):
     assert [c["code"] for c in r.json()] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_delete_bond_country_unknown_returns_404(client, db_session):
     r = await client.delete("/api/indicators/bond-performance/countries/zz")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_last_bond_country_succeeds_no_guard(client, db_session):
     await _seed_country(db_session, "us")
     r = await client.delete("/api/indicators/bond-performance/countries/us")
@@ -180,7 +166,6 @@ async def test_delete_last_bond_country_succeeds_no_guard(client, db_session):
 # refresh + sync-status
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries = MagicMock()
     mock_queries.enqueue = AsyncMock(return_value=[11])
@@ -196,7 +181,6 @@ async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries.enqueue.assert_called_once_with("refresh_bond_performance", payload=b"on_demand")
 
 
-@pytest.mark.asyncio
 async def test_sync_status_never_synced(client, db_session):
     with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
         r = await client.get("/api/indicators/bond-performance/sync-status")
@@ -206,7 +190,6 @@ async def test_sync_status_never_synced(client, db_session):
     assert body["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_sync_status_returns_last_sync(client, db_session):
     from datetime import datetime
 

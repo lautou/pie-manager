@@ -14,7 +14,6 @@ from tests.account_setup import add_account
 # An amount change or a backdated row shifts every later row
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_transaction_propagates_balance_eur_to_subsequent(client, db_session):
     """
     When a transaction's amount changes, balance_eur of all SUBSEQUENT
@@ -66,7 +65,6 @@ async def test_update_transaction_propagates_balance_eur_to_subsequent(client, d
     assert t3.balance_eur == pytest.approx(400.0, abs=0.01), f"T3: {t3.balance_eur}"
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_propagates_balance_eur_to_subsequent(client, db_session):
     """
     Creating a transaction on a past date propagates total_amount_eur to all
@@ -113,7 +111,6 @@ async def test_create_transaction_propagates_balance_eur_to_subsequent(client, d
     )
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_zero_amount_skips_retroactive_update(client, db_session):
     """
     When total_amount_eur == 0, the retroactive balance update
@@ -162,7 +159,6 @@ async def test_create_transaction_zero_amount_skips_retroactive_update(client, d
 # A date move re-applies the row at its new position
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_change_recalculates_balance_eur(client, db_session):
     """
     Moving T2 backward (Feb→Dec) undoes its effect from subsequent txs at old position
@@ -233,7 +229,6 @@ async def test_update_transaction_date_change_recalculates_balance_eur(client, d
     )
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_change_backward_propagates_to_lower_id(client, db_session):
     """
     Regression: moving a manually-added tx (higher id) backward must propagate
@@ -313,7 +308,6 @@ async def test_update_transaction_date_change_backward_propagates_to_lower_id(cl
     )
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_change_forward_recalculates(client, db_session):
     """
     Moving a transaction FORWARD in time (from Jan to Mar):
@@ -377,7 +371,6 @@ async def test_update_transaction_date_change_forward_recalculates(client, db_se
 # A propagated balance is never -0.0
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_balance_eur_no_negative_zero_after_date_move(client, db_session):
     """
     Regression: moving a transaction whose undo+apply on a downstream balance
@@ -436,7 +429,6 @@ async def test_balance_eur_no_negative_zero_after_date_move(client, db_session):
     assert math.copysign(1.0, bal) == 1.0, f"balance_eur must not be -0.0, got {bal!r}"
 
 
-@pytest.mark.asyncio
 async def test_balance_eur_never_negative_zero(client, db_session):
     """
     Regression: balance_eur must never be -0.0.

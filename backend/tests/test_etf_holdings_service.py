@@ -71,7 +71,6 @@ async def _hold_position(
 # replace_etf_holdings / replace_sector_weightings — replace-on-refetch semantics
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_replace_etf_holdings_inserts_then_replaces(db_session):
     suffix = id(db_session)
     ticker = f"ETF.{suffix}"
@@ -97,7 +96,6 @@ async def test_replace_etf_holdings_inserts_then_replaces(db_session):
     assert rows[0].weight_pct == pytest.approx(0.9)
 
 
-@pytest.mark.asyncio
 async def test_replace_sector_weightings_inserts_then_replaces(db_session):
     suffix = id(db_session)
     ticker = f"ETF2.{suffix}"
@@ -117,7 +115,6 @@ async def test_replace_sector_weightings_inserts_then_replaces(db_session):
     assert rows[0].sector == "technology"
 
 
-@pytest.mark.asyncio
 async def test_save_etf_fetch_result_updates_product_metadata(db_session):
     suffix = id(db_session)
     ticker = f"BOND.{suffix}"
@@ -142,7 +139,6 @@ async def test_save_etf_fetch_result_updates_product_metadata(db_session):
     assert product.holdings_updated_at == fetched_at.replace(tzinfo=None)
 
 
-@pytest.mark.asyncio
 async def test_save_etf_fetch_result_without_bond_metrics_leaves_them_none(db_session):
     """An equity ETF's fetch never carries bond_duration/bond_maturity."""
     suffix = id(db_session)
@@ -163,7 +159,6 @@ async def test_save_etf_fetch_result_without_bond_metrics_leaves_them_none(db_se
     assert product.bond_maturity is None
 
 
-@pytest.mark.asyncio
 async def test_save_etf_fetch_result_accepts_naive_datetime_unchanged(db_session):
     """A naive datetime (tzinfo is None) is stored as-is, no normalization needed."""
     suffix = id(db_session)
@@ -185,13 +180,11 @@ async def test_save_etf_fetch_result_accepts_naive_datetime_unchanged(db_session
 # get_composition
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_composition_missing_product_returns_none(db_session):
     result = await get_composition(db_session, f"NOPE.{id(db_session)}")
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_get_composition_no_fetched_data_returns_empty_lists(db_session):
     suffix = id(db_session)
     ticker = f"NEWETF.{suffix}"
@@ -206,7 +199,6 @@ async def test_get_composition_no_fetched_data_returns_empty_lists(db_session):
     assert result["holdings_updated_at"] is None
 
 
-@pytest.mark.asyncio
 async def test_get_composition_returns_sorted_holdings_and_coverage(db_session):
     suffix = id(db_session)
     ticker = f"EXB4.{suffix}"
@@ -232,7 +224,6 @@ async def test_get_composition_returns_sorted_holdings_and_coverage(db_session):
 # get_etf_tickers
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_etf_tickers_includes_etf_and_sicav(db_session):
     suffix = id(db_session)
     etf = f"ETFX.{suffix}"
@@ -253,7 +244,6 @@ async def test_get_etf_tickers_includes_etf_and_sicav(db_session):
 # get_direct_stock_tickers_in_etf_pools
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_direct_stock_tickers_in_etf_pools_finds_action_alongside_etf(db_session):
     setup = await _setup_pool(db_session, f"dspool-{id(db_session)}", "Energie")
     etf_ticker = f"STN2.{id(db_session)}"
@@ -270,7 +260,6 @@ async def test_get_direct_stock_tickers_in_etf_pools_finds_action_alongside_etf(
     assert etf_ticker not in [t for t, _ in result]
 
 
-@pytest.mark.asyncio
 async def test_get_direct_stock_tickers_in_etf_pools_excludes_action_only_pool(db_session):
     """A pool with no ETF/SICAV at all contributes no direct-stock tickers."""
     setup = await _setup_pool(db_session, f"actiononly-{id(db_session)}", "ActionsOnly")
@@ -284,7 +273,6 @@ async def test_get_direct_stock_tickers_in_etf_pools_excludes_action_only_pool(d
     assert stock_ticker not in [t for t, _ in result]
 
 
-@pytest.mark.asyncio
 async def test_get_direct_stock_tickers_in_etf_pools_empty_when_no_etf_anywhere(db_session):
     """No ETF/SICAV product exists at all → early return before the second query."""
     result = await get_direct_stock_tickers_in_etf_pools(db_session)
@@ -295,14 +283,12 @@ async def test_get_direct_stock_tickers_in_etf_pools_empty_when_no_etf_anywhere(
 # compute_pool_lookthrough — pool-not-found guard
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_nonexistent_pool_returns_none(db_session):
     setup = await _setup_pool(db_session, f"nopool-{id(db_session)}")
     result = await compute_pool_lookthrough(db_session, setup["portfolio_id"], 9_999_999)
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_wrong_portfolio_returns_none(db_session):
     setup = await _setup_pool(db_session, f"wrongpf-{id(db_session)}")
     other_portfolio = Portfolio(name=f"Other-{id(db_session)}")
@@ -313,7 +299,6 @@ async def test_compute_pool_lookthrough_wrong_portfolio_returns_none(db_session)
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_empty_pool_no_products(db_session):
     setup = await _setup_pool(db_session, f"emptypool-{id(db_session)}")
     result = await compute_pool_lookthrough(db_session, setup["portfolio_id"], setup["pool_id"])
@@ -323,7 +308,6 @@ async def test_compute_pool_lookthrough_empty_pool_no_products(db_session):
     assert result["by_sector"] == []
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_pool_has_tickers_but_none_held(db_session):
     """PoolProduct rows exist, but the portfolio never actually bought any of them."""
     setup = await _setup_pool(db_session, f"unheld-{id(db_session)}")
@@ -342,7 +326,6 @@ async def test_compute_pool_lookthrough_pool_has_tickers_but_none_held(db_sessio
 # compute_pool_lookthrough — instrument-type / pricing skip rules
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_skips_cash_and_or_physique(db_session):
     setup = await _setup_pool(db_session, f"skip-{id(db_session)}")
     cash_ticker = f"LIQ.{id(db_session)}"
@@ -357,7 +340,6 @@ async def test_compute_pool_lookthrough_skips_cash_and_or_physique(db_session):
     assert cash_ticker not in [e["key"] for e in result["by_company"]]
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_skips_ticker_with_no_price(db_session):
     setup = await _setup_pool(db_session, f"noprice-{id(db_session)}")
     ticker = f"NOPX.{id(db_session)}"
@@ -378,7 +360,6 @@ async def test_compute_pool_lookthrough_skips_ticker_with_no_price(db_session):
     assert result["total_eur"] == pytest.approx(0.0)
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_zero_price_excludes_position(db_session):
     """AssetPrice exists but price is exactly 0.0 → value_eur == 0 → excluded from totals."""
     setup = await _setup_pool(db_session, f"zeropx-{id(db_session)}")
@@ -394,7 +375,6 @@ async def test_compute_pool_lookthrough_zero_price_excludes_position(db_session)
 # compute_pool_lookthrough — the real cases: direct<->ETF and ETF<->ETF overlap
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_merges_direct_stock_with_etf_holding(db_session):
     """
     Sample Energy held directly (STKB.PA) AND found inside EXB4.PA at 18.63% — both must
@@ -440,7 +420,6 @@ async def test_compute_pool_lookthrough_merges_direct_stock_with_etf_holding(db_
     assert by_sector["energy"] == pytest.approx(797.30, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_merges_same_company_across_multiple_etfs(db_session):
     """
     Tencent (0700.HK) is a top-10 holding in three separate Asie-pool ETFs, with NO direct
@@ -471,7 +450,6 @@ async def test_compute_pool_lookthrough_merges_same_company_across_multiple_etfs
     assert by_company[tencent]["value_eur"] == pytest.approx(151.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_multi_sector_fund_not_collapsed_to_pool_theme(db_session):
     """
     A uranium-mining ETF genuinely diversifies a nominally "Energie" pool into
@@ -502,7 +480,6 @@ async def test_compute_pool_lookthrough_multi_sector_fund_not_collapsed_to_pool_
 # compute_pool_lookthrough — unclassified & partial-holdings-only edge cases
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_unfetched_ticker_is_unclassified(db_session):
     """A held ETF with no EtfHolding/EtfSectorWeighting rows at all (not yet synced)."""
     setup = await _setup_pool(db_session, f"unfetched-{id(db_session)}")
@@ -517,7 +494,6 @@ async def test_compute_pool_lookthrough_unfetched_ticker_is_unclassified(db_sess
     assert result["by_sector"] == []
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_sector_only_no_holdings_still_aggregates_sector(db_session):
     """
     Defensive branch: sector rows exist with zero holdings rows (shouldn't happen via the
@@ -538,7 +514,6 @@ async def test_compute_pool_lookthrough_sector_only_no_holdings_still_aggregates
     assert result["by_company"] == []
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_full_coverage_no_other_bucket(db_session):
     """A fund whose top-10 sums to >= 99.9% must NOT get an OTHER_KEY bucket."""
     setup = await _setup_pool(db_session, f"fullcov-{id(db_session)}")
@@ -553,7 +528,6 @@ async def test_compute_pool_lookthrough_full_coverage_no_other_bucket(db_session
     assert OTHER_KEY not in [e["key"] for e in result["by_company"]]
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_under_coverage_creates_other_bucket(db_session):
     """A fund whose top-10 covers 60% of assets → the remaining 40% is an explicit OTHER_KEY row."""
     setup = await _setup_pool(db_session, f"undercov-{id(db_session)}")
@@ -571,7 +545,6 @@ async def test_compute_pool_lookthrough_under_coverage_creates_other_bucket(db_s
     assert result["by_company"][-1]["key"] == OTHER_KEY
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_freshness_uses_oldest_contributing_update(db_session):
     """holdings_updated_at reflects the least-fresh contributing ticker (min across positions)."""
     setup = await _setup_pool(db_session, f"fresh-{id(db_session)}")
@@ -594,7 +567,6 @@ async def test_compute_pool_lookthrough_freshness_uses_oldest_contributing_updat
     assert result["holdings_updated_at"] == older_at.replace(tzinfo=None)
 
 
-@pytest.mark.asyncio
 async def test_compute_pool_lookthrough_no_freshness_data_returns_none(db_session):
     """None of the contributing products have ever been fetched → holdings_updated_at is None."""
     setup = await _setup_pool(db_session, f"nofresh-{id(db_session)}")

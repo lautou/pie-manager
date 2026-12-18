@@ -45,7 +45,6 @@ def _tx_payload(portfolio_id: int, account_id: int, ticker: str = "CS.PA") -> di
 # Create
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_transaction_computes_derived_fields(client):
     """
     Derived fields (unit_price_eur, total_amount, total_amount_eur) must be
@@ -77,7 +76,6 @@ async def test_create_transaction_computes_derived_fields(client):
     assert data["total_amount_eur"] == pytest.approx(-5.0 * 200.0 * 0.92)
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_eur_defaults(client):
     """For a EUR transaction with exchange_rate=1 all amounts stay consistent."""
     uid = await _create_portfolio(client, "TX-Create-2")
@@ -109,7 +107,6 @@ async def test_create_transaction_eur_defaults(client):
 # List
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_transactions_filtered_by_user(client):
     """Only transactions belonging to the queried portfolio_id must be returned."""
     uid1 = await _create_portfolio(client, "TX-List-User1")
@@ -129,7 +126,6 @@ async def test_list_transactions_filtered_by_user(client):
     assert "ETF.LIST2" not in tickers
 
 
-@pytest.mark.asyncio
 async def test_list_transactions_empty_for_new_user(client):
     uid = await _create_portfolio(client, "TX-Empty-User")
     r = await client.get(f"/api/transactions/?portfolio_id={uid}")
@@ -137,7 +133,6 @@ async def test_list_transactions_empty_for_new_user(client):
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_list_transactions_date_filter(client):
     """date_from / date_to query params must filter correctly."""
     uid = await _create_portfolio(client, "TX-DateFilter")
@@ -154,7 +149,6 @@ async def test_list_transactions_date_filter(client):
     assert all(d >= "2025-01-01" for d in dates)
 
 
-@pytest.mark.asyncio
 async def test_list_transactions_linked_transaction_filter(client):
     """linked_transaction_id returns exactly that transaction's fees, whatever their ticker, so
     the edit form never builds its fee lines from a ticker-filtered list."""
@@ -177,7 +171,6 @@ async def test_list_transactions_linked_transaction_filter(client):
 # Update (PUT)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_transaction_recalculates_derived_fields(client):
     """
     When quantity or unit_price changes via PUT, derived fields must be
@@ -203,7 +196,6 @@ async def test_update_transaction_recalculates_derived_fields(client):
     assert data["unit_price_eur"] == pytest.approx(20.0)  # exchange_rate=1
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_not_found(client):
     r = await client.put("/api/transactions/999999", json={"quantity": -1.0})
     assert r.status_code == 404
@@ -213,7 +205,6 @@ async def test_update_transaction_not_found(client):
 # Delete
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_delete_transaction(client):
     uid = await _create_portfolio(client, "TX-Delete-1")
     aid = await _create_account(client, uid)
@@ -234,7 +225,6 @@ async def test_delete_transaction(client):
     assert tx_id not in ids
 
 
-@pytest.mark.asyncio
 async def test_delete_transaction_not_found(client):
     r = await client.delete("/api/transactions/999999")
     assert r.status_code == 404
@@ -244,7 +234,6 @@ async def test_delete_transaction_not_found(client):
 # Filter by account_id, ticker, date_to
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_transactions_filter_by_account_id(client):
     """account_id filter returns only transactions for that account."""
     uid = await _create_portfolio(client, "TX-AccFilter")
@@ -262,7 +251,6 @@ async def test_list_transactions_filter_by_account_id(client):
     assert len(r.json()) == 1
 
 
-@pytest.mark.asyncio
 async def test_list_transactions_filter_by_ticker(client):
     """ticker filter uses case-insensitive substring (ilike) matching."""
     uid = await _create_portfolio(client, "TX-TickFilter")
@@ -293,7 +281,6 @@ async def test_list_transactions_filter_by_ticker(client):
     assert len(r.json()) == 1
 
 
-@pytest.mark.asyncio
 async def test_list_transactions_filter_by_currency(client):
     """currency filter uses case-insensitive substring (ilike) matching."""
     uid = await _create_portfolio(client, "TX-CurrFilter")
@@ -335,7 +322,6 @@ async def test_list_transactions_filter_by_currency(client):
     assert len(r.json()) == 2
 
 
-@pytest.mark.asyncio
 async def test_list_transactions_filter_date_to(client):
     """date_to filter excludes transactions after the given date."""
     uid = await _create_portfolio(client, "TX-DateTo")
@@ -357,7 +343,6 @@ async def test_list_transactions_filter_date_to(client):
 # Create — error paths
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_transaction_account_not_found(client):
     """POST with non-existent account_id → 400."""
     uid = await _create_portfolio(client, "TX-AccNotFound")
@@ -378,7 +363,6 @@ async def test_create_transaction_account_not_found(client):
     assert r.json()["detail"]["code"] == "transaction.broker_not_found"
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_portfolio_mismatch(client):
     """POST with account belonging to a different portfolio → 400."""
     uid_a = await _create_portfolio(client, "TX-MismatchA")
@@ -407,7 +391,6 @@ async def test_create_transaction_portfolio_mismatch(client):
     assert r.json()["detail"]["code"] == "transaction.broker_not_in_portfolio"
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_only_non_price_fields(client):
     """
     PUT updating only non-price/qty/rate fields (e.g. ticker, type) should NOT
@@ -437,7 +420,6 @@ async def test_update_transaction_only_non_price_fields(client):
     assert data["ticker"] == "ETF.NONPRICE2"
 
 
-@pytest.mark.asyncio
 async def test_list_transactions_skip_and_limit(client):
     """skip and limit params control pagination."""
     uid = await _create_portfolio(client, "TX-Paginate")

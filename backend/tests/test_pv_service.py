@@ -55,7 +55,6 @@ async def _setup_base(db):
 # Test 1: CUMP basic — two buys at different prices
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_cump_weighted_average_two_buys(db_session):
     """
     Buy 10 units @ 100 EUR, then 10 units @ 120 EUR.
@@ -85,7 +84,6 @@ async def test_cump_weighted_average_two_buys(db_session):
 # Test 2: Realized PV — buy then sell (gain)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_realized_pv_buy_then_sell_gain(db_session):
     """
     Buy 10 @ 100 EUR, sell 5 @ 130 EUR.
@@ -119,7 +117,6 @@ async def test_realized_pv_buy_then_sell_gain(db_session):
 # Test 3: Realized PV — buy then sell (loss)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_realized_pv_buy_then_sell_loss(db_session):
     """
     Buy 10 @ 100 EUR, sell 10 @ 80 EUR.
@@ -146,7 +143,6 @@ async def test_realized_pv_buy_then_sell_loss(db_session):
 # Test 4: CUMP reset — full sell then rebuy → old PV preserved
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_cump_reset_after_full_sell(db_session):
     """
     Cycle 1: Buy 10 @ 100, sell 10 @ 120 → PV = 200.
@@ -176,7 +172,6 @@ async def test_cump_reset_after_full_sell(db_session):
 # Test 5: Multiple cycles — cumulative PV tracked correctly
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_multiple_cycles_cumulative_pv(db_session):
     """
     Cycle 1: buy 10 @ 100, sell 10 @ 110 → PV1 = 100.
@@ -209,7 +204,6 @@ async def test_multiple_cycles_cumulative_pv(db_session):
 # Test 6: Frais/Revenu ignored — fees don't affect CUMP
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_frais_and_revenu_do_not_affect_cump(db_session):
     """
     Buy 10 @ 100 (CUMP = 100).
@@ -248,7 +242,6 @@ async def test_frais_and_revenu_do_not_affect_cump(db_session):
 # Test 7: Manuel category excluded
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_manuel_category_excluded(db_session):
     """
     OR.PHYSIQUE (category='Manuel') transactions must be excluded from CUMP.
@@ -276,7 +269,6 @@ async def test_manuel_category_excluded(db_session):
 # Test 8: account_id filter
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_account_id_filter(db_session):
     """
     Two accounts with transactions on the same ticker.
@@ -313,7 +305,6 @@ async def test_account_id_filter(db_session):
 # Test 9: Partial sell does not reset CUMP
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_partial_sell_does_not_reset_cump(db_session):
     """
     Buy 10 @ 100, sell 5 @ 130 → qty_held = 5, CUMP stays at 100.
@@ -337,7 +328,6 @@ async def test_partial_sell_does_not_reset_cump(db_session):
 # Test 10: Endpoint GET /api/pv/ — HTTP integration test
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_pv_endpoint_returns_200_and_structure(client, db_session):
     """
     GET /api/pv/?portfolio_id=X must return 200 with valid JSON structure
@@ -361,7 +351,6 @@ async def test_pv_endpoint_returns_200_and_structure(client, db_session):
 # Test 11: Endpoint with transactions and current price
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_pv_endpoint_fills_current_value_from_prices(client, db_session):
     """
     Buy 10 units @ 100 EUR, insert a latest price of 120 EUR.
@@ -420,7 +409,6 @@ async def test_pv_endpoint_fills_current_value_from_prices(client, db_session):
 # Test 12: account_id filter via HTTP endpoint
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_pv_endpoint_account_filter(client, db_session):
     """
     GET /api/pv/?portfolio_id=X&account_id=Y filters transactions by account.
@@ -465,7 +453,6 @@ async def test_pv_endpoint_account_filter(client, db_session):
 # Test 12: LIQUIDITE.* tickers are excluded entirely
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_liquidite_tickers_excluded(db_session):
     """
     LIQUIDITE.EURO, LIQUIDITE.USD and similar cash-account tickers must be
@@ -492,7 +479,6 @@ async def test_liquidite_tickers_excluded(db_session):
 # Test 13: Cash forex (JPYEUR=X) uses inverted sign convention
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_cash_forex_inverted_sign_convention(db_session):
     """
     For Cash forex products (JPYEUR=X etc.): qty > 0 = BUY (acquiring JPY),
@@ -524,7 +510,6 @@ async def test_cash_forex_inverted_sign_convention(db_session):
 # Test 14: Zero-quantity transactions are silently ignored
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_zero_quantity_transaction_ignored(db_session):
     """
     A transaction with quantity=0 is neither a buy nor a sell.
@@ -553,7 +538,6 @@ async def test_zero_quantity_transaction_ignored(db_session):
 # Test: CUMP includes linked Frais (courtage + TTF)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_cump_includes_linked_frais(db_session):
     """
     Buy 10 units @ 100 EUR with a linked courtage Frais of 1 EUR total.
@@ -595,7 +579,6 @@ async def test_cump_includes_linked_frais(db_session):
     assert t.cump == pytest.approx(100.1, rel=1e-6)
 
 
-@pytest.mark.asyncio
 async def test_cump_includes_courtage_and_ttf(db_session):
     """
     Buy 5 units @ 180 EUR with courtage 1.90 + TTF 3.60 (total fees 5.50).
@@ -633,7 +616,6 @@ async def test_cump_includes_courtage_and_ttf(db_session):
     assert t.cump == pytest.approx((900.0 + 5.50) / 5.0, rel=1e-6)
 
 
-@pytest.mark.asyncio
 async def test_unlinked_frais_not_included_in_cump(db_session):
     """Frais with linked_transaction_id=None do not affect CUMP."""
     pid, aid = await _setup_base(db_session)
@@ -668,7 +650,6 @@ async def test_unlinked_frais_not_included_in_cump(db_session):
     assert t.cump == pytest.approx(100.0, rel=1e-6)
 
 
-@pytest.mark.asyncio
 async def test_realized_pv_uses_total_amount_eur_not_rounded_unit_price(db_session):
     """
     Realized PV must be derived from total_amount_eur (exact), not

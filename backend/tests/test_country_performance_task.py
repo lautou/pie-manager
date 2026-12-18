@@ -13,41 +13,17 @@ test_yahoo_fetch.py. This module's PgQueuer entrypoint/schedule wrappers are tes
 test_pgq_app.py.
 """
 
-import pytest
 from datetime import date
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from app.models.country_performance import CountryPerfConfig
 from app.tasks.country_performance import _run_country_performance_refresh
+from tests.task_mocks import make_db_mocks, make_httpx_mock
 
 
 # ---------------------------------------------------------------------------
 # Helpers shared across tests
 # ---------------------------------------------------------------------------
-
-def _make_db_mocks():
-    mock_db = AsyncMock()
-    mock_db.execute = AsyncMock()
-    mock_db.commit = AsyncMock()
-
-    session_instance = AsyncMock()
-    session_instance.__aenter__ = AsyncMock(return_value=mock_db)
-    session_instance.__aexit__ = AsyncMock(return_value=False)
-    session_factory = MagicMock(return_value=session_instance)
-
-    mock_eng = MagicMock()
-    mock_eng.dispose = AsyncMock()
-
-    return mock_eng, session_factory, mock_db
-
-
-def _make_httpx_mock():
-    mock_client_obj = AsyncMock()
-    mock_httpx = MagicMock()
-    mock_httpx.AsyncClient.return_value.__aenter__ = AsyncMock(return_value=mock_client_obj)
-    mock_httpx.AsyncClient.return_value.__aexit__ = AsyncMock(return_value=False)
-    return mock_httpx, mock_client_obj
-
 
 _COUNTRIES_TWO_CURRENCIES = [
     CountryPerfConfig(code="us", label="États-Unis", index_ticker="^GSPC", currency="USD", index_label="S&P 500"),
@@ -66,9 +42,8 @@ _COUNTRIES_SHARED_CURRENCY = [
 # _run_country_performance_refresh
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_run_refresh_no_countries_returns_empty_success():
-    mock_eng, session_factory, _ = _make_db_mocks()
+    mock_eng, session_factory, _ = make_db_mocks()
     with patch("app.tasks.country_performance.list_country_configs",
                new_callable=AsyncMock, return_value=[]), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
@@ -79,11 +54,10 @@ async def test_run_refresh_no_countries_returns_empty_success():
     assert result["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_eur_country_needs_no_fx_ticker():
     """A EUR-only country contributes no fx_* ticker to the fetch list."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     fetched_tickers = []
 
@@ -105,10 +79,9 @@ async def test_run_refresh_eur_country_needs_no_fx_ticker():
     assert result["succeeded"] == 1
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_all_succeed_with_dedicated_fx_ticker():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     fetch_results = [
         ("^GSPC", [(date(2025, 1, 1), 4000.0), (date(2026, 1, 1), 4500.0)], None),
@@ -135,11 +108,10 @@ async def test_run_refresh_all_succeed_with_dedicated_fx_ticker():
     assert series_written == {"country_us_equity", "country_de_equity", "fx_usd"}
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_dedupes_fx_ticker_across_shared_currency():
     """Two countries sharing USD must only produce ONE fx_usd fetch, not two."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     fetch_results = [
         ("^GSPC", [(date(2025, 1, 1), 4000.0), (date(2026, 1, 1), 4500.0)], None),
@@ -160,10 +132,9 @@ async def test_run_refresh_dedupes_fx_ticker_across_shared_currency():
     assert result["succeeded"] == 3
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_partial_failure():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     fetch_results = [
         ("^GSPC", [(date(2025, 1, 1), 4000.0), (date(2026, 1, 1), 4500.0)], None),
@@ -184,10 +155,9 @@ async def test_run_refresh_partial_failure():
     assert any("country_de_equity" in f and "^GDAXI" in f for f in result["failed_tickers"])
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_all_fail_is_failed_status():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     fetch_results = [
         ("^GSPC", None, "boom"), ("^GDAXI", None, "boom"), ("USDEUR=X", None, "boom"),

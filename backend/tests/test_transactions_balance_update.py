@@ -15,7 +15,6 @@ from tests.helpers import eur_cash
 # Date moved
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_changed_zero_old_amount_skips_undo(client, db_session):
     """
     When old_total_eur == 0, the undo step is skipped.
@@ -59,7 +58,6 @@ async def test_update_transaction_date_changed_zero_old_amount_skips_undo(client
     assert subsequent.balance_eur == pytest.approx(200.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_change_with_amount_change_updates_cash_balance(client, db_session):
     """
     Changing BOTH date and amount (quantity/unit_price/exchange_rate) in the same
@@ -99,7 +97,6 @@ async def test_update_transaction_date_change_with_amount_change_updates_cash_ba
     assert (await eur_cash(db_session, pa)) == pytest.approx(100.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_changed_eur_currency_sets_balance_currency(client, db_session):
     """
     When prev_balance is not None AND currency == 'EUR',
@@ -146,7 +143,6 @@ async def test_update_transaction_date_changed_eur_currency_sets_balance_currenc
     assert data["balance_currency"] == pytest.approx(300.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_changed_zero_new_amount_skips_apply(client, db_session):
     """
     When tx.total_amount_eur == 0 after date change,
@@ -190,7 +186,6 @@ async def test_update_transaction_date_changed_zero_new_amount_skips_apply(clien
     assert future_tx.balance_eur == pytest.approx(75.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_date_changed_non_eur_balance_currency_rebuilt_in_usd(client, db_session):
     """
     Move a USD (non-EUR) tx to a position where a prior EUR balance exists.
@@ -246,7 +241,6 @@ async def test_update_transaction_date_changed_non_eur_balance_currency_rebuilt_
 # Same date
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_update_transaction_no_date_change_eur_auto_calc_sets_balance_currency(client, db_session):
     """
     In the else branch (no date change), when balance_eur is None
@@ -293,7 +287,6 @@ async def test_update_transaction_no_date_change_eur_auto_calc_sets_balance_curr
     assert data["balance_currency"] == pytest.approx(250.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_no_date_change_delta_eur_sets_balance_currency(client, db_session):
     """
     In the else branch (no date change), when delta != 0
@@ -330,7 +323,6 @@ async def test_update_transaction_no_date_change_delta_eur_sets_balance_currency
     assert data["balance_currency"] == pytest.approx(150.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_no_date_change_non_eur_balance_currency_from_usd_chain(client, db_session):
     """
     An edit without a date change fills a missing balance_eur from the EUR balance before it;
@@ -379,7 +371,6 @@ async def test_update_transaction_no_date_change_non_eur_balance_currency_from_u
     assert data["balance_currency"] == pytest.approx(-1000.0)
 
 
-@pytest.mark.asyncio
 async def test_update_transaction_no_date_change_delta_non_eur_balance_currency_from_usd_chain(client, db_session):
     """
     An amount edit without a date change shifts balance_eur by the delta; the USD row's

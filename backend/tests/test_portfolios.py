@@ -7,7 +7,6 @@ Covers:
   - Duplicate-name rejection (409)
   - 404 on unknown ID
 """
-import pytest
 
 from tests.factories import add_broker_account, add_portfolio
 
@@ -16,7 +15,6 @@ from tests.factories import add_broker_account, add_portfolio
 # Create
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_portfolio(client):
     r = await client.post("/api/portfolios/", json={"name": "Test Portfolio"})
     assert r.status_code == 201
@@ -29,7 +27,6 @@ async def test_create_portfolio(client):
     assert data["created_at"].endswith("+00:00")
 
 
-@pytest.mark.asyncio
 async def test_create_portfolio_strips_whitespace(client):
     """Leading/trailing spaces in the name must be stripped."""
     r = await client.post("/api/portfolios/", json={"name": "  Padded  "})
@@ -37,7 +34,6 @@ async def test_create_portfolio_strips_whitespace(client):
     assert r.json()["name"] == "Padded"
 
 
-@pytest.mark.asyncio
 async def test_duplicate_name_rejected(client):
     """Creating two portfolios with the same name must return 409."""
     await client.post("/api/portfolios/", json={"name": "UniquePortfolio"})
@@ -49,7 +45,6 @@ async def test_duplicate_name_rejected(client):
 # List
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_portfolios(client):
     await client.post("/api/portfolios/", json={"name": "Portfolio A"})
     await client.post("/api/portfolios/", json={"name": "Portfolio B"})
@@ -60,7 +55,6 @@ async def test_list_portfolios(client):
     assert "Portfolio B" in names
 
 
-@pytest.mark.asyncio
 async def test_list_portfolios_empty(client):
     """An empty portfolio table must return an empty list, not an error."""
     r = await client.get("/api/portfolios/")
@@ -72,7 +66,6 @@ async def test_list_portfolios_empty(client):
 # Get single
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_portfolio(client):
     created = (await client.post("/api/portfolios/", json={"name": "SingleGet"})).json()
     r = await client.get(f"/api/portfolios/{created['id']}")
@@ -80,7 +73,6 @@ async def test_get_portfolio(client):
     assert r.json()["name"] == "SingleGet"
 
 
-@pytest.mark.asyncio
 async def test_get_portfolio_not_found(client):
     r = await client.get("/api/portfolios/999999")
     assert r.status_code == 404
@@ -90,7 +82,6 @@ async def test_get_portfolio_not_found(client):
 # Rename (PUT)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_rename_portfolio(client):
     pid = (await client.post("/api/portfolios/", json={"name": "Old Name"})).json()["id"]
     r = await client.put(f"/api/portfolios/{pid}", json={"name": "New Name"})
@@ -98,7 +89,6 @@ async def test_rename_portfolio(client):
     assert r.json()["name"] == "New Name"
 
 
-@pytest.mark.asyncio
 async def test_rename_portfolio_same_name_ok(client):
     """Renaming a portfolio to its own current name must succeed (no 409)."""
     pid = (await client.post("/api/portfolios/", json={"name": "SameName"})).json()["id"]
@@ -106,7 +96,6 @@ async def test_rename_portfolio_same_name_ok(client):
     assert r.status_code == 200
 
 
-@pytest.mark.asyncio
 async def test_rename_portfolio_conflict(client):
     """Renaming to an already-taken name must return 409."""
     await client.post("/api/portfolios/", json={"name": "TakenName"})
@@ -115,7 +104,6 @@ async def test_rename_portfolio_conflict(client):
     assert r.status_code == 409
 
 
-@pytest.mark.asyncio
 async def test_rename_portfolio_not_found(client):
     r = await client.put("/api/portfolios/999999", json={"name": "Ghost"})
     assert r.status_code == 404
@@ -125,7 +113,6 @@ async def test_rename_portfolio_not_found(client):
 # Delete
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_delete_portfolio(client):
     pid = (await client.post("/api/portfolios/", json={"name": "To Delete"})).json()["id"]
     r = await client.delete(f"/api/portfolios/{pid}")
@@ -134,7 +121,6 @@ async def test_delete_portfolio(client):
     assert (await client.get(f"/api/portfolios/{pid}")).status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_portfolio_not_found(client):
     r = await client.delete("/api/portfolios/999999")
     assert r.status_code == 404
@@ -144,7 +130,6 @@ async def test_delete_portfolio_not_found(client):
 # DELETE with cascading data
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_delete_portfolio_cascades_all_relations(client, db_session):
     """
     DELETE /{portfolio_id} runs cascade-delete text() statements for:
@@ -200,7 +185,6 @@ async def test_delete_portfolio_cascades_all_relations(client, db_session):
     assert r2.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_rename_portfolio_strips_whitespace(client):
     """PUT name with spaces → stripped."""
     pid = (await client.post("/api/portfolios/", json={"name": "OldWithSpaces"})).json()["id"]

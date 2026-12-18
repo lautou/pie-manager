@@ -71,7 +71,6 @@ def test_to_eur_zero_price():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_returns_tuple(db_session):
     """get_price_on_date now returns (price, currency) instead of a bare float."""
     suffix = id(db_session)
@@ -89,7 +88,6 @@ async def test_get_price_on_date_returns_tuple(db_session):
     assert currency == "EUR"
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_gbp_currency(db_session):
     """Currency is propagated correctly for non-EUR tickers."""
     suffix = id(db_session)
@@ -106,7 +104,6 @@ async def test_get_price_on_date_gbp_currency(db_session):
     assert currency == "GBp"
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_returns_none_when_no_price(db_session):
     """Returns None when no price exists at or before the date."""
     suffix = id(db_session)
@@ -117,7 +114,6 @@ async def test_get_price_on_date_returns_none_when_no_price(db_session):
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_get_price_on_date_picks_most_recent_before(db_session):
     """With multiple prices, returns the one closest to (but not after) the query date."""
     suffix = id(db_session)
@@ -139,7 +135,6 @@ async def test_get_price_on_date_picks_most_recent_before(db_session):
 # Transaction POST — account ownership validation
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_transaction_rejects_wrong_account_owner(client):
     """
     POST /api/transactions/ should return HTTP 400 when the account_id belongs
@@ -183,7 +178,6 @@ async def test_create_transaction_rejects_wrong_account_owner(client):
     assert r.json()["detail"]["code"] == "transaction.broker_not_in_portfolio"
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_rejects_nonexistent_account(client):
     """POST /api/transactions/ returns HTTP 400 when account_id does not exist."""
     r = await client.post("/api/portfolios/", json={"name": "NoAcct-Port"})
@@ -209,7 +203,6 @@ async def test_create_transaction_rejects_nonexistent_account(client):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_transaction_accepts_correct_account_owner(client):
     """POST /api/transactions/ succeeds when account belongs to the same portfolio."""
     r1 = await client.post("/api/portfolios/", json={"name": "OwnerOK-Port"})

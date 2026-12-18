@@ -31,7 +31,6 @@ def ecb(monkeypatch):
     return state
 
 
-@pytest.mark.asyncio
 async def test_rate_is_inverted_to_eur_per_unit_and_dated(client, ecb):
     r = await client.get("/api/prices/ecb-rate", params={"currency": "usd", "date": "2026-03-01"})
     assert r.status_code == 200
@@ -41,28 +40,24 @@ async def test_rate_is_inverted_to_eur_per_unit_and_dated(client, ecb):
     assert dict(sent.url.params) == {"endPeriod": "2026-03-01", "lastNObservations": "1", "format": "jsondata"}
 
 
-@pytest.mark.asyncio
 async def test_small_rates_keep_six_significant_digits(client, ecb):
     ecb["handler"] = lambda request: httpx.Response(200, json=_ecb_body(173.92))
     r = await client.get("/api/prices/ecb-rate", params={"currency": "JPY", "date": "2026-12-15"})
     assert r.json()["rate"] == 0.00574977
 
 
-@pytest.mark.asyncio
 async def test_eur_needs_no_lookup(client, ecb):
     r = await client.get("/api/prices/ecb-rate", params={"currency": "EUR", "date": "2026-03-02"})
     assert r.json()["rate"] == 1.0
     assert ecb["requests"] == []
 
 
-@pytest.mark.asyncio
 async def test_future_date_is_refused(client, ecb):
     future = (date.today() + timedelta(days=1)).isoformat()
     r = await client.get("/api/prices/ecb-rate", params={"currency": "USD", "date": future})
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_bad_currency_code_is_a_422(client):
     r = await client.get("/api/prices/ecb-rate", params={"currency": "US1", "date": "2026-03-02"})
     assert r.status_code == 422
@@ -74,14 +69,12 @@ async def test_bad_currency_code_is_a_422(client):
     (lambda request: httpx.Response(200, json={"dataSets": []}), 502),
     (lambda request: httpx.Response(200, text="not json"), 502),
 ])
-@pytest.mark.asyncio
 async def test_ecb_failures(client, ecb, handler, status):
     ecb["handler"] = handler
     r = await client.get("/api/prices/ecb-rate", params={"currency": "XXX", "date": "2026-03-02"})
     assert r.status_code == status
 
 
-@pytest.mark.asyncio
 async def test_unreachable_ecb_is_a_502(client, ecb):
     def boom(request):
         raise httpx.ConnectError("down", request=request)

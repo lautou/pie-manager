@@ -37,7 +37,6 @@ async def _upsert(client, ticker: str, price_date: date, price: float,
 # GET /api/prices/ — list with filters
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_prices_no_filter(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.LIST.{suffix}"
@@ -56,7 +55,6 @@ async def test_list_prices_no_filter(client, db_session):
     assert ticker in tickers_in_response
 
 
-@pytest.mark.asyncio
 async def test_list_prices_filter_by_ticker(client, db_session):
     suffix = id(db_session)
     ticker_a = f"PRC.A.{suffix}"
@@ -77,7 +75,6 @@ async def test_list_prices_filter_by_ticker(client, db_session):
     assert any(d["price"] == pytest.approx(100.0) for d in data)
 
 
-@pytest.mark.asyncio
 async def test_list_prices_filter_by_date_from(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.FROM.{suffix}"
@@ -100,7 +97,6 @@ async def test_list_prices_filter_by_date_from(client, db_session):
     assert "2025-04-01" in dates_returned
 
 
-@pytest.mark.asyncio
 async def test_list_prices_filter_by_date_to(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.TO.{suffix}"
@@ -120,7 +116,6 @@ async def test_list_prices_filter_by_date_to(client, db_session):
     assert "2025-05-31" not in dates_returned
 
 
-@pytest.mark.asyncio
 async def test_list_prices_filter_combined(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.COMB.{suffix}"
@@ -141,7 +136,6 @@ async def test_list_prices_filter_combined(client, db_session):
     assert data[0]["price"] == pytest.approx(20.0)
 
 
-@pytest.mark.asyncio
 async def test_list_prices_ordered_by_date_desc(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.ORD.{suffix}"
@@ -162,7 +156,6 @@ async def test_list_prices_ordered_by_date_desc(client, db_session):
 # POST /api/prices/ — upsert
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_upsert_price_creates_new(client, db_session):
     suffix = id(db_session)
     ticker = f"PRC.NEW.{suffix}"
@@ -184,7 +177,6 @@ async def test_upsert_price_creates_new(client, db_session):
     assert "id" in data
 
 
-@pytest.mark.asyncio
 async def test_upsert_price_updates_existing(client, db_session):
     """POSTing the same (ticker, date) twice should update the price."""
     suffix = id(db_session)
@@ -203,7 +195,6 @@ async def test_upsert_price_updates_existing(client, db_session):
     assert r2.json()["price"] == pytest.approx(200.0)
 
 
-@pytest.mark.asyncio
 async def test_upsert_price_returns_full_object(client, db_session):
     """The response should include all fields of PriceOut."""
     suffix = id(db_session)
@@ -225,7 +216,6 @@ async def test_upsert_price_returns_full_object(client, db_session):
     assert data["source"] == "yfinance"
 
 
-@pytest.mark.asyncio
 async def test_list_prices_empty_returns_list(client, db_session):
     """Sanity check: endpoint returns 200 with empty list for unknown ticker."""
     r = await client.get("/api/prices/", params={"ticker": "COMPLETELY.UNKNOWN.TICKER.XYZ"})
@@ -237,7 +227,6 @@ async def test_list_prices_empty_returns_list(client, db_session):
 # POST /api/prices/fetch — trigger via PgQueuer
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_trigger_price_fetch_returns_job_id(client):
     """POST /prices/fetch must return 200 with job_id without a live PgQueuer worker — it
     enqueues the same "refresh_prices_live" entrypoint as admin.py's /refresh-prices."""

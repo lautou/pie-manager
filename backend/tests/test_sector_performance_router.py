@@ -28,14 +28,12 @@ async def _seed_sector(
 # GET /sector-performance (ranking)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_sector_performance_empty_universe_returns_empty_list(client, db_session):
     r = await client.get("/api/indicators/sector-performance")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_get_sector_performance_computes_eur_sector(client, db_session):
     await _seed_sector(db_session, "test", "Test", "TICK", "EUR", "Test Index")
     await _seed_series(db_session, "sector_test_equity", {ANCHOR_TARGET: 100.0, FIXED_TODAY: 120.0})
@@ -51,7 +49,6 @@ async def test_get_sector_performance_computes_eur_sector(client, db_session):
     assert body[0]["index_label"] == "Test Index"
 
 
-@pytest.mark.asyncio
 async def test_get_sector_performance_applies_fx_for_non_eur_sector(client, db_session):
     await _seed_sector(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
     await _seed_series(db_session, "sector_or_equity", {ANCHOR_TARGET: 100.0, FIXED_TODAY: 110.0})
@@ -68,14 +65,12 @@ async def test_get_sector_performance_applies_fx_for_non_eur_sector(client, db_s
 # Sector CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_sectors_empty(client, db_session):
     r = await client.get("/api/indicators/sector-performance/sectors")
     assert r.status_code == 200
     assert r.json() == []
 
 
-@pytest.mark.asyncio
 async def test_create_and_list_sectors(client, db_session):
     r = await client.post("/api/indicators/sector-performance/sectors", json={
         "code": "or", "label": "Or", "index_ticker": "GC=F", "currency": "USD", "index_label": "Or (COMEX)",
@@ -90,7 +85,6 @@ async def test_create_and_list_sectors(client, db_session):
     assert [s["code"] for s in r.json()] == ["or"]
 
 
-@pytest.mark.asyncio
 async def test_create_sector_invalid_code_returns_400(client, db_session):
     r = await client.post("/api/indicators/sector-performance/sectors", json={
         "code": "OR", "label": "Or", "index_ticker": "GC=F", "currency": "USD", "index_label": "Or (COMEX)",
@@ -98,7 +92,6 @@ async def test_create_sector_invalid_code_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_sector_invalid_currency_returns_400(client, db_session):
     r = await client.post("/api/indicators/sector-performance/sectors", json={
         "code": "or", "label": "Or", "index_ticker": "GC=F", "currency": "usd", "index_label": "Or (COMEX)",
@@ -106,7 +99,6 @@ async def test_create_sector_invalid_currency_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_create_sector_duplicate_code_returns_400(client, db_session):
     await _seed_sector(db_session, "or")
     r = await client.post("/api/indicators/sector-performance/sectors", json={
@@ -115,7 +107,6 @@ async def test_create_sector_duplicate_code_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_sector(client, db_session):
     await _seed_sector(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
     r = await client.put("/api/indicators/sector-performance/sectors/or", json={
@@ -127,7 +118,6 @@ async def test_update_sector(client, db_session):
     assert body["index_label"] == "Gold Futures"
 
 
-@pytest.mark.asyncio
 async def test_update_sector_invalid_currency_returns_400(client, db_session):
     await _seed_sector(db_session, "or")
     r = await client.put("/api/indicators/sector-performance/sectors/or", json={
@@ -136,7 +126,6 @@ async def test_update_sector_invalid_currency_returns_400(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_update_sector_unknown_returns_404(client, db_session):
     r = await client.put("/api/indicators/sector-performance/sectors/zz", json={
         "label": "Nowhere", "index_ticker": "X", "currency": "USD", "index_label": "X Index",
@@ -144,7 +133,6 @@ async def test_update_sector_unknown_returns_404(client, db_session):
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_sector(client, db_session):
     await _seed_sector(db_session, "or")
     await _seed_sector(db_session, "petrole")
@@ -155,13 +143,11 @@ async def test_delete_sector(client, db_session):
     assert [s["code"] for s in r.json()] == ["or"]
 
 
-@pytest.mark.asyncio
 async def test_delete_sector_unknown_returns_404(client, db_session):
     r = await client.delete("/api/indicators/sector-performance/sectors/zz")
     assert r.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_last_sector_succeeds_no_guard(client, db_session):
     await _seed_sector(db_session, "or")
     r = await client.delete("/api/indicators/sector-performance/sectors/or")
@@ -175,7 +161,6 @@ async def test_delete_last_sector_succeeds_no_guard(client, db_session):
 # refresh + sync-status
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries = MagicMock()
     mock_queries.enqueue = AsyncMock(return_value=[11])
@@ -191,7 +176,6 @@ async def test_refresh_dispatches_via_pgqueuer(client, db_session):
     mock_queries.enqueue.assert_called_once_with("refresh_sector_performance", payload=b"on_demand")
 
 
-@pytest.mark.asyncio
 async def test_sync_status_never_synced(client, db_session):
     with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
         r = await client.get("/api/indicators/sector-performance/sync-status")
@@ -201,7 +185,6 @@ async def test_sync_status_never_synced(client, db_session):
     assert body["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_sync_status_returns_last_sync(client, db_session):
     from datetime import datetime
 

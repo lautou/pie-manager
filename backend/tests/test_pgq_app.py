@@ -18,7 +18,6 @@ import uuid
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from pgqueuer import PgQueuer
 from pgqueuer.ports.repository import EntrypointExecutionParameter
 
@@ -102,7 +101,6 @@ def test_entrypoints_with_a_matching_schedule_get_concurrency_limit_one():
         assert pgq.qm.entrypoint_registry[name].parameters.concurrency_limit == 0, name
 
 
-@pytest.mark.asyncio
 async def test_concurrency_limit_prevents_a_second_dequeue_while_one_is_in_flight():
     """The actual regression test for issue #67: a schedule-flavoured and an on-demand-flavoured
     job enqueued for the same concurrency_limit=1 entrypoint must never both be picked at once —
@@ -126,7 +124,6 @@ async def test_concurrency_limit_prevents_a_second_dequeue_while_one_is_in_fligh
     assert len(second_batch) == 0
 
 
-@pytest.mark.asyncio
 async def test_main_yields_a_pgqueuer_with_schedules_and_entrypoints_and_closes_the_connection():
     mock_conn = AsyncMock()
     with patch("app.tasks.pgq_app.asyncpg.connect",
@@ -171,7 +168,6 @@ def test_decode_trigger_unknown_payload_falls_back_to_on_demand():
 # _run_tracked — the shared glue behind all 4 real tasks' schedule/entrypoint handlers
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_run_tracked_success_writes_job_runs_row(engine):
     async def _core():
         return {"status": "success", "total_tickers": 3, "succeeded": 3, "failed_tickers": []}
@@ -186,7 +182,6 @@ async def test_run_tracked_success_writes_job_runs_row(engine):
     assert run.pgq_job_id is None
 
 
-@pytest.mark.asyncio
 async def test_run_tracked_with_pgq_job_id_records_it(engine):
     async def _core():
         return {"status": "success", "total_tickers": 0, "succeeded": 0, "failed_tickers": []}
@@ -198,7 +193,6 @@ async def test_run_tracked_with_pgq_job_id_records_it(engine):
     assert run.trigger == "on_demand"
 
 
-@pytest.mark.asyncio
 async def test_run_tracked_core_raises_records_failed_row(engine):
     async def _core():
         raise RuntimeError("boom")
@@ -214,7 +208,6 @@ async def test_run_tracked_core_raises_records_failed_row(engine):
 # The 4 real handlers, exercised via their own registry — success + failure
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_refresh_prices_live_schedule_handler_enqueues_onto_its_entrypoint():
     """Issue #67: the schedule handler no longer calls _run_tracked directly — it enqueues
     onto the same-named entrypoint so concurrency_limit=1 (see _register_entrypoints) applies
@@ -228,7 +221,6 @@ async def test_refresh_prices_live_schedule_handler_enqueues_onto_its_entrypoint
     mock_enqueue.assert_awaited_once_with("refresh_prices_live", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_refresh_prices_live_entrypoint_handler_calls_the_real_core(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -244,7 +236,6 @@ async def test_refresh_prices_live_entrypoint_handler_calls_the_real_core(engine
     assert run.pgq_job_id == 321
 
 
-@pytest.mark.asyncio
 async def test_refresh_etf_holdings_schedule_handler_enqueues_onto_its_entrypoint():
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -255,7 +246,6 @@ async def test_refresh_etf_holdings_schedule_handler_enqueues_onto_its_entrypoin
     mock_enqueue.assert_awaited_once_with("refresh_etf_holdings", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_refresh_macro_indicators_schedule_handler_enqueues_onto_its_entrypoint():
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -266,7 +256,6 @@ async def test_refresh_macro_indicators_schedule_handler_enqueues_onto_its_entry
     mock_enqueue.assert_awaited_once_with("refresh_macro_indicators", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_refresh_country_performance_schedule_handler_enqueues_onto_its_entrypoint():
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -277,7 +266,6 @@ async def test_refresh_country_performance_schedule_handler_enqueues_onto_its_en
     mock_enqueue.assert_awaited_once_with("refresh_country_performance", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_refresh_sector_performance_schedule_handler_enqueues_onto_its_entrypoint():
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -288,7 +276,6 @@ async def test_refresh_sector_performance_schedule_handler_enqueues_onto_its_ent
     mock_enqueue.assert_awaited_once_with("refresh_sector_performance", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_refresh_equity_premium_schedule_handler_enqueues_onto_its_entrypoint():
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -299,7 +286,6 @@ async def test_refresh_equity_premium_schedule_handler_enqueues_onto_its_entrypo
     mock_enqueue.assert_awaited_once_with("refresh_equity_premium", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_refresh_bond_performance_schedule_handler_enqueues_onto_its_entrypoint():
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -310,7 +296,6 @@ async def test_refresh_bond_performance_schedule_handler_enqueues_onto_its_entry
     mock_enqueue.assert_awaited_once_with("refresh_bond_performance", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_check_github_update_schedule_handler_calls_the_real_core():
     """No entrypoint to enqueue onto (unlike the tasks above) — this schedule calls
     run_github_update_check directly, matching compute_monthly_snapshots_all_users's shape."""
@@ -323,7 +308,6 @@ async def test_check_github_update_schedule_handler_calls_the_real_core():
     mock_check.assert_awaited_once_with()
 
 
-@pytest.mark.asyncio
 async def test_check_github_update_schedule_handler_logs_and_swallows_errors(caplog):
     """A failed check must never crash the scheduler tick — logged and swallowed, unlike the
     tasks above whose failures are recorded in job_runs instead (not applicable here)."""
@@ -340,7 +324,6 @@ async def test_check_github_update_schedule_handler_logs_and_swallows_errors(cap
     assert str(record.exc_info[1]) == "boom"
 
 
-@pytest.mark.asyncio
 async def test_refresh_etf_holdings_entrypoint_handler_decodes_trigger_and_job_id(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -356,7 +339,6 @@ async def test_refresh_etf_holdings_entrypoint_handler_decodes_trigger_and_job_i
     assert run.pgq_job_id == 555
 
 
-@pytest.mark.asyncio
 async def test_refresh_macro_indicators_entrypoint_handler_startup_trigger(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -371,7 +353,6 @@ async def test_refresh_macro_indicators_entrypoint_handler_startup_trigger(engin
     assert run.pgq_job_id == 1
 
 
-@pytest.mark.asyncio
 async def test_refresh_country_performance_entrypoint_handler_failure(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -387,7 +368,6 @@ async def test_refresh_country_performance_entrypoint_handler_failure(engine):
     assert run.trigger == "on_demand"
 
 
-@pytest.mark.asyncio
 async def test_refresh_sector_performance_entrypoint_handler_failure(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -403,7 +383,6 @@ async def test_refresh_sector_performance_entrypoint_handler_failure(engine):
     assert run.trigger == "on_demand"
 
 
-@pytest.mark.asyncio
 async def test_refresh_equity_premium_entrypoint_handler_failure(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -419,7 +398,6 @@ async def test_refresh_equity_premium_entrypoint_handler_failure(engine):
     assert run.trigger == "on_demand"
 
 
-@pytest.mark.asyncio
 async def test_refresh_bond_performance_entrypoint_handler_failure(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -441,7 +419,6 @@ async def test_refresh_bond_performance_entrypoint_handler_failure(engine):
 # (entrypoint only), recompute_snapshots_range (entrypoint only, different shape)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_daily_snapshots_schedule_handler_enqueues_onto_its_entrypoint():
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -452,7 +429,6 @@ async def test_compute_daily_snapshots_schedule_handler_enqueues_onto_its_entryp
     mock_enqueue.assert_awaited_once_with("compute_daily_snapshots_all_users", payload=b"schedule")
 
 
-@pytest.mark.asyncio
 async def test_compute_monthly_snapshots_schedule_handler_calls_the_real_core(engine):
     pgq = PgQueuer.in_memory()
     _register_schedules(pgq)
@@ -467,7 +443,6 @@ async def test_compute_monthly_snapshots_schedule_handler_calls_the_real_core(en
     assert run.trigger == "schedule"
 
 
-@pytest.mark.asyncio
 async def test_compute_daily_snapshots_entrypoint_decodes_iso_date_payload(engine):
     """Unlike the other entrypoints' trigger-name payload, this one carries a plain ISO date
     string (or is absent → today) — matches _trigger_snapshot_recompute's own encoding."""
@@ -487,7 +462,6 @@ async def test_compute_daily_snapshots_entrypoint_decodes_iso_date_payload(engin
     assert run.pgq_job_id == 99
 
 
-@pytest.mark.asyncio
 async def test_compute_daily_snapshots_entrypoint_no_payload_defaults_to_today(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -501,7 +475,6 @@ async def test_compute_daily_snapshots_entrypoint_no_payload_defaults_to_today(e
     mock_core.assert_awaited_once_with(None)
 
 
-@pytest.mark.asyncio
 async def test_compute_daily_snapshots_entrypoint_schedule_sentinel(engine):
     """Issue #67: the schedule handler now enqueues here with payload=b"schedule" instead of
     calling _run_tracked directly — must be distinguished from a real on-demand ISO-date
@@ -522,7 +495,6 @@ async def test_compute_daily_snapshots_entrypoint_schedule_sentinel(engine):
     assert run.pgq_job_id == 101
 
 
-@pytest.mark.asyncio
 async def test_fill_missing_snapshots_entrypoint_success(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -539,7 +511,6 @@ async def test_fill_missing_snapshots_entrypoint_success(engine):
     assert run.pgq_job_id == 42
 
 
-@pytest.mark.asyncio
 async def test_fill_missing_snapshots_entrypoint_failure(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)
@@ -555,7 +526,6 @@ async def test_fill_missing_snapshots_entrypoint_failure(engine):
     assert run.error == "disk full"
 
 
-@pytest.mark.asyncio
 async def test_recompute_snapshots_range_entrypoint_reuses_given_run_id_on_success(engine):
     """Different shape from every other entrypoint: run_id is created by the caller
     (admin.py) before enqueue, so this handler must never call start_run — it only reports
@@ -579,7 +549,6 @@ async def test_recompute_snapshots_range_entrypoint_reuses_given_run_id_on_succe
     assert run.succeeded_steps == 4
 
 
-@pytest.mark.asyncio
 async def test_recompute_snapshots_range_entrypoint_marks_existing_run_failed(engine):
     pgq = PgQueuer.in_memory()
     _register_entrypoints(pgq)

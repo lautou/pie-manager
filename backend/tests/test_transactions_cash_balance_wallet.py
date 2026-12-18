@@ -17,7 +17,6 @@ _TODAY = date.today().isoformat()
 # Every plain transaction moves the EUR cash wallet by total_amount_eur
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_transaction_updates_cash_balance(client, db_session):
     """
     Creating ANY transaction updates the account's EUR wallet by total_amount_eur.
@@ -45,7 +44,6 @@ async def test_create_transaction_updates_cash_balance(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(418.36 + 40.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_delete_transaction_restores_cash_balance(client, db_session):
     """Deleting any transaction restores the EUR cash wallet (generic, not LIQUIDITE.EURO-specific)."""
     from app.models.product import Product
@@ -73,7 +71,6 @@ async def test_delete_transaction_restores_cash_balance(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(200.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_stock_buy_decreases_cash_balance(client, db_session):
     """Buying a stock (negative total_amount_eur) decreases the EUR cash wallet."""
     from app.models.product import Product
@@ -95,7 +92,6 @@ async def test_stock_buy_decreases_cash_balance(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0 + (-5.0 * 150.0 * 0.92), abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_multiple_same_day_liquidite_transactions_cumulate(client, db_session):
     """
     Multiple LIQUIDITE.EURO transactions on the same day all update the EUR cash wallet.
@@ -128,7 +124,6 @@ async def test_multiple_same_day_liquidite_transactions_cumulate(client, db_sess
 # Forex-position transactions (JPYEUR=X etc.) never move the EUR cash wallet
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_forex_position_buy_does_not_change_cash_balance(client, db_session):
     """
     Buying a currency-pair position (JPYEUR=X) must NOT change the EUR cash wallet:
@@ -154,7 +149,6 @@ async def test_create_forex_position_buy_does_not_change_cash_balance(client, db
     assert (await eur_cash(db_session, pa)) == pytest.approx(100.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_forex_position_sell_does_not_change_cash_balance(client, db_session):
     """Selling a currency-pair position (negative quantity) also leaves the EUR cash wallet untouched."""
     from app.models.product import Product
@@ -176,7 +170,6 @@ async def test_create_forex_position_sell_does_not_change_cash_balance(client, d
     assert (await eur_cash(db_session, pa)) == pytest.approx(42.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_fractional_sibling_forex_position_does_not_change_cash_balance(client, db_session):
     """A fractional sibling execution on a forex-pair order also leaves the EUR cash wallet untouched."""
     from app.models.product import Product
@@ -201,7 +194,6 @@ async def test_fractional_sibling_forex_position_does_not_change_cash_balance(cl
     assert (await eur_cash(db_session, pa)) == pytest.approx(250.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_fee_linked_to_forex_position_still_changes_cash_balance(client, db_session):
     """
     A EUR-denominated fee (e.g. Revolut FX commission) linked to a JPYEUR=X buy
@@ -241,7 +233,6 @@ async def test_fee_linked_to_forex_position_still_changes_cash_balance(client, d
     assert (await eur_cash(db_session, pa)) == pytest.approx(100.0 - 5.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_delete_forex_position_transaction_is_noop_on_cash_balance(client, db_session):
     """Deleting a forex-position transaction is symmetric: it never touched the EUR cash wallet, so removing it doesn't either."""
     from app.models.product import Product
@@ -269,7 +260,6 @@ async def test_delete_forex_position_transaction_is_noop_on_cash_balance(client,
     assert (await eur_cash(db_session, pa)) == pytest.approx(0.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_forex_position_transaction_does_not_change_cash_balance(client, db_session):
     """Changing a forex-position transaction's quantity/rate must not affect the EUR cash wallet."""
     from app.models.product import Product
@@ -307,7 +297,6 @@ async def test_update_forex_position_transaction_does_not_change_cash_balance(cl
 # An Attribution is cash-neutral and carries no running balance
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_attribution_does_not_change_cash_balance_or_get_a_running_balance(client, db_session):
     """
     A free share Attribution's total_amount_eur may carry a recorded fair-value
@@ -338,7 +327,6 @@ async def test_create_attribution_does_not_change_cash_balance_or_get_a_running_
     assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_fractional_sibling_attribution_does_not_get_a_running_balance(client, db_session):
     """A fractional sibling execution under an Attribution parent also stays cash-neutral."""
     from app.models.product import Product
@@ -374,7 +362,6 @@ async def test_fractional_sibling_attribution_does_not_get_a_running_balance(cli
     assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_delete_attribution_transaction_is_noop_on_cash_balance(client, db_session):
     """Deleting an Attribution never touched the EUR cash wallet, so removing it doesn't either."""
     from app.models.product import Product
@@ -402,7 +389,6 @@ async def test_delete_attribution_transaction_is_noop_on_cash_balance(client, db
     assert (await eur_cash(db_session, pa)) == pytest.approx(initial_balance, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_attribution_amount_does_not_change_cash_balance(client, db_session):
     """Changing an Attribution's price (same date) must not touch the EUR cash wallet
     or propagate any running-balance delta to other transactions."""
@@ -431,7 +417,6 @@ async def test_update_attribution_amount_does_not_change_cash_balance(client, db
     assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_update_attribution_date_does_not_recompute_or_propagate_balance(client, db_session):
     """Moving an Attribution to a new date must not give it a running balance or
     shift any other transaction's balance_eur (date_changed branch)."""

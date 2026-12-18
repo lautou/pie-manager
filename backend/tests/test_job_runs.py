@@ -17,7 +17,6 @@ from app.models.job_run import JobRun
 from app.tasks import job_runs
 
 
-@pytest.mark.asyncio
 async def test_start_run_creates_running_row(db_session):
     run_id = await job_runs._start_run(db_session, "refresh_prices_live", trigger="schedule")
     run = await db_session.get(JobRun, run_id)
@@ -30,7 +29,6 @@ async def test_start_run_creates_running_row(db_session):
     assert run.failed_items == []
 
 
-@pytest.mark.asyncio
 async def test_start_run_accepts_pgq_job_id(db_session):
     run_id = await job_runs._start_run(
         db_session, "recompute_snapshots_range", trigger="on_demand", pgq_job_id=42,
@@ -39,7 +37,6 @@ async def test_start_run_accepts_pgq_job_id(db_session):
     assert run.pgq_job_id == 42
 
 
-@pytest.mark.asyncio
 async def test_start_run_allows_duplicate_pgq_job_id(db_session):
     """Confirmed live (issue #66 step 3, kill/restart resilience pass): PgQueuer redelivers a
     job that was `picked` but never finished to the same job.id after a worker restart, so
@@ -56,7 +53,6 @@ async def test_start_run_allows_duplicate_pgq_job_id(db_session):
     assert first.pgq_job_id == second.pgq_job_id == 27
 
 
-@pytest.mark.asyncio
 async def test_update_progress_updates_current_total_label(db_session):
     run_id = await job_runs._start_run(db_session, "recompute_snapshots_range", trigger="on_demand")
     await job_runs._update_progress(db_session, run_id, current=3, total=10, label="2026-08-10")
@@ -66,7 +62,6 @@ async def test_update_progress_updates_current_total_label(db_session):
     assert run.current_label == "2026-08-10"
 
 
-@pytest.mark.asyncio
 async def test_finish_run_success_sets_terminal_fields(db_session):
     run_id = await job_runs._start_run(db_session, "refresh_prices_live", trigger="schedule")
     await job_runs._finish_run(
@@ -82,7 +77,6 @@ async def test_finish_run_success_sets_terminal_fields(db_session):
     assert run.error is None
 
 
-@pytest.mark.asyncio
 async def test_finish_run_partial_failure_records_failed_items(db_session):
     run_id = await job_runs._start_run(db_session, "refresh_etf_holdings", trigger="schedule")
     await job_runs._finish_run(
@@ -95,7 +89,6 @@ async def test_finish_run_partial_failure_records_failed_items(db_session):
     assert run.failed_items == ["TICKER1", "TICKER2(reason)"]
 
 
-@pytest.mark.asyncio
 async def test_finish_run_defaults_failed_items_to_empty_list(db_session):
     run_id = await job_runs._start_run(db_session, "refresh_macro_indicators", trigger="schedule")
     await job_runs._finish_run(db_session, run_id, status="failed", error="boom")
@@ -104,7 +97,6 @@ async def test_finish_run_defaults_failed_items_to_empty_list(db_session):
     assert run.error == "boom"
 
 
-@pytest.mark.asyncio
 async def test_standalone_wrappers_round_trip_against_real_db():
     """Exercises the standalone (own-session) start_run/update_progress/finish_run wrappers
     end-to-end — these open their own fresh engine per call (see job_runs.py's module
@@ -153,7 +145,6 @@ def test_run_tracked_swallows_exceptions_and_returns_none():
     assert job_runs.run_tracked(_boom()) is None
 
 
-@pytest.mark.asyncio
 async def test_standalone_start_run_forwards_pgq_job_id():
     run_id = await job_runs.start_run("refresh_prices_live", trigger="on_demand", pgq_job_id=99)
 
@@ -169,7 +160,6 @@ async def test_standalone_start_run_forwards_pgq_job_id():
         await eng.dispose()
 
 
-@pytest.mark.asyncio
 async def test_get_latest_returns_most_recent_row_for_task():
     """Uses the standalone (own-session, real-commit) wrappers for setup — get_latest() opens
     its own fresh connection, which can't see db_session's SAVEPOINT-isolated, never-really-
@@ -185,7 +175,6 @@ async def test_get_latest_returns_most_recent_row_for_task():
     assert run.status == "partial"
 
 
-@pytest.mark.asyncio
 async def test_get_latest_returns_none_when_no_rows_exist():
     run = await job_runs.get_latest("a_task_name_nothing_ever_writes_to")
     assert run is None
@@ -198,7 +187,6 @@ def test_to_sync_status_dict_never_run_placeholder():
     }
 
 
-@pytest.mark.asyncio
 async def test_to_sync_status_dict_maps_a_populated_run(db_session):
     run_id = await job_runs._start_run(db_session, "refresh_etf_holdings", trigger="schedule")
     await job_runs._finish_run(
@@ -225,7 +213,6 @@ async def test_to_sync_status_dict_maps_a_populated_run(db_session):
 # admin progress-bar polling)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_by_id_returns_the_matching_row():
     run_id = await job_runs.start_run("recompute_snapshots_range", trigger="on_demand")
     run = await job_runs.get_by_id(run_id)
@@ -234,7 +221,6 @@ async def test_get_by_id_returns_the_matching_row():
     assert run.task_name == "recompute_snapshots_range"
 
 
-@pytest.mark.asyncio
 async def test_get_by_id_returns_none_for_unknown_id():
     run = await job_runs.get_by_id(-1)
     assert run is None

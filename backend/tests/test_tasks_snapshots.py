@@ -77,7 +77,6 @@ async def _run_all_users_task(task: str, compute: str, portfolio_ids: list[int],
     return mock_snap, mock_db
 
 
-@pytest.mark.asyncio
 @_ALL_USERS_TASKS
 async def test_all_users_task_computes_every_portfolio_then_commits_once(task, compute):
     """One snapshot per portfolio from get_all_portfolios, on the given date, then one commit."""
@@ -90,7 +89,6 @@ async def test_all_users_task_computes_every_portfolio_then_commits_once(task, c
     mock_db.commit.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 @_ALL_USERS_TASKS
 async def test_all_users_task_defaults_to_today(task, compute):
     """Without a target date, the snapshot is computed for date.today()."""
@@ -112,7 +110,6 @@ def _no_cash_backfill():
         yield m
 
 
-@pytest.mark.asyncio
 async def test_run_fill_missing_snapshots_ends_with_the_cash_backfill(_no_cash_backfill):
     import app.tasks.snapshots as mod
 
@@ -125,7 +122,6 @@ async def test_run_fill_missing_snapshots_ends_with_the_cash_backfill(_no_cash_b
     _no_cash_backfill.assert_awaited_once_with(mock_db)
     mock_db.commit.assert_awaited_once()
 
-@pytest.mark.asyncio
 async def test_run_fill_missing_snapshots_no_portfolios():
     import app.tasks.snapshots as mod
 
@@ -141,7 +137,6 @@ async def test_run_fill_missing_snapshots_no_portfolios():
     assert result == {"status": "success", "total_tickers": 0, "succeeded": 0, "failed_tickers": []}
 
 
-@pytest.mark.asyncio
 async def test_run_fill_missing_snapshots_already_up_to_date():
     """If last_date is yesterday, start > yesterday → continue (no computation)."""
     import app.tasks.snapshots as mod
@@ -168,7 +163,6 @@ async def test_run_fill_missing_snapshots_already_up_to_date():
     assert result["succeeded"] == 0
 
 
-@pytest.mark.asyncio
 async def test_run_fill_missing_snapshots_computes_missing_days():
     """If last_date is 3 days ago and there are 2 trading days to fill,
     compute_daily_snapshot is called once per trading day."""
@@ -203,7 +197,6 @@ async def test_run_fill_missing_snapshots_computes_missing_days():
     assert result["succeeded"] == len(trading_days)
 
 
-@pytest.mark.asyncio
 async def test_run_fill_missing_snapshots_no_last_date_uses_default_start():
     """When no last DailySnapshot exists, start = date(2024, 1, 1).
     If no trading days are returned either, nothing is computed."""
@@ -229,7 +222,6 @@ async def test_run_fill_missing_snapshots_no_last_date_uses_default_start():
     mock_snap.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_run_fill_missing_snapshots_exception_in_compute_does_not_crash():
     """If compute_daily_snapshot raises for one day, the loop continues without crash —
     the exception is caught and that day's session is rolled back, not the whole run."""
@@ -268,7 +260,6 @@ async def test_run_fill_missing_snapshots_exception_in_compute_does_not_crash():
 # caller (admin.py) before enqueue, this core only ever reports progress onto it.
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_run_recompute_snapshots_no_trading_days():
     import app.tasks.snapshots as mod
 
@@ -289,7 +280,6 @@ async def test_run_recompute_snapshots_no_trading_days():
     assert result == {"total": 0}
 
 
-@pytest.mark.asyncio
 async def test_run_recompute_snapshots_propagates_exception_unchanged():
     """A failure fetching portfolios/trading days propagates as-is — the caller (pgq_app.py's
     entrypoint handler) is responsible for catching it and recording job_runs failure, not
@@ -311,7 +301,6 @@ async def test_run_recompute_snapshots_propagates_exception_unchanged():
             await mod._run_recompute_snapshots("2025-01-01", "2025-01-07", run_id=1)
 
 
-@pytest.mark.asyncio
 async def test_run_recompute_snapshots_updates_progress_and_computes(engine):
     """2 trading days, 1 portfolio: compute_daily_snapshot called twice, job_runs.
     update_progress called once per day against a real row (engine fixture guarantees the
@@ -348,7 +337,6 @@ async def test_run_recompute_snapshots_updates_progress_and_computes(engine):
     assert run.current_label == "2025-01-03"
 
 
-@pytest.mark.asyncio
 async def test_run_recompute_snapshots_exception_per_portfolio_continues():
     """If compute_daily_snapshot raises for a portfolio, the run continues silently (matches
     the old Celery task's per-portfolio exception swallowing)."""
@@ -379,7 +367,6 @@ async def test_run_recompute_snapshots_exception_per_portfolio_continues():
     assert result == {"total": 1}
 
 
-@pytest.mark.asyncio
 async def test_recompute_days_adds_snapshot_dates_without_prices(db_session):
     """A recompute covers every weekday holding a price plus every date that already has a
     snapshot, so a snapshot written on a bank holiday (no price) is recomputed too instead of

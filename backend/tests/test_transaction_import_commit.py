@@ -64,7 +64,6 @@ def _row(portfolio, broker, product, **overrides):
     return base
 
 
-@pytest.mark.asyncio
 async def test_commit_creates_transaction_and_triggers_snapshot_once(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -92,7 +91,6 @@ async def test_commit_creates_transaction_and_triggers_snapshot_once(client, db_
     assert tx.operation == "Achat"
 
 
-@pytest.mark.asyncio
 async def test_commit_multiple_rows_triggers_snapshot_exactly_once_with_min_date(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -116,7 +114,6 @@ async def test_commit_multiple_rows_triggers_snapshot_exactly_once_with_min_date
     )
 
 
-@pytest.mark.asyncio
 async def test_commit_default_excludes_duplicate_unless_forced(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -137,7 +134,6 @@ async def test_commit_default_excludes_duplicate_unless_forced(client, db_sessio
     assert r.json()["imported_count"] == 0
 
 
-@pytest.mark.asyncio
 async def test_commit_forces_include_of_flagged_duplicate(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -163,7 +159,6 @@ async def test_commit_forces_include_of_flagged_duplicate(client, db_session):
     assert len(count) == 2  # the pre-existing one + the forced import
 
 
-@pytest.mark.asyncio
 async def test_commit_rejects_when_included_row_has_error(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -178,7 +173,6 @@ async def test_commit_rejects_when_included_row_has_error(client, db_session):
     assert count == []
 
 
-@pytest.mark.asyncio
 async def test_commit_rejects_unknown_row_number(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -189,7 +183,6 @@ async def test_commit_rejects_unknown_row_number(client, db_session):
     assert r.status_code == 422
 
 
-@pytest.mark.asyncio
 async def test_commit_rejects_malformed_include_rows(client, db_session):
     content = _make_xlsx([])
     files = {"file": ("import.xlsx", io.BytesIO(content),
@@ -198,7 +191,6 @@ async def test_commit_rejects_malformed_include_rows(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_commit_rejects_missing_transactions_sheet(client, db_session):
     wb = Workbook()
     wb.active.title = "Autre"
@@ -211,7 +203,6 @@ async def test_commit_rejects_missing_transactions_sheet(client, db_session):
     assert r.json()["detail"]["code"] == "import.missing_sheet"
 
 
-@pytest.mark.asyncio
 async def test_commit_corrupt_non_xlsx_file_returns_400_not_500(client, db_session):
     files = {"file": ("import.xlsx", io.BytesIO(b"not an excel file at all"),
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")}
@@ -220,7 +211,6 @@ async def test_commit_corrupt_non_xlsx_file_returns_400_not_500(client, db_sessi
     assert r.json()["detail"]["code"] == "import.unreadable_file"
 
 
-@pytest.mark.asyncio
 async def test_commit_rolls_back_on_http_exception_from_create_transaction_core(client, db_session):
     """create_transaction_core can itself raise HTTPException (its own broker/portfolio_account
     check) even after our own pre-validation passed — an inherent, if rare, race between
@@ -247,7 +237,6 @@ async def test_commit_rolls_back_on_http_exception_from_create_transaction_core(
     assert count == []
 
 
-@pytest.mark.asyncio
 async def test_commit_rejects_upfront_when_revalidation_finds_new_error(client, db_session):
     """Simulate DB state changing between /validate and /commit: the broker is deleted after
     the file is prepared. Row 2 (valid broker) should commit fine on its own, but when combined
@@ -284,7 +273,6 @@ async def test_commit_rejects_upfront_when_revalidation_finds_new_error(client, 
     assert count == []
 
 
-@pytest.mark.asyncio
 async def test_commit_rolls_back_on_mid_loop_failure(client, db_session):
     """Both rows pass re-validation (unlike the upfront-rejection test above), but the second
     call to create_transaction_core raises mid-loop — the whole batch, including the first
@@ -323,7 +311,6 @@ async def test_commit_rolls_back_on_mid_loop_failure(client, db_session):
     assert count == [], "the first row must have been rolled back along with the second"
 
 
-@pytest.mark.asyncio
 async def test_commit_reorders_unsorted_rows_chronologically(client, db_session):
     """The file lists a later-dated row first; the commit must still produce a correct
     running-balance chain as if rows were inserted in chronological order. Seeds an initial
@@ -362,7 +349,6 @@ async def test_commit_reorders_unsorted_rows_chronologically(client, db_session)
     assert txs[1].balance_eur == pytest.approx(1000.0 - 452.0 + 250.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_commit_achat_with_courtage_and_ttf_creates_linked_frais(client, db_session):
     """A file using the legacy Courtage (EUR)/TTF (EUR) columns still imports unchanged
     (issue #173), through create_transaction_core's fee linking, not a parallel one."""
@@ -385,7 +371,6 @@ async def test_commit_achat_with_courtage_and_ttf_creates_linked_frais(client, d
     assert tickers == {"FRAIS.COURTAGE.EUR", "FRAIS.TTF.EUR"}
 
 
-@pytest.mark.asyncio
 async def test_commit_updates_cash_balance(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
@@ -403,7 +388,6 @@ async def test_commit_updates_cash_balance(client, db_session):
     assert (await eur_cash(db_session, pa)) == pytest.approx(1000.0 - 452.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_commit_zero_rows_does_not_trigger_snapshot(client, db_session):
     content = _make_xlsx([])
     files, data = _upload(content, [])
@@ -419,7 +403,6 @@ async def test_commit_zero_rows_does_not_trigger_snapshot(client, db_session):
     mock_queries.enqueue.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_commit_frais_lie_rows_become_linked_fees_of_their_transaction(client, db_session):
     """Issue #173: "Frais lié" rows are imported as their parent's linked fees, never as
     standalone transactions, and only when the parent itself is included."""
@@ -448,7 +431,6 @@ async def test_commit_frais_lie_rows_become_linked_fees_of_their_transaction(cli
         assert [(t.ticker, t.total_amount) for t in linked] == expected
 
 
-@pytest.mark.asyncio
 async def test_validate_flags_frais_lie_rows_as_duplicates_with_their_transaction(client, db_session):
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)

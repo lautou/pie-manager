@@ -13,7 +13,6 @@ fetch_quote_summary_module) were extracted here from test_etf_holdings_task.py o
 equity_premium.py needed the identical mechanism for a second, unrelated task.
 """
 
-import pytest
 from datetime import date
 from unittest.mock import AsyncMock, patch
 
@@ -47,7 +46,6 @@ def _meta_payload(price: float) -> dict:
 # fetch_yahoo_chart — generic retry/backoff scaffold
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_success_returns_raw_result():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _meta_payload(42.5)))
@@ -57,7 +55,6 @@ async def test_fetch_yahoo_chart_success_returns_raw_result():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_no_chart_data():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, {"chart": {"result": []}}))
@@ -66,7 +63,6 @@ async def test_fetch_yahoo_chart_no_chart_data():
     assert error == "no chart data"
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_http_error():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(404))
@@ -75,7 +71,6 @@ async def test_fetch_yahoo_chart_http_error():
     assert "404" in error
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_429_exhausts_retries():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(429))
@@ -85,7 +80,6 @@ async def test_fetch_yahoo_chart_429_exhausts_retries():
     assert "429" in error
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_429_then_success():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=[_FakeResponse(429), _FakeResponse(200, _meta_payload(99.0))])
@@ -95,7 +89,6 @@ async def test_fetch_yahoo_chart_429_then_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_exception_on_every_retry():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=ConnectionError("network down"))
@@ -105,7 +98,6 @@ async def test_fetch_yahoo_chart_exception_on_every_retry():
     assert error == "network down"
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_exception_then_success():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=[ConnectionError("timeout"), _FakeResponse(200, _meta_payload(77.0))])
@@ -115,7 +107,6 @@ async def test_fetch_yahoo_chart_exception_then_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_max_retries_zero_falls_through():
     """With MAX_RETRIES=0 the for-loop body never executes, hitting the safety
     'return ticker, None, "max retries exceeded"' after the loop."""
@@ -126,7 +117,6 @@ async def test_fetch_yahoo_chart_max_retries_zero_falls_through():
     assert error == "max retries exceeded"
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_chart_passes_params_and_timeout_through():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _meta_payload(1.0)))
@@ -140,7 +130,6 @@ async def test_fetch_yahoo_chart_passes_params_and_timeout_through():
 # fetch_yahoo_history — history-specific parsing on top of fetch_yahoo_chart
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_history_success_drops_none_closes():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _chart_payload(
@@ -152,7 +141,6 @@ async def test_fetch_yahoo_history_success_drops_none_closes():
     assert points == [(date(2020, 1, 1), 100.0), (date(2020, 1, 3), 102.0)]
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_history_no_usable_points():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _chart_payload([1577836800], [None])))
@@ -161,7 +149,6 @@ async def test_fetch_yahoo_history_no_usable_points():
     assert error == "no usable data points"
 
 
-@pytest.mark.asyncio
 async def test_fetch_yahoo_history_propagates_chart_fetch_error():
     """A chart-fetch failure (e.g. exhausted retries) passes its error straight through
     without attempting to parse a history that was never returned."""
@@ -177,7 +164,6 @@ async def test_fetch_yahoo_history_propagates_chart_fetch_error():
 # equity_premium.py)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_yahoo_session_crumb_success():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=[
@@ -189,7 +175,6 @@ async def test_get_yahoo_session_crumb_success():
     assert crumb == "abc123crumb"
 
 
-@pytest.mark.asyncio
 async def test_get_yahoo_session_crumb_non_200_returns_none():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=[
@@ -199,7 +184,6 @@ async def test_get_yahoo_session_crumb_non_200_returns_none():
     assert crumb is None
 
 
-@pytest.mark.asyncio
 async def test_get_yahoo_session_crumb_empty_body_returns_none():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=[_FakeResponse(200), _FakeResponse(200), _FakeResponse(200, text="   ")])
@@ -207,7 +191,6 @@ async def test_get_yahoo_session_crumb_empty_body_returns_none():
     assert crumb is None
 
 
-@pytest.mark.asyncio
 async def test_get_yahoo_session_crumb_exception_returns_none():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=ConnectionError("network down"))
@@ -224,7 +207,6 @@ def _parse_ok(payload: dict):
     return payload.get("value")
 
 
-@pytest.mark.asyncio
 async def test_fetch_quote_summary_module_success():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, {"value": 42}))
@@ -236,7 +218,6 @@ async def test_fetch_quote_summary_module_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_quote_summary_module_http_error():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(500))
@@ -247,7 +228,6 @@ async def test_fetch_quote_summary_module_http_error():
     assert "500" in error
 
 
-@pytest.mark.asyncio
 async def test_fetch_quote_summary_module_empty_parse_result():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, {}))
@@ -258,7 +238,6 @@ async def test_fetch_quote_summary_module_empty_parse_result():
     assert error == "no data"
 
 
-@pytest.mark.asyncio
 async def test_fetch_quote_summary_module_exception():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=ConnectionError("timeout"))

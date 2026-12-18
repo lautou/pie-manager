@@ -22,6 +22,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.tasks.prices import _fetch_ticker, _run_price_refresh
+from tests.task_mocks import make_db_mocks, make_httpx_mock
 
 
 # ---------------------------------------------------------------------------
@@ -41,38 +42,10 @@ def _make_yahoo_ok(price: float) -> dict:
     return {"chart": {"result": [{"meta": {"regularMarketPrice": price}}]}}
 
 
-def _make_db_mocks():
-    """Return (mock_engine, session_factory, mock_db) ready for async-with use."""
-    mock_db = AsyncMock()
-    mock_db.execute = AsyncMock()
-    mock_db.commit = AsyncMock()
-
-    session_instance = AsyncMock()
-    session_instance.__aenter__ = AsyncMock(return_value=mock_db)
-    session_instance.__aexit__ = AsyncMock(return_value=False)
-
-    session_factory = MagicMock(return_value=session_instance)
-
-    mock_eng = MagicMock()
-    mock_eng.dispose = AsyncMock()
-
-    return mock_eng, session_factory, mock_db
-
-
-def _make_httpx_mock():
-    """Return a mock for httpx module that exposes AsyncClient as a no-op context manager."""
-    mock_client_obj = AsyncMock()
-    mock_httpx = MagicMock()
-    mock_httpx.AsyncClient.return_value.__aenter__ = AsyncMock(return_value=mock_client_obj)
-    mock_httpx.AsyncClient.return_value.__aexit__ = AsyncMock(return_value=False)
-    return mock_httpx, mock_client_obj
-
-
 # ---------------------------------------------------------------------------
 # _fetch_ticker
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_fetch_ticker_success():
     """200 + regularMarketPrice → (ticker, price, None)."""
     client = AsyncMock()
@@ -83,7 +56,6 @@ async def test_fetch_ticker_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_ticker_rounds_to_4_decimals():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _make_yahoo_ok(1.23456789)))
@@ -91,7 +63,6 @@ async def test_fetch_ticker_rounds_to_4_decimals():
     assert price == pytest.approx(1.2346)
 
 
-@pytest.mark.asyncio
 async def test_fetch_ticker_http_error():
     """Non-200 → (ticker, None, 'HTTP N')."""
     client = AsyncMock()
@@ -101,7 +72,6 @@ async def test_fetch_ticker_http_error():
     assert "404" in error
 
 
-@pytest.mark.asyncio
 async def test_fetch_ticker_missing_price():
     """200 but no regularMarketPrice → 'regularMarketPrice missing'."""
     client = AsyncMock()
@@ -115,10 +85,9 @@ async def test_fetch_ticker_missing_price():
 # _run_price_refresh
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_only_cash_tickers_returns_empty_success():
     """When all tickers are LIQUIDITE.EURO, returns success with 0 tickers without hitting network."""
-    mock_eng, session_factory, _ = _make_db_mocks()
+    mock_eng, session_factory, _ = make_db_mocks()
     with patch("app.tasks.prices.get_active_tickers",
                new_callable=AsyncMock, return_value=[("LIQUIDITE.EURO", "EUR")]), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
@@ -129,10 +98,9 @@ async def test_run_price_refresh_only_cash_tickers_returns_empty_success():
     assert result["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_no_tickers_returns_empty_success():
     """When no products are active, returns success with 0 tickers."""
-    mock_eng, session_factory, _ = _make_db_mocks()
+    mock_eng, session_factory, _ = make_db_mocks()
     with patch("app.tasks.prices.get_active_tickers",
                new_callable=AsyncMock, return_value=[]), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
@@ -142,11 +110,10 @@ async def test_run_price_refresh_no_tickers_returns_empty_success():
     assert result["total_tickers"] == 0
 
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_single_ticker_success():
     """One ticker fetched successfully → written to DB, status 'success'."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     with patch("app.tasks.prices.get_active_tickers",
                new_callable=AsyncMock, return_value=[("AAPL", "USD")]), \
@@ -167,11 +134,10 @@ async def test_run_price_refresh_single_ticker_success():
     assert mock_db.commit.call_count == 2
 
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_one_success_one_failure_is_partial():
     """One ticker succeeds, one fails → status 'partial', failed_tickers populated."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     fetch_results = iter([("AAPL", 180.0, None), ("CRASH.PA", None, "HTTP 503")])
 
@@ -192,11 +158,10 @@ async def test_run_price_refresh_one_success_one_failure_is_partial():
     assert "CRASH.PA" in result["failed_tickers"]
 
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_all_fail_is_failed():
     """All tickers fail → status 'failed'."""
-    mock_eng, session_factory, _ = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, _ = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     with patch("app.tasks.prices.get_active_tickers",
                new_callable=AsyncMock, return_value=[("BAD.PA", "EUR")]), \
@@ -212,11 +177,10 @@ async def test_run_price_refresh_all_fail_is_failed():
     assert "BAD.PA" in result["failed_tickers"]
 
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_deduplicates_tickers():
     """Same ticker appearing twice (two portfolios) → fetched only once."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
     fetch_mock = AsyncMock(return_value=("AAPL", 180.0, None))
 
     with patch("app.tasks.prices.get_active_tickers",
@@ -232,14 +196,13 @@ async def test_run_price_refresh_deduplicates_tickers():
     assert fetch_mock.call_count == 1
 
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_glitch_guard_rejects_100x_spike():
     """
     Regression: Yahoo Finance returned JPYEUR=X at ×100 scale (0.5418 vs 0.005418).
     The glitch guard must reject the price and add ticker to failed_tickers.
     """
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     # Simulate prev price row returned by the first db.execute (prev_prices query)
     prev_row = MagicMock()
@@ -268,11 +231,10 @@ async def test_run_price_refresh_glitch_guard_rejects_100x_spike():
     assert mock_db.execute.call_count == 1
 
 
-@pytest.mark.asyncio
 async def test_run_price_refresh_glitch_guard_allows_normal_variation():
     """Prices within ×10 range pass the glitch guard and are stored normally."""
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     prev_row = MagicMock()
     prev_row.ticker = "AAPL"

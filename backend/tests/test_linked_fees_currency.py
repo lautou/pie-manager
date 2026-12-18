@@ -75,7 +75,6 @@ async def _cash(db_session, pid, broker):
 
 # ── Creation ──────────────────────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_usd_fees_on_usd_sale_keep_their_currency_and_use_the_line_rate(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -95,7 +94,6 @@ async def test_usd_fees_on_usd_sale_keep_their_currency_and_use_the_line_rate(cl
     assert await _cash(db_session, pid, b) == pytest.approx(10_000 - 900 + 1080 - 4.5 - 0.03, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_usd_fees_on_usd_sale_move_the_usd_wallet(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s, usd_wallet=True)
@@ -113,7 +111,6 @@ async def test_usd_fees_on_usd_sale_move_the_usd_wallet(client, db_session):
     assert await _cash(db_session, pid, b) == pytest.approx(10_000)
 
 
-@pytest.mark.asyncio
 async def test_same_sale_same_realized_pv_with_usd_fees_or_eur_preconverted(client, db_session):
     """Acceptance criterion: entering the fees in USD gives the same realized PV as entering
     them in EUR pre-converted at the line's rate."""
@@ -136,7 +133,6 @@ async def test_same_sale_same_realized_pv_with_usd_fees_or_eur_preconverted(clie
     ("SHARE", 1.0, "fee.unknown_product"),  # a non-Frais product is not a fee
     ("COURTAGE.USD", -1.0, "fee.amount_not_positive"),
 ])
-@pytest.mark.asyncio
 async def test_invalid_fee_lines_are_rejected(client, db_session, fee_kind, amount, expected):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -146,7 +142,6 @@ async def test_invalid_fee_lines_are_rejected(client, db_session, fee_kind, amou
     assert r.json()["detail"]["code"] == expected
 
 
-@pytest.mark.asyncio
 async def test_attribution_never_carries_fees(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -155,7 +150,6 @@ async def test_attribution_never_carries_fees(client, db_session):
     assert r.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_zero_amount_line_is_skipped(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -164,7 +158,6 @@ async def test_zero_amount_line_is_skipped(client, db_session):
     assert await _linked(db_session, r.json()["id"]) == []
 
 
-@pytest.mark.asyncio
 async def test_standard_eur_fee_products_are_created_on_first_use(client, db_session):
     """A fresh install has no FRAIS.COURTAGE.EUR/FRAIS.TTF.EUR product: entering a commission
     and a TTF must keep working, as it did when those tickers were hard-coded."""
@@ -187,7 +180,6 @@ async def test_standard_eur_fee_products_are_created_on_first_use(client, db_ses
         "FRAIS.COURTAGE.EUR": ("Frais", "Courtage", "EUR"), "FRAIS.TTF.EUR": ("Frais", "TTF", "EUR")}
 
 
-@pytest.mark.asyncio
 async def test_deposit_can_carry_a_linked_fee(client, db_session):
     s = id(db_session)
     pid, (b,), _ = await _setup(db_session, s)
@@ -201,7 +193,6 @@ async def test_deposit_can_carry_a_linked_fee(client, db_session):
     assert [f.total_amount for f in await _linked(db_session, r.json()["id"])] == [-0.8]
 
 
-@pytest.mark.asyncio
 async def test_backfilled_usd_fee_shifts_later_usd_balances(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s, usd_wallet=True)
@@ -228,7 +219,6 @@ async def _sale_with_fees(client, db_session, s, pid, b, share):
     return r.json()["id"]
 
 
-@pytest.mark.asyncio
 async def test_resaving_unchanged_fees_leaves_every_fee_row_untouched(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -245,7 +235,6 @@ async def test_resaving_unchanged_fees_leaves_every_fee_row_untouched(client, db
     assert await _cash(db_session, pid, b) == cash_before
 
 
-@pytest.mark.asyncio
 async def test_changed_and_removed_fees_are_fully_reversed(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s, usd_wallet=True)
@@ -273,7 +262,6 @@ async def test_changed_and_removed_fees_are_fully_reversed(client, db_session):
     assert later_row.balance_currency == pytest.approx(later_usd - 2.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_rate_change_recomputes_a_usd_fee_but_keeps_a_eur_fee(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -289,7 +277,6 @@ async def test_rate_change_recomputes_a_usd_fee_but_keeps_a_eur_fee(client, db_s
     assert fees["EUR"].id == eur_fee_id
 
 
-@pytest.mark.asyncio
 async def test_resending_unchanged_amounts_does_not_rewrite_stored_eur_values(client, db_session):
     """The edit form resends quantity/price/rate even when untouched: a historical row stored
     with a rounded unit_price_eur must not be recomputed (it would shift later balances)."""
@@ -305,7 +292,6 @@ async def test_resending_unchanged_amounts_does_not_rewrite_stored_eur_values(cl
     assert (tx.unit_price_eur, tx.total_amount_eur) == (9.41, -28.24)
 
 
-@pytest.mark.asyncio
 async def test_fee_lines_are_ignored_on_a_fractional_order(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -340,7 +326,6 @@ async def _broker_qty(client, pid, broker, ticker):
     return next((p["quantity"] for p in data["positions"] if p["ticker"] == ticker), None)
 
 
-@pytest.mark.asyncio
 async def test_fee_linked_to_a_share_sale_does_not_reduce_the_forex_position(client, db_session):
     s = id(db_session)
     pid, (b,), share = await _setup(db_session, s)
@@ -353,7 +338,6 @@ async def test_fee_linked_to_a_share_sale_does_not_reduce_the_forex_position(cli
     assert await _broker_qty(client, pid, b, fx) == pytest.approx(1000.0)
 
 
-@pytest.mark.asyncio
 async def test_fee_linked_to_a_forex_trade_still_reduces_the_position(client, db_session):
     s = id(db_session)
     pid, (b,), _ = await _setup(db_session, s)
@@ -365,7 +349,6 @@ async def test_fee_linked_to_a_forex_trade_still_reduces_the_position(client, db
     assert await _broker_qty(client, pid, b, fx) == pytest.approx(998.0)
 
 
-@pytest.mark.asyncio
 async def test_dashboard_matches_forex_fees_and_residues_per_broker(client, db_session):
     """A USD tax withheld at broker 0 must not reduce broker 1's USD position, and a small
     negative residue at broker 0 must not offset it either."""
@@ -387,7 +370,6 @@ async def test_dashboard_matches_forex_fees_and_residues_per_broker(client, db_s
 
 # ── Broker default fee lines ──────────────────────────────────────────────────
 
-@pytest.mark.asyncio
 async def test_broker_default_fee_lines_setting(client, db_session):
     s = id(db_session)
     _, (b,), share = await _setup(db_session, s)
@@ -402,7 +384,6 @@ async def test_broker_default_fee_lines_setting(client, db_session):
     assert r.status_code == 200 and r.json()["default_fee_tickers"] is None
 
 
-@pytest.mark.asyncio
 async def test_usd_fee_without_a_usd_balance_chain_leaves_balance_currency_empty(client, db_session):
     """A USD fee on an account whose USD chain was never seeded gets a EUR running balance
     but no USD one, like any other USD row there."""

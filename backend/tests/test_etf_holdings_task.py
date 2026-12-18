@@ -20,7 +20,7 @@ here.
 """
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from app.tasks.etf_holdings import (
     _parse_top_holdings,
@@ -29,6 +29,7 @@ from app.tasks.etf_holdings import (
     _fetch_asset_profile_sector,
     _run_etf_holdings_refresh,
 )
+from tests.task_mocks import make_db_mocks, make_httpx_mock, yahoo_no_data_payload
 
 
 # ---------------------------------------------------------------------------
@@ -71,37 +72,9 @@ def _top_holdings_payload(holdings=None, sector_weightings=None, duration=None, 
     }
 
 
-def _no_data_payload():
-    return {"quoteSummary": {"result": [], "error": {"code": "Not Found"}}}
-
-
 def _asset_profile_payload(sector_key: str | None):
     profile = {"sectorKey": sector_key} if sector_key else {}
     return {"quoteSummary": {"error": None, "result": [{"assetProfile": profile}]}}
-
-
-def _make_db_mocks():
-    mock_db = AsyncMock()
-    mock_db.execute = AsyncMock()
-    mock_db.commit = AsyncMock()
-
-    session_instance = AsyncMock()
-    session_instance.__aenter__ = AsyncMock(return_value=mock_db)
-    session_instance.__aexit__ = AsyncMock(return_value=False)
-    session_factory = MagicMock(return_value=session_instance)
-
-    mock_eng = MagicMock()
-    mock_eng.dispose = AsyncMock()
-
-    return mock_eng, session_factory, mock_db
-
-
-def _make_httpx_mock():
-    mock_client_obj = AsyncMock()
-    mock_httpx = MagicMock()
-    mock_httpx.AsyncClient.return_value.__aenter__ = AsyncMock(return_value=mock_client_obj)
-    mock_httpx.AsyncClient.return_value.__aexit__ = AsyncMock(return_value=False)
-    return mock_httpx, mock_client_obj
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +104,7 @@ def test_parse_top_holdings_no_bond_metrics_returns_none():
 
 
 def test_parse_top_holdings_empty_result_returns_none():
-    assert _parse_top_holdings(_no_data_payload()) is None
+    assert _parse_top_holdings(yahoo_no_data_payload()) is None
 
 
 # ---------------------------------------------------------------------------
@@ -158,14 +131,13 @@ def test_parse_asset_profile_sector_missing_key_returns_none():
 
 
 def test_parse_asset_profile_sector_empty_result_returns_none():
-    assert _parse_asset_profile_sector(_no_data_payload()) is None
+    assert _parse_asset_profile_sector(yahoo_no_data_payload()) is None
 
 
 # ---------------------------------------------------------------------------
 # _fetch_top_holdings
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_fetch_top_holdings_success():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _top_holdings_payload(
@@ -177,7 +149,6 @@ async def test_fetch_top_holdings_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_top_holdings_http_error():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(500))
@@ -186,17 +157,15 @@ async def test_fetch_top_holdings_http_error():
     assert "500" in error
 
 
-@pytest.mark.asyncio
 async def test_fetch_top_holdings_no_fundamentals():
     """Mirrors EXG1.PA's real 404-style empty result."""
     client = AsyncMock()
-    client.get = AsyncMock(return_value=_FakeResponse(200, _no_data_payload()))
+    client.get = AsyncMock(return_value=_FakeResponse(200, yahoo_no_data_payload()))
     ticker, parsed, error = await _fetch_top_holdings(client, "crumb", "EXG1.PA")
     assert parsed is None
     assert error == "no fundamentals data"
 
 
-@pytest.mark.asyncio
 async def test_fetch_top_holdings_exception():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=ConnectionError("timeout"))
@@ -209,7 +178,6 @@ async def test_fetch_top_holdings_exception():
 # _fetch_asset_profile_sector
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_fetch_asset_profile_sector_success():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _asset_profile_payload("energy")))
@@ -218,7 +186,6 @@ async def test_fetch_asset_profile_sector_success():
     assert error is None
 
 
-@pytest.mark.asyncio
 async def test_fetch_asset_profile_sector_http_error():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(403))
@@ -227,7 +194,6 @@ async def test_fetch_asset_profile_sector_http_error():
     assert "403" in error
 
 
-@pytest.mark.asyncio
 async def test_fetch_asset_profile_sector_missing_key():
     client = AsyncMock()
     client.get = AsyncMock(return_value=_FakeResponse(200, _asset_profile_payload(None)))
@@ -236,7 +202,6 @@ async def test_fetch_asset_profile_sector_missing_key():
     assert error == "sectorKey missing"
 
 
-@pytest.mark.asyncio
 async def test_fetch_asset_profile_sector_exception():
     client = AsyncMock()
     client.get = AsyncMock(side_effect=ConnectionError("down"))
@@ -249,9 +214,8 @@ async def test_fetch_asset_profile_sector_exception():
 # _run_etf_holdings_refresh
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_run_refresh_no_tickers_returns_empty_success():
-    mock_eng, session_factory, _ = _make_db_mocks()
+    mock_eng, session_factory, _ = make_db_mocks()
     with patch("app.tasks.etf_holdings.get_etf_tickers", new_callable=AsyncMock, return_value=[]), \
          patch("app.tasks.etf_holdings.get_direct_stock_tickers_in_etf_pools",
                new_callable=AsyncMock, return_value=[]), \
@@ -262,10 +226,9 @@ async def test_run_refresh_no_tickers_returns_empty_success():
     assert result["total_tickers"] == 0
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_crumb_failure_aborts_cleanly():
-    mock_eng, session_factory, _ = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, _ = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
     with patch("app.tasks.etf_holdings.get_etf_tickers", new_callable=AsyncMock, return_value=["EXA3.DE"]), \
          patch("app.tasks.etf_holdings.get_direct_stock_tickers_in_etf_pools",
                new_callable=AsyncMock, return_value=[]), \
@@ -280,10 +243,9 @@ async def test_run_refresh_crumb_failure_aborts_cleanly():
     assert result["succeeded"] == 0
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_etf_and_direct_stock_success():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     with patch("app.tasks.etf_holdings.get_etf_tickers",
                new_callable=AsyncMock, return_value=["EXA3.DE"]), \
@@ -314,10 +276,9 @@ async def test_run_refresh_etf_and_direct_stock_success():
     assert stock_call.kwargs["sector_weightings"] == {"energy": 1.0}
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_partial_failure():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     with patch("app.tasks.etf_holdings.get_etf_tickers",
                new_callable=AsyncMock, return_value=["OK.DE", "BAD.DE"]), \
@@ -340,10 +301,9 @@ async def test_run_refresh_partial_failure():
     assert result["failed_tickers"] == ["BAD.DE(no fundamentals data)"]
 
 
-@pytest.mark.asyncio
 async def test_run_refresh_all_fail_is_failed_status():
-    mock_eng, session_factory, mock_db = _make_db_mocks()
-    mock_httpx, _ = _make_httpx_mock()
+    mock_eng, session_factory, mock_db = make_db_mocks()
+    mock_httpx, _ = make_httpx_mock()
 
     with patch("app.tasks.etf_holdings.get_etf_tickers",
                new_callable=AsyncMock, return_value=[]), \

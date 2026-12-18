@@ -17,7 +17,6 @@ exhaustive 5-row state-mapping table itself is unit-tested directly in test_job_
 import io
 import json
 import subprocess
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import AsyncClient, ASGITransport
@@ -52,7 +51,6 @@ def _client():
 # Backup — GET /backup
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_backup_returns_sql_from_pg_dump():
     """
     GET /backup calls pg_dump subprocess and streams its stdout.
@@ -74,7 +72,6 @@ async def test_backup_returns_sql_from_pg_dump():
     assert "--format=custom" in call_args
 
 
-@pytest.mark.asyncio
 async def test_backup_pg_dump_failure_returns_500():
     """pg_dump returncode != 0 → 500 with stderr detail."""
     mock_proc = _make_proc(returncode=1, stderr=b"pg_dump: connection refused")
@@ -87,7 +84,6 @@ async def test_backup_pg_dump_failure_returns_500():
     assert r.json()["detail"]["code"] == "backup.dump_failed"
 
 
-@pytest.mark.asyncio
 async def test_backup_non_utf8_stderr_does_not_crash():
     """Same non-UTF-8-stderr class of bug as restore (see test_restore_non_utf8_stderr_does_not_crash),
     fixed identically in the backup path for consistency even though it wasn't the one confirmed
@@ -102,7 +98,6 @@ async def test_backup_non_utf8_stderr_does_not_crash():
     assert r.json()["detail"]["code"] == "backup.dump_failed" and "chec de connexion" in r.json()["detail"]["params"]["error"]
 
 
-@pytest.mark.asyncio
 async def test_backup_pg_dump_not_found_returns_clean_500():
     """
     subprocess.run raising OSError (e.g. pg_dump.exe not launchable — Defender/AV block,
@@ -116,7 +111,6 @@ async def test_backup_pg_dump_not_found_returns_clean_500():
     assert r.json()["detail"]["params"] == {"tool": "pg_dump", "error": "pg_dump"}
 
 
-@pytest.mark.asyncio
 async def test_backup_content_disposition_header():
     """Response carries a Content-Disposition attachment header with .dump filename."""
     mock_proc = _make_proc(stdout=b"-- backup\n")
@@ -135,7 +129,6 @@ async def test_backup_content_disposition_header():
 # Restore — input validation (subprocess never reached)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_restore_wrong_extension_returns_400():
     """Non-.dump file extension → 400 before subprocess is called."""
     with patch("app.services.backup_service.subprocess.run") as mock_run:
@@ -149,7 +142,6 @@ async def test_restore_wrong_extension_returns_400():
     mock_run.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_restore_file_too_small_returns_400():
     """File smaller than 100 bytes → 400 before subprocess is called."""
     with patch("app.services.backup_service.subprocess.run") as mock_run:
@@ -167,7 +159,6 @@ async def test_restore_file_too_small_returns_400():
 # Restore — schema reset (runs before pg_restore, see _reset_public_schema)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_restore_resets_schema_before_pg_restore():
     """
     The public schema is dropped/recreated via psql BEFORE pg_restore runs, so that a table
@@ -194,7 +185,6 @@ async def test_restore_resets_schema_before_pg_restore():
     assert "--clean" in restore_args
 
 
-@pytest.mark.asyncio
 async def test_restore_schema_reset_failure_returns_500():
     """psql returncode != 0 while resetting the schema → 500, pg_restore never called."""
     sql = b"-- backup\n" + b"x" * 120
@@ -209,7 +199,6 @@ async def test_restore_schema_reset_failure_returns_500():
     mock_run.assert_called_once()
 
 
-@pytest.mark.asyncio
 async def test_restore_schema_reset_not_found_returns_clean_500():
     """
     subprocess.run raising OSError while launching psql for the schema reset (e.g. binary
@@ -226,7 +215,6 @@ async def test_restore_schema_reset_not_found_returns_clean_500():
     assert r.json()["detail"]["params"] == {"tool": "psql", "error": "psql"}
 
 
-@pytest.mark.asyncio
 async def test_restore_temp_file_cleaned_up_on_schema_reset_failure():
     """Temp file is deleted even when the schema-reset step fails."""
     sql = b"-- backup\n" + b"x" * 120
@@ -252,7 +240,6 @@ async def test_restore_temp_file_cleaned_up_on_schema_reset_failure():
 # Restore — success path (pg_restore mocked)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_restore_valid_sql_calls_psql_and_returns_200():
     """
     Valid .sql file → psql subprocess called with --single-transaction,
@@ -279,7 +266,6 @@ async def test_restore_valid_sql_calls_psql_and_returns_200():
     assert "--clean" in call_args
 
 
-@pytest.mark.asyncio
 async def test_restore_psql_failure_returns_500():
     """pg_restore returncode != 0 (schema reset succeeds first) → 500, stderr included in detail."""
     sql = b"-- backup\n" + b"x" * 120
@@ -295,7 +281,6 @@ async def test_restore_psql_failure_returns_500():
     assert detail["code"] == "backup.restore_failed"
 
 
-@pytest.mark.asyncio
 async def test_restore_stderr_truncated_to_400_chars():
     """Long pg_restore stderr is truncated to ≤500 chars in the response detail."""
     sql = b"-- backup\n" + b"x" * 120
@@ -310,7 +295,6 @@ async def test_restore_stderr_truncated_to_400_chars():
     assert len(r.json()["detail"]) <= 500
 
 
-@pytest.mark.asyncio
 async def test_restore_transaction_timeout_only_returns_200():
     """returncode!=0 but only error is transaction_timeout → success (PG16 compat)."""
     sql = b"-- backup\n" + b"x" * 120
@@ -330,7 +314,6 @@ async def test_restore_transaction_timeout_only_returns_200():
     assert r.json()["status"] == "ok"
 
 
-@pytest.mark.asyncio
 async def test_restore_pg_restore_not_found_returns_clean_500():
     """
     subprocess.run raising OSError (e.g. pg_restore.exe not launchable — Defender/AV block,
@@ -350,7 +333,6 @@ async def test_restore_pg_restore_not_found_returns_clean_500():
     assert r.json()["detail"]["params"] == {"tool": "pg_restore", "error": "pg_restore"}
 
 
-@pytest.mark.asyncio
 async def test_restore_non_utf8_stderr_does_not_crash():
     """
     pg_restore's stderr encoding depends on the OS console codepage, not necessarily UTF-8 —
@@ -372,7 +354,6 @@ async def test_restore_non_utf8_stderr_does_not_crash():
     assert r.json()["detail"]["code"] == "backup.restore_failed" and "chec de connexion" in r.json()["detail"]["params"]["error"]
 
 
-@pytest.mark.asyncio
 async def test_restore_temp_file_cleaned_up_on_success():
     """Temp file is deleted after pg_restore runs (success path)."""
     sql = b"-- backup\n" + b"x" * 120
@@ -399,7 +380,6 @@ async def test_restore_temp_file_cleaned_up_on_success():
 # to_task_status_dict tests for the exhaustive 5-row mapping-table coverage.
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_task_status_unknown_id_returns_pending():
     with patch("app.tasks.job_runs.get_by_id", new_callable=AsyncMock, return_value=None):
         async with _client() as client:
@@ -411,7 +391,6 @@ async def test_task_status_unknown_id_returns_pending():
     assert body["error"] is None
 
 
-@pytest.mark.asyncio
 async def test_task_status_progress():
     fake_run = MagicMock()
     fake_run.status = "running"
@@ -428,7 +407,6 @@ async def test_task_status_progress():
     assert body["date"] == "2026-05-16"
 
 
-@pytest.mark.asyncio
 async def test_task_status_success():
     fake_run = MagicMock()
     fake_run.status = "success"
@@ -443,7 +421,6 @@ async def test_task_status_success():
     assert body["total"] == 8
 
 
-@pytest.mark.asyncio
 async def test_task_status_failure_with_error():
     fake_run = MagicMock()
     fake_run.status = "failed"
@@ -459,7 +436,6 @@ async def test_task_status_failure_with_error():
     assert body["error"] == "something went wrong"
 
 
-@pytest.mark.asyncio
 async def test_task_status_malformed_id_returns_404():
     """task_id must parse as an int (job_runs.id) — a non-numeric id (e.g. a stale Celery
     UUID from before this endpoint's cutover) is a clean 404, not a 500."""
@@ -472,7 +448,6 @@ async def test_task_status_malformed_id_returns_404():
 # PgQueuer dispatch endpoints
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_refresh_prices_dispatches_via_pgqueuer():
     from app.core.pgq import get_pgq_queries
 
@@ -491,7 +466,6 @@ async def test_refresh_prices_dispatches_via_pgqueuer():
     mock_queries.enqueue.assert_called_once_with("refresh_prices_live", payload=b"on_demand")
 
 
-@pytest.mark.asyncio
 async def test_fill_missing_snapshots_dispatches_via_pgqueuer():
     from app.core.pgq import get_pgq_queries
 
@@ -510,7 +484,6 @@ async def test_fill_missing_snapshots_dispatches_via_pgqueuer():
     mock_queries.enqueue.assert_called_once_with("fill_missing_snapshots", payload=b"on_demand")
 
 
-@pytest.mark.asyncio
 async def test_recompute_snapshots_valid_range():
     from datetime import date, timedelta
     from app.core.pgq import get_pgq_queries
@@ -540,7 +513,6 @@ async def test_recompute_snapshots_valid_range():
     assert payload == {"start": start, "end": end, "run_id": int(task_id)}
 
 
-@pytest.mark.asyncio
 async def test_recompute_snapshots_end_exceeds_yesterday_returns_400():
     from datetime import date, timedelta
     from app.core.pgq import get_pgq_queries
@@ -560,7 +532,6 @@ async def test_recompute_snapshots_end_exceeds_yesterday_returns_400():
     mock_queries.enqueue.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_recompute_snapshots_start_after_end_returns_400():
     from datetime import date, timedelta
     from app.core.pgq import get_pgq_queries
@@ -580,7 +551,6 @@ async def test_recompute_snapshots_start_after_end_returns_400():
     mock_queries.enqueue.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_recompute_snapshots_no_end_date_defaults_to_yesterday():
     from datetime import date, timedelta
     from app.core.pgq import get_pgq_queries
@@ -605,7 +575,6 @@ async def test_recompute_snapshots_no_end_date_defaults_to_yesterday():
     assert payload["end"] == yesterday
 
 
-@pytest.mark.asyncio
 async def test_recompute_snapshots_enqueue_failure_marks_run_failed_and_503():
     from datetime import date, timedelta
     from app.core.pgq import get_pgq_queries
@@ -637,7 +606,6 @@ async def test_recompute_snapshots_enqueue_failure_marks_run_failed_and_503():
 # Sync status
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_sync_status_never_synced():
     with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
         async with _client() as client:
@@ -648,7 +616,6 @@ async def test_sync_status_never_synced():
     assert body["failed_tickers"] == []
 
 
-@pytest.mark.asyncio
 async def test_sync_status_returns_last_sync():
     from datetime import datetime
 
@@ -673,7 +640,6 @@ async def test_sync_status_returns_last_sync():
 # Version — GET /api/admin/version
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_version_endpoint_fallback_unknown():
     """GET /api/admin/version returns UNKNOWN when no version env var is set."""
     with patch.dict("os.environ", {}, clear=False):
@@ -686,7 +652,6 @@ async def test_version_endpoint_fallback_unknown():
     assert r.json()["version"] == "UNKNOWN"
 
 
-@pytest.mark.asyncio
 async def test_version_endpoint_installer_version_takes_priority():
     """INSTALLER_VERSION takes priority over APP_VERSION."""
     with patch.dict("os.environ", {"INSTALLER_VERSION": "1.0.6", "APP_VERSION": "1.0.0"}):
@@ -696,7 +661,6 @@ async def test_version_endpoint_installer_version_takes_priority():
     assert r.json()["version"] == "1.0.6"
 
 
-@pytest.mark.asyncio
 async def test_version_endpoint_from_app_version_fallback():
     """Falls back to APP_VERSION when INSTALLER_VERSION is not set."""
     env = {k: v for k, v in __import__("os").environ.items() if k != "INSTALLER_VERSION"}
@@ -713,7 +677,6 @@ async def test_version_endpoint_from_app_version_fallback():
 # Router-wiring-level checks only — compute_github_update_status's own branches (never/
 # error/up_to_date/update_available) are exhaustively unit-tested in test_github_update.py.
 
-@pytest.mark.asyncio
 async def test_github_update_status_endpoint_never_checked():
     from app.core.database import get_db
 
@@ -735,7 +698,6 @@ async def test_github_update_status_endpoint_never_checked():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.mark.asyncio
 async def test_github_update_status_endpoint_update_available():
     from app.core.database import get_db
     from app.models.system_setting import SystemSetting
@@ -767,7 +729,6 @@ async def test_github_update_status_endpoint_update_available():
 # Health — GET /api/admin/health
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_health_ok():
     """GET /api/admin/health returns 200 when DB executes successfully."""
     from app.core.database import get_db
@@ -788,7 +749,6 @@ async def test_health_ok():
     assert r.json() == {"status": "healthy"}
 
 
-@pytest.mark.asyncio
 async def test_health_db_unavailable():
     """GET /api/admin/health returns 503 when DB raises."""
     from app.core.database import get_db
@@ -823,7 +783,6 @@ def _make_async_db(scalar_return=None):
     return mock_db
 
 
-@pytest.mark.asyncio
 async def test_get_setting_not_found_returns_404():
     """GET /settings/{key} → 404 when key does not exist in DB."""
     from app.core.database import get_db
@@ -844,7 +803,6 @@ async def test_get_setting_not_found_returns_404():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.mark.asyncio
 async def test_get_setting_found_returns_key_value():
     """GET /settings/{key} → returns key and value when setting exists."""
     from app.models.system_setting import SystemSetting
@@ -869,7 +827,6 @@ async def test_get_setting_found_returns_key_value():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.mark.asyncio
 async def test_put_setting_creates_new_setting():
     """PUT /settings/{key} → creates setting when it doesn't exist yet."""
     from app.core.database import get_db
@@ -893,7 +850,6 @@ async def test_put_setting_creates_new_setting():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.mark.asyncio
 async def test_put_setting_updates_existing_setting():
     """PUT /settings/{key} → updates value when setting already exists."""
     from app.models.system_setting import SystemSetting
@@ -918,7 +874,6 @@ async def test_put_setting_updates_existing_setting():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.mark.asyncio
 async def test_delete_setting_removes_existing_setting():
     """DELETE /settings/{key} → 204 when setting exists and is deleted."""
     from app.models.system_setting import SystemSetting
@@ -940,7 +895,6 @@ async def test_delete_setting_removes_existing_setting():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.mark.asyncio
 async def test_delete_setting_nonexistent_returns_204():
     """DELETE /settings/{key} → 204 (no-op) when setting does not exist."""
     from app.core.database import get_db

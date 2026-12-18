@@ -28,12 +28,10 @@ _fixed_today = make_fixed_today_fixture("app.services.performance_universe")
 # Sector CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_sector_configs_empty(db_session):
     assert await list_sector_configs(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_create_sector_config_and_list_sorted_by_code(db_session):
     await create_sector_config(db_session, "petrole", "Pétrole", "CL=F", "USD", "Pétrole (WTI)")
     await create_sector_config(db_session, "agriculture", "Agriculture", "DBA", "USD", "Invesco DB Agriculture Fund")
@@ -46,26 +44,22 @@ async def test_create_sector_config_and_list_sorted_by_code(db_session):
     assert sectors[0].index_label == "Invesco DB Agriculture Fund"
 
 
-@pytest.mark.asyncio
 async def test_create_sector_config_rejects_invalid_code(db_session):
     with raises_api_error("indicators.invalid_sector_code"):
         await create_sector_config(db_session, "OR", "Or", "GC=F", "USD", "Or (COMEX)")
 
 
-@pytest.mark.asyncio
 async def test_create_sector_config_rejects_invalid_currency(db_session):
     with raises_api_error("indicators.invalid_currency"):
         await create_sector_config(db_session, "or", "Or", "GC=F", "usd", "Or (COMEX)")
 
 
-@pytest.mark.asyncio
 async def test_create_sector_config_rejects_duplicate_code(db_session):
     await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
     with raises_api_error("indicators.sector_exists"):
         await create_sector_config(db_session, "or", "Or (bis)", "GC=F", "USD", "Or (COMEX)")
 
 
-@pytest.mark.asyncio
 async def test_update_sector_config_changes_fields_but_not_code(db_session):
     await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
     updated = await update_sector_config(db_session, "or", "Or physique", "GC=F", "USD", "Gold Futures")
@@ -75,24 +69,20 @@ async def test_update_sector_config_changes_fields_but_not_code(db_session):
     assert updated.index_label == "Gold Futures"
 
 
-@pytest.mark.asyncio
 async def test_update_sector_config_rejects_invalid_currency(db_session):
     await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
     with raises_api_error("indicators.invalid_currency"):
         await update_sector_config(db_session, "or", "Or", "GC=F", "usd", "Or (COMEX)")
 
 
-@pytest.mark.asyncio
 async def test_update_sector_config_unknown_code_returns_none(db_session):
     assert await update_sector_config(db_session, "zz", "Nowhere", "X", "USD", "Index") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_sector_config_unknown_code_returns_none(db_session):
     assert await delete_sector_config(db_session, "zz") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_sector_config_succeeds_even_as_last_row(db_session):
     """No 'last remaining row' guard — the universe can be emptied out entirely, yielding an
     empty chart."""
@@ -105,12 +95,10 @@ async def test_delete_sector_config_succeeds_even_as_last_row(db_session):
 # compute_sector_performance
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_sector_performance_no_sectors_returns_empty(db_session):
     assert await compute_sector_performance(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_sector_performance_eur_sector_skips_fx(db_session):
     await create_sector_config(db_session, "testeur", "Test EUR", "TICK", "EUR", "Index")
     await _seed(db_session, "sector_testeur_equity", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 150.0)])
@@ -123,7 +111,6 @@ async def test_compute_sector_performance_eur_sector_skips_fx(db_session):
     assert results[0].index_label == "Index"
 
 
-@pytest.mark.asyncio
 async def test_compute_sector_performance_non_eur_sector_applies_fx(db_session):
     await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
     await _seed(db_session, "sector_or_equity", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 110.0)])
@@ -136,7 +123,6 @@ async def test_compute_sector_performance_non_eur_sector_applies_fx(db_session):
     assert results[0].perf_pct == pytest.approx(expected)
 
 
-@pytest.mark.asyncio
 async def test_compute_sector_performance_shares_fx_series_across_same_currency(db_session):
     """Two sectors sharing a currency must fetch the shared fx_{currency} series only once
     (fx_cache), not once per sector."""
@@ -159,7 +145,6 @@ async def test_compute_sector_performance_shares_fx_series_across_same_currency(
     assert len(results) == 2
 
 
-@pytest.mark.asyncio
 async def test_compute_sector_performance_excludes_missing_index_latest(db_session):
     """Index series has an anchor point but nothing recent enough for 'today'."""
     await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
@@ -167,7 +152,6 @@ async def test_compute_sector_performance_excludes_missing_index_latest(db_sessi
     assert await compute_sector_performance(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_sector_performance_sorts_ascending_no_truncation(db_session):
     """Unlike country performance, there is no Top-N — every valid row is returned, sorted
     ascending by perf_pct for left-to-right chart display."""

@@ -28,12 +28,10 @@ _fixed_today = make_fixed_today_fixture("app.services.equity_premium_service")
 # Country CRUD
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_list_premium_configs_empty(db_session):
     assert await list_premium_configs(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_create_premium_config_and_list_sorted_by_code(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500 (SPY)", "Trésor US (IEF)")
     await create_premium_config(db_session, "de", "Allemagne", "EWG", "EXX6.DE", "Actions allemandes (EWG)", "Bund (EXX6.DE)")
@@ -47,20 +45,17 @@ async def test_create_premium_config_and_list_sorted_by_code(db_session):
     assert configs[0].bond_label == "Bund (EXX6.DE)"
 
 
-@pytest.mark.asyncio
 async def test_create_premium_config_rejects_invalid_code(db_session):
     with raises_api_error("indicators.invalid_country_code"):
         await create_premium_config(db_session, "USA", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
 
 
-@pytest.mark.asyncio
 async def test_create_premium_config_rejects_duplicate_code(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     with raises_api_error("indicators.country_exists"):
         await create_premium_config(db_session, "us", "USA (bis)", "SPY", "IEF", "S&P 500", "Trésor US")
 
 
-@pytest.mark.asyncio
 async def test_update_premium_config_changes_fields_but_not_code(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     updated = await update_premium_config(db_session, "us", "USA", "SPY", "IEF", "S&P 500 Index", "US Treasury 7-10y")
@@ -71,17 +66,14 @@ async def test_update_premium_config_changes_fields_but_not_code(db_session):
     assert updated.bond_label == "US Treasury 7-10y"
 
 
-@pytest.mark.asyncio
 async def test_update_premium_config_unknown_code_returns_none(db_session):
     assert await update_premium_config(db_session, "zz", "Nowhere", "X", "Y", "X Index", "Y Index") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_premium_config_unknown_code_returns_none(db_session):
     assert await delete_premium_config(db_session, "zz") is None
 
 
-@pytest.mark.asyncio
 async def test_delete_premium_config_succeeds_when_others_remain(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     await create_premium_config(db_session, "fr", "France", "EWQ", "IFRB.L", "CAC (EWQ)", "OAT (IFRB.L)")
@@ -91,7 +83,6 @@ async def test_delete_premium_config_succeeds_when_others_remain(db_session):
     assert [c.code for c in remaining] == ["us"]
 
 
-@pytest.mark.asyncio
 async def test_delete_premium_config_rejects_last_remaining_country(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     with raises_api_error("indicators.last_premium_country"):
@@ -103,12 +94,10 @@ async def test_delete_premium_config_rejects_last_remaining_country(db_session):
 # compute_equity_premiums
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_compute_equity_premiums_no_countries_returns_empty(db_session):
     assert await compute_equity_premiums(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_equity_premiums_both_legs_present(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     await _seed(db_session, "premium_us_equity_yield", [(FIXED_TODAY, 0.04)])
@@ -127,7 +116,6 @@ async def test_compute_equity_premiums_both_legs_present(db_session):
     assert r.asof_date == FIXED_TODAY
 
 
-@pytest.mark.asyncio
 async def test_compute_equity_premiums_excludes_equity_only(db_session):
     """Bond leg missing entirely (a known-gap country, or a failed fetch) — excluded."""
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
@@ -136,7 +124,6 @@ async def test_compute_equity_premiums_excludes_equity_only(db_session):
     assert await compute_equity_premiums(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_equity_premiums_excludes_bond_only(db_session):
     """Equity leg missing entirely (e.g. a crumb failure that day) — excluded."""
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
@@ -145,7 +132,6 @@ async def test_compute_equity_premiums_excludes_bond_only(db_session):
     assert await compute_equity_premiums(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_equity_premiums_excludes_stale_leg_beyond_tolerance(db_session):
     await create_premium_config(db_session, "us", "États-Unis", "SPY", "IEF", "S&P 500", "Trésor US")
     stale = FIXED_TODAY - timedelta(days=30)
@@ -155,7 +141,6 @@ async def test_compute_equity_premiums_excludes_stale_leg_beyond_tolerance(db_se
     assert await compute_equity_premiums(db_session) == []
 
 
-@pytest.mark.asyncio
 async def test_compute_equity_premiums_sorts_ascending_with_mixed_signs(db_session):
     """Ascending sort, no Top-N — and a positive/negative mix, since the sign is the whole
     point of this feature downstream (green/red bar coloring)."""

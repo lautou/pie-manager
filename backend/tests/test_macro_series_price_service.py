@@ -9,7 +9,6 @@ of its own instead of only being exercised indirectly via compute_ratio_indicato
 """
 from datetime import date
 
-import pytest
 from sqlalchemy import select
 
 from app.models.macro_indicator import MacroSeriesPrice
@@ -20,14 +19,12 @@ from app.services.macro_series_price_service import get_series, replace_series_p
 # replace_series_prices
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_replace_series_prices_empty_points_is_noop(db_session):
     await replace_series_prices(db_session, "us_equity", [])
     result = await db_session.execute(select(MacroSeriesPrice))
     assert result.scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_replace_series_prices_upserts_on_conflict(db_session):
     await replace_series_prices(db_session, "us_equity", [(date(2020, 1, 1), 100.0), (date(2020, 1, 2), 200.0)])
     await db_session.flush()
@@ -48,12 +45,10 @@ async def test_replace_series_prices_upserts_on_conflict(db_session):
 # get_series
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_get_series_empty_returns_empty_dict(db_session):
     assert await get_series(db_session, "unknown_series") == {}
 
 
-@pytest.mark.asyncio
 async def test_get_series_returns_date_value_dict_ordered_by_date(db_session):
     await replace_series_prices(db_session, "oil", [(date(2020, 1, 2), 50.0), (date(2020, 1, 1), 48.0)])
     await db_session.flush()

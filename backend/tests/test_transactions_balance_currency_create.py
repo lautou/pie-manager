@@ -17,7 +17,6 @@ _LAST_WEEK = (date.today() - timedelta(days=7)).isoformat()
 # A non-EUR row follows its own currency chain
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_transaction_non_eur_balance_currency_follows_its_own_chain(client, db_session):
     """
     A USD row after an EUR balance (418.36€): balance_eur continues the account's chain, while
@@ -59,7 +58,6 @@ async def test_create_transaction_non_eur_balance_currency_follows_its_own_chain
     assert data["balance_currency"] == pytest.approx(-750.0)
 
 
-@pytest.mark.asyncio
 async def test_create_non_eur_transaction_auto_calculates_balance_currency(client, db_session):
     """
     When a non-EUR transaction is created and there is a previous transaction in
@@ -104,7 +102,6 @@ async def test_create_non_eur_transaction_auto_calculates_balance_currency(clien
     assert data["balance_eur"] == pytest.approx(29712.32, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(client, db_session):
     """
     When earlier rows of the same currency exist but none has a known balance_currency
@@ -135,7 +132,6 @@ async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(c
     assert r.json()["balance_currency"] is None
 
 
-@pytest.mark.asyncio
 async def test_create_non_eur_with_explicit_balance_currency_skips_elif(client, db_session):
     """
     Non-EUR transaction where balance_currency is explicitly provided
@@ -179,7 +175,6 @@ async def test_create_non_eur_with_explicit_balance_currency_skips_elif(client, 
     assert data["balance_eur"] == pytest.approx(29712.32, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_non_eur_fractional_sibling_auto_calculates_balance_currency(client, db_session):
     """
     Non-EUR fractional sibling gets balance_currency auto-computed from the
@@ -236,7 +231,6 @@ async def test_create_non_eur_fractional_sibling_auto_calculates_balance_currenc
 # A backdated row shifts later rows of its own chain only
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
 async def test_create_non_eur_retroactive_balance_currency_propagation(client, db_session):
     """
     Inserting a non-EUR transaction in the past retroactively updates balance_currency
@@ -285,7 +279,6 @@ async def test_create_non_eur_retroactive_balance_currency_propagation(client, d
     assert refreshed.balance_currency == pytest.approx(4813390.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_create_eur_retroactive_balance_currency_propagation(client, db_session):
     """
     Inserting an EUR transaction in the past must shift balance_currency (not just
@@ -328,7 +321,6 @@ async def test_create_eur_retroactive_balance_currency_propagation(client, db_se
     assert refreshed.balance_currency == pytest.approx(70.0, abs=0.01)
 
 
-@pytest.mark.asyncio
 async def test_eur_propagation_does_not_shift_non_eur_sibling_balance_currency(client, db_session):
     """
     The balance_currency sync added to _propagate_balance_eur_delta is scoped to EUR

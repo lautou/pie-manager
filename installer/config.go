@@ -26,21 +26,45 @@ func findAvailablePort(start int) int {
 	return start
 }
 
-// readAppPort reads APP_PORT from the install dir's .env file, falling back to defaultPort.
-func readAppPort(target string) int {
+// envAppPort reads a valid APP_PORT from the install dir's .env file, reporting whether one
+// was there.
+func envAppPort(target string) (int, bool) {
 	data, err := os.ReadFile(filepath.Join(target, ".env"))
 	if err != nil {
-		return defaultPort
+		return 0, false
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		if strings.HasPrefix(line, "APP_PORT=") {
 			val := strings.TrimSpace(strings.TrimPrefix(line, "APP_PORT="))
 			if p, err := strconv.Atoi(val); err == nil && p > 0 {
-				return p
+				return p, true
 			}
 		}
 	}
+	return 0, false
+}
+
+// readAppPort reads APP_PORT from the install dir's .env file, falling back to defaultPort.
+func readAppPort(target string) int {
+	if port, ok := envAppPort(target); ok {
+		return port
+	}
 	return defaultPort
+}
+
+// installPort is the port to write into .env: the one already chosen when there is one, so an
+// upgrade never moves the app while it holds that port itself (issue #320); otherwise the first
+// free port from defaultPort. A port taken by something else later is handled at start time
+// (performStart).
+func installPort(target string) int {
+	if port, ok := envAppPort(target); ok {
+		return port
+	}
+	port := findAvailablePort(defaultPort)
+	if port != defaultPort {
+		fmt.Printf("  Port %d in use, using %d instead.\n", defaultPort, port)
+	}
+	return port
 }
 
 // updateEnvPort rewrites APP_PORT in the install dir's .env file.
@@ -78,16 +102,8 @@ func writeInstallConfig(target, containerVersion string) error {
 		return err
 	}
 
-	port := readAppPort(target)
-	if port == defaultPort {
-		port = findAvailablePort(defaultPort)
-		if port != defaultPort {
-			fmt.Printf("  Port %d in use, using %d instead.\n", defaultPort, port)
-		}
-	}
-
 	envContent := fmt.Sprintf("APP_VERSION=%s\nINSTALLER_VERSION=%s\nAPP_PORT=%d\n",
-		containerVersion, Version, port)
+		containerVersion, Version, installPort(target))
 	if err := os.WriteFile(filepath.Join(target, ".env"), []byte(envContent), 0644); err != nil {
 		return fmt.Errorf("writing .env: %w", err)
 	}

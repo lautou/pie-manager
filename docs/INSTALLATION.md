@@ -387,7 +387,7 @@ gtk-update-icon-cache -f ~/.local/share/icons/hicolor
 
 ### Le port 14943 est déjà utilisé
 
-L'installateur détecte automatiquement un port libre en partant de 14943. Si le port change, la nouvelle valeur est enregistrée dans `~/.local/share/pie-manager/.env`.
+À la première installation, l'installateur choisit un port libre en partant de 14943 et l'enregistre dans `~/.local/share/pie-manager/.env`. Une mise à jour garde ce port. Si un autre programme l'occupe au moment du démarrage, `pie-manager start` passe au port libre suivant et met `.env` à jour.
 
 Pour vérifier le port actuel :
 ```bash

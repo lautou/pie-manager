@@ -172,6 +172,9 @@ end-user docs for the production install are a separate matter.
 Beyond a read-only `SELECT`, use an isolated throwaway container instead (see
 `.claude/rules/alembic-migrations.md`). Exception: a one-time manual correction after the
 user has explicitly confirmed the target value (e.g. fixing one wrong `account_cash_balances` row).
+Run throwaway containers with `--rm` or remove them with `podman rm -fv`: the `postgres` image's
+`VOLUME` gives each container an anonymous volume holding the whole data directory, which a plain
+`podman rm -f` leaves behind (114 of them had piled up by 2026-12-19).
 
 ### Removing a single container fails with "has dependent containers"
 

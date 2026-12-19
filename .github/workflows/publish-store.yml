@@ -1,0 +1,70 @@
+name: Publish to the Microsoft Store
+
+# Submits a release's MSIX (already attached to its GitHub release by build-installer.yml) to the
+# Microsoft Store. build-installer.yml calls it after a tag push, unless the repository variable
+# DEFER_STORE_PUBLISH is "true": then the release is built and published on GitHub only, the MSIX
+# can be tested by hand first (e.g. a PostgreSQL major upgrade on the win11 VM), and this
+# workflow is run manually with that tag once it is good.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag whose MSIX to submit (e.g. v1.10.0)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose MSIX to submit (e.g. v1.10.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - name: Download the release's MSIX
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download $env:TAG --repo "${{ github.repository }}" --pattern "pie-manager-native-launcher-*.msix"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::No MSIX found on release $env:TAG"
+            exit 1
+          }
+
+      - name: Setup Microsoft Store Developer CLI
+        # Real Store ID: PIEManager.PIEManager_9h5hzpm8nc7w0 (9PM8GPSMJG0N), see
+        # .claude/rules/distribution.md.
+        uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
+
+      - name: Configure Microsoft Store Developer CLI
+        # Credentials for the "PIE Manager CI Publisher" Entra ID app, registered in its own
+        # dedicated organizational tenant (PIEMANAGER.onmicrosoft.com) and granted the Manager
+        # role in Partner Center's Microsoft Entra applications tab — the personal-Microsoft-
+        # account tenant this Partner Center account originally used cannot host app
+        # registrations at all (Microsoft deprecated creating apps outside a real directory).
+        run: |
+          msstore reconfigure --tenantId ${{ secrets.AZURE_AD_TENANT_ID }} --sellerId ${{ secrets.SELLER_ID }} --clientId ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }} --clientSecret ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+
+      - name: Publish to the Microsoft Store
+        # Submits and commits the new package for certification (omitting --noCommit, unlike
+        # a draft-only update) — this does not skip Microsoft's review, it only automates
+        # what used to be a manual upload in Partner Center. A certification failure fails
+        # this job loudly; the GitHub release itself is unaffected either way.
+        #
+        # --uploadTimeout is mandatory, not optional tuning: msstore-cli defaults it to 0 when
+        # omitted (System.CommandLine never runs the option's parser for an absent flag), which
+        # Azure.Storage.Blobs turns into an instant TaskCanceledException on every upload —
+        # see https://github.com/microsoft/msstore-cli/issues/162.
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          msstore publish "pie-manager-native-launcher-$version.msix" -id 9PM8GPSMJG0N --uploadTimeout 600 -v

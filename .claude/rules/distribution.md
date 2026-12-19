@@ -323,6 +323,20 @@ console-window suppression, the PgQueuer worker, and this module's own CI covera
 Auto-update is handled entirely by the Microsoft Store, like any other Store app — no
 in-app update mechanism, no Scheduled Task, no manual re-run needed.
 
+**Store submission (`publish-store.yml`).** A tag push builds the MSIX, attaches it to the GitHub
+release, then the `publish-store` job submits that release asset for certification. Once
+certified, the Store pushes it to every install, and nothing can be tested between the build and
+users. For a risky release (e.g. a PostgreSQL major upgrade of the data directory):
+1. set the repository variable `DEFER_STORE_PUBLISH` to `true` before tagging
+   (`gh variable set DEFER_STORE_PUBLISH --body true`), so the release stays GitHub-only;
+2. sideload its MSIX on the win11 VM over the previous release's (keep that one: the tag push
+   deletes every older release) and check the upgrade;
+3. run `gh workflow run publish-store.yml -f tag=vX.Y.Z`, then `gh variable delete
+   DEFER_STORE_PUBLISH`.
+
+A manual `build-installer.yml` dispatch can't stand in for step 2: it reuses the latest
+release's version, and Windows won't install a package over one with the same version.
+
 ### Bundled PostgreSQL and its major-version upgrades (`pg_migrate.go`)
 
 `build-installer.yml`'s EDB Windows download URL pins PostgreSQL 19 for `pgsql\`, the same major

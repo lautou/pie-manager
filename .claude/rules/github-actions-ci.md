@@ -32,7 +32,7 @@ actual GitHub artifact consumers, both already `retention-days: 1`:
 
 ### `msstore publish` — `--uploadTimeout` is mandatory, not optional tuning
 
-`build-installer.yml`'s `package-native-launcher-msix` job publishes to the Microsoft Store via
+`publish-store.yml` (called by `build-installer.yml` after a tag push) publishes to the Microsoft Store via
 `msstore publish ... --uploadTimeout 600`. Omitting `--uploadTimeout` silently defaults it to `0`
 internally (`System.CommandLine` never runs the option's parser for an absent flag), which
 `Azure.Storage.Blobs` turns into an instant `TaskCanceledException` on every upload attempt — the

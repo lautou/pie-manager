@@ -47,20 +47,81 @@ async def _seed_broker_and_products(db_session, commission_schedule=None):
     return broker
 
 
-async def test_demo_portfolio_empty_install(client):
-    """No brokers, no products at all: still creates a portfolio with 2 pools, no crash."""
+async def _demo_id(client):
     r = await client.post("/api/portfolios/demo")
     assert r.status_code == 201
-    data = r.json()
-    assert data["name"] == "Démo"
+    return r.json()["id"]
+
+
+async def _brokers(db_session):
+    return (await db_session.execute(select(Broker).order_by(Broker.id))).scalars().all()
+
+
+async def _transactions(db_session, pid, ticker=None, operation=None):
+    """The demo portfolio's transactions, optionally of one ticker and one operation."""
+    stmt = select(Transaction).where(Transaction.portfolio_id == pid)
+    if ticker:
+        stmt = stmt.where(Transaction.ticker == ticker)
+    if operation:
+        stmt = stmt.where(Transaction.operation == operation)
+    return (await db_session.execute(stmt)).scalars().all()
+
+
+async def _tickers(db_session, pid):
+    return {t.ticker for t in await _transactions(db_session, pid)}
+
+
+async def test_demo_portfolio_empty_install(client, db_session):
+    """No broker, no investment product: the demo brings its own broker and example tickers,
+    so a fresh install's demo has transactions, not an empty portfolio. A second demo reuses
+    that broker."""
+    pid = await _demo_id(client)
+
+    brokers = await _brokers(db_session)
+    assert [(b.name, b.is_cto) for b in brokers] == [("Courtier Démo", True)]
+    assert await _tickers(db_session, pid) == {"LIQUIDITE.EURO", "FRAIS.COURTAGE.EUR", "IWDA.AS", "AIR.PA"}
+    examples = (await db_session.execute(
+        select(Product).where(Product.ticker.in_(["IWDA.AS", "AIR.PA"])).order_by(Product.ticker)
+    )).scalars().all()
+    assert [(p.ticker, p.instrument_type, p.currency) for p in examples] == [
+        ("AIR.PA", "Action", "EUR"), ("IWDA.AS", "ETF", "EUR"),
+    ]
+    assert 0 < await wallet_balance(db_session, pid, brokers[0].id) < 10_000.0
+
+    await _demo_id(client)
+    assert len(await _brokers(db_session)) == 1
+
+
+async def test_demo_portfolio_existing_broker_empty_catalogue(client, db_session):
+    """A broker but no investment product: the example tickers go on that broker."""
+    broker = Broker(name="OwnBroker", currency="EUR")
+    db_session.add(broker)
+    await db_session.commit()
+
+    pid = await _demo_id(client)
+
+    assert [b.name for b in await _brokers(db_session)] == ["OwnBroker"]
+    assert {"IWDA.AS", "AIR.PA"} <= await _tickers(db_session, pid)
+
+
+async def test_demo_portfolio_existing_products_no_broker(client, db_session):
+    """Investment products but no broker: the demo broker carries the catalogue's own
+    examples, and no example ticker is added."""
+    db_session.add(Product(ticker="OWN.ETF", name="Own ETF", category="Actif", instrument_type="ETF", currency="EUR"))
+    await db_session.commit()
+
+    pid = await _demo_id(client)
+
+    assert "OWN.ETF" in await _tickers(db_session, pid)
+    assert (await db_session.execute(
+        select(Product).where(Product.ticker.in_(["IWDA.AS", "AIR.PA"]))
+    )).scalars().all() == []
 
 
 async def test_demo_portfolio_links_all_brokers_and_pools(client, db_session):
     broker = await _seed_broker_and_products(db_session)
 
-    r = await client.post("/api/portfolios/demo")
-    assert r.status_code == 201
-    pid = r.json()["id"]
+    pid = await _demo_id(client)
 
     links = (await db_session.execute(
         select(PortfolioAccount).where(PortfolioAccount.portfolio_id == pid)
@@ -76,8 +137,7 @@ async def test_demo_portfolio_links_all_brokers_and_pools(client, db_session):
 async def test_demo_portfolio_seeds_cash_and_example_products(client, db_session):
     broker = await _seed_broker_and_products(db_session)
 
-    r = await client.post("/api/portfolios/demo")
-    pid = r.json()["id"]
+    pid = await _demo_id(client)
 
     cash = await wallet_balance(db_session, pid, broker.id)
     assert cash < 10_000.0
@@ -102,58 +162,27 @@ async def test_demo_portfolio_seeds_two_buys_per_asset_and_one_sell(client, db_s
     actually there, not just "some transactions exist"."""
     await _seed_broker_and_products(db_session)
 
-    r = await client.post("/api/portfolios/demo")
-    pid = r.json()["id"]
+    pid = await _demo_id(client)
 
-    etf_buys = (await db_session.execute(
-        select(Transaction).where(
-            Transaction.portfolio_id == pid, Transaction.ticker == "DEMO.ETF",
-            Transaction.operation == "Achat",
-        )
-    )).scalars().all()
+    etf_buys = await _transactions(db_session, pid, "DEMO.ETF", "Achat")
     assert len(etf_buys) == 2
     assert etf_buys[0].unit_price != etf_buys[1].unit_price  # distinct prices → real CUMP averaging
     assert etf_buys[0].date != etf_buys[1].date
 
-    etf_sells = (await db_session.execute(
-        select(Transaction).where(
-            Transaction.portfolio_id == pid, Transaction.ticker == "DEMO.ETF",
-            Transaction.operation == "Vente",
-        )
-    )).scalars().all()
+    etf_sells = await _transactions(db_session, pid, "DEMO.ETF", "Vente")
     assert len(etf_sells) == 1
     assert etf_sells[0].quantity > 0  # Sell convention: quantity > 0
 
-    gold_buys = (await db_session.execute(
-        select(Transaction).where(
-            Transaction.portfolio_id == pid, Transaction.ticker == "DEMO.GOLD",
-            Transaction.operation == "Achat",
-        )
-    )).scalars().all()
+    gold_buys = await _transactions(db_session, pid, "DEMO.GOLD", "Achat")
     assert len(gold_buys) == 2
     # Or physique never sells in this seed (kept simple — only the ETF demonstrates realized PV).
-    assert (await db_session.execute(
-        select(Transaction).where(
-            Transaction.portfolio_id == pid, Transaction.ticker == "DEMO.GOLD",
-            Transaction.operation == "Vente",
-        )
-    )).scalars().all() == []
+    assert await _transactions(db_session, pid, "DEMO.GOLD", "Vente") == []
 
     # A regular (non-ETF, non-gold) asset: 2 buys, no sell — the "with_sell=False, not
     # Or physique" branch.
-    action_buys = (await db_session.execute(
-        select(Transaction).where(
-            Transaction.portfolio_id == pid, Transaction.ticker == "DEMO.ACTION",
-            Transaction.operation == "Achat",
-        )
-    )).scalars().all()
+    action_buys = await _transactions(db_session, pid, "DEMO.ACTION", "Achat")
     assert len(action_buys) == 2
-    assert (await db_session.execute(
-        select(Transaction).where(
-            Transaction.portfolio_id == pid, Transaction.ticker == "DEMO.ACTION",
-            Transaction.operation == "Vente",
-        )
-    )).scalars().all() == []
+    assert await _transactions(db_session, pid, "DEMO.ACTION", "Vente") == []
 
 
 async def test_demo_portfolio_creates_linked_courtage_fees_from_real_schedule(client, db_session):
@@ -161,12 +190,9 @@ async def test_demo_portfolio_creates_linked_courtage_fees_from_real_schedule(cl
     real commission_schedule — a demo isn't exempt from looking realistic."""
     await _seed_broker_and_products(db_session, commission_schedule=FLAT_SCHEDULE)
 
-    r = await client.post("/api/portfolios/demo")
-    pid = r.json()["id"]
+    pid = await _demo_id(client)
 
-    fee_txs = (await db_session.execute(
-        select(Transaction).where(Transaction.portfolio_id == pid, Transaction.ticker == "FRAIS.COURTAGE.EUR")
-    )).scalars().all()
+    fee_txs = await _transactions(db_session, pid, "FRAIS.COURTAGE.EUR")
     # 2 buys + 1 sell (ETF, the with_sell asset) + 2 buys (gold) + 2 buys (action) = 7 trades.
     assert len(fee_txs) == 7
     assert all(tx.total_amount_eur == -3.0 for tx in fee_txs)
@@ -178,12 +204,9 @@ async def test_demo_portfolio_tiered_commission_schedule(client, db_session):
     exercises the schedule's loop-continue branch, not just a single-tier match."""
     await _seed_broker_and_products(db_session, commission_schedule=TIERED_SCHEDULE)
 
-    r = await client.post("/api/portfolios/demo")
-    pid = r.json()["id"]
+    pid = await _demo_id(client)
 
-    fee_txs = (await db_session.execute(
-        select(Transaction).where(Transaction.portfolio_id == pid, Transaction.ticker == "FRAIS.COURTAGE.EUR")
-    )).scalars().all()
+    fee_txs = await _transactions(db_session, pid, "FRAIS.COURTAGE.EUR")
     assert len(fee_txs) == 7
     # Every seeded trade here is well above the 100€ first tier's cap, so all fall through to
     # the 0.015% percent tier — never the first tier's flat 1.25€ value.
@@ -195,12 +218,9 @@ async def test_demo_portfolio_no_fee_transactions_without_a_schedule(client, db_
     must not get fabricated fee transactions — _estimate_commission returns 0."""
     await _seed_broker_and_products(db_session, commission_schedule=None)
 
-    r = await client.post("/api/portfolios/demo")
-    pid = r.json()["id"]
+    pid = await _demo_id(client)
 
-    fee_txs = (await db_session.execute(
-        select(Transaction).where(Transaction.portfolio_id == pid, Transaction.ticker == "FRAIS.COURTAGE.EUR")
-    )).scalars().all()
+    fee_txs = await _transactions(db_session, pid, "FRAIS.COURTAGE.EUR")
     assert fee_txs == []
 
 
@@ -208,12 +228,9 @@ async def test_demo_portfolio_or_physique_convention(client, db_session):
     """Or physique: quantity always -1 per lot, unit_price carries each lot's total value."""
     await _seed_broker_and_products(db_session)
 
-    r = await client.post("/api/portfolios/demo")
-    pid = r.json()["id"]
+    pid = await _demo_id(client)
 
-    txs = (await db_session.execute(
-        select(Transaction).where(Transaction.portfolio_id == pid, Transaction.ticker == "DEMO.GOLD")
-    )).scalars().all()
+    txs = await _transactions(db_session, pid, "DEMO.GOLD")
     assert len(txs) == 2
     assert all(tx.quantity == -1.0 for tx in txs)
     assert {tx.unit_price for tx in txs} == {500.0, 350.0}

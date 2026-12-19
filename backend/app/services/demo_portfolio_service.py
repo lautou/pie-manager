@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """A small, fictional demo portfolio mirroring this install's own structure (same brokers, an
 Offensive/Defensive pool pair, one example asset per instrument category already in the
-catalogue, each with a small realistic transaction sample). It lets a user explore the app
+catalogue, each with a small realistic transaction sample). On a fresh install, with neither,
+it brings its own broker and two well-known example tickers. It lets a user explore the app
 without entering real data. Every transaction goes through create_transaction_core, like any
 real one.
 """
@@ -25,6 +26,15 @@ DEMO_PURCHASE_TARGET_EUR = 3_000.0
 DEMO_OR_PHYSIQUE_LOT_EUR = 500.0
 # The demo's history starts this many days ago: the snapshot recompute starts there.
 DEMO_HISTORY_DAYS = 120
+# A fresh install has no broker and no investment product, which left the demo empty. It then
+# gets this broker, and these real tickers (a fictional one would fail the Yahoo price sync
+# every 15 minutes), which the price sync values like any other product.
+DEMO_BROKER_NAME = "Courtier Démo"
+DEMO_BROKER_SCHEDULE = [{"type": "flat", "up_to": None, "value": 2.0}]
+DEMO_EXAMPLE_PRODUCTS = (
+    ("IWDA.AS", "iShares Core MSCI World UCITS ETF", "ETF"),
+    ("AIR.PA", "Airbus", "Action"),
+)
 
 
 async def _unique_demo_name(db: AsyncSession) -> str:
@@ -39,10 +49,9 @@ async def _unique_demo_name(db: AsyncSession) -> str:
 
 
 async def _get_or_create_product(db: AsyncSession, ticker: str, name: str, category: str, **fields) -> None:
-    """Neither LIQUIDITE.EUR nor FRAIS.COURTAGE.EUR is seeded by any migration — a real
-    install only gets them the first time a user manually creates one (via the Products UI)
-    or enters a transaction that needs it. A brand-new install (zero real transactions yet)
-    may have neither, but the demo's deposit/fee transactions need them to exist first."""
+    """Creates a product the demo needs when the catalogue lacks it. No migration seeds
+    LIQUIDITE.EURO, FRAIS.COURTAGE.EUR or any investment product: a fresh install only gets
+    them when the user creates one, yet the demo's transactions need them first."""
     existing = await db.execute(select(Product).where(Product.ticker == ticker))
     if existing.scalar_one_or_none() is None:
         db.add(Product(ticker=ticker, name=name, category=category, **fields))
@@ -70,6 +79,27 @@ async def _pick_example_products(db: AsyncSession) -> list[Product]:
         )
         products.append(row.scalar_one())
     return products
+
+
+async def _demo_brokers(db: AsyncSession) -> list[Broker]:
+    """Every broker of this install, or a new fictional one when there is none."""
+    brokers = (await db.execute(select(Broker).order_by(Broker.id))).scalars().all()
+    if brokers:
+        return list(brokers)
+    broker = Broker(name=DEMO_BROKER_NAME, currency="EUR", is_cto=True, commission_schedule=DEMO_BROKER_SCHEDULE)
+    db.add(broker)
+    await db.flush()
+    return [broker]
+
+
+async def _example_products(db: AsyncSession) -> list[Product]:
+    """The catalogue's own examples (_pick_example_products), or DEMO_EXAMPLE_PRODUCTS when
+    it holds no investment product yet."""
+    if products := await _pick_example_products(db):
+        return products
+    for ticker, name, instrument_type in DEMO_EXAMPLE_PRODUCTS:
+        await _get_or_create_product(db, ticker, name, "Actif", instrument_type=instrument_type, currency="EUR")
+    return await _pick_example_products(db)
 
 
 async def _latest_price(db: AsyncSession, ticker: str) -> float | None:
@@ -153,34 +183,33 @@ async def build_demo_portfolio(db: AsyncSession) -> Portfolio:
     defensive = Pool(portfolio_id=portfolio.id, name="Défensif", strategy="Defensive", target_pct=0.4)
     db.add_all([offensive, defensive])
 
-    brokers = (await db.execute(select(Broker).order_by(Broker.id))).scalars().all()
+    brokers = await _demo_brokers(db)
     for broker in brokers:
         db.add(PortfolioAccount(portfolio_id=portfolio.id, broker_id=broker.id))
     await db.flush()
 
-    if brokers:
-        await _get_or_create_product(db, CASH_TICKER, "Liquidités EUR", "Actif", instrument_type="Cash", currency="EUR")
-        await _get_or_create_product(db, "FRAIS.COURTAGE.EUR", "Frais de courtage EUR", "Frais", fee_type="Courtage")
-        deposit_date = Date.today() - timedelta(days=DEMO_HISTORY_DAYS)
-        for broker in brokers:
-            await create_transaction_core(TransactionCreate(
-                portfolio_id=portfolio.id, account_id=broker.id, date=deposit_date,
-                type="Actif", operation="Achat", ticker=CASH_TICKER, currency="EUR",
-                exchange_rate=1.0, quantity=DEMO_DEPOSIT_EUR, unit_price=1.0,
-            ), db)
+    await _get_or_create_product(db, CASH_TICKER, "Liquidités EUR", "Actif", instrument_type="Cash", currency="EUR")
+    await _get_or_create_product(db, "FRAIS.COURTAGE.EUR", "Frais de courtage EUR", "Frais", fee_type="Courtage")
+    deposit_date = Date.today() - timedelta(days=DEMO_HISTORY_DAYS)
+    for broker in brokers:
+        await create_transaction_core(TransactionCreate(
+            portfolio_id=portfolio.id, account_id=broker.id, date=deposit_date,
+            type="Actif", operation="Achat", ticker=CASH_TICKER, currency="EUR",
+            exchange_rate=1.0, quantity=DEMO_DEPOSIT_EUR, unit_price=1.0,
+        ), db)
 
-        example_products = await _pick_example_products(db)
-        # The one example asset that also gets a partial sell, to demonstrate realized PV —
-        # an ETF if one was picked (most realistic case for an active sale), else the first
-        # non-physical-gold example (Or physique keeps its own lot-only seeding above).
-        sell_idx = next(
-            (i for i, p in enumerate(example_products) if p.instrument_type == "ETF"),
-            next((i for i, p in enumerate(example_products) if p.instrument_type != "Or physique"), None),
-        )
-        for i, product in enumerate(example_products):
-            broker = brokers[i % len(brokers)]
-            pool = offensive if i % 2 == 0 else defensive
-            await _seed_asset_transactions(db, portfolio.id, broker, product, with_sell=(i == sell_idx))
-            db.add(PoolProduct(pool_id=pool.id, ticker=product.ticker))
+    example_products = await _example_products(db)
+    # The one example asset that also gets a partial sell, to demonstrate realized PV —
+    # an ETF if one was picked (most realistic case for an active sale), else the first
+    # non-physical-gold example (Or physique keeps its own lot-only seeding above).
+    sell_idx = next(
+        (i for i, p in enumerate(example_products) if p.instrument_type == "ETF"),
+        next((i for i, p in enumerate(example_products) if p.instrument_type != "Or physique"), None),
+    )
+    for i, product in enumerate(example_products):
+        broker = brokers[i % len(brokers)]
+        pool = offensive if i % 2 == 0 else defensive
+        await _seed_asset_transactions(db, portfolio.id, broker, product, with_sell=(i == sell_idx))
+        db.add(PoolProduct(pool_id=pool.id, ticker=product.ticker))
 
     return portfolio

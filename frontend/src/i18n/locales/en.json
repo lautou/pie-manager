@@ -762,7 +762,7 @@
     "deleteConfirmButton": "Delete permanently",
     "generateDemo": "Generate a demo portfolio",
     "generateDemoTitle": "Demo portfolio",
-    "generateDemoBody": "This will create a new portfolio with fictional data: the same brokers already configured, an Offensive/Defensive split, and one example asset per category already present in your catalogue. No real data is changed.",
+    "generateDemoBody": "This will create a new portfolio with fictional data: the same brokers already configured, an Offensive/Defensive split, and one example asset per category already present in your catalogue. With no broker or asset configured yet, it adds a \"Courtier Démo\" broker and two examples (a world ETF and Airbus shares). No real data is changed.",
     "generateDemoConfirm": "Generate",
     "loadError": "Failed to load.",
     "emptyHint": "Start by creating your first portfolio,<br/>or restore a backup from System administration.",

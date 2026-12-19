@@ -755,8 +755,9 @@ jobs:
 
 
   test-linux-upgrade:
-    # Upgrade test: install the previous release, give it demo data, run this release's installer
-    # over it, and check the data survived. When the PostgreSQL major changed in between, this is
+    # Upgrade test: install the previous release, seed it with fictional data through the API
+    # (installer/testing/seed-upgrade-data.sh), run this release's installer over it, and check
+    # the data survived. When the PostgreSQL major changed in between, this is
     # the only place the installer's data migration (installer/pg_migrate.go) runs for real.
     # The previous release's binary is built from its tag: the build job deletes older releases.
     needs: [build, detect-installer-changes]
@@ -831,11 +832,8 @@ jobs:
             echo "::error::$1: health check never succeeded"; exit 1
           }
           wait_healthy "previous release"
-          curl -4sf -X POST http://127.0.0.1:14943/api/portfolios/demo >/dev/null
-          curl -4sf http://127.0.0.1:14943/api/portfolios/ | jq -S . > /tmp/portfolios-before.json
-          curl -4sf "http://127.0.0.1:14943/api/transactions/?portfolio_id=$(jq '.[0].id' /tmp/portfolios-before.json)" \
-            | jq -S . > /tmp/transactions-before.json
-          jq length /tmp/portfolios-before.json /tmp/transactions-before.json
+          installer/testing/seed-upgrade-data.sh
+          installer/testing/snapshot-data.sh /tmp/data-before.json
           podman volume ls
 
       - name: Upgrade to this release
@@ -851,11 +849,8 @@ jobs:
             [ "$i" = 60 ] && { echo "::error::upgraded release: health check never succeeded"; exit 1; }
             sleep 2
           done
-          curl -4sf http://127.0.0.1:14943/api/portfolios/ | jq -S . > /tmp/portfolios-after.json
-          curl -4sf "http://127.0.0.1:14943/api/transactions/?portfolio_id=$(jq '.[0].id' /tmp/portfolios-after.json)" \
-            | jq -S . > /tmp/transactions-after.json
-          diff /tmp/portfolios-before.json /tmp/portfolios-after.json
-          diff /tmp/transactions-before.json /tmp/transactions-after.json
+          installer/testing/snapshot-data.sh /tmp/data-after.json
+          diff /tmp/data-before.json /tmp/data-after.json
           podman exec pie-manager_postgres_1 postgres --version
           podman ps --format '{{.Names}} {{.Status}}'
           podman ps --format '{{.Names}}' | grep -qx pie-manager_pgq-worker_1 \

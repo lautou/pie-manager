@@ -762,7 +762,7 @@
     "deleteConfirmButton": "Supprimer définitivement",
     "generateDemo": "Générer un portefeuille de démonstration",
     "generateDemoTitle": "Portefeuille de démonstration",
-    "generateDemoBody": "Ceci va créer un nouveau portefeuille avec des données fictives : les mêmes courtiers que ceux déjà configurés, une répartition Offensif/Défensif, et un exemple d'actif par catégorie déjà présente dans votre catalogue. Aucune donnée réelle n'est modifiée.",
+    "generateDemoBody": "Ceci va créer un nouveau portefeuille avec des données fictives : les mêmes courtiers que ceux déjà configurés, une répartition Offensif/Défensif, et un exemple d'actif par catégorie déjà présente dans votre catalogue. Sans courtier ni actif configuré, elle ajoute un « Courtier Démo » et deux exemples (un ETF Monde et l'action Airbus). Aucune donnée réelle n'est modifiée.",
     "generateDemoConfirm": "Générer",
     "loadError": "Erreur lors du chargement.",
     "emptyHint": "Commencez par créer votre premier portefeuille,<br/>ou restaurez une sauvegarde depuis Administration système.",

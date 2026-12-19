@@ -266,11 +266,16 @@ Une mise à jour de PIE Manager peut, occasionnellement, changer la version maje
 
 L'ancien volume (par exemple `pie-manager_postgres_data` pour PostgreSQL 18) n'est jamais modifié ni supprimé. Faites quand même une sauvegarde `.dump` avant la mise à jour (section 3) : l'installateur vous le rappelle et attend que vous appuyiez sur Entrée.
 
-> L'app native Windows embarque sa propre version de PostgreSQL et n'est pas concernée par
-> cette migration automatique. Avant une mise à jour Windows, faites systématiquement une
-> sauvegarde `.dump` (section 3).
+**Sur Windows, l'app native migre ses données au premier lancement après la mise à jour**, selon la même procédure. L'écran de chargement affiche « Upgrading the local database to PostgreSQL 19 » pendant l'opération (quelques secondes à quelques minutes selon la taille de la base) :
 
-### Si la migration échoue
+1. Elle démarre une dernière fois l'ancienne version de PostgreSQL, embarquée pour l'occasion, sur vos données.
+2. Elle les sauvegarde avec le `pg_dump` de la nouvelle version, dans `%USERPROFILE%\PieManager\backups\`.
+3. Elle les restaure dans une base neuve, construite à part (`pgdata-new`), et compare chaque table avant et après.
+4. Seulement si tout est identique, elle met la nouvelle base en place : l'ancienne est renommée `%USERPROFILE%\PieManager\pgdata-pg18` et n'est jamais supprimée.
+
+Si une étape échoue, l'app affiche l'erreur : vos données dans `pgdata` n'ont pas été modifiées, et la migration recommence au prochain lancement. Les journaux de la migration sont dans `%USERPROFILE%\PieManager\logs\pg-migration\`. Gardez quand même des sauvegardes `.dump` récentes (section 3) : le Microsoft Store installe les mises à jour de lui-même, sans vous demander.
+
+### Si la migration échoue (Linux et macOS)
 
 L'installateur affiche l'erreur et s'arrête **avant** d'installer la nouvelle version : la version déjà installée reste en place et redémarre avec `pie-manager start`, sur ses données d'origine. Relancer l'installateur reprend la migration depuis le début.
 

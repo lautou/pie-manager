@@ -204,7 +204,7 @@ func startWorker(home string, pgPort int) (*exec.Cmd, error) {
 // Process.Kill sends TerminateProcess on Windows, which does NOT trigger graceful shutdown
 // handlers). This is a known, accepted MVP gap: a hard-terminated uvicorn/pgqueuer does not get
 // to run its own shutdown event handlers. Acceptable since neither app's shutdown handlers are
-// relied upon for data integrity — Postgres's own stopPostgres call, which does perform a real
+// relied upon for data integrity — Postgres's own pgCluster.stop call, which does perform a real
 // graceful shutdown, is what actually matters for data safety, and PgQueuer's own
 // heartbeat-based redelivery (see app/tasks/pgq_app.py's docstring) already handles a worker
 // dying mid-job without any bespoke cleanup here.

@@ -66,17 +66,12 @@ func isFirstRun(home string) bool {
 	return os.IsNotExist(err)
 }
 
-// postmasterPidPath is the file pg_ctl/postgres maintain while the server is running (or, if
-// left behind by an unclean shutdown, an indicator of a possible crashed/orphaned instance).
-func postmasterPidPath(home string) string {
-	return filepath.Join(pgDataDir(home), "postmaster.pid")
-}
-
 // backendPidPath / workerPidPath are pid+start-time records this launcher writes itself right
 // after spawning the backend/worker (see backend.go's startBackend/startWorker) - unlike
-// postmasterPidPath above, whose format PostgreSQL itself owns, these are our own invention, so
-// crash_recovery.go can verify a live process's start time still matches what was recorded
-// before treating it as the same orphaned process to kill (see recoverOrphanedPythonProcess).
+// postmaster.pid (see pgCluster.stopOrphan), whose format PostgreSQL itself owns, these are our
+// own invention, so crash_recovery.go can verify a live process's start time still matches what
+// was recorded before treating it as the same orphaned process to kill (see
+// recoverOrphanedPythonProcess).
 func backendPidPath(home string) string { return filepath.Join(dataDir(home), "backend.pid") }
 func workerPidPath(home string) string  { return filepath.Join(dataDir(home), "worker.pid") }
 

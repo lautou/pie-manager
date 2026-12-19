@@ -997,7 +997,6 @@
       "dump_file_required": "Fichier .dump requis",
       "file_too_small": "Fichier trop petit ou vide",
       "launch_failed": "Impossible de lancer {{tool}} : {{error}}",
-      "reset_failed": "Impossible de réinitialiser le schéma avant la restauration : {{error}}",
       "restore_failed": "Échec de la restauration : {{error}}"
     },
     "broker": {

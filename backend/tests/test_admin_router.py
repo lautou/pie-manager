@@ -17,11 +17,19 @@ exhaustive 5-row state-mapping table itself is unit-tested directly in test_job_
 import io
 import json
 import subprocess
+from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from httpx import AsyncClient, ASGITransport
 
+from app.core.database import get_db
+from app.core.pgq import get_pgq_queries
 from app.main import app as fastapi_app
+from app.models.system_setting import SystemSetting
+from app.services import backup_service
+from app.tasks import job_runs
+from app.tasks.github_update import CACHE_KEY
 
 
 # ---------------------------------------------------------------------------
@@ -156,223 +164,140 @@ async def test_restore_file_too_small_returns_400():
 
 
 # ---------------------------------------------------------------------------
-# Restore — schema reset (runs before pg_restore, see _reset_public_schema)
+# Restore — pg_restore renders the script, psql applies it in one transaction
+# (subprocess.run mocked: nothing ever touches a database)
 # ---------------------------------------------------------------------------
 
-async def test_restore_resets_schema_before_pg_restore():
-    """
-    The public schema is dropped/recreated via psql BEFORE pg_restore runs, so that a table
-    added by a migration since the backup was taken (and therefore absent from the dump) is
-    removed rather than left behind as an orphan — see _reset_public_schema's own docstring.
-    """
-    sql = b"-- pg_dump backup\n" + b"DROP TABLE IF EXISTS t;\n" * 10  # > 100 bytes
-    mock_proc = _make_proc(returncode=0)
+DUMP = b"-- backup\n" + b"x" * 120
+SCRIPT = b"CREATE TABLE t (id int);\n"
+DEADLOCK_STDERR = b"ERROR:  40P01: deadlock detected\nDETAIL:  Process 91 waits for AccessExclusiveLock"
 
-    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc) as mock_run:
+
+async def _restore(*results):
+    """POST a dump with subprocess.run returning (or raising) each of results in turn."""
+    with patch("app.services.backup_service.subprocess.run", side_effect=list(results)) as mock_run, \
+         patch("app.services.backup_service.time.sleep") as mock_sleep:
         async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert r.status_code == 200
-    assert mock_run.call_count == 2
-
-    reset_args = mock_run.call_args_list[0][0][0]
-    assert "psql" in reset_args
-    assert "DROP SCHEMA public CASCADE" in reset_args[-1]
-
-    restore_args = mock_run.call_args_list[1][0][0]
-    assert "pg_restore" in restore_args
-    assert "--single-transaction" not in restore_args
-    assert "--clean" in restore_args
+            r = await client.post("/api/admin/restore", files=[_dump_file(DUMP)])
+    return r, mock_run, mock_sleep
 
 
-async def test_restore_schema_reset_failure_returns_500():
-    """psql returncode != 0 while resetting the schema → 500, pg_restore never called."""
-    sql = b"-- backup\n" + b"x" * 120
-    mock_proc = _make_proc(returncode=1, stderr=b"ERROR: permission denied for schema public")
-
-    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc) as mock_run:
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert r.status_code == 500
-    assert r.json()["detail"]["code"] == "backup.reset_failed"
-    mock_run.assert_called_once()
-
-
-async def test_restore_schema_reset_not_found_returns_clean_500():
-    """
-    subprocess.run raising OSError while launching psql for the schema reset (e.g. binary
-    missing/blocked) → a clean HTTPException detail, same pattern as the pg_restore-not-found
-    case below, applied to the earlier step.
-    """
-    sql = b"-- backup\n" + b"x" * 120
-
-    with patch("app.services.backup_service.subprocess.run", side_effect=FileNotFoundError("psql")):
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert r.status_code == 500
-    assert r.json()["detail"]["params"] == {"tool": "psql", "error": "psql"}
-
-
-async def test_restore_temp_file_cleaned_up_on_schema_reset_failure():
-    """Temp file is deleted even when the schema-reset step fails."""
-    sql = b"-- backup\n" + b"x" * 120
-    mock_proc = _make_proc(returncode=1, stderr=b"ERROR: permission denied")
-    deleted_files: list[str] = []
-
-    real_unlink = __import__("os").unlink
-
-    def capture_unlink(path: str):
-        deleted_files.append(path)
-        real_unlink(path)
-
-    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc), \
-         patch("app.services.backup_service.os.unlink", side_effect=capture_unlink):
-        async with _client() as client:
-            await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert len(deleted_files) == 1
-    assert deleted_files[0].endswith(".dump")
-
-
-# ---------------------------------------------------------------------------
-# Restore — success path (pg_restore mocked)
-# ---------------------------------------------------------------------------
-
-async def test_restore_valid_sql_calls_psql_and_returns_200():
-    """
-    Valid .sql file → psql subprocess called with --single-transaction,
-    returncode=0 → 200 ok.
-    subprocess.run is mocked → psql never runs, production DB is safe.
-    """
-    sql = b"-- pg_dump backup\n" + b"DROP TABLE IF EXISTS t;\n" * 10  # > 100 bytes
-    mock_proc = _make_proc(returncode=0)
-
-    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc) as mock_run:
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert r.status_code == 200
-    body = r.json()
-    assert body["status"] == "ok"
-    assert "successfully" in body["message"]
-
-    # Verify pg_restore (the last call, after the schema reset) ran without
-    # --single-transaction (incompatible pg_dump v17 / PG16)
-    call_args = mock_run.call_args[0][0]
-    assert "pg_restore" in call_args
-    assert "--single-transaction" not in call_args
-    assert "--clean" in call_args
-
-
-async def test_restore_psql_failure_returns_500():
-    """pg_restore returncode != 0 (schema reset succeeds first) → 500, stderr included in detail."""
-    sql = b"-- backup\n" + b"x" * 120
-    ok_proc = _make_proc(returncode=0)
-    fail_proc = _make_proc(returncode=1, stderr=b"ERROR: relation does not exist")
-
-    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, fail_proc]):
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert r.status_code == 500
-    detail = r.json()["detail"]
-    assert detail["code"] == "backup.restore_failed"
-
-
-async def test_restore_stderr_truncated_to_400_chars():
-    """Long pg_restore stderr is truncated to ≤500 chars in the response detail."""
-    sql = b"-- backup\n" + b"x" * 120
-    ok_proc = _make_proc(returncode=0)
-    fail_proc = _make_proc(returncode=1, stderr=b"E" * 600)
-
-    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, fail_proc]):
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert r.status_code == 500
-    assert len(r.json()["detail"]) <= 500
-
-
-async def test_restore_transaction_timeout_only_returns_200():
-    """returncode!=0 but only error is transaction_timeout → success (PG16 compat)."""
-    sql = b"-- backup\n" + b"x" * 120
-    ok_proc = _make_proc(returncode=0)
-    stderr = (
-        b"pg_restore: error: could not execute query: ERROR: "
-        b"unrecognized configuration parameter \"transaction_timeout\"\n"
-        b"Command was: SET transaction_timeout = 0;\n"
-    )
-    timeout_proc = _make_proc(returncode=1, stderr=stderr)
-
-    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, timeout_proc]):
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
+async def test_restore_resets_schema_and_restores_in_one_transaction():
+    """pg_restore only renders the SQL; psql runs the schema reset plus that SQL as one
+    transaction, stopping at the first error (issue #321)."""
+    r, mock_run, mock_sleep = await _restore(_make_proc(stdout=SCRIPT), _make_proc())
 
     assert r.status_code == 200
     assert r.json()["status"] == "ok"
+    render_args = mock_run.call_args_list[0][0][0]
+    assert render_args[0] == "pg_restore" and "--file=-" in render_args
+    assert render_args[-1].endswith(".dump")
+    apply_call = mock_run.call_args_list[1]
+    apply_args = apply_call[0][0]
+    assert apply_args[0] == "psql"
+    assert {"--single-transaction", "ON_ERROR_STOP=1", "VERBOSITY=verbose", "--file=-"} <= set(apply_args)
+    assert apply_call.kwargs["input"] == backup_service.RESET_SCHEMA_SQL + SCRIPT
+    mock_sleep.assert_not_called()
 
 
-async def test_restore_pg_restore_not_found_returns_clean_500():
-    """
-    subprocess.run raising OSError (e.g. pg_restore.exe not launchable — Defender/AV block,
-    missing binary) → a clean HTTPException detail, not an unhandled-exception bare 500.
-    Confirmed live: this exact gap produced a generic, detail-less AxiosError 500 on a real
-    fresh Windows install's first restore attempt.
-    """
-    sql = b"-- backup\n" + b"x" * 120
-    ok_proc = _make_proc(returncode=0)
+async def test_restore_retries_after_a_deadlock():
+    """A deadlock rolls the whole transaction back; it is retried and the restore succeeds."""
+    r, mock_run, mock_sleep = await _restore(
+        _make_proc(stdout=SCRIPT), _make_proc(returncode=1, stderr=DEADLOCK_STDERR), _make_proc(),
+    )
 
-    with patch("app.services.backup_service.subprocess.run",
-               side_effect=[ok_proc, FileNotFoundError("pg_restore")]):
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
+    assert r.status_code == 200
+    assert [call[0][0][0] for call in mock_run.call_args_list] == ["pg_restore", "psql", "psql"]
+    mock_sleep.assert_called_once_with(backup_service.RESTORE_RETRY_DELAY_SECONDS)
+
+
+async def test_restore_gives_up_after_repeated_deadlocks():
+    deadlock = _make_proc(returncode=1, stderr=DEADLOCK_STDERR)
+    attempts = backup_service.RESTORE_ATTEMPTS
+    r, mock_run, _ = await _restore(_make_proc(stdout=SCRIPT), *[deadlock] * attempts)
 
     assert r.status_code == 500
-    assert r.json()["detail"]["params"] == {"tool": "pg_restore", "error": "pg_restore"}
+    assert r.json()["detail"]["code"] == "backup.restore_failed"
+    assert "40P01" in r.json()["detail"]["params"]["error"]
+    assert mock_run.call_count == 1 + attempts
+
+
+async def test_restore_other_errors_are_not_retried():
+    r, mock_run, mock_sleep = await _restore(
+        _make_proc(stdout=SCRIPT), _make_proc(returncode=3, stderr=b"ERROR:  42P01: relation does not exist"),
+    )
+
+    assert r.status_code == 500
+    assert "relation does not exist" in r.json()["detail"]["params"]["error"]
+    assert mock_run.call_count == 2
+    mock_sleep.assert_not_called()
+
+
+async def test_restore_unreadable_dump_returns_500_before_touching_the_database():
+    """pg_restore can't read the file → 500, and psql never runs."""
+    r, mock_run, _ = await _restore(
+        _make_proc(returncode=1, stderr=b"pg_restore: error: input file does not appear to be a valid archive"),
+    )
+
+    assert r.status_code == 500
+    assert r.json()["detail"]["code"] == "backup.restore_failed"
+    assert mock_run.call_count == 1
+
+
+@pytest.mark.parametrize("failing_tool", ["pg_restore", "psql"])
+async def test_restore_tool_not_launchable_returns_clean_500(failing_tool):
+    """
+    subprocess.run raising OSError (e.g. pg_restore.exe blocked by Defender, missing binary)
+    → a clean detail naming the tool, not a bare 500. Confirmed live: this gap produced a
+    detail-less AxiosError 500 on a fresh Windows install's first restore.
+    """
+    if failing_tool == "pg_restore":
+        results = [FileNotFoundError(failing_tool)]
+    else:
+        results = [_make_proc(stdout=SCRIPT), FileNotFoundError(failing_tool)]
+    r, _, _ = await _restore(*results)
+
+    assert r.status_code == 500
+    assert r.json()["detail"]["params"] == {"tool": failing_tool, "error": failing_tool}
+
+
+async def test_restore_stderr_truncated_to_400_chars():
+    r, _, _ = await _restore(_make_proc(stdout=SCRIPT), _make_proc(returncode=3, stderr=b"E" * 600))
+
+    assert r.status_code == 500
+    assert len(r.json()["detail"]["params"]["error"]) == 400
 
 
 async def test_restore_non_utf8_stderr_does_not_crash():
     """
-    pg_restore's stderr encoding depends on the OS console codepage, not necessarily UTF-8 —
-    a French-locale Windows install emits accented characters as cp1252, not UTF-8. Confirmed
-    live: a real restore attempt crashed with UnicodeDecodeError ("'utf-8' codec can't decode
-    byte 0xe9...") on `result.stderr.decode()`, before this handler could ever report the real
-    underlying pg_restore error — a plain 500 masking a fixable problem behind a decode crash.
+    stderr follows the OS console codepage, not necessarily UTF-8: a French-locale Windows
+    emits cp1252. Confirmed live: a bare .decode() crashed with UnicodeDecodeError before the
+    real error could be reported.
     """
-    sql = b"-- backup\n" + b"x" * 120
-    ok_proc = _make_proc(returncode=0)
-    # 0xe9 is "é" in cp1252/Latin-1 — not a valid standalone UTF-8 continuation byte.
-    fail_proc = _make_proc(returncode=1, stderr=b"pg_restore: erreur : \xe9chec de connexion")
-
-    with patch("app.services.backup_service.subprocess.run", side_effect=[ok_proc, fail_proc]):
-        async with _client() as client:
-            r = await client.post("/api/admin/restore", files=[_dump_file(sql)])
+    # 0xe9 is "é" in cp1252/Latin-1, not a valid standalone UTF-8 byte.
+    r, _, _ = await _restore(
+        _make_proc(stdout=SCRIPT), _make_proc(returncode=3, stderr=b"psql: erreur : \xe9chec de connexion"),
+    )
 
     assert r.status_code == 500
-    assert r.json()["detail"]["code"] == "backup.restore_failed" and "chec de connexion" in r.json()["detail"]["params"]["error"]
+    assert "chec de connexion" in r.json()["detail"]["params"]["error"]
 
 
-async def test_restore_temp_file_cleaned_up_on_success():
-    """Temp file is deleted after pg_restore runs (success path)."""
-    sql = b"-- backup\n" + b"x" * 120
-    mock_proc = _make_proc(returncode=0)
-    deleted_files: list[str] = []
+@pytest.mark.parametrize("render_ok", [True, False])
+async def test_restore_temp_file_is_always_removed(render_ok):
+    """The uploaded dump's temp file is deleted whether pg_restore can read it or not."""
+    deleted: list[str] = []
+    real_remove = __import__("os").unlink
 
-    real_unlink = __import__("os").unlink
+    def capture(path: str):
+        deleted.append(path)
+        real_remove(path)
 
-    def capture_unlink(path: str):
-        deleted_files.append(path)
-        real_unlink(path)
+    render = _make_proc(stdout=SCRIPT) if render_ok else _make_proc(returncode=1, stderr=b"bad archive")
+    with patch("app.services.backup_service.os.unlink", side_effect=capture):
+        await _restore(render, _make_proc())
 
-    with patch("app.services.backup_service.subprocess.run", return_value=mock_proc), \
-         patch("app.services.backup_service.os.unlink", side_effect=capture_unlink):
-        async with _client() as client:
-            await client.post("/api/admin/restore", files=[_dump_file(sql)])
-
-    assert len(deleted_files) == 1
-    assert deleted_files[0].endswith(".dump")
+    assert len(deleted) == 1 and deleted[0].endswith(".dump")
 
 
 # ---------------------------------------------------------------------------
@@ -449,7 +374,6 @@ async def test_task_status_malformed_id_returns_404():
 # ---------------------------------------------------------------------------
 
 async def test_refresh_prices_dispatches_via_pgqueuer():
-    from app.core.pgq import get_pgq_queries
 
     mock_queries = MagicMock()
     mock_queries.enqueue = AsyncMock(return_value=[42])
@@ -467,7 +391,6 @@ async def test_refresh_prices_dispatches_via_pgqueuer():
 
 
 async def test_fill_missing_snapshots_dispatches_via_pgqueuer():
-    from app.core.pgq import get_pgq_queries
 
     mock_queries = MagicMock()
     mock_queries.enqueue = AsyncMock(return_value=[7])
@@ -485,8 +408,6 @@ async def test_fill_missing_snapshots_dispatches_via_pgqueuer():
 
 
 async def test_recompute_snapshots_valid_range():
-    from datetime import date, timedelta
-    from app.core.pgq import get_pgq_queries
 
     start = (date.today() - timedelta(days=10)).isoformat()
     end = (date.today() - timedelta(days=1)).isoformat()
@@ -514,8 +435,6 @@ async def test_recompute_snapshots_valid_range():
 
 
 async def test_recompute_snapshots_end_exceeds_yesterday_returns_400():
-    from datetime import date, timedelta
-    from app.core.pgq import get_pgq_queries
 
     future = (date.today() + timedelta(days=1)).isoformat()
     mock_queries = MagicMock()
@@ -533,8 +452,6 @@ async def test_recompute_snapshots_end_exceeds_yesterday_returns_400():
 
 
 async def test_recompute_snapshots_start_after_end_returns_400():
-    from datetime import date, timedelta
-    from app.core.pgq import get_pgq_queries
 
     yesterday = (date.today() - timedelta(days=1)).isoformat()
     mock_queries = MagicMock()
@@ -552,8 +469,6 @@ async def test_recompute_snapshots_start_after_end_returns_400():
 
 
 async def test_recompute_snapshots_no_end_date_defaults_to_yesterday():
-    from datetime import date, timedelta
-    from app.core.pgq import get_pgq_queries
 
     start = (date.today() - timedelta(days=7)).isoformat()
     yesterday = (date.today() - timedelta(days=1)).isoformat()
@@ -576,9 +491,6 @@ async def test_recompute_snapshots_no_end_date_defaults_to_yesterday():
 
 
 async def test_recompute_snapshots_enqueue_failure_marks_run_failed_and_503():
-    from datetime import date, timedelta
-    from app.core.pgq import get_pgq_queries
-    from app.tasks import job_runs
 
     start = (date.today() - timedelta(days=3)).isoformat()
     end = (date.today() - timedelta(days=1)).isoformat()
@@ -617,7 +529,6 @@ async def test_sync_status_never_synced():
 
 
 async def test_sync_status_returns_last_sync():
-    from datetime import datetime
 
     fake_run = MagicMock()
     fake_run.status = "partial"
@@ -678,7 +589,6 @@ async def test_version_endpoint_from_app_version_fallback():
 # error/up_to_date/update_available) are exhaustively unit-tested in test_github_update.py.
 
 async def test_github_update_status_endpoint_never_checked():
-    from app.core.database import get_db
 
     mock_db = _make_async_db(scalar_return=None)
 
@@ -699,9 +609,6 @@ async def test_github_update_status_endpoint_never_checked():
 
 
 async def test_github_update_status_endpoint_update_available():
-    from app.core.database import get_db
-    from app.models.system_setting import SystemSetting
-    from app.tasks.github_update import CACHE_KEY
 
     cached = {"latest_version": "1.4.6", "release_url": "https://github.com/x/releases/tag/v1.4.6",
               "checked_at": "2026-08-18T00:00:00+00:00", "error": None}
@@ -731,7 +638,6 @@ async def test_github_update_status_endpoint_update_available():
 
 async def test_health_ok():
     """GET /api/admin/health returns 200 when DB executes successfully."""
-    from app.core.database import get_db
 
     async def working_db():
         mock = AsyncMock()
@@ -751,7 +657,6 @@ async def test_health_ok():
 
 async def test_health_db_unavailable():
     """GET /api/admin/health returns 503 when DB raises."""
-    from app.core.database import get_db
 
     async def broken_db():
         mock = AsyncMock()
@@ -785,8 +690,6 @@ def _make_async_db(scalar_return=None):
 
 async def test_get_setting_not_found_returns_404():
     """GET /settings/{key} → 404 when key does not exist in DB."""
-    from app.core.database import get_db
-    from app.main import app as fastapi_app
 
     mock_db = _make_async_db(scalar_return=None)
 
@@ -805,9 +708,6 @@ async def test_get_setting_not_found_returns_404():
 
 async def test_get_setting_found_returns_key_value():
     """GET /settings/{key} → returns key and value when setting exists."""
-    from app.models.system_setting import SystemSetting
-    from app.core.database import get_db
-    from app.main import app as fastapi_app
 
     setting = SystemSetting(key="example.setting", value="value-1")
     mock_db = _make_async_db(scalar_return=setting)
@@ -829,8 +729,6 @@ async def test_get_setting_found_returns_key_value():
 
 async def test_put_setting_creates_new_setting():
     """PUT /settings/{key} → creates setting when it doesn't exist yet."""
-    from app.core.database import get_db
-    from app.main import app as fastapi_app
 
     mock_db = _make_async_db(scalar_return=None)  # not found → create
 
@@ -852,9 +750,6 @@ async def test_put_setting_creates_new_setting():
 
 async def test_put_setting_updates_existing_setting():
     """PUT /settings/{key} → updates value when setting already exists."""
-    from app.models.system_setting import SystemSetting
-    from app.core.database import get_db
-    from app.main import app as fastapi_app
 
     existing = SystemSetting(key="example.setting", value="value-old")
     mock_db = _make_async_db(scalar_return=existing)
@@ -876,9 +771,6 @@ async def test_put_setting_updates_existing_setting():
 
 async def test_delete_setting_removes_existing_setting():
     """DELETE /settings/{key} → 204 when setting exists and is deleted."""
-    from app.models.system_setting import SystemSetting
-    from app.core.database import get_db
-    from app.main import app as fastapi_app
 
     existing = SystemSetting(key="example.setting", value="value")
     mock_db = _make_async_db(scalar_return=existing)
@@ -897,8 +789,6 @@ async def test_delete_setting_removes_existing_setting():
 
 async def test_delete_setting_nonexistent_returns_204():
     """DELETE /settings/{key} → 204 (no-op) when setting does not exist."""
-    from app.core.database import get_db
-    from app.main import app as fastapi_app
 
     mock_db = _make_async_db(scalar_return=None)
 

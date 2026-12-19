@@ -997,7 +997,6 @@
       "dump_file_required": "A .dump file is required",
       "file_too_small": "The file is too small or empty",
       "launch_failed": "Could not launch {{tool}}: {{error}}",
-      "reset_failed": "Could not reset the schema before the restore: {{error}}",
       "restore_failed": "Restore failed: {{error}}"
     },
     "broker": {

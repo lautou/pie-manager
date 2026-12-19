@@ -19,6 +19,8 @@ var Version = "dev"
 
 func pythonExePath(home string) string { return filepath.Join(pythonDir(home), "python.exe") }
 
+func backendLogPath(home string) string { return filepath.Join(logDir(home), "backend.log") }
+
 // backendAppDir is where the backend's Python source (the "app" package) is staged, alongside
 // the embeddable interpreter's own site-packages, so "app.main" resolves via uvicorn's
 // --app-dir without a separate PYTHONPATH configuration. Sharing pythonDir(home) with the
@@ -63,7 +65,7 @@ func buildPgqueuerArgs() []string {
 // processTimeout (60s, sized only for quick Postgres commands becoming ready). Root cause of
 // issue #82's Microsoft Store certification failure: a first-run "alembic upgrade head" applies
 // the project's entire migration history, and runMigrations used to share processTimeout via
-// the same runCapturedCommandIn call - on the certification lab's locked-down machines this
+// the same captured-command call - on the certification lab's locked-down machines this
 // exceeded 60s (plausibly Windows Defender real-time-scanning the freshly-extracted embedded
 // Python interpreter's many DLL/.pyd dependencies on first import), and Go's context timeout
 // killed python.exe mid-migration (0xC000013A / STATUS_CONTROL_C_EXIT in the crash report).
@@ -80,10 +82,17 @@ const migrationTimeout = 10 * time.Minute
 // sequence, which runs unconditionally on every container start). alembic.ini's
 // script_location ("alembic", a relative path) requires the working directory to be
 // backendAppDir, where both alembic.ini and the alembic/ scripts folder are staged alongside
-// the app package.
-func runMigrations(home string, pgPort int) error {
-	return runCapturedCommandIn(backendAppDir(home), []string{"DATABASE_URL=" + databaseURL(pgPort)}, migrationTimeout,
-		pythonExePath(home), filepath.Join(logDir(home), "alembic.log"), buildAlembicArgs()...)
+// the app package. onLine, when set, gets each line Alembic prints.
+func runMigrations(home string, pgPort int, onLine func(string)) error {
+	return capturedCommand{
+		exe:     pythonExePath(home),
+		args:    buildAlembicArgs(),
+		logPath: filepath.Join(logDir(home), "alembic.log"),
+		timeout: migrationTimeout,
+		dir:     backendAppDir(home),
+		env:     []string{"DATABASE_URL=" + databaseURL(pgPort)},
+		onLine:  onLine,
+	}.run()
 }
 
 // startBackend spawns the bundled uvicorn as a long-lived child process (unlike postgres.go's
@@ -106,7 +115,7 @@ func startBackend(home string, backendPort, pgPort int) (*exec.Cmd, error) {
 	if err := os.MkdirAll(logDir(home), 0o755); err != nil {
 		return nil, fmt.Errorf("creating log directory: %w", err)
 	}
-	out, err := os.Create(filepath.Join(logDir(home), "backend.log"))
+	out, err := os.Create(backendLogPath(home))
 	if err != nil {
 		return nil, fmt.Errorf("creating backend log: %w", err)
 	}

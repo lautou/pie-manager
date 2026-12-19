@@ -61,6 +61,16 @@ func forceRecreate(composeCmd, composePath string) {
 	up.Run() //nolint:errcheck
 }
 
+// backendLastLogLine returns the backend container's last log line, or "" when compose can't
+// read it (yet). performStart shows it while waiting, so a slow start shows what it is doing.
+func backendLastLogLine(composeCmd, composePath string) string {
+	parts := strings.Fields(composeCmd)
+	cmd := exec.Command(parts[0], append(parts[1:], "-f", composePath, "logs", "--tail", "1", "backend")...)
+	cmd.Dir = filepath.Dir(composePath)
+	out, _ := cmd.Output()
+	return lastNonBlankLine(string(out))
+}
+
 // composeImageRef returns the full reference an embedded compose-prod.yaml uses for a
 // docker.io/library image, tag and digest pin included (e.g. "haproxy" ->
 // "docker.io/library/haproxy:3.4-alpine@sha256:..."), or "" if the compose file has none.

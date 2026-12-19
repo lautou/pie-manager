@@ -89,10 +89,10 @@ func TestRecordSpawnedPid_ErrorOnNonWindows(t *testing.T) {
 func TestRunMigrations_UsesBackendAppDirAndDatabaseURL(t *testing.T) {
 	// runMigrations itself execs a real process (python.exe, not available here) - covered by
 	// the CI install+launch smoke test, same documented policy as postgres.go's process-spawning
-	// functions. This only exercises that it delegates to runCapturedCommandIn with a
+	// functions. This only exercises that it delegates to capturedCommand with a
 	// non-existent python.exe, producing an error rather than panicking.
 	home := t.TempDir()
-	if err := runMigrations(home, 15432); err == nil {
+	if err := runMigrations(home, 15432, nil); err == nil {
 		t.Error("expected an error since no real python.exe exists in this test's temp home")
 	}
 }
@@ -209,4 +209,10 @@ func serverPort(t *testing.T, srv *httptest.Server) int {
 		t.Fatalf("could not parse port from %q: %v", url, err)
 	}
 	return port
+}
+
+func TestBackendLogPath(t *testing.T) {
+	if got, want := backendLogPath("/home/u"), filepath.Join(logDir("/home/u"), "backend.log"); got != want {
+		t.Errorf("backendLogPath = %q, want %q", got, want)
+	}
 }

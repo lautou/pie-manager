@@ -12,7 +12,7 @@ import (
 // TestHideWindow_SetsHideWindowFlag is the real assertion for hideWindow's Windows behavior —
 // only compiles/runs on Windows, since syscall.SysProcAttr.HideWindow doesn't exist elsewhere.
 // Verified via GOOS=windows cross-compile in CI on this Linux-developed codebase, matching this
-// package's established pattern for Windows-only logic (see postgres.go's runCapturedCommandIn
+// package's established pattern for Windows-only logic (see postgres.go's capturedCommand.run
 // history, issue #82). Asserts CreationFlags alongside HideWindow - HideWindow alone was
 // confirmed live to be insufficient for Postgres's EXEC_BACKEND worker processes (see this
 // file's own doc comment); CREATE_NO_WINDOW is the flag actually doing the real work.

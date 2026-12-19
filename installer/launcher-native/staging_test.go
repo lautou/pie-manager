@@ -32,8 +32,7 @@ func lockDirectory(t *testing.T, dir string) {
 }
 
 // writeBackendAppSourceFixtures populates pkgRoot/python's app/alembic content - shared by every
-// stageBundledFiles test below that needs to get past stageBackendAppSource to exercise a
-// different step, plus the "happy path" stageBackendAppSource test itself.
+// stageBundledFiles test below that needs the backend app source jobs to succeed.
 func writeBackendAppSourceFixtures(t *testing.T, pkgRoot string) {
 	t.Helper()
 	writeTestFile(t, filepath.Join(pkgRoot, "python", "app", "main.py"), "app-source")
@@ -43,8 +42,8 @@ func writeBackendAppSourceFixtures(t *testing.T, pkgRoot string) {
 
 // writePgsqlFixture / writePythonFixture populate pkgRoot with a real pgsql/python payload plus
 // its bundle-id.txt manifest (see staging.go's pgsqlBundleIDPath/pythonBundleIDPath) - shared by
-// every stageBundledFiles test below that needs pgsql/python to stage (or skip) successfully in
-// order to exercise a different, later step.
+// every stageBundledFiles test below that needs pgsql/python to stage successfully in order to
+// exercise a different, later job.
 func writePgsqlFixture(t *testing.T, pkgRoot, bundleID string) {
 	t.Helper()
 	writeTestFile(t, filepath.Join(pkgRoot, "pgsql", "bin", "postgres.exe"), "pg-binary")
@@ -95,7 +94,45 @@ func TestCopyFileContents_ErrorDstIsDir(t *testing.T) {
 	}
 }
 
-func TestCopyTree_CopiesNestedStructure(t *testing.T) {
+// writeUnchangedBundles makes pgsql and python already staged at the package's bundle-id, with
+// no payload under pkgRoot at all: a stageBundledFiles that tried to copy either would fail.
+func writeUnchangedBundles(t *testing.T, pkgRoot, home string) {
+	t.Helper()
+	writeTestFile(t, pgsqlBundleIDPath(pkgRoot), "postgresql-16.14")
+	writeTestFile(t, pythonBundleIDPath(pkgRoot), "3.14.0|abc123")
+	writeTestFile(t, pgsqlStagedBundleIDPath(home), "postgresql-16.14")
+	writeTestFile(t, pythonStagedBundleIDPath(home), "3.14.0|abc123")
+}
+
+// writeFullPackage populates pkgRoot with every payload stageBundledFiles copies.
+func writeFullPackage(t *testing.T, pkgRoot string) {
+	t.Helper()
+	writePgsqlFixture(t, pkgRoot, "postgresql-16.14")
+	writePythonFixture(t, pkgRoot, "3.14.0|abc123")
+	writeBackendAppSourceFixtures(t, pkgRoot)
+	writeTestFile(t, filepath.Join(pkgRoot, "frontend_dist", "index.html"), "<html></html>")
+}
+
+func assertFileContent(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Errorf("expected %s to exist: %v", path, err)
+		return
+	}
+	if string(got) != want {
+		t.Errorf("%s content = %q, want %q", path, string(got), want)
+	}
+}
+
+func assertMissing(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("expected %s to be gone, stat error = %v", path, err)
+	}
+}
+
+func TestCopyTree_CopiesNestedStructureAndReportsEachFile(t *testing.T) {
 	src := t.TempDir()
 	dst := filepath.Join(t.TempDir(), "dst")
 
@@ -103,24 +140,28 @@ func TestCopyTree_CopiesNestedStructure(t *testing.T) {
 	writeTestFile(t, filepath.Join(src, "share", "postgres.bki"), "share-content")
 	writeTestFile(t, filepath.Join(src, "lib", "nested", "deep.dll"), "deep-content")
 
-	if err := copyTree(src, dst); err != nil {
+	copied := 0
+	if err := copyTree(src, dst, func() { copied++ }); err != nil {
 		t.Fatalf("copyTree failed: %v", err)
 	}
 
-	for path, want := range map[string]string{
-		filepath.Join(dst, "bin", "postgres.exe"):       "binary-content",
-		filepath.Join(dst, "share", "postgres.bki"):     "share-content",
-		filepath.Join(dst, "lib", "nested", "deep.dll"): "deep-content",
-	} {
-		got, err := os.ReadFile(path)
-		if err != nil {
-			t.Errorf("expected %s to exist: %v", path, err)
-			continue
-		}
-		if string(got) != want {
-			t.Errorf("%s content = %q, want %q", path, string(got), want)
-		}
+	assertFileContent(t, filepath.Join(dst, "bin", "postgres.exe"), "binary-content")
+	assertFileContent(t, filepath.Join(dst, "share", "postgres.bki"), "share-content")
+	assertFileContent(t, filepath.Join(dst, "lib", "nested", "deep.dll"), "deep-content")
+	if copied != 3 {
+		t.Errorf("onFile called %d times, want 3", copied)
 	}
+}
+
+func TestCopyTree_CopiesASingleFileWithoutCallback(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "alembic.ini")
+	writeTestFile(t, src, "[alembic]")
+	dst := filepath.Join(t.TempDir(), "alembic.ini")
+
+	if err := copyTree(src, dst, nil); err != nil {
+		t.Fatalf("copyTree failed: %v", err)
+	}
+	assertFileContent(t, dst, "[alembic]")
 }
 
 func TestCopyTree_ErrorWhenDestinationFileBlockedByDirectory(t *testing.T) {
@@ -134,171 +175,102 @@ func TestCopyTree_ErrorWhenDestinationFileBlockedByDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := copyTree(src, dst); err == nil {
+	if err := copyTree(src, dst, nil); err == nil {
 		t.Error("expected an error when a destination file path is blocked by an existing directory")
 	}
 }
 
 func TestCopyTree_ErrorMissingSrc(t *testing.T) {
 	dst := t.TempDir()
-	if err := copyTree(filepath.Join(dst, "does-not-exist"), filepath.Join(dst, "dst")); err == nil {
+	if err := copyTree(filepath.Join(dst, "does-not-exist"), filepath.Join(dst, "dst"), nil); err == nil {
 		t.Error("expected an error for a missing source tree")
 	}
 }
 
-func TestStageIfBundleChanged_StagesOnFirstCall(t *testing.T) {
-	src := t.TempDir()
-	dst := filepath.Join(t.TempDir(), "dst")
-	writeTestFile(t, filepath.Join(src, "bin", "tool.exe"), "content")
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt")
-	writeTestFile(t, bundleIDPath, "v1")
-	stagedIDPath := filepath.Join(dst, "staged-bundle-id.txt")
-
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err != nil {
-		t.Fatalf("stageIfBundleChanged failed: %v", err)
-	}
-
-	got, err := os.ReadFile(filepath.Join(dst, "bin", "tool.exe"))
-	if err != nil {
+func TestCountFiles(t *testing.T) {
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "a.txt"), "a")
+	writeTestFile(t, filepath.Join(root, "sub", "b.txt"), "b")
+	if err := os.MkdirAll(filepath.Join(root, "empty"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != "content" {
-		t.Errorf("bin/tool.exe content = %q, want %q", string(got), "content")
+
+	n, err := countFiles(root)
+	if err != nil || n != 2 {
+		t.Errorf("countFiles = %d, %v; want 2, nil", n, err)
 	}
-	gotID, err := os.ReadFile(stagedIDPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(gotID) != "v1" {
-		t.Errorf("staged bundle id = %q, want %q", string(gotID), "v1")
+	if _, err := countFiles(filepath.Join(root, "missing")); err == nil {
+		t.Error("expected an error for a missing root")
 	}
 }
 
-func TestStageIfBundleChanged_SkipsWhenBundleIDUnchanged(t *testing.T) {
-	// src has no real content at all - if stageIfBundleChanged tried to copy anyway, it would
-	// fail, so a clean pass here proves the skip-when-unchanged branch fired.
-	src := filepath.Join(t.TempDir(), "does-not-exist")
-	dst := t.TempDir()
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt")
-	writeTestFile(t, bundleIDPath, "v1")
-	stagedIDPath := filepath.Join(dst, "staged-bundle-id.txt")
+func TestBundleJob(t *testing.T) {
+	dir := t.TempDir()
+	bundleIDPath := filepath.Join(dir, "bundle-id.txt")
+	stagedIDPath := filepath.Join(dir, "staged-bundle-id.txt")
+	writeTestFile(t, bundleIDPath, "v2")
+
+	// No staged id yet: an install that predates issue #119 re-stages once.
+	job, err := bundleJob("pgsql", "src", "dst", bundleIDPath, stagedIDPath)
+	if err != nil || job == nil || string(job.bundleID) != "v2" || job.stagedIDPath != stagedIDPath {
+		t.Fatalf("bundleJob with no staged id = %+v, %v; want a job recording v2", job, err)
+	}
+
 	writeTestFile(t, stagedIDPath, "v1")
+	if job, err := bundleJob("pgsql", "src", "dst", bundleIDPath, stagedIDPath); err != nil || job == nil {
+		t.Errorf("bundleJob with a changed id = %+v, %v; want a job", job, err)
+	}
 
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err != nil {
-		t.Fatalf("stageIfBundleChanged failed: %v", err)
+	writeTestFile(t, stagedIDPath, "v2")
+	if job, err := bundleJob("pgsql", "src", "dst", bundleIDPath, stagedIDPath); err != nil || job != nil {
+		t.Errorf("bundleJob with an unchanged id = %+v, %v; want nil, nil", job, err)
+	}
+
+	if _, err := bundleJob("pgsql", "src", "dst", filepath.Join(dir, "missing.txt"), stagedIDPath); err == nil {
+		t.Error("expected an error when the package carries no bundle id at all")
 	}
 }
 
-func TestStageIfBundleChanged_RestagesWhenBundleIDChanged(t *testing.T) {
+func TestStagingJobRun_WipesDestinationAndRecordsBundleID(t *testing.T) {
 	src := t.TempDir()
 	writeTestFile(t, filepath.Join(src, "bin", "tool.exe"), "new content")
 	dst := t.TempDir()
 	// A previously-staged file that's since been removed from the package entirely - proves
 	// re-staging really wipes dst first, not just overlays new content onto the old tree.
 	writeTestFile(t, filepath.Join(dst, "bin", "removed-tool.exe"), "gone now")
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt")
-	writeTestFile(t, bundleIDPath, "v2")
 	stagedIDPath := filepath.Join(dst, "staged-bundle-id.txt")
 	writeTestFile(t, stagedIDPath, "v1")
 
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err != nil {
-		t.Fatalf("stageIfBundleChanged failed: %v", err)
+	job := stagingJob{name: "pgsql", src: src, dst: dst, bundleID: []byte("v2"), stagedIDPath: stagedIDPath}
+	if err := job.run(nil); err != nil {
+		t.Fatalf("run failed: %v", err)
 	}
-
-	got, err := os.ReadFile(filepath.Join(dst, "bin", "tool.exe"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "new content" {
-		t.Errorf("bin/tool.exe content = %q, want %q", string(got), "new content")
-	}
-	if _, err := os.Stat(filepath.Join(dst, "bin", "removed-tool.exe")); !os.IsNotExist(err) {
-		t.Error("expected the file removed from the new bundle to be gone after re-staging")
-	}
-	gotID, err := os.ReadFile(stagedIDPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(gotID) != "v2" {
-		t.Errorf("staged bundle id = %q, want %q", string(gotID), "v2")
-	}
+	assertFileContent(t, filepath.Join(dst, "bin", "tool.exe"), "new content")
+	assertMissing(t, filepath.Join(dst, "bin", "removed-tool.exe"))
+	assertFileContent(t, stagedIDPath, "v2")
 }
 
-func TestStageIfBundleChanged_RestagesWhenNoStagedIDExistsYet(t *testing.T) {
-	// Reproduces migrating an install that predates issue #119 - real content already staged
-	// (the old exe-presence marker this launcher used to rely on) but no staged-bundle-id.txt file
-	// at all, since that concept didn't exist yet.
+func TestStagingJobRun_ErrorWhenDestinationCannotBeCleared(t *testing.T) {
 	src := t.TempDir()
-	writeTestFile(t, filepath.Join(src, "bin", "tool.exe"), "new content")
-	dst := t.TempDir()
-	writeTestFile(t, filepath.Join(dst, "bin", "tool.exe"), "old content")
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt")
-	writeTestFile(t, bundleIDPath, "v1")
-	stagedIDPath := filepath.Join(dst, "staged-bundle-id.txt")
-
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err != nil {
-		t.Fatalf("stageIfBundleChanged failed: %v", err)
-	}
-
-	got, err := os.ReadFile(filepath.Join(dst, "bin", "tool.exe"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "new content" {
-		t.Errorf("expected a pre-#119 install with no staged bundle id to be migrated, got %q", string(got))
-	}
-}
-
-func TestStageIfBundleChanged_ErrorWhenBundleIDFileMissing(t *testing.T) {
-	src := t.TempDir()
-	dst := t.TempDir()
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt") // never written
-	stagedIDPath := filepath.Join(dst, "staged-bundle-id.txt")
-
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err == nil {
-		t.Error("expected an error when the package carries no bundle id at all")
-	}
-}
-
-func TestStageIfBundleChanged_ErrorWhenSourceMissing(t *testing.T) {
-	src := filepath.Join(t.TempDir(), "does-not-exist")
-	dst := t.TempDir()
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt")
-	writeTestFile(t, bundleIDPath, "v1")
-	stagedIDPath := filepath.Join(dst, "staged-bundle-id.txt")
-	writeTestFile(t, stagedIDPath, "some-other-version") // forces the mismatch branch to run
-
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err == nil {
-		t.Error("expected an error when the source tree is missing")
-	}
-}
-
-func TestStageIfBundleChanged_ErrorWhenDestinationCannotBeCleared(t *testing.T) {
-	src := t.TempDir()
-	writeTestFile(t, filepath.Join(src, "bin", "tool.exe"), "content")
+	writeTestFile(t, filepath.Join(src, "file.txt"), "content")
 	dst := t.TempDir()
 	lockDirectory(t, filepath.Join(dst, "locked"))
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt")
-	writeTestFile(t, bundleIDPath, "v2")
-	stagedIDPath := filepath.Join(dst, "staged-bundle-id.txt")
-	writeTestFile(t, stagedIDPath, "v1")
 
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err == nil {
+	if err := (stagingJob{name: "app", src: src, dst: dst}).run(nil); err == nil {
 		t.Error("expected an error when the existing destination cannot be cleared")
 	}
 }
 
-func TestStageIfBundleChanged_ErrorWhenStagedIDCannotBeWritten(t *testing.T) {
+func TestStagingJobRun_ErrorWhenStagedIDCannotBeWritten(t *testing.T) {
 	src := t.TempDir()
 	writeTestFile(t, filepath.Join(src, "bin", "tool.exe"), "content")
 	dst := t.TempDir()
-	bundleIDPath := filepath.Join(t.TempDir(), "bundle-id.txt")
-	writeTestFile(t, bundleIDPath, "v1")
-	// A subdirectory copyTree never creates (src has no "no-such-dir") - os.WriteFile doesn't
-	// create missing parent directories, so writing here fails cleanly after a successful copy.
+	// A subdirectory the copy never creates - os.WriteFile doesn't create missing parent
+	// directories, so writing here fails cleanly after a successful copy.
 	stagedIDPath := filepath.Join(dst, "no-such-dir", "staged-bundle-id.txt")
 
-	if err := stageIfBundleChanged(src, dst, bundleIDPath, stagedIDPath); err == nil {
+	job := stagingJob{name: "pgsql", src: src, dst: dst, bundleID: []byte("v1"), stagedIDPath: stagedIDPath}
+	if err := job.run(nil); err == nil {
 		t.Error("expected an error when the staged bundle id cannot be written")
 	}
 	if _, err := os.Stat(filepath.Join(dst, "bin", "tool.exe")); err != nil {
@@ -306,83 +278,56 @@ func TestStageIfBundleChanged_ErrorWhenStagedIDCannotBeWritten(t *testing.T) {
 	}
 }
 
-func TestStageBundledFiles_StagesEverythingOnFirstCall(t *testing.T) {
+func TestStagingJobRun_ErrorWhenSourceIsMissing(t *testing.T) {
+	job := stagingJob{name: "app", src: filepath.Join(t.TempDir(), "missing"), dst: filepath.Join(t.TempDir(), "dst")}
+	if err := job.run(nil); err == nil {
+		t.Error("expected an error when the source tree is missing")
+	}
+}
+
+func TestStageBundledFiles_StagesEverythingOnFirstCallAndReportsProgress(t *testing.T) {
 	pkgRoot := t.TempDir()
 	home := t.TempDir()
+	writeFullPackage(t, pkgRoot)
 
-	writePgsqlFixture(t, pkgRoot, "postgresql-16.14")
-	writePythonFixture(t, pkgRoot, "3.14.0|abc123")
-	writeBackendAppSourceFixtures(t, pkgRoot)
-	writeTestFile(t, filepath.Join(pkgRoot, "frontend_dist", "index.html"), "<html></html>")
-
-	if err := stageBundledFiles(pkgRoot, home); err != nil {
+	var calls [][2]int
+	if err := stageBundledFiles(pkgRoot, home, func(done, total int) { calls = append(calls, [2]int{done, total}) }); err != nil {
 		t.Fatalf("stageBundledFiles failed: %v", err)
 	}
 
-	if _, err := os.Stat(postgresExePath(home)); err != nil {
-		t.Errorf("expected pgsql to be staged: %v", err)
-	}
-	if _, err := os.Stat(pythonExePath(home)); err != nil {
-		t.Errorf("expected python to be staged: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(backendAppDir(home), "app", "main.py")); err != nil {
-		t.Errorf("expected the backend app source to be staged: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(backendAppDir(home), "alembic.ini")); err != nil {
-		t.Errorf("expected alembic.ini to be staged: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(frontendDistDir(home), "index.html")); err != nil {
-		t.Errorf("expected frontend_dist to be staged: %v", err)
-	}
+	assertFileContent(t, postgresExePath(home), "pg-binary")
+	assertFileContent(t, pythonExePath(home), "py-binary")
+	assertFileContent(t, filepath.Join(backendAppDir(home), "app", "main.py"), "app-source")
+	assertFileContent(t, filepath.Join(backendAppDir(home), "alembic", "versions", "0001_init.py"), "migration")
+	assertFileContent(t, filepath.Join(backendAppDir(home), "alembic.ini"), "[alembic]")
+	assertFileContent(t, filepath.Join(frontendDistDir(home), "index.html"), "<html></html>")
+	assertFileContent(t, pgsqlStagedBundleIDPath(home), "postgresql-16.14")
+	assertFileContent(t, pythonStagedBundleIDPath(home), "3.14.0|abc123")
 
-	gotPgID, err := os.ReadFile(pgsqlStagedBundleIDPath(home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(gotPgID) != "postgresql-16.14" {
-		t.Errorf("staged pgsql bundle id = %q, want %q", string(gotPgID), "postgresql-16.14")
-	}
-	gotPyID, err := os.ReadFile(pythonStagedBundleIDPath(home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(gotPyID) != "3.14.0|abc123" {
-		t.Errorf("staged python bundle id = %q, want %q", string(gotPyID), "3.14.0|abc123")
+	// pgsql: postgres.exe + bundle-id.txt; python: python.exe + bundle-id.txt + app/alembic
+	// fixtures (3); then app (1), alembic (1), alembic.ini (1), frontend_dist (1).
+	const total = 2 + 5 + 4
+	if len(calls) != total || calls[0] != [2]int{1, total} || calls[total-1] != [2]int{total, total} {
+		t.Errorf("progress calls = %v, want 1..%d of %d", calls, total, total)
 	}
 }
 
 func TestStageBundledFiles_SkipsPgsqlAndPythonWhenBundleIDUnchanged(t *testing.T) {
 	pkgRoot := t.TempDir()
 	home := t.TempDir()
-
-	// Only the bundle-id.txt manifests exist under pkgRoot - no real pgsql/bin or python.exe
-	// content at all. If stageBundledFiles tried to copy either anyway, it would fail, so a
-	// clean pass here proves the skip-when-unchanged branch fired for both.
-	writeTestFile(t, pgsqlBundleIDPath(pkgRoot), "postgresql-16.14")
-	writeTestFile(t, pythonBundleIDPath(pkgRoot), "3.14.0|abc123")
+	writeUnchangedBundles(t, pkgRoot, home)
 	writeBackendAppSourceFixtures(t, pkgRoot)
 	writeTestFile(t, filepath.Join(pkgRoot, "frontend_dist", "index.html"), "<html></html>")
 
-	writeTestFile(t, pgsqlStagedBundleIDPath(home), "postgresql-16.14")
-	writeTestFile(t, pythonStagedBundleIDPath(home), "3.14.0|abc123")
-
-	if err := stageBundledFiles(pkgRoot, home); err != nil {
+	if err := stageBundledFiles(pkgRoot, home, nil); err != nil {
 		t.Fatalf("stageBundledFiles failed: %v", err)
 	}
-
-	got, err := os.ReadFile(pgsqlStagedBundleIDPath(home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "postgresql-16.14" {
-		t.Errorf("expected the pre-staged pgsql bundle id to survive untouched, got %q", string(got))
-	}
+	assertFileContent(t, pgsqlStagedBundleIDPath(home), "postgresql-16.14")
 }
 
 func TestStageBundledFiles_RestagesPgsqlAndPythonWhenBundleIDChanged(t *testing.T) {
 	pkgRoot := t.TempDir()
 	home := t.TempDir()
-
 	writePgsqlFixture(t, pkgRoot, "postgresql-16.15")
 	writePythonFixture(t, pkgRoot, "3.14.1|def456")
 	writeBackendAppSourceFixtures(t, pkgRoot)
@@ -396,266 +341,112 @@ func TestStageBundledFiles_RestagesPgsqlAndPythonWhenBundleIDChanged(t *testing.
 	writeTestFile(t, pythonExePath(home), "old-py-binary")
 	writeTestFile(t, pythonStagedBundleIDPath(home), "3.14.0|abc123")
 
-	if err := stageBundledFiles(pkgRoot, home); err != nil {
+	if err := stageBundledFiles(pkgRoot, home, nil); err != nil {
 		t.Fatalf("stageBundledFiles failed: %v", err)
 	}
-
-	gotPg, err := os.ReadFile(postgresExePath(home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(gotPg) != "pg-binary" {
-		t.Errorf("postgres.exe content = %q, want %q", string(gotPg), "pg-binary")
-	}
-	if _, err := os.Stat(filepath.Join(dataDir(home), "pgsql", "bin", "removed-tool.exe")); !os.IsNotExist(err) {
-		t.Error("expected the pgsql tool removed from the new package to be gone")
-	}
-	gotPy, err := os.ReadFile(pythonExePath(home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(gotPy) != "py-binary" {
-		t.Errorf("python.exe content = %q, want %q", string(gotPy), "py-binary")
-	}
+	assertFileContent(t, postgresExePath(home), "pg-binary")
+	assertMissing(t, filepath.Join(dataDir(home), "pgsql", "bin", "removed-tool.exe"))
+	assertFileContent(t, pythonExePath(home), "py-binary")
+	assertFileContent(t, pgsqlStagedBundleIDPath(home), "postgresql-16.15")
+	// Re-staging the interpreter wipes app/ too; the app source jobs after it copy it back.
+	assertFileContent(t, filepath.Join(backendAppDir(home), "app", "main.py"), "app-source")
 }
 
-func TestStageBundledFiles_AlwaysRestagesFrontendDistEvenWhenAlreadyPresent(t *testing.T) {
+func TestStageBundledFiles_AlwaysRestagesAppSourceAndFrontendDist(t *testing.T) {
 	pkgRoot := t.TempDir()
 	home := t.TempDir()
-
-	writePgsqlFixture(t, pkgRoot, "postgresql-16.14")
-	writePythonFixture(t, pkgRoot, "3.14.0|abc123")
-	writeBackendAppSourceFixtures(t, pkgRoot)
+	writeUnchangedBundles(t, pkgRoot, home)
+	writeTestFile(t, filepath.Join(pkgRoot, "python", "app", "main.py"), "new app source")
+	writeTestFile(t, filepath.Join(pkgRoot, "python", "alembic", "versions", "0002_add_col.py"), "new migration")
+	writeTestFile(t, filepath.Join(pkgRoot, "python", "alembic.ini"), "[alembic] new")
 	writeTestFile(t, filepath.Join(pkgRoot, "frontend_dist", "index.html"), "<html>new build</html>")
 
-	// Simulate a previous install's staged frontend_dist: an old index.html plus a stale,
-	// content-hashed asset file that no longer exists in the new package at all (Vite renames
-	// hashed filenames on every build) - reproduces the real issue #118 follow-up bug, where an
-	// MSIX upgrade never re-copied frontend_dist because its marker (index.html) already existed.
+	// A previous install's staged content, including a migration script and a content-hashed
+	// asset that no longer exist in the new package: issue #121 (a frozen alembic/ tree never
+	// applies new migrations) and #118's follow-up (an MSIX upgrade kept serving the first
+	// frontend because a marker file already existed).
+	appDir := backendAppDir(home)
+	writeTestFile(t, filepath.Join(appDir, "app", "main.py"), "old app source")
+	writeTestFile(t, filepath.Join(appDir, "alembic", "versions", "0001_init.py"), "old migration")
+	writeTestFile(t, filepath.Join(appDir, "alembic.ini"), "[alembic] old")
 	staged := frontendDistDir(home)
 	writeTestFile(t, filepath.Join(staged, "index.html"), "<html>old build</html>")
 	writeTestFile(t, filepath.Join(staged, "assets", "index-oldhash123.js"), "stale JS")
 
-	if err := stageBundledFiles(pkgRoot, home); err != nil {
+	if err := stageBundledFiles(pkgRoot, home, nil); err != nil {
 		t.Fatalf("stageBundledFiles failed: %v", err)
 	}
-
-	got, err := os.ReadFile(filepath.Join(staged, "index.html"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "<html>new build</html>" {
-		t.Errorf("expected frontend_dist to be re-staged with the new content, got %q", string(got))
-	}
-	if _, err := os.Stat(filepath.Join(staged, "assets", "index-oldhash123.js")); !os.IsNotExist(err) {
-		t.Error("expected the stale content-hashed asset from the previous build to be removed")
-	}
-}
-
-func TestStageBundledFiles_ErrorWhenFrontendDistCannotBeCleared(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-
-	writePgsqlFixture(t, pkgRoot, "postgresql-16.14")
-	writePythonFixture(t, pkgRoot, "3.14.0|abc123")
-	writeBackendAppSourceFixtures(t, pkgRoot)
-	writeTestFile(t, filepath.Join(pkgRoot, "frontend_dist", "index.html"), "<html></html>")
-
-	lockDirectory(t, filepath.Join(frontendDistDir(home), "locked"))
-
-	if err := stageBundledFiles(pkgRoot, home); err == nil {
-		t.Error("expected an error when the existing frontend_dist cannot be cleared")
-	}
-}
-
-func TestStageBundledFiles_ErrorWhenPgsqlSourceMissing(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	// No pgsql/ under pkgRoot at all - not even a bundle-id.txt manifest.
-	if err := stageBundledFiles(pkgRoot, home); err == nil {
-		t.Error("expected an error when the source pgsql tree is missing")
-	}
+	assertFileContent(t, filepath.Join(appDir, "app", "main.py"), "new app source")
+	assertFileContent(t, filepath.Join(appDir, "alembic", "versions", "0002_add_col.py"), "new migration")
+	assertMissing(t, filepath.Join(appDir, "alembic", "versions", "0001_init.py"))
+	assertFileContent(t, filepath.Join(appDir, "alembic.ini"), "[alembic] new")
+	assertFileContent(t, filepath.Join(staged, "index.html"), "<html>new build</html>")
+	assertMissing(t, filepath.Join(staged, "assets", "index-oldhash123.js"))
 }
 
 func TestStageBundledFiles_ErrorWhenPgsqlBundleIDMissing(t *testing.T) {
 	pkgRoot := t.TempDir()
 	home := t.TempDir()
-	// pgsql/ has real content but no bundle-id.txt manifest - a malformed/broken package, distinct
-	// from the payload being entirely absent above.
+	// pgsql/ has real content but no bundle-id.txt manifest: a malformed/broken package.
 	writeTestFile(t, filepath.Join(pkgRoot, "pgsql", "bin", "postgres.exe"), "pg-binary")
 
-	if err := stageBundledFiles(pkgRoot, home); err == nil {
+	if err := stageBundledFiles(pkgRoot, home, nil); err == nil {
 		t.Error("expected an error when the package's pgsql bundle id is missing")
 	}
 }
 
-func TestStageBundledFiles_ErrorWhenPythonSourceMissing(t *testing.T) {
+func TestStageBundledFiles_ErrorWhenPythonBundleIDMissing(t *testing.T) {
 	pkgRoot := t.TempDir()
 	home := t.TempDir()
-	// pgsql/ is present and stages successfully; python/ is missing under pkgRoot.
 	writePgsqlFixture(t, pkgRoot, "postgresql-16.14")
 
-	if err := stageBundledFiles(pkgRoot, home); err == nil {
-		t.Error("expected an error when the source python tree is missing")
-	}
-	if _, err := os.Stat(postgresExePath(home)); err != nil {
-		t.Errorf("expected pgsql to still have staged successfully before the python error: %v", err)
+	if err := stageBundledFiles(pkgRoot, home, nil); err == nil {
+		t.Error("expected an error when the package's python bundle id is missing")
 	}
 }
 
-func TestStageBundledFiles_ErrorWhenBackendAppSourceMissing(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	// pgsql/ and python/ are present and stage successfully; python/app (the backend app
-	// source stageBackendAppSource needs) is missing.
-	writePgsqlFixture(t, pkgRoot, "postgresql-16.14")
-	writePythonFixture(t, pkgRoot, "3.14.0|abc123")
-
-	if err := stageBundledFiles(pkgRoot, home); err == nil {
-		t.Error("expected an error when the source backend app tree is missing")
-	}
-	if _, err := os.Stat(pythonExePath(home)); err != nil {
-		t.Errorf("expected python to still have staged successfully before the backend app source error: %v", err)
-	}
-}
-
-func TestStageBundledFiles_ErrorWhenFrontendDistSourceMissing(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	// pgsql/, python/, and the backend app source are present and stage successfully;
-	// frontend_dist/ is missing.
-	writePgsqlFixture(t, pkgRoot, "postgresql-16.14")
-	writePythonFixture(t, pkgRoot, "3.14.0|abc123")
-	writeBackendAppSourceFixtures(t, pkgRoot)
-
-	if err := stageBundledFiles(pkgRoot, home); err == nil {
-		t.Error("expected an error when the source frontend_dist tree is missing")
-	}
-	if _, err := os.Stat(pythonExePath(home)); err != nil {
-		t.Errorf("expected python to still have staged successfully before the frontend_dist error: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(backendAppDir(home), "app", "main.py")); err != nil {
-		t.Errorf("expected the backend app source to still have staged successfully before the frontend_dist error: %v", err)
-	}
-}
-
-func TestStageBackendAppSource_StagesAppAndAlembic(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	writeBackendAppSourceFixtures(t, pkgRoot)
-
-	if err := stageBackendAppSource(pkgRoot, home); err != nil {
-		t.Fatalf("stageBackendAppSource failed: %v", err)
-	}
-
-	appDir := backendAppDir(home)
-	for path, want := range map[string]string{
-		filepath.Join(appDir, "app", "main.py"):                      "app-source",
-		filepath.Join(appDir, "alembic", "versions", "0001_init.py"): "migration",
-		filepath.Join(appDir, "alembic.ini"):                         "[alembic]",
+// A missing payload fails while counting, before any job has touched the data directory, so a
+// broken package never leaves a half-staged install behind.
+func TestStageBundledFiles_ErrorWhenASourceIsMissingTouchesNothing(t *testing.T) {
+	for _, missing := range []string{
+		filepath.Join("python", "app"),
+		filepath.Join("python", "alembic"),
+		filepath.Join("python", "alembic.ini"),
+		"frontend_dist",
 	} {
-		got, err := os.ReadFile(path)
-		if err != nil {
-			t.Errorf("expected %s to exist: %v", path, err)
-			continue
-		}
-		if string(got) != want {
-			t.Errorf("%s content = %q, want %q", path, string(got), want)
-		}
+		t.Run(missing, func(t *testing.T) {
+			pkgRoot := t.TempDir()
+			home := t.TempDir()
+			writeFullPackage(t, pkgRoot)
+			if err := os.RemoveAll(filepath.Join(pkgRoot, missing)); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := stageBundledFiles(pkgRoot, home, nil); err == nil {
+				t.Errorf("expected an error when %s is missing from the package", missing)
+			}
+			assertMissing(t, postgresExePath(home))
+		})
 	}
 }
 
-func TestStageBackendAppSource_AlwaysRestagesEvenWhenAlreadyPresent(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
+func TestStageBundledFiles_ErrorWhenAStagedTreeCannotBeCleared(t *testing.T) {
+	for name, locked := range map[string]func(home string) string{
+		"app":           func(home string) string { return filepath.Join(backendAppDir(home), "app", "locked") },
+		"alembic":       func(home string) string { return filepath.Join(backendAppDir(home), "alembic", "locked") },
+		"frontend_dist": func(home string) string { return filepath.Join(frontendDistDir(home), "locked") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			pkgRoot := t.TempDir()
+			home := t.TempDir()
+			writeUnchangedBundles(t, pkgRoot, home)
+			writeBackendAppSourceFixtures(t, pkgRoot)
+			writeTestFile(t, filepath.Join(pkgRoot, "frontend_dist", "index.html"), "<html></html>")
+			lockDirectory(t, locked(home))
 
-	writeTestFile(t, filepath.Join(pkgRoot, "python", "app", "main.py"), "new app source")
-	writeTestFile(t, filepath.Join(pkgRoot, "python", "alembic", "versions", "0002_add_col.py"), "new migration")
-	writeTestFile(t, filepath.Join(pkgRoot, "python", "alembic.ini"), "[alembic] new")
-
-	// Simulate a previous install's staged app/alembic content, including a migration script
-	// that's since been removed from the package entirely (e.g. squashed) - reproduces the same
-	// class of bug already covered for frontend_dist's stale-asset test above, applied to #121.
-	appDir := backendAppDir(home)
-	writeTestFile(t, filepath.Join(appDir, "app", "main.py"), "old app source")
-	writeTestFile(t, filepath.Join(appDir, "alembic", "versions", "0001_init.py"), "old migration")
-	writeTestFile(t, filepath.Join(appDir, "alembic.ini"), "[alembic] old")
-
-	if err := stageBackendAppSource(pkgRoot, home); err != nil {
-		t.Fatalf("stageBackendAppSource failed: %v", err)
-	}
-
-	got, err := os.ReadFile(filepath.Join(appDir, "app", "main.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "new app source" {
-		t.Errorf("app/main.py content = %q, want %q", string(got), "new app source")
-	}
-	if _, err := os.Stat(filepath.Join(appDir, "alembic", "versions", "0001_init.py")); !os.IsNotExist(err) {
-		t.Error("expected the removed migration script from the previous release to be gone")
-	}
-	got, err = os.ReadFile(filepath.Join(appDir, "alembic", "versions", "0002_add_col.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "new migration" {
-		t.Errorf("alembic/versions/0002_add_col.py content = %q, want %q", string(got), "new migration")
-	}
-}
-
-func TestStageBackendAppSource_ErrorWhenAppSourceMissing(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	// No python/app under pkgRoot at all.
-	if err := stageBackendAppSource(pkgRoot, home); err == nil {
-		t.Error("expected an error when the source app tree is missing")
-	}
-}
-
-func TestStageBackendAppSource_ErrorWhenAlembicSourceMissing(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	writeTestFile(t, filepath.Join(pkgRoot, "python", "app", "main.py"), "app-source")
-	// python/alembic is missing under pkgRoot.
-
-	if err := stageBackendAppSource(pkgRoot, home); err == nil {
-		t.Error("expected an error when the source alembic tree is missing")
-	}
-}
-
-func TestStageBackendAppSource_ErrorWhenAlembicIniMissing(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	writeTestFile(t, filepath.Join(pkgRoot, "python", "app", "main.py"), "app-source")
-	writeTestFile(t, filepath.Join(pkgRoot, "python", "alembic", "versions", "0001_init.py"), "migration")
-	// python/alembic.ini is missing under pkgRoot.
-
-	if err := stageBackendAppSource(pkgRoot, home); err == nil {
-		t.Error("expected an error when the source alembic.ini file is missing")
-	}
-}
-
-func TestStageBackendAppSource_ErrorWhenAppDirCannotBeCleared(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	writeBackendAppSourceFixtures(t, pkgRoot)
-
-	lockDirectory(t, filepath.Join(backendAppDir(home), "app", "locked"))
-
-	if err := stageBackendAppSource(pkgRoot, home); err == nil {
-		t.Error("expected an error when the existing app directory cannot be cleared")
-	}
-}
-
-func TestStageBackendAppSource_ErrorWhenAlembicDirCannotBeCleared(t *testing.T) {
-	pkgRoot := t.TempDir()
-	home := t.TempDir()
-	writeBackendAppSourceFixtures(t, pkgRoot)
-
-	lockDirectory(t, filepath.Join(backendAppDir(home), "alembic", "locked"))
-
-	if err := stageBackendAppSource(pkgRoot, home); err == nil {
-		t.Error("expected an error when the existing alembic directory cannot be cleared")
+			if err := stageBundledFiles(pkgRoot, home, nil); err == nil {
+				t.Errorf("expected an error when the staged %s cannot be cleared", name)
+			}
+		})
 	}
 }

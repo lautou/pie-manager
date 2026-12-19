@@ -56,6 +56,7 @@ interface IndexChartProps {
   poolSeriesData: Record<string, { x: Date; y: number; name: string }[]>;
   holdingSeriesData: Record<string, { x: Date; y: number; ticker: string }[]>;
   holdingColorMap: Record<string, string>;
+  poolColorMap: Record<string, string>;
   activePools: string[];
   activeHoldingTickers: string[];
   visiblePools: Set<string> | null;
@@ -81,7 +82,7 @@ export default function IndexChart({
   chartWidth, chartContainerRef,
   timeScale, scaleToDateRange,
   totalIndexData, offIndexData, defIndexData,
-  poolSeriesData, holdingSeriesData, holdingColorMap,
+  poolSeriesData, holdingSeriesData, holdingColorMap, poolColorMap,
   activePools, activeHoldingTickers,
   visiblePools, setVisiblePools,
   visibleStrats, setVisibleStrats,
@@ -95,7 +96,7 @@ export default function IndexChart({
 
   const data: IndexChartData = {
     totalIndexData, offIndexData, defIndexData,
-    poolSeriesData, holdingSeriesData, holdingColorMap,
+    poolSeriesData, holdingSeriesData, holdingColorMap, poolColorMap,
     activePools, activeHoldingTickers,
     visiblePools, visibleStrats, visibleHoldings,
   };
@@ -175,6 +176,7 @@ export default function IndexChart({
           activePools={activePools}
           activeHoldingTickers={activeHoldingTickers}
           holdingColorMap={holdingColorMap}
+          poolColorMap={poolColorMap}
           visiblePools={visiblePools}
           setVisiblePools={setVisiblePools}
           visibleStrats={visibleStrats}

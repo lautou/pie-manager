@@ -3,7 +3,7 @@
 // y-axis bounds of each view, and the crosshair rows under the pointer. No React.
 import type { ChartCrosshairSeries } from './ChartCrosshair';
 import {
-  DEFAULT_SERIES_COLOR, POOL_COLORS, STRATEGY_COLORS, TOTAL_SERIES_COLOR,
+  DEFAULT_SERIES_COLOR, STRATEGY_COLORS, TOTAL_SERIES_COLOR,
 } from '../theme/chartPalette';
 
 export type IndexView = 'total' | 'strategie' | 'pools' | 'positions';
@@ -39,12 +39,18 @@ export interface IndexChartData {
   poolSeriesData: Record<string, IndexPoint[]>;
   holdingSeriesData: Record<string, IndexPoint[]>;
   holdingColorMap: Record<string, string>;
+  /** Pool name → its colour (stored, else fallback, see utils/poolColors.ts). */
+  poolColorMap: Record<string, string>;
   activePools: string[];
   activeHoldingTickers: string[];
   visiblePools: Set<string> | null;
   visibleStrats: Set<string> | null;
   visibleHoldings: Set<string> | null;
 }
+
+/** The colour of pool `name` in `poolColorMap`, or the default series colour. */
+export const poolColorOf = (poolColorMap: Record<string, string>, name: string) =>
+  poolColorMap[name] ?? DEFAULT_SERIES_COLOR;
 
 /** Min/max of `values`, or 0/150 when there are none. */
 export function valueBounds(values: number[]): { min: number; max: number } {
@@ -112,7 +118,7 @@ export function crosshairSeries(
     if (isShown(d.visibleStrats, 'Défensif')) addToSeries(labels.strategy('Défensif'), d.defIndexData, DEF_COLOR);
   } else if (view === 'pools') {
     for (const name of d.activePools.filter((n) => isShown(d.visiblePools, n))) {
-      addToSeries(name, d.poolSeriesData[name] ?? [], POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR);
+      addToSeries(name, d.poolSeriesData[name] ?? [], poolColorOf(d.poolColorMap, name));
     }
   } else {
     for (const ticker of d.activeHoldingTickers.filter((t) => isShown(d.visibleHoldings, t))) {

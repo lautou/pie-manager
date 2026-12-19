@@ -16,6 +16,7 @@ const data = (overrides: Partial<IndexChartData> = {}): IndexChartData => ({
   poolSeriesData: { A: [pt('2024-01-01', 80)], B: [pt('2024-01-01', 120)], Z: [pt('2024-01-01', 999)] },
   holdingSeriesData: { X: [pt('2024-01-01', 70)], Y: [pt('2024-01-01', 140)] },
   holdingColorMap: { X: '#123456' },
+  poolColorMap: { A: '#AA0000' },
   activePools: ['A', 'B'],
   activeHoldingTickers: ['X', 'Y'],
   visiblePools: null,
@@ -90,9 +91,12 @@ describe('crosshairSeries / crosshairPrimaryData', () => {
     expect(crosshairSeries('strategie', data({ visibleStrats: new Set() }), labels, first)).toEqual([]);
     expect(crosshairPrimaryData('strategie', data())).toHaveLength(2);
   });
-  it('pools view: the shown active pools, skipping a pool without a point', () => {
-    const d = data({ activePools: ['A', 'B', 'missing'], visiblePools: new Set(['B', 'missing']) });
-    expect(crosshairSeries('pools', d, labels, first)).toEqual([{ name: 'B', value: 120, color: DEFAULT_SERIES_COLOR }]);
+  it('pools view: the shown active pools in their mapped colour, skipping a pool without a point', () => {
+    const d = data({ activePools: ['A', 'B', 'missing'], visiblePools: new Set(['A', 'B', 'missing']) });
+    expect(crosshairSeries('pools', d, labels, first)).toEqual([
+      { name: 'A', value: 80, color: '#AA0000' },
+      { name: 'B', value: 120, color: DEFAULT_SERIES_COLOR },
+    ]);
     expect(crosshairPrimaryData('pools', d)).toHaveLength(2);
   });
   it('positions view: the shown positions, falling back to the default colour', () => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * Tests for DashboardPage: the allocation donut and treemap (stubbed recharts), and direct unit
- * tests of TreemapContent and getPoolColor. DashboardPage.treemap.test.tsx covers the real
+ * tests of TreemapContent. DashboardPage.treemap.test.tsx covers the real
  * recharts Treemap.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -12,8 +12,8 @@ import { makeHolding, makePoolDashboard } from '../../tests/utils/factories';
 import {
   mockUseDashboard, mockUseHoldings, mockDashboard, mockPositions, resetDashboardMocks,
 } from '../../tests/utils/dashboard-page-mocks';
-import { DEFAULT_SERIES_COLOR, POOL_COLORS, POOL_LIGHT } from '../theme/chartPalette';
-import { ui } from '../theme/uiColors';
+import { DEFAULT_SERIES_COLOR, POOL_COLORS } from '../theme/chartPalette';
+import { poolShades } from '../utils/poolColors';
 
 vi.mock('react-router-dom', async () => (await import('../../tests/utils/dashboard-page-mocks')).routerMock());
 vi.mock('@patternfly/react-core', async () => (await import('../../tests/utils/dashboard-page-mocks')).coreMock());
@@ -27,7 +27,6 @@ vi.mock('../api/queries', async () => (await import('../../tests/utils/dashboard
 
 import DashboardPage from './DashboardPage';
 import TreemapContent from './dashboard/TreemapContent';
-import { getPoolColor } from './dashboard/dashboard.utils';
 
 const asie = (overrides: Record<string, unknown> = {}) =>
   makePoolDashboard({ id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 25000, current_pct: 25, gap_pct: 0, ...overrides });
@@ -88,16 +87,7 @@ describe('DashboardPage — allocation charts', () => {
   });
 });
 
-describe('TreemapContent and getPoolColor — direct unit tests', () => {
-  it.each([
-    ['uses pool.color when set (DB color takes priority)', 'Asie', [{ name: 'Asie', color: '#AABBCC' }], '#AABBCC'],
-    ['uses POOL_COLORS when pool.color is null', 'Asie', [{ name: 'Asie', color: null }], POOL_COLORS.Asie],
-    ['uses the default gray when the name is unknown and not in the list', 'Unknown', [{ name: 'Asie', color: '#AABBCC' }], DEFAULT_SERIES_COLOR],
-    ['uses POOL_COLORS when there is no pool list', 'Or', undefined, POOL_COLORS.Or],
-  ])('getPoolColor %s', (_name, poolName, pools, expected) => {
-    expect(getPoolColor(poolName, pools)).toBe(expected);
-  });
-
+describe('TreemapContent — direct unit tests', () => {
   /** Asserts the cell's fill (a design token is kept as written, a hex is normalised by jsdom). */
   function expectFill(rect: Element | null, fill: string) {
     if (fill.startsWith('var(')) expect(rect!.getAttribute('style')).toContain(`fill: ${fill}`);
@@ -137,10 +127,13 @@ describe('TreemapContent and getPoolColor — direct unit tests', () => {
   });
 
   it.each([
-    ['shows its pct under the name', { pct: 15 }, POOL_LIGHT.Asie[0], ['AAPL', '15.0']],
-    ['shows its EUR value when it has no pct', { pct: undefined }, POOL_LIGHT.Asie[0], ['AAPL', '1500.00 €']],
-    ['takes the light colour of its index', { pct: 15, index: 1 }, POOL_LIGHT.Asie[1], ['AAPL', '15.0']],
-    ['of an unknown pool is subtle gray', { pct: 15, pool: 'UnknownPool' }, ui.text.subtle, ['AAPL', '15.0']],
+    ['shows its pct under the name', { pct: 15 }, poolShades('#0066CC')[0], ['AAPL', '15.0']],
+    ['shows its EUR value when it has no pct', { pct: undefined }, poolShades('#0066CC')[0], ['AAPL', '1500.00 €']],
+    ['takes the shade of its index', { pct: 15, index: 1 }, poolShades('#0066CC')[1], ['AAPL', '15.0']],
+    // Regression: shades used to come from a palette keyed by pool name, ignoring a colour the user changed
+    ['takes its shades from the pool colour it is given', { pct: 15, poolColor: '#FF8000' }, poolShades('#FF8000')[0], ['AAPL', '15.0']],
+    ['of an unknown pool with no colour takes shades of the default gray',
+      { pct: 15, pool: 'UnknownPool', poolColor: undefined }, poolShades(DEFAULT_SERIES_COLOR)[0], ['AAPL', '15.0']],
   ])('TreemapContent: an asset node %s', (_name, props, fill, texts) => {
     const cell = renderCell({ x: 10, y: 10, width: 150, height: 80, name: 'AAPL', value: 1500, depth: 2, pool: 'Asie', poolColor: '#0066CC', ...props });
     expectFill(cell.rect, fill);

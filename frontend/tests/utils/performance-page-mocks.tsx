@@ -21,6 +21,7 @@ export const mockUseHoldingsAtDate = vi.fn();
 export const mockUseMonthlySnapshots = vi.fn();
 export const mockUseDailyWithPools = vi.fn();
 export const mockUseTWRR = vi.fn();
+export const mockUsePools = vi.fn();
 
 /** Each render of VictoryZoomContainer pushes its onZoomDomainChange here (latest last). */
 export const capturedZoomCallbacks: Array<(domain: any) => void> = [];
@@ -126,6 +127,7 @@ export function queriesMock() {
     useMonthlySnapshots: (...args: any[]) => mockUseMonthlySnapshots(...args),
     useDailyWithPools: (...args: any[]) => mockUseDailyWithPools(...args),
     useTWRR: (...args: any[]) => mockUseTWRR(...args),
+    usePools: (...args: any[]) => mockUsePools(...args),
     useEtfComposition: () => queryResult(undefined),
   };
 }
@@ -201,6 +203,7 @@ export function resetPerformanceMocks() {
   mockUseDailyWithPools.mockReturnValue({ data: [] });
   mockUseHoldingsAtDate.mockReturnValue(queryResult(undefined));
   mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
+  mockUsePools.mockReturnValue(queryResult([]));
 }
 
 /** Makes every element 800px wide (left edge at 0), so brush drags map to dates. */

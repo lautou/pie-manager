@@ -3,10 +3,9 @@
 // and a "show all" button once some are hidden.
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_SERIES_COLOR, POOL_COLORS } from '../theme/chartPalette';
 import { ui } from '../theme/uiColors';
 import {
-  DEF_COLOR, OFF_COLOR, STRATEGY_KEYS, isShown, shortTicker, toggleSolo, type IndexView,
+  DEF_COLOR, OFF_COLOR, STRATEGY_KEYS, isShown, poolColorOf, shortTicker, toggleSolo, type IndexView,
 } from './indexChart.utils';
 import './charts.css';
 
@@ -52,13 +51,14 @@ function LegendGroup({ items, visible, setVisible }: {
 
 /** The legend of the current view; the total view has none. */
 export default function IndexChartLegend({
-  indexView, activePools, activeHoldingTickers, holdingColorMap,
+  indexView, activePools, activeHoldingTickers, holdingColorMap, poolColorMap,
   visiblePools, setVisiblePools, visibleStrats, setVisibleStrats, visibleHoldings, setVisibleHoldings,
 }: {
   indexView: IndexView;
   activePools: string[];
   activeHoldingTickers: string[];
   holdingColorMap: Record<string, string>;
+  poolColorMap: Record<string, string>;
   visiblePools: Set<string> | null;
   setVisiblePools: VisibilitySetter;
   visibleStrats: Set<string> | null;
@@ -73,7 +73,7 @@ export default function IndexChartLegend({
     return <LegendGroup items={items} visible={visibleStrats} setVisible={setVisibleStrats} />;
   }
   if (indexView === 'pools') {
-    const items = activePools.map((name) => ({ key: name, label: name, color: POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR }));
+    const items = activePools.map((name) => ({ key: name, label: name, color: poolColorOf(poolColorMap, name) }));
     return <LegendGroup items={items} visible={visiblePools} setVisible={setVisiblePools} />;
   }
   if (indexView === 'positions') {

@@ -13,15 +13,6 @@ export const POOL_COLORS: Record<string, string> = {
   Legacy:  '#8A8D90',
 };
 
-/** Lighter shades for the assets within each pool (dashboard treemap). */
-export const POOL_LIGHT: Record<string, string[]> = {
-  Asie:    ['#4394E5', '#6BA5E8', '#8FB9EB', '#B3CDF0', '#D3E3F7'],
-  Energie: ['#F5BE40', '#F7CA60', '#F9D880', '#FBE5A0', '#FDF0C0'],
-  Or:      ['#C8960C', '#D4A420', '#DEB240', '#E8C060', '#F0D080'],
-  Yen:     ['#5BA347', '#75B263', '#8FC27F', '#A9D29B', '#C3E2B7'],
-  Legacy:  ['#A0A3A8', '#B0B3B8', '#C0C3C8', '#D0D3D8'],
-};
-
 /** Colour of a pool, account or series with neither a stored nor a fallback colour. */
 export const DEFAULT_SERIES_COLOR = '#6A6E73';
 

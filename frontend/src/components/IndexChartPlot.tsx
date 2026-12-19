@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 import {
   Chart, ChartAxis, ChartGroup, ChartLine, ChartThemeColor,
 } from '@patternfly/react-charts/victory';
-import { CHART_GRID_STROKE, DEFAULT_SERIES_COLOR, POOL_COLORS } from '../theme/chartPalette';
+import { CHART_GRID_STROKE } from '../theme/chartPalette';
 import {
-  DEF_COLOR, OFF_COLOR, holdingValues, indexViewValues, isShown, valueBounds, yDomainFor,
+  DEF_COLOR, OFF_COLOR, holdingValues, indexViewValues, isShown, poolColorOf, valueBounds, yDomainFor,
   type IndexChartData, type IndexView,
 } from './indexChart.utils';
 
@@ -80,7 +80,7 @@ export default function IndexChartPlot({ indexView, data, chartWidth, zoomContai
             key={name}
             data={poolSeriesData[name]}
             interpolation="monotoneX"
-            style={{ data: { stroke: POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR } }}
+            style={{ data: { stroke: poolColorOf(data.poolColorMap, name) } }}
           />
         ))}
       </IndexLineChart>

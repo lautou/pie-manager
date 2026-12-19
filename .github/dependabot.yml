@@ -36,9 +36,10 @@ updates:
     schedule:
       interval: "weekly"
     ignore:
-      # A PostgreSQL major bump is a migration project, never a routine bump: PGDATA layout,
-      # client version in lockstep, the installer and Windows launcher guards, and a real
-      # dump/restore test (#58 for 16->18, #190 for 18->19). This rule blocks 19 onward.
+      # A PostgreSQL major bump is a migration project, never a routine bump: a new versioned
+      # data volume, the client version in lockstep, the installer and Windows launcher
+      # migrations, and a real dump/restore test (#58 for 16->18, #190 for 18->19). This rule
+      # blocks 20 onward.
       # - The name must be "library/postgres", the name Dependabot gives the
       #   docker.io/library/postgres image (see the table in #170). The rule used to say
       #   "postgres", matched nothing, and let #170 (18 -> 19) through.
@@ -46,7 +47,7 @@ updates:
       #   ("18-alpine") aren't x.y.z semver. A closed range (">= 18.pre.alpine.a, < 19")
       #   once blocked a single major and let 17 through unevaluated (#86).
       - dependency-name: "library/postgres"
-        versions: [">= 19"]
+        versions: [">= 20"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

@@ -8,6 +8,7 @@ paths:
   - "installer/config.go"
   - "installer/images.go"
   - "installer/pg_guard.go"
+  - "installer/pg_migrate.go"
   - "backend/app/services/backup_service.py"
 ---
 
@@ -100,7 +101,7 @@ volume is filled from the image only while empty.
 
 ```
 compose.yaml
-├── postgres (PostgreSQL 18)
+├── postgres (PostgreSQL 19)
 ├── backend (FastAPI)
 ├── pgq-worker (PgQueuer, `pgq run app.tasks.pgq_app:main`)
 └── frontend (Vite dev server, port 5173)
@@ -110,7 +111,7 @@ compose.yaml
 
 ```
 compose-prod.yaml
-├── postgres (PostgreSQL 18)             restart: unless-stopped
+├── postgres (PostgreSQL 19)             restart: unless-stopped
 ├── backend (FastAPI)                    restart: unless-stopped, no exposed ports
 ├── pgq-worker (PgQueuer)                restart: unless-stopped
 ├── frontend (Vite dev server)           restart: unless-stopped, no exposed ports
@@ -175,7 +176,8 @@ has since added a table therefore leaves that newer table in place (orphaned) wh
 re-run that migration and fails with a duplicate-object error. Dropping and recreating the
 schema first guarantees the post-restore state matches the dump exactly, with no leftover
 objects of any kind — a fix at the restore endpoint itself, not a one-off manual `DROP TABLE`.
-- `backend/Containerfile` pins `postgresql-client-18` to match the server (PostgreSQL 18) — a
+- `backend/Containerfile` pins `postgresql-client-${PG_MAJOR}` (its global `ARG PG_MAJOR`, 19)
+  to match the server — a
   mismatched client version produces dumps the server's own pg_restore can't read, and an
   OLDER client outright refuses to dump a NEWER server at all
 
@@ -194,47 +196,59 @@ informational failure instead of being root-caused). Fixed by adding `psql` to t
 `ldd`-based staging step as `pg_dump`/`pg_restore`, and to the build-time self-test
 (`psql --version`).
 
-## PostgreSQL major-version bumps (16→18 done in #58 — template for any future bump)
+## PostgreSQL major-version bumps (16→18 in #58, 18→19 automated)
 
 **A PostgreSQL major-version bump is never a simple image-tag swap — never merge one via
-Dependabot without redoing this whole exercise** (the `.github/dependabot.yml` `library/postgres`
-ignore rule blocks the next major version specifically so this can't happen by accident;
-`git log --grep '#58'` for the full #58 walkthrough). Three independent problems, each needing
+Dependabot** (the `.github/dependabot.yml` `library/postgres` ignore rule blocks the next major
+for that reason; `git log --grep '#58'` for the 16→18 walkthrough). Three problems, each with
 its own fix:
 
-1. **Mount/PGDATA convention change.** `postgres:18-alpine`'s official image defaults
-   `PGDATA` to a version-scoped subdirectory (`/var/lib/postgresql/18/docker`) under a new
-   `/var/lib/postgresql` `VOLUME` — it refuses to start on a **fresh, empty** volume mounted
-   the old way (`/var/lib/postgresql/data` directly), let alone an existing data volume. Fix:
-   pin `PGDATA: /var/lib/postgresql/data` explicitly in both compose files (a plain Postgres
-   env var, honored regardless of the image's own new default), letting `postgres:18-alpine`
-   start under the *exact same* mount layout already used for 16 — no volume restructuring
-   needed. This trades away the new layout's own benefit (enabling `pg_upgrade --link` for a
-   near-instant *future* major bump) for a much simpler *this* bump — a deliberate choice for a
-   personal single-user app, revisit if that trade-off ever stops making sense.
-2. **Client compatibility.** An older `pg_dump`/`pg_restore` client flatly refuses to touch a
-   newer server (`aborting because of server version mismatch` — a hard PostgreSQL rule, not
-   a bug) — `backend/Containerfile`'s pinned client version bump must happen in lockstep with
-   the server bump, never independently.
-3. **Existing installs.** Even with (1) fixed, a v18 binary still cannot read v16's on-disk
-   catalog format — some data migration is mandatory. **`installer/pg_guard.go`'s
-   `pgDataVolumeName`/`pgVersionMajor`/`composePostgresMajor`/`postgresMajorMismatch`
-   implement a hard-stop guard**, wired into `install.go`/`install_darwin.go`'s upgrade path
-   (Linux/macOS only — the native Windows launcher bundles fixed-version Postgres binaries
-   rather than pulling an image tag, so this guard doesn't apply there the same way): before
-   pulling any new image, it reads the existing volume's `PG_VERSION` file (found via `podman
-   volume ls`, matched by a `_postgres_data` suffix — deliberately not reconstructing
-   podman-compose's own project-name-derivation algorithm from the install directory's basename,
-   which differs across platforms/compose implementations and this project has never needed to
-   pin down) via a throwaway read-only `alpine` reader that never starts postgres itself, and
-   compares it against the target major version parsed directly out of the embedded
-   `compose-prod.yaml`'s image tag. On a real mismatch, it prints step-by-step manual migration
-   instructions (back up via the still-running old version's Administration système page, remove
-   the old volume, re-run the installer fresh, restore) and exits **before** touching anything —
-   never a blind image swap that would otherwise crash the new postgres container against old-format
-   data with no warning.
+1. **Mount/PGDATA convention.** Since 18, the official image defaults `PGDATA` to
+   `/var/lib/postgresql/<major>/docker` under a `VOLUME /var/lib/postgresql`. Up to 18 the
+   compose files mounted the volume at `/var/lib/postgresql/data` with `PGDATA` pinned to it;
+   the image then gave its `VOLUME` an anonymous volume, a new one on every container creation
+   (58 such leftovers on one dev machine). From 19 the volume is mounted at
+   `/var/lib/postgresql` with `PGDATA` left at its default, the image's own layout, which also
+   keeps `pg_upgrade --link` possible later. The migration handles both layouts
+   (`composePgVolume`, `composePgVersionFile`, `pgDataEnv`), and a test fails if a compose file
+   pins `PGDATA` again.
+2. **Client compatibility.** An older `pg_dump`/`pg_restore` refuses a newer server
+   (`aborting because of server version mismatch`), so `backend/Containerfile`'s `PG_MAJOR`
+   moves with the server, never on its own.
+3. **Existing installs.** A new major can't read the old on-disk format. **The installer
+   migrates the data itself (`installer/pg_migrate.go`), following PostgreSQL's own
+   dump/restore upgrade procedure** (docs/19/upgrading.html): the data volume is named after
+   the major (`postgres19_data`), so a bump gives the new server a new, empty volume and leaves
+   the old one untouched. `planPostgresMigration` reads the volume and image names from the
+   installed `compose-prod.yaml` and the embedded new one, and the old volume's `PG_VERSION`
+   (`pgVersionMajor`). After the new images are pulled, `runPostgresMigration` stops the stack,
+   runs the old and new servers side by side on a private network, dumps the old one with the
+   **new** `pg_dump` (`-Fc --quote-all-identifiers`, as the docs recommend for a cross-version
+   dump), keeps the dump in `<install dir>/backups/`, restores it with `--no-owner
+   --no-privileges --single-transaction --exit-on-error` (the role comes from the image's
+   `POSTGRES_USER`), runs `ANALYZE` (statistics aren't dumped by default), and compares a
+   per-table fingerprint (row count plus md5 of the rows, `COLLATE "C"`) before and after. Any
+   failure stops before the new compose file or `VERSION` is written, so the installed version
+   still starts as is. Deliberate deviation from the docs: it dumps the one app database, not
+   `pg_dumpall`; there are no other databases, roles or `pg_hba.conf` changes to carry over.
+   Rollback is re-running the previous installer: it uses the old volume, and an installer
+   older than this mechanism finds that volume by its `_postgres_data` suffix, so its own guard
+   passes. The installer prints the `podman volume rm` command for the old volume and never
+   removes it itself. Linux/macOS only: the native Windows launcher has its own data directory
+   and bundled binaries (see `.claude/rules/distribution.md`).
 
-Treat any future postgres major bump (19+) as its own project repeating this same exercise
-(mount/PGDATA compatibility check, client bump, installer guard re-verification, a real
-dump/restore test against production-shaped data), never a routine dependency bump.
+**Checklist for the next bump (20+):** `PG_MAJOR` in `backend/Containerfile`; the image digest
+and the `postgres<N>_data` volume name in both compose files (a reused name makes
+`planPostgresMigration` refuse); the `postgres:<N>-alpine` service images in `ci.yml` and
+`publish-images.yml`; the Dependabot ignore rule; the Windows bundle. Then run the full upgrade
+test (install the previous release, seed it, run the new installer, compare the API before and
+after, re-run, roll back) in an isolated nested Podman (`quay.io/podman/stable`,
+`--privileged --device /dev/fuse`): the production volume shares its name with the one the
+test creates, so never run it against this machine's own Podman.
+
+**The dev stack is not migrated by anything.** After a bump, `compose.yaml` names a new, empty
+volume. Copy the data over by hand, the same way: start the old image on the old volume
+(`pie-manager-dev_postgres_data` for 18) with `PGDATA` set, dump it with the new `pg_dump`,
+restore into the new volume, `ANALYZE`, and keep the old volume until the copy is checked. Never
+`podman-compose up` the dev stack to read the old data: it starts the new, empty volume instead.
 

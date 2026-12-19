@@ -47,16 +47,20 @@ func TestPostgresMajorMismatch(t *testing.T) {
 	}
 }
 
-// --- checkPostgresUpgradeCompatibility ---
+// --- confirmUpgrade ---
 
-func TestCheckPostgresUpgradeCompatibility_FreshInstallIsNoop(t *testing.T) {
-	if err := checkPostgresUpgradeCompatibility(""); err != nil {
-		t.Errorf("expected nil for a fresh install, got %v", err)
-	}
+// confirmUpgrade only prompts on a real upgrade; these two cases must return without reading stdin.
+func TestConfirmUpgrade_FreshInstallAndSameVersionDontPrompt(t *testing.T) {
+	confirmUpgrade("")
+	confirmUpgrade(Version)
 }
 
-func TestCheckPostgresUpgradeCompatibility_SameVersionIsNoop(t *testing.T) {
-	if err := checkPostgresUpgradeCompatibility(Version); err != nil {
-		t.Errorf("expected nil when existing version already matches current, got %v", err)
+// --- pgVersionMajor ---
+
+func TestPgVersionMajor_NothingToReadReturnsEmpty(t *testing.T) {
+	for _, args := range [][2]string{{"", "PG_VERSION"}, {"pie-manager_postgres19_data", ""}} {
+		if got := pgVersionMajor(args[0], args[1]); got != "" {
+			t.Errorf("pgVersionMajor(%q, %q) = %q, want empty", args[0], args[1], got)
+		}
 	}
 }

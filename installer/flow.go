@@ -20,13 +20,14 @@ import (
 const maxStartupWaitSeconds = 90
 
 // performInstall runs the platform-independent core of the install flow shared by Linux's
-// and macOS's own runInstall: resolve the install directory, guard against a PostgreSQL
-// major-version mismatch, pull container images, write config files, self-copy the binary,
-// start services, and clean up old image versions. `composeProd`/`haproxyCfg` are resolved
-// from whichever platform file's own //go:embed declares them (install.go/install_darwin.go),
-// mutually exclusive per build tag. The two real platform differences are injected as
-// callbacks: onPodmanMachineReady runs right after the version-mismatch guard (a no-op on
-// Linux; initializes/starts Podman Machine on macOS), and onDesktopIntegration owns every
+// and macOS's own runInstall: resolve the install directory, confirm an upgrade, pull container
+// images, migrate the database to a new PostgreSQL major version when needed (pg_migrate.go),
+// write config files, self-copy the binary, start services, and clean up old image versions.
+// `composeProd`/`haproxyCfg` are resolved from whichever platform file's own //go:embed declares
+// them (install.go/install_darwin.go), mutually exclusive per build tag. The two real platform
+// differences are injected as callbacks: onPodmanMachineReady runs right after the upgrade
+// confirmation, before anything reads a volume (a no-op on Linux; initializes/starts Podman
+// Machine on macOS), and onDesktopIntegration owns every
 // platform-specific post-install step — including its own progress printing, since Linux and
 // macOS don't even share the same number of labeled steps here (macOS has an extra
 // "Configuring container auto-restart..." step Linux has no equivalent of).
@@ -39,10 +40,9 @@ func performInstall(
 	fmt.Printf("Install directory: %s\n", target)
 
 	existingVersion := readInstalledVersion(target)
-	if err := checkPostgresUpgradeCompatibility(existingVersion); err != nil {
-		os.Exit(1)
-	}
+	confirmUpgrade(existingVersion)
 
+	// Podman Machine must run before anything reads a volume, the PostgreSQL check included.
 	if err := onPodmanMachineReady(); err != nil {
 		fmt.Printf("ERROR: %v\n", err)
 		os.Exit(1)
@@ -54,6 +54,12 @@ func performInstall(
 	containerVersion, err := pullImages(existingVersion)
 	if err != nil {
 		fmt.Printf("ERROR: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Still on the installed compose file and VERSION: a failed migration leaves the installed
+	// version runnable as is.
+	if err := migratePostgresIfNeeded(composeCmd, target, containerVersion == Version); err != nil {
 		os.Exit(1)
 	}
 

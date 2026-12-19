@@ -352,14 +352,20 @@ describe('App', () => {
     expect(sidebar.className).toContain('pie-sidebar-pushing');
   });
 
-  it('sidebar has no inline style override at wide widths, forced open regardless of toggle state', () => {
+  // Regression: wide viewports used to force the sidebar open, so the toggle did nothing there
+  it('sidebar toggle shows/hides the sidebar at wide widths too, with no inline style override', () => {
     withWindowWidth(1400, () => {
       render(<App />);
+      const toggle = document.querySelector('[aria-label="Afficher ou masquer le menu"]') as HTMLButtonElement;
       const sidebar = document.querySelector('[data-testid="sidebar"]') as HTMLElement;
-      expect(sidebar.getAttribute('style')).toBeFalsy();
       expect(sidebar.getAttribute('data-sidebar-open')).toBe('true');
-      // Wide viewports rely on PatternFly's own grid column for the sidebar, not the
-      // push-margin override, which only applies while narrow.
+      fireEvent.click(toggle);
+      expect(sidebar.getAttribute('data-sidebar-open')).toBe('false');
+      fireEvent.click(toggle);
+      expect(sidebar.getAttribute('data-sidebar-open')).toBe('true');
+      // Wide viewports rely on PatternFly's own grid column (and its pf-m-collapsed class) for
+      // the sidebar, not the inline style or the push-margin override, which only apply while narrow.
+      expect(sidebar.getAttribute('style')).toBeFalsy();
       expect(sidebar.className).not.toContain('pie-sidebar-pushing');
     });
   });

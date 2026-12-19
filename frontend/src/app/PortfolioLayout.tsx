@@ -27,9 +27,10 @@ import '../components/common.css';
 
 /**
  * The shell of every portfolio page: masthead with the sidebar toggle, and a sidebar holding
- * the portfolio switcher and the navigation. Below PatternFly's `xl` breakpoint the sidebar's
- * visibility is driven here (useNarrowViewport + an inline style), never by PatternFly's own
- * mobile detection (issue #118).
+ * the portfolio switcher and the navigation. The toggle opens and closes the sidebar at every
+ * width. Above PatternFly's `xl` breakpoint, PatternFly's own `pf-m-collapsed` class does it;
+ * below it, an inline style does (useNarrowViewport), never PatternFly's own mobile detection
+ * (issue #118).
  */
 export default function PortfolioLayout({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation();
@@ -72,7 +73,7 @@ export default function PortfolioLayout({ children }: { children: React.ReactNod
       sidebar={
         <PageSidebar
           className={isNarrow && isSidebarOpen ? 'dark-sidebar-container pie-sidebar-pushing' : 'dark-sidebar-container'}
-          isSidebarOpen={isNarrow ? isSidebarOpen : true}
+          isSidebarOpen={isSidebarOpen}
           style={isNarrow ? {
             transform: isSidebarOpen ? 'translateX(0)' : 'translateX(-100%)',
             opacity: isSidebarOpen ? 1 : 0,

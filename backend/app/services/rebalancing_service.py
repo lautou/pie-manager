@@ -11,9 +11,11 @@ Logic:
   - "Full rebalance": buy/sell within current total to hit targets exactly. No apport: the
     sells finance the buys, to the cent.
 
-The tolerance (rebalancing.tolerance_ok_pct) is a global trigger for Hybride and Rééquilibrage
-complet: when at least one pool is off target by the tolerance or more, every pool goes back to
-its target, small gaps included; otherwise there is no sell at all (a user decision).
+The tolerance (rebalancing.tolerance_ok_pct) is the same global trigger in every mode (a user
+decision): when at least one pool is off target by the tolerance or more, every pool goes back
+toward its target, small gaps included; otherwise there is no sell at all. Injection seule never
+sells, so the trigger can't change its amounts: the apport always follows every pool's raw
+shortfall (_place_apport), the same split Hybride uses when not triggered.
 """
 
 from dataclasses import dataclass
@@ -153,37 +155,26 @@ def _gap(p: PoolRebalanceInput, total: float) -> float:
     return total * p.target_pct - p.current_value
 
 
-def _shortfalls(pools: list[PoolRebalanceInput], total: float, tolerance: float = 0.0) -> dict[int, float]:
-    """How far below its target each pool is in a portfolio of `total`; 0 when at or above it,
-    or when the shortfall is smaller than `tolerance` (no cosmetic trade)."""
-    return {
-        p.id: gap if gap > 0 and gap >= tolerance else 0.0
-        for p in pools
-        for gap in [_gap(p, total)]
-    }
+def _shortfalls(pools: list[PoolRebalanceInput], total: float) -> dict[int, float]:
+    """How far below its target each pool is in a portfolio of `total`; 0 when at or above it."""
+    return {p.id: max(0.0, _gap(p, total)) for p in pools}
 
 
-def _apport_weights(pools: list[PoolRebalanceInput], total_after: float) -> dict[int, float]:
-    """Where apport money goes without a sell (Injection seule with every pool within tolerance,
-    Hybride not triggered): the pools' raw shortfalls, or their target weights when no pool is
-    below its target at all (possible only when the targets don't sum to 100%)."""
-    shortfalls = _shortfalls(pools, total_after)
-    if sum(shortfalls.values()) > 0:
-        return shortfalls
+def _target_weights(pools: list[PoolRebalanceInput]) -> dict[int, float]:
+    """Each pool's target as a distribution weight, for money the targets leave over (targets
+    summing to less than 100%)."""
     return {p.id: max(0.0, p.target_pct) for p in pools}
 
 
-def _injection_amounts(
-    pools: list[PoolRebalanceInput], total_apport: float, total_after: float, tolerance_after: float,
-) -> dict[int, float]:
-    """Injection seule: the whole apport, split in proportion to each pool's shortfall vs
-    total_after. Pools within tolerance of their target are left out, unless every pool is,
-    in which case the apport still lands somewhere (_apport_weights): the user asked for all
-    of it to be placed, never for part of it to stay as unexplained cash."""
-    shortfalls = _shortfalls(pools, total_after, tolerance_after)
-    if sum(shortfalls.values()) <= 0:
-        shortfalls = _apport_weights(pools, total_after)
-    return _distribute(total_apport, shortfalls)
+def _place_apport(pools: list[PoolRebalanceInput], total_apport: float, total_after: float) -> dict[int, float]:
+    """The whole apport placed without a sell, in proportion to each pool's shortfall vs
+    total_after, or by target weight when no pool is below its target at all (possible only when
+    the targets don't sum to 100%). The user asked for every euro to be placed, never for part of
+    it to stay as unexplained cash that then reads as an imbalance."""
+    weights = _shortfalls(pools, total_after)
+    if sum(weights.values()) <= 0:
+        weights = _target_weights(pools)
+    return _distribute(total_apport, weights)
 
 
 def _round_to_total(amounts: dict[int, float], total: float) -> dict[int, float]:
@@ -252,7 +243,7 @@ def _full_rebalance(pools: list[PoolRebalanceInput], total: float, apport: float
     summing to less than 100% would leave money over; it follows the target weights."""
     amounts = {p.id: _gap(p, total) for p in pools}
     residual = apport - sum(amounts.values())
-    for pid, extra in _distribute(residual, {p.id: max(0.0, p.target_pct) for p in pools}).items():
+    for pid, extra in _distribute(residual, _target_weights(pools)).items():
         amounts[pid] += extra
     return amounts
 
@@ -276,7 +267,7 @@ def _hybrid_amounts(
     up to the apport."""
     if _needs_rebalancing(pools, total_after, tolerance_after):
         return _full_rebalance(pools, total_after, total_apport)
-    return _distribute(total_apport, _apport_weights(pools, total_after))
+    return _place_apport(pools, total_apport, total_after)
 
 
 def compute_rebalancing(
@@ -294,18 +285,17 @@ def compute_rebalancing(
     if total_after <= 0:
         return []
 
-    # tolerance_ok_pct, as a euro amount of the total each mode targets: a gap below it is
-    # "on target" (Injection seule leaves that pool out; Hybride and Rééquilibrage complet
-    # trade nothing while every pool is on target). Gated on the mode's OWN total (total_after for injection/hybride, total_current
-    # for the no-injection full rebalance), never on the gap vs today's state alone: a lone
-    # pool with target_pct=1.0 is always exactly 100% of total_current by construction, so
-    # gating on that would wrongly suppress its injection even when it's genuinely far below
-    # its post-injection euro target.
+    # tolerance_ok_pct, as a euro amount of the total each mode targets: Hybride and
+    # Rééquilibrage complet trade nothing beyond placing the apport while every pool is on
+    # target. Gated on the mode's OWN total (total_after for hybride, total_current for the
+    # no-injection full rebalance), never on the gap vs today's state alone: a lone pool with
+    # target_pct=1.0 is always exactly 100% of total_current by construction, so gating on
+    # that would wrongly read it as on target even when it's far below its post-apport target.
     tolerance_after = tolerance_ok_pct / 100 * total_after
     tolerance_current = tolerance_ok_pct / 100 * total_current
 
     injection_amounts = _round_to_total(
-        _injection_amounts(pools, total_apport, total_after, tolerance_after), total_apport)
+        _place_apport(pools, total_apport, total_after), total_apport)
     hybrid_amounts = _round_to_total(
         _hybrid_amounts(pools, total_apport, total_after, tolerance_after), total_apport)
     rebalance_amounts = _round_to_total(

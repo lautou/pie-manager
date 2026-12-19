@@ -2,6 +2,12 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.10.1] - 2026-12-19
+
+### Fixed
+
+- Seed real data in upgrade tests, give the demo a broker on fresh installs (#327)
+
 ## [1.10.0] - 2026-12-19
 
 ### Added

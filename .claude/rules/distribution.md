@@ -329,8 +329,9 @@ certified, the Store pushes it to every install, and nothing can be tested betwe
 users. For a risky release (e.g. a PostgreSQL major upgrade of the data directory):
 1. set the repository variable `DEFER_STORE_PUBLISH` to `true` before tagging
    (`gh variable set DEFER_STORE_PUBLISH --body true`), so the release stays GitHub-only;
-2. sideload its MSIX on the win11 VM over the previous release's (keep that one: the tag push
-   deletes every older release) and check the upgrade;
+2. run `installer/testing/03-upgrade-test.py` on the win11 VM with the previous release's MSIX
+   and this one (keep the previous one and its `.cer`: the tag push deletes every older
+   release), see `installer/testing/README.md`;
 3. run `gh workflow run publish-store.yml -f tag=vX.Y.Z`, then `gh variable delete
    DEFER_STORE_PUBLISH`.
 
@@ -719,10 +720,12 @@ would break filenames built from it). The "Create GitHub Release" and "Delete ob
 steps are both gated `if: github.event_name == 'push'` — a manual dispatch builds and
 installer-tests both Linux and macOS but never touches GitHub Releases or Quay.io.
 
-**`test-linux-upgrade` installs the previous release, seeds it with the demo portfolio, runs
-this release's installer over it and diffs the portfolios and transactions before and after**
-(same gate and `continue-on-error` as `test-linux-install`). When the PostgreSQL major changed
-in between, it also checks that the old volume and the migration dump are still there: it is
+**`test-linux-upgrade` installs the previous release, seeds it through the API
+(`installer/testing/seed-upgrade-data.sh`: a broker, an ETF, trades with linked fees, the demo
+portfolio), runs this release's installer over it and diffs `snapshot-data.sh`'s output before
+and after**, with the same gate and `continue-on-error` as `test-linux-install`. A snapshot with
+no transaction fails: seeding the demo alone on a fresh install used to compare empty lists.
+When the PostgreSQL major changed in between, it also checks that the old volume and the migration dump are still there: it is
 the only CI run of `pg_migrate.go`'s container steps. The previous installer is built from its
 tag, since the `build` job deletes every older GitHub release before this job runs.
 
@@ -816,6 +819,9 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
       that `hideWindow()` on the `pg_ctl.exe` process has no influence over. A real Windows
       service (`CreateService`/`pg_ctl register`) was considered and rejected — both hard-require
       admin elevation, conflicting with this launcher's no-elevation design.
+    - `healthTimeout` (`orchestrator.go`) is 3 minutes, not 30s: a cold first start (Defender
+      scanning the freshly staged Python files) took up to 3 minutes on the test VM, and 30s
+      failed the launch until the user relaunched. The wait ends as soon as the backend answers.
     - `pgCluster.waitReady` polls the bundled `pg_isready.exe`, not a raw TCP dial — a bare
       `net.Dial` succeeds as soon as the listener socket is bound, measurably before the server
       can complete a real connection handshake, which broke `runMigrations` with "connection was

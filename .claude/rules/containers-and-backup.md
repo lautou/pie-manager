@@ -253,10 +253,10 @@ and the `postgres<N>_data` volume name in both compose files (a reused name make
 `planPostgresMigration` refuse); the `postgres:<N>-alpine` service images in `ci.yml` and
 `publish-images.yml`; the Dependabot ignore rule; the Windows bundle (the EDB URL for `pgsql`,
 and `pgsql<old>` moved to the major being left: the launcher migrates from whichever previous
-major the package bundles). Then run the full upgrade
-test (install the previous release, seed it, run the new installer, compare the API before and
-after, re-run, roll back) in an isolated nested Podman (`quay.io/podman/stable`,
-`--privileged --device /dev/fuse`): the production volume shares its name with the one the
+major the package bundles). Then run the full upgrade test (install the previous release, seed
+it with `installer/testing/seed-upgrade-data.sh`, run the new installer, compare
+`snapshot-data.sh`'s output before and after, re-run, roll back) in an isolated nested Podman
+(`quay.io/podman/stable`, `--privileged --device /dev/fuse`): the production volume shares its name with the one the
 test creates, so never run it against this machine's own Podman.
 
 **The dev stack is not migrated by anything.** After a bump, `compose.yaml` names a new, empty

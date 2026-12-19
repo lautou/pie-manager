@@ -10,7 +10,11 @@ import (
 )
 
 // healthTimeout bounds how long we wait for the backend to become reachable after spawning it.
-const healthTimeout = 30 * time.Second
+// The wait ends as soon as it answers, so a generous bound costs nothing on a normal start. A
+// cold first start (Windows Defender scanning the freshly staged Python files) took over 30s
+// on the test VM and failed with "backend did not become healthy before the deadline", until
+// the user relaunched the app.
+const healthTimeout = 3 * time.Minute
 
 // nativeSession holds everything the orchestrator needs to clean up on shutdown.
 type nativeSession struct {

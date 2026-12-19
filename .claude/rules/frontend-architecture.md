@@ -66,8 +66,10 @@ isn't bounded (slower under virtualization), and WebView2 isn't guaranteed to fi
 DOM event for a programmatic `PutBounds` call the way it does for a user drag-resize, so a
 `resize`-listener-only fallback can't be trusted either. Force the sidebar's `transform`/`opacity`
 via a direct inline `style` (highest CSS specificity, wins regardless of PatternFly's own class
-state). Above 1200px, no override is applied — PatternFly's own CSS already makes the sidebar
-visible unconditionally there.
+state). Above 1200px, no override is applied: PatternFly's own `pf-m-collapsed` class, set from
+the same `isSidebarOpen` state, collapses the sidebar and gives its column back to the content.
+Pass that state to `PageSidebar` at every width: forcing it to `true` above 1200px (as the first
+fix did) left the toggle doing nothing on wide windows for months.
 
 Also ruled out before finding the real cause — no commit trail for these, pure dead ends, worth
 remembering so a future similar-looking display glitch doesn't re-litigate the environment first:

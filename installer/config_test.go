@@ -24,6 +24,17 @@ func withTestAssets(t *testing.T, compose, haproxy []byte) {
 	t.Cleanup(func() { composeProd, haproxyCfg = origCompose, origHaproxy })
 }
 
+// holdDefaultPort keeps defaultPort busy for the rest of the test, the way a running install
+// does, or skips the test when something else already holds it.
+func holdDefaultPort(t *testing.T) {
+	t.Helper()
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", defaultPort))
+	if err != nil {
+		t.Skip("default port already in use — skipping")
+	}
+	t.Cleanup(func() { ln.Close() })
+}
+
 func TestWriteInstallConfig_WritesAllFiles(t *testing.T) {
 	withTestAssets(t, []byte("services:\n  postgres:\n    image: docker.io/library/postgres:18-alpine\n"), []byte("# haproxy config\n"))
 
@@ -57,11 +68,7 @@ func TestWriteInstallConfig_WritesAllFiles(t *testing.T) {
 func TestWriteInstallConfig_PicksFallbackPortWhenDefaultIsBusy(t *testing.T) {
 	withTestAssets(t, []byte("compose"), []byte("haproxy"))
 
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", defaultPort))
-	if err != nil {
-		t.Skip("default port already in use — skipping")
-	}
-	defer ln.Close()
+	holdDefaultPort(t)
 
 	dir := t.TempDir()
 	if err := writeInstallConfig(dir, "1.2.3"); err != nil {
@@ -70,6 +77,26 @@ func TestWriteInstallConfig_PicksFallbackPortWhenDefaultIsBusy(t *testing.T) {
 	env, _ := os.ReadFile(filepath.Join(dir, ".env"))
 	if strings.Contains(string(env), fmt.Sprintf("APP_PORT=%d", defaultPort)) {
 		t.Errorf("expected a fallback port, got default port in .env: %q", string(env))
+	}
+}
+
+// TestWriteInstallConfig_UpgradeKeepsItsPortWhileHoldingIt: on an upgrade the running app holds
+// its own port; the installer must keep it rather than move to the next free one (issue #320).
+func TestWriteInstallConfig_UpgradeKeepsItsPortWhileHoldingIt(t *testing.T) {
+	withTestAssets(t, []byte("compose"), []byte("haproxy"))
+
+	holdDefaultPort(t)
+
+	dir := t.TempDir()
+	existing := fmt.Sprintf("APP_VERSION=1.0.0\nINSTALLER_VERSION=1.0.0\nAPP_PORT=%d\n", defaultPort)
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(existing), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeInstallConfig(dir, "1.2.3"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if p := readAppPort(dir); p != defaultPort {
+		t.Errorf("upgrade moved the app from %d to %d", defaultPort, p)
 	}
 }
 

@@ -709,7 +709,7 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
 
 **`installer/` (container-based, Linux/macOS):**
 - Fully testable, in the untagged files shared by Linux/macOS (see "Installer structure" below and
-  `.claude/rules/distribution.md`): `findAvailablePort`, `readAppPort`, `readInstalledVersion`,
+  `.claude/rules/distribution.md`): `findAvailablePort`, `envAppPort`, `readAppPort`, `installPort`, `readInstalledVersion`,
   `updateEnvPort`, `detectComposeCmd`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
   `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch`, and `pg_migrate.go`'s
   planning and checking (`composeProjectName`, `composePgVolumeKey`, `composePgVolumeName`,

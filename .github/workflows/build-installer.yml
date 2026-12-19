@@ -876,8 +876,11 @@ jobs:
           podman ps --format '{{.Names}} {{.Status}}'
           podman ps --format '{{.Names}}' | grep -qx pie-manager_pgq-worker_1 \
             || { echo "::error::pgq-worker is not running"; exit 1; }
-          old=$(git show "${{ steps.prev.outputs.tag }}:compose-prod.yaml" | grep -oE '^\s*- \w+:/var/lib/postgresql/data' | sed -E 's/^\s*- (\w+):.*/\1/')
-          new=$(grep -oE '^\s*- \w+:/var/lib/postgresql/data' compose-prod.yaml | sed -E 's/^\s*- (\w+):.*/\1/')
+          # The data volume's key, at either mount (installer/pg_migrate.go's composePgVolume).
+          pg_volume() { sed -nE 's#^\s*- (\w+):/var/lib/postgresql(/data)?\s*$#\1#p'; }
+          old=$(git show "${{ steps.prev.outputs.tag }}:compose-prod.yaml" | pg_volume)
+          new=$(pg_volume < compose-prod.yaml)
+          [ -n "$old" ] && [ -n "$new" ] || { echo "::error::could not read the data volume (old='${old}', new='${new}')"; exit 1; }
           if [ "$old" != "$new" ]; then
             echo "Volume ${old} -> ${new}: the old one must still exist, and the dump be kept."
             podman volume exists "pie-manager_${old}" || { echo "::error::old volume pie-manager_${old} is gone"; exit 1; }

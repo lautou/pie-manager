@@ -2,6 +2,23 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.10.0] - 2026-12-19
+
+### Added
+
+- **installer:** Migrate the database to PostgreSQL 19 on upgrade (#319)
+- **launcher:** Migrate the Windows database to PostgreSQL 19 (#324)
+
+### Fixed
+
+- Bundle PostgreSQL 18.7 on Windows and order same-date prices by ticker (#318)
+- **installer:** Keep the app's port on upgrade (#322)
+- **backup:** Restore in one transaction so the worker can't break it (#323)
+
+### Deps
+
+- Upgrade pgqueuer to 2.3.1 and drop the typer pin (#313)
+
 ## [1.9.2] - 2026-12-18
 
 ### Fixed

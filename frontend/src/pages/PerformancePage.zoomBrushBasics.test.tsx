@@ -13,7 +13,7 @@ import {
   mockUseHoldingsAtDate, mockDailySnapshots, twrr, snapshot, recentDates, series2,
   resetPerformanceMocks, renderPerformance, mockChartRect, indexPlot, patrimoinePlot, chartPlots,
   zoomOf, linePoints, dragBrush, brushOverlay, resetZoomButtons, openSnapshot, legendButton,
-  isLegendHidden, showAllButton,
+  isLegendHidden, showAllButton, mockUsePools,
 } from '../../tests/utils/performance-page-mocks';
 import { DEFAULT_SERIES_COLOR, HOLDING_COLORS, POOL_COLORS } from '../theme/chartPalette';
 
@@ -192,6 +192,18 @@ describe('PerformancePage — brush zoom and legend toggles', () => {
     expect(legendButton('UnknownPool')).toBeInTheDocument();
     const strokes = within(indexPlot()).getAllByTestId('chart-line').map((l) => l.dataset.stroke);
     expect(strokes).toEqual([POOL_COLORS.Asie, DEFAULT_SERIES_COLOR]);
+  });
+
+  // Regression: the curves used the built-in palette and ignored a colour the user changed
+  it('pools chart draws a pool in its stored colour', async () => {
+    mockUsePools.mockReturnValue(queryResult([{ id: 1, name: 'Asie', color: '#FF8000' }]));
+    const [d1, d2] = recentDates();
+    const user = render_([], twrr({ total: series2(d1, d2, 110), pools: { Asie: series2(d1, d2, 110) } }));
+    await user.click(screen.getByRole('button', { name: 'MAX' }));
+    await user.click(screen.getByTestId('toggle-Pools'));
+
+    const strokes = within(indexPlot()).getAllByTestId('chart-line').map((l) => l.dataset.stroke);
+    expect(strokes).toEqual(['#FF8000']);
   });
 
   it('positions chart draws one line per position, coloured in holding-palette order', async () => {

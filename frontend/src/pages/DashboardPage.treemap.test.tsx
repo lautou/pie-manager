@@ -11,7 +11,8 @@ import { makeHolding, makePoolDashboard } from '../../tests/utils/factories';
 import {
   mockUseDashboard, mockUseHoldings, mockDashboard, resetDashboardMocks,
 } from '../../tests/utils/dashboard-page-mocks';
-import { ui } from '../theme/uiColors';
+import { DEFAULT_SERIES_COLOR } from '../theme/chartPalette';
+import { poolShades } from '../utils/poolColors';
 
 vi.mock('react-router-dom', async () => (await import('../../tests/utils/dashboard-page-mocks')).routerMock());
 vi.mock('@patternfly/react-core', async () => (await import('../../tests/utils/dashboard-page-mocks')).coreMock());
@@ -82,13 +83,16 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
     expect(cellLabels('asset')).toContain('Yen');
   });
 
-  it('an asset of a pool with no light palette is filled in the subtle gray', () => {
+  it.each([
+    ['a stored colour', '#FF8000', poolShades('#FF8000')[0]],
+    ['no stored nor fallback colour', null, poolShades(DEFAULT_SERIES_COLOR)[0]],
+  ])('an asset of a pool with %s is filled in a shade of that colour', (_label, color, fill) => {
     renderTreemap(
-      [makePoolDashboard({ id: 1, name: 'CustomPool', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 15000, current_pct: 15, gap_pct: -10 })],
+      [makePoolDashboard({ id: 1, name: 'CustomPool', strategy: 'Offensive', target_pct: 0.25, current_value_eur: 15000, current_pct: 15, gap_pct: -10, color })],
       [holding('CUSTOM', 'CustomPool', 100)],
     );
-    const assetRects = Array.from(document.querySelectorAll('rect')).filter((r) => r.getAttribute('style')?.includes('cursor: pointer'));
+    const assetRects = Array.from(document.querySelectorAll<SVGRectElement>('rect')).filter((r) => r.style.cursor === 'pointer');
     expect(assetRects).toHaveLength(1);
-    expect(assetRects[0].getAttribute('style')).toContain(`fill: ${ui.text.subtle}`);
+    expect(assetRects[0]).toHaveStyle({ fill });
   });
 });

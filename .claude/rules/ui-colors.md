@@ -16,6 +16,11 @@ Two kinds of colour, two homes. Never write a hex colour in a component.
   directly. `utils/currencyColors.ts` keeps its currency row tints for the same reason.
 - A colour the user picks and the database stores (pool or broker colour, `DEFAULT_ENTITY_COLOR`)
   is data: it stays a hex value.
+- **A pool's colour always goes through `utils/poolColors.ts`** (`getPoolColor`, `poolColorMap`,
+  `poolShades` for lighter variants), never `POOL_COLORS[name]` directly: that palette is only the
+  fallback for a pool with no stored colour. The treemap's asset shades and the Performance
+  chart's pool curves once read the palette by pool name, so a colour changed in Configuration
+  portefeuille showed in the donut but not there.
 
 Former hex value → interface token (`ui.*`, or the `var(--pf-t--global--*)` name in CSS):
 

@@ -7,7 +7,8 @@ import {
 	PageSectionVariants,
 	Title
 } from '@patternfly/react-core';
-import { useDailySnapshots, useDailyWithPools, useMonthlySnapshots, useHoldingsAtDate, useTWRR } from '../api/queries';
+import { useDailySnapshots, useDailyWithPools, useMonthlySnapshots, useHoldingsAtDate, usePools, useTWRR } from '../api/queries';
+import { poolColorMap } from '../utils/poolColors';
 import type { DailySnapshot } from '../types';
 import IndexChart from '../components/IndexChart';
 import type { IndexView, BrushState } from '../components/IndexChart';
@@ -64,6 +65,7 @@ export default function PerformancePage() {
   const { isLoading: loadingMonthly } = useMonthlySnapshots(portfolioId!);
   const { data: _withPools } = useDailyWithPools(portfolioId!);
   const { data: twrr, isLoading: loadingTWRR } = useTWRR(portfolioId!);
+  const { data: pools, isLoading: loadingPools } = usePools(portfolioId!);
 
   // useMemo must be declared before any early return (Rules of Hooks)
   const sortedDaily = useMemo(
@@ -71,7 +73,7 @@ export default function PerformancePage() {
     [daily],
   );
 
-  const loading = loadingDaily || loadingMonthly || loadingTWRR;
+  const loading = loadingDaily || loadingMonthly || loadingTWRR || loadingPools;
 
   // The chart container only mounts once loading is over, so measure it again then
   // (an empty dependency list measured a null ref and never observed the real one).
@@ -122,6 +124,7 @@ export default function PerformancePage() {
         poolSeriesData={series.poolSeriesData}
         holdingSeriesData={series.positionSeriesData}
         holdingColorMap={series.positionColorMap}
+        poolColorMap={poolColorMap(Object.keys(series.poolSeriesData), pools)}
         activePools={series.activePools}
         activeHoldingTickers={series.activePositionTickers}
         visiblePools={visiblePools}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { formatPct1, localDateStr } from '../../utils/format';
 import type { Dashboard, Holding, PoolDashboard } from '../../types';
-import { DEFAULT_SERIES_COLOR, POOL_COLORS } from '../../theme/chartPalette';
+import { getPoolColor } from '../../utils/poolColors';
 import { ui } from '../../theme/uiColors';
 
 /** A manually priced product is flagged stale once its latest price is older than this. */
@@ -37,12 +37,6 @@ export function isPriceStale(prices: { date: string }[]): boolean {
   const latestDate = prices.length > 0 ? prices[0].date : null;
   return !latestDate || daysSince(latestDate) > STALE_DAYS;
 }
-
-/** Resolve pool color: DB color takes priority over hardcoded fallback. */
-export const getPoolColor = (name: string, pools?: { name: string; color?: string | null }[]) => {
-  const pool = pools?.find(p => p.name === name);
-  return pool?.color ?? POOL_COLORS[name] ?? DEFAULT_SERIES_COLOR;
-};
 
 /** The Legacy pool is hidden once it is empty; every other pool is always shown. */
 export function isActivePool(pool: PoolDashboard): boolean {

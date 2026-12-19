@@ -6,7 +6,8 @@ import { ChartDonut, ChartThemeColor } from '@patternfly/react-charts/victory';
 import { Treemap, ResponsiveContainer, type TreemapNode as RechartsTreemapNode } from 'recharts';
 import { formatEUR } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
-import { buildDonutData, getPoolColor, poolNameFromDonutLabel, type TreemapNode } from './dashboard.utils';
+import { buildDonutData, poolNameFromDonutLabel, type TreemapNode } from './dashboard.utils';
+import { getPoolColor } from '../../utils/poolColors';
 import TreemapContent from './TreemapContent';
 import './dashboard.css';
 

@@ -4,7 +4,8 @@ import { Card, CardBody, CardTitle } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { formatEUR, formatPct1 } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
-import { gapColor, getPoolColor, isActivePool, signPrefix } from './dashboard.utils';
+import { gapColor, isActivePool, signPrefix } from './dashboard.utils';
+import { getPoolColor } from '../../utils/poolColors';
 import './dashboard.css';
 
 /**

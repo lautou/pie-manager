@@ -52,7 +52,7 @@ vi.mock('victory-zoom-container', () => ({
 import IndexChart from './IndexChart';
 import type { BrushState } from './IndexChart';
 import { formatLocaleDate } from '../utils/format';
-import { DEFAULT_SERIES_COLOR, POOL_COLORS, STRATEGY_COLORS, TOTAL_SERIES_COLOR } from '../theme/chartPalette';
+import { DEFAULT_SERIES_COLOR, STRATEGY_COLORS, TOTAL_SERIES_COLOR } from '../theme/chartPalette';
 
 const makeDate = (iso: string) => new Date(iso);
 const JAN = makeDate('2024-01-01');
@@ -80,6 +80,8 @@ const positionSeriesData = {
   'CW8.PA': [{ x: JAN, y: 100, ticker: 'CW8.PA' }, { x: JUN, y: 125, ticker: 'CW8.PA' }],
 };
 const positionColorMap = { 'CW8.PA': '#0066CC' };
+/** Colours the user picked, deliberately unlike the built-in POOL_COLORS fallbacks. */
+const poolColorMap = { Asie: '#FF8000', Energie: '#00AA00' };
 const SCALE_RANGE = { x: [makeDate('2023-12-01'), DEC] as [Date, Date] };
 
 const clampZoom = (domain: any, _minMs: number) => domain;
@@ -105,6 +107,7 @@ const defaultProps: ComponentProps<typeof IndexChart> = {
   poolSeriesData,
   holdingSeriesData: positionSeriesData,
   holdingColorMap: positionColorMap,
+  poolColorMap,
   activePools: ['Asie', 'Energie'],
   activeHoldingTickers: ['CW8.PA'],
   visiblePools: null,
@@ -253,7 +256,7 @@ describe('IndexChart', () => {
       visiblePools: new Set(['Asie', 'Custom']),
     });
     expect(screen.getByTestId('chart').getAttribute('data-aria-desc')).toBe('Indice pools base 100');
-    expect(lines()).toEqual([[POOL_COLORS.Asie, '100,110'], [DEFAULT_SERIES_COLOR, '90']]);
+    expect(lines()).toEqual([[poolColorMap.Asie, '100,110'], [DEFAULT_SERIES_COLOR, '90']]);
   });
 
   it('the positions view draws the shown positions in their mapped colour', () => {
@@ -299,6 +302,12 @@ describe('IndexChart', () => {
     expect(asie).not.toHaveClass('chart-legend-btn--hidden');
     expect(energie).toHaveAttribute('title', 'Afficher');
     expect(energie).toHaveClass('chart-legend-btn--hidden');
+  });
+
+  it('a pool legend swatch takes the pool colour, the default colour for an unmapped pool', () => {
+    renderChart({ indexView: 'pools', activePools: ['Asie', 'Custom'] });
+    const swatches = Array.from(document.querySelectorAll<HTMLElement>('.chart-legend-swatch'));
+    expect(swatches.map((s) => s.style.backgroundColor)).toEqual([rgb(poolColorMap.Asie), rgb(DEFAULT_SERIES_COLOR)]);
   });
 
   it.each([
@@ -444,8 +453,8 @@ describe('IndexChart', () => {
       ['Offensif: 120.00'], [STRATEGY_COLORS.offensive]],
     ['strategies, no offensive data', 'strategie', { offIndexData: [] }, 300, JUN,
       ['Défensif: 110.00'], [STRATEGY_COLORS.defensive]],
-    ['pools', 'pools', {}, 300, JUN, ['Asie: 110.00', 'Energie: 105.00'], [POOL_COLORS.Asie, POOL_COLORS.Energie]],
-    ['pools, Energie hidden', 'pools', { visiblePools: new Set(['Asie']) }, 300, JUN, ['Asie: 110.00'], [POOL_COLORS.Asie]],
+    ['pools', 'pools', {}, 300, JUN, ['Asie: 110.00', 'Energie: 105.00'], [poolColorMap.Asie, poolColorMap.Energie]],
+    ['pools, Energie hidden', 'pools', { visiblePools: new Set(['Asie']) }, 300, JUN, ['Asie: 110.00'], [poolColorMap.Asie]],
     ['pools, unknown pool colour', 'pools', {
       activePools: ['CustomPool'],
       poolSeriesData: { CustomPool: [{ x: JAN, y: 100, name: 'CustomPool' }, { x: JUN, y: 110, name: 'CustomPool' }] },

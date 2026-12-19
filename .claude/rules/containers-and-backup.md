@@ -244,13 +244,16 @@ its own fix:
    Rollback is re-running the previous installer: it uses the old volume, and an installer
    older than this mechanism finds that volume by its `_postgres_data` suffix, so its own guard
    passes. The installer prints the `podman volume rm` command for the old volume and never
-   removes it itself. Linux/macOS only: the native Windows launcher has its own data directory
-   and bundled binaries (see `.claude/rules/distribution.md`).
+   removes it itself. The native Windows launcher does the same with its own data directory and
+   bundled binaries (`pg_migrate.go` in `installer/launcher-native/`, see
+   `.claude/rules/distribution.md`).
 
 **Checklist for the next bump (20+):** `PG_MAJOR` in `backend/Containerfile`; the image digest
 and the `postgres<N>_data` volume name in both compose files (a reused name makes
 `planPostgresMigration` refuse); the `postgres:<N>-alpine` service images in `ci.yml` and
-`publish-images.yml`; the Dependabot ignore rule; the Windows bundle. Then run the full upgrade
+`publish-images.yml`; the Dependabot ignore rule; the Windows bundle (the EDB URL for `pgsql`,
+and `pgsql<old>` moved to the major being left: the launcher migrates from whichever previous
+major the package bundles). Then run the full upgrade
 test (install the previous release, seed it, run the new installer, compare the API before and
 after, re-run, roll back) in an isolated nested Podman (`quay.io/podman/stable`,
 `--privileged --device /dev/fuse`): the production volume shares its name with the one the

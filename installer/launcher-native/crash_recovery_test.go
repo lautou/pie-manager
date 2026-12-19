@@ -8,58 +8,35 @@ import (
 	"testing"
 )
 
-func TestReadPostmasterPid_MissingFile(t *testing.T) {
-	home := t.TempDir()
-	_, ok := readPostmasterPid(home)
-	if ok {
-		t.Error("expected ok=false when postmaster.pid does not exist")
+func TestReadPidFromFile(t *testing.T) {
+	cases := []struct {
+		name    string
+		content *string
+		wantPid int
+		wantOK  bool
+	}{
+		{"missing file", nil, 0, false},
+		{"postmaster.pid layout", ptr("12345\n/some/pgdata\n5432\n"), 12345, true},
+		{"malformed first line", ptr("not-a-pid\n"), 0, false},
+		{"empty file", ptr(""), 0, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "postmaster.pid")
+			if c.content != nil {
+				if err := os.WriteFile(path, []byte(*c.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pid, ok := readPidFromFile(path)
+			if pid != c.wantPid || ok != c.wantOK {
+				t.Errorf("readPidFromFile() = (%d, %v), want (%d, %v)", pid, ok, c.wantPid, c.wantOK)
+			}
+		})
 	}
 }
 
-func TestReadPostmasterPid_ValidPid(t *testing.T) {
-	home := t.TempDir()
-	if err := ensureDataDirs(home); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(postmasterPidPath(home), []byte("12345\n/some/pgdata\n5432\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	pid, ok := readPostmasterPid(home)
-	if !ok {
-		t.Fatal("expected ok=true for a well-formed postmaster.pid")
-	}
-	if pid != 12345 {
-		t.Errorf("expected pid 12345, got %d", pid)
-	}
-}
-
-func TestReadPostmasterPid_MalformedFirstLine(t *testing.T) {
-	home := t.TempDir()
-	if err := ensureDataDirs(home); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(postmasterPidPath(home), []byte("not-a-pid\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, ok := readPostmasterPid(home)
-	if ok {
-		t.Error("expected ok=false for a malformed first line")
-	}
-}
-
-func TestReadPostmasterPid_EmptyFile(t *testing.T) {
-	home := t.TempDir()
-	if err := ensureDataDirs(home); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(postmasterPidPath(home), []byte(""), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, ok := readPostmasterPid(home)
-	if ok {
-		t.Error("expected ok=false for an empty file")
-	}
-}
+func ptr(s string) *string { return &s }
 
 func TestWritePidRecord_RoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "backend.pid")
@@ -134,13 +111,6 @@ func TestReadPidRecord_MalformedStartTime(t *testing.T) {
 	_, _, ok := readPidRecord(path)
 	if ok {
 		t.Error("expected ok=false for a malformed start-time field")
-	}
-}
-
-func TestRecoverOrphanedPostgres_NoLockFile(t *testing.T) {
-	home := t.TempDir()
-	if err := recoverOrphanedPostgres(home); err != nil {
-		t.Errorf("expected no error when postmaster.pid does not exist, got %v", err)
 	}
 }
 

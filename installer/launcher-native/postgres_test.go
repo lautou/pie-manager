@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,8 +36,8 @@ func TestPgExePathBuilders(t *testing.T) {
 }
 
 func TestBuildInitdbArgs(t *testing.T) {
-	args := buildInitdbArgs(`C:\Users\pie`)
-	want := []string{"-D", filepath.Join(`C:\Users\pie`, "PieManager", "pgdata"), "-U", "pie", "--auth=trust"}
+	args := buildInitdbArgs(`C:\data`)
+	want := []string{"-D", `C:\data`, "-U", "pie", "--auth=trust"}
 	if len(args) != len(want) {
 		t.Fatalf("buildInitdbArgs() = %v, want %v", args, want)
 	}
@@ -48,7 +49,7 @@ func TestBuildInitdbArgs(t *testing.T) {
 }
 
 func TestBuildPostgresArgs(t *testing.T) {
-	args := buildPostgresArgs(`C:\Users\pie`, 15432)
+	args := buildPostgresArgs(`C:\data`, 15432)
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "-p 15432") {
 		t.Errorf("expected port 15432 in args, got %v", args)
@@ -56,30 +57,30 @@ func TestBuildPostgresArgs(t *testing.T) {
 	if !strings.Contains(joined, "listen_addresses=127.0.0.1") {
 		t.Errorf("expected listen_addresses=127.0.0.1 in args, got %v", args)
 	}
-	if !strings.Contains(joined, pgDataDir(`C:\Users\pie`)) {
-		t.Errorf("expected pgdata path in args, got %v", args)
+	if !strings.Contains(joined, `C:\data`) {
+		t.Errorf("expected the data directory in args, got %v", args)
 	}
 }
 
 func TestBuildPgCtlStopArgs(t *testing.T) {
-	args := buildPgCtlStopArgs(`C:\Users\pie`)
+	args := buildPgCtlStopArgs(`C:\data`)
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "-m fast") {
 		t.Errorf("expected fast shutdown mode in args, got %v", args)
 	}
-	if !strings.Contains(joined, pgDataDir(`C:\Users\pie`)) {
-		t.Errorf("expected pgdata path in args, got %v", args)
+	if !strings.Contains(joined, `C:\data`) {
+		t.Errorf("expected the data directory in args, got %v", args)
 	}
 }
 
 func TestBuildPgCtlStopImmediateArgs(t *testing.T) {
-	args := buildPgCtlStopImmediateArgs(`C:\Users\pie`)
+	args := buildPgCtlStopImmediateArgs(`C:\data`)
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "-m immediate") {
 		t.Errorf("expected immediate shutdown mode in args, got %v", args)
 	}
-	if !strings.Contains(joined, pgDataDir(`C:\Users\pie`)) {
-		t.Errorf("expected pgdata path in args, got %v", args)
+	if !strings.Contains(joined, `C:\data`) {
+		t.Errorf("expected the data directory in args, got %v", args)
 	}
 }
 
@@ -280,7 +281,7 @@ func TestTailLogFile_MissingFile(t *testing.T) {
 // writeFakeExecutable creates an executable shell script at path - a stand-in for postgres.exe
 // in tests that need a real process exec.Command can start and later observe exiting (or not),
 // without a real Postgres binary. postgresExePath(home) is a pure function of home, so writing
-// directly to that computed path lets startPostgres itself run unmodified against it.
+// directly to that computed path lets appCluster(home).start run unmodified against it.
 func writeFakeExecutable(t *testing.T, path, script string) {
 	t.Helper()
 	if _, err := os.Stat("/bin/sh"); err != nil {
@@ -294,13 +295,13 @@ func writeFakeExecutable(t *testing.T, path, script string) {
 	}
 }
 
-func TestStartPostgres_Success(t *testing.T) {
+func TestClusterStart_Success(t *testing.T) {
 	home := t.TempDir()
 	writeFakeExecutable(t, postgresExePath(home), "sleep 30")
 
-	cmd, err := startPostgres(home, 15432)
+	cmd, err := appCluster(home).start(15432)
 	if err != nil {
-		t.Fatalf("startPostgres failed: %v", err)
+		t.Fatalf("start failed: %v", err)
 	}
 	defer func() {
 		_ = cmd.Process.Kill()
@@ -314,14 +315,14 @@ func TestStartPostgres_Success(t *testing.T) {
 	}
 }
 
-func TestStartPostgres_MissingExecutable(t *testing.T) {
+func TestClusterStart_MissingExecutable(t *testing.T) {
 	home := t.TempDir()
-	if _, err := startPostgres(home, 15432); err == nil {
+	if _, err := appCluster(home).start(15432); err == nil {
 		t.Error("expected an error when postgres.exe does not exist")
 	}
 }
 
-func TestStartPostgres_ErrorWhenLogDirBlockedByFile(t *testing.T) {
+func TestClusterStart_ErrorWhenLogDirBlockedByFile(t *testing.T) {
 	home := t.TempDir()
 	if err := os.MkdirAll(dataDir(home), 0o755); err != nil {
 		t.Fatal(err)
@@ -329,17 +330,17 @@ func TestStartPostgres_ErrorWhenLogDirBlockedByFile(t *testing.T) {
 	if err := os.WriteFile(logDir(home), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startPostgres(home, 15432); err == nil {
+	if _, err := appCluster(home).start(15432); err == nil {
 		t.Error("expected an error when the log directory path is blocked by an existing file")
 	}
 }
 
-func TestStartPostgres_ErrorWhenLogPathIsDirectory(t *testing.T) {
+func TestClusterStart_ErrorWhenLogPathIsDirectory(t *testing.T) {
 	home := t.TempDir()
 	if err := os.MkdirAll(postgresLogPath(home), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := startPostgres(home, 15432); err == nil {
+	if _, err := appCluster(home).start(15432); err == nil {
 		t.Error("expected an error when the postgres log path is itself a directory")
 	}
 }
@@ -358,28 +359,28 @@ func TestBuildPgIsReadyArgs(t *testing.T) {
 	}
 }
 
-func TestPostgresAcceptingConnections_True(t *testing.T) {
+func TestClusterAcceptingConnections_True(t *testing.T) {
 	home := t.TempDir()
 	writeFakeExecutable(t, pgIsReadyExePath(home), "exit 0")
-	if !postgresAcceptingConnections(home, 15432) {
+	if !appCluster(home).acceptingConnections(15432) {
 		t.Error("expected true when pg_isready exits 0")
 	}
 }
 
-func TestPostgresAcceptingConnections_False(t *testing.T) {
+func TestClusterAcceptingConnections_False(t *testing.T) {
 	home := t.TempDir()
 	writeFakeExecutable(t, pgIsReadyExePath(home), "exit 1")
-	if postgresAcceptingConnections(home, 15432) {
+	if appCluster(home).acceptingConnections(15432) {
 		t.Error("expected false when pg_isready exits non-zero")
 	}
 }
 
-// TestWaitForPostgresReady_SucceedsWhenPgIsReadyReportsReady guards against issue #83's live
+// TestClusterWaitReady_SucceedsWhenPgIsReadyReportsReady guards against issue #83's live
 // functional-pass finding: a bare TCP dial succeeds before Postgres can actually complete a real
 // connection handshake, which broke runMigrations with "connection was closed in the middle of
 // operation". Using a fake pg_isready removes the race entirely - readiness is deterministic
 // (its exit code), not timing-dependent on an actual server.
-func TestWaitForPostgresReady_SucceedsWhenPgIsReadyReportsReady(t *testing.T) {
+func TestClusterWaitReady_SucceedsWhenPgIsReadyReportsReady(t *testing.T) {
 	sleepExe := "/bin/sleep"
 	if _, err := os.Stat(sleepExe); err != nil {
 		t.Skip("/bin/sleep not available on this platform")
@@ -398,12 +399,12 @@ func TestWaitForPostgresReady_SucceedsWhenPgIsReadyReportsReady(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if err := waitForPostgresReady(ctx, cmd, home, 15432); err != nil {
+	if err := appCluster(home).waitReady(ctx, cmd, 15432); err != nil {
 		t.Errorf("expected success, got %v", err)
 	}
 }
 
-func TestWaitForPostgresReady_TimesOutWhenNeverReady(t *testing.T) {
+func TestClusterWaitReady_TimesOutWhenNeverReady(t *testing.T) {
 	sleepExe := "/bin/sleep"
 	if _, err := os.Stat(sleepExe); err != nil {
 		t.Skip("/bin/sleep not available on this platform")
@@ -425,12 +426,12 @@ func TestWaitForPostgresReady_TimesOutWhenNeverReady(t *testing.T) {
 	// The process stays alive the whole time (still sleeping) but pg_isready always reports
 	// not-ready, so this exercises the ctx-deadline branch specifically, not the early-exit
 	// branch below.
-	if err := waitForPostgresReady(ctx, cmd, home, 15432); err == nil {
+	if err := appCluster(home).waitReady(ctx, cmd, 15432); err == nil {
 		t.Error("expected a timeout error when pg_isready never reports ready")
 	}
 }
 
-func TestWaitForPostgresReady_ReturnsErrorWhenProcessExitsEarly(t *testing.T) {
+func TestClusterWaitReady_ReturnsErrorWhenProcessExitsEarly(t *testing.T) {
 	shExe := "/bin/sh"
 	if _, err := os.Stat(shExe); err != nil {
 		t.Skip("/bin/sh not available on this platform")
@@ -452,11 +453,70 @@ func TestWaitForPostgresReady_ReturnsErrorWhenProcessExitsEarly(t *testing.T) {
 	defer cancel()
 	// Port 1 - nothing listens there, so the only way this returns before the 5s deadline is via
 	// the early-exit branch, proving it's real and not just theoretically reachable.
-	err := waitForPostgresReady(ctx, cmd, home, 1)
+	err := appCluster(home).waitReady(ctx, cmd, 1)
 	if err == nil {
 		t.Fatal("expected an error when the process exits before becoming ready")
 	}
 	if !strings.Contains(err.Error(), "boom-diagnostic-marker") {
 		t.Errorf("expected the error to include the process's own log content, got %q", err.Error())
+	}
+}
+
+// fakeCluster is a cluster whose tools are the given shell scripts.
+func fakeCluster(t *testing.T, tools map[string]string) pgCluster {
+	t.Helper()
+	c := pgCluster{binDir: t.TempDir(), dataDir: t.TempDir(), logDir: t.TempDir()}
+	for tool, script := range tools {
+		writeFakeExecutable(t, c.exe(tool), script)
+	}
+	return c
+}
+
+func TestClusterCommands(t *testing.T) {
+	ok := fakeCluster(t, map[string]string{"initdb": "exit 0", "pg_ctl": "exit 0", "createdb": "exit 0"})
+	failing := fakeCluster(t, map[string]string{"initdb": "exit 1", "pg_ctl": "exit 1", "createdb": "exit 1"})
+	cases := map[string]func(pgCluster) error{
+		"initdb":            pgCluster.initdb,
+		"stop":              pgCluster.stop,
+		"createAppDatabase": func(c pgCluster) error { return c.createAppDatabase(15432) },
+	}
+	for name, run := range cases {
+		if err := run(ok); err != nil {
+			t.Errorf("%s: unexpected error %v", name, err)
+		}
+		if err := run(failing); err == nil {
+			t.Errorf("%s: expected an error when the tool fails", name)
+		}
+	}
+}
+
+func TestClusterStopOrphan(t *testing.T) {
+	t.Run("no lock file", func(t *testing.T) {
+		if err := fakeCluster(t, nil).stopOrphan(); err != nil {
+			t.Errorf("expected no error, got %v", err)
+		}
+	})
+	// isPidRunning reports any pid as running off Windows, so a lock file naming this test
+	// process reaches pg_ctl.
+	for name, script := range map[string]string{"stopped": "exit 0", "pg_ctl fails": "exit 1"} {
+		t.Run(name, func(t *testing.T) {
+			c := fakeCluster(t, map[string]string{"pg_ctl": script})
+			writeTestFile(t, filepath.Join(c.dataDir, "postmaster.pid"), fmt.Sprintf("%d\n", os.Getpid()))
+			if err := c.stopOrphan(); (err != nil) != (script == "exit 1") {
+				t.Errorf("stopOrphan() = %v with pg_ctl %q", err, script)
+			}
+		})
+	}
+}
+
+func TestClusterStartAndWait(t *testing.T) {
+	tools := fakePgTools(19) // its pg_ctl kills the fake server it started
+	c := fakeCluster(t, map[string]string{"postgres": tools["postgres"], "pg_isready": "exit 0", "pg_ctl": tools["pg_ctl"]})
+	if err := c.startAndWait(15432); err != nil {
+		t.Errorf("expected the server to come up, got %v", err)
+	}
+	_ = c.stop()
+	if err := fakeCluster(t, nil).startAndWait(15432); err == nil {
+		t.Error("expected an error when postgres.exe is missing")
 	}
 }

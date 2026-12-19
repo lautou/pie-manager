@@ -222,6 +222,7 @@ to dismiss either way, so a real user isn't left wondering if something's wrong.
 ### Installed files (Windows)
 ```
 %USERPROFILE%\PieManager\   pgdata (Postgres data dir), pgsql\ (bundled Postgres binaries)
+%USERPROFILE%\PieManager\   pgdata-pg18\, backups\ (kept by a PostgreSQL major upgrade)
 %USERPROFILE%\PieManager\   python\ (bundled embeddable Python + backend app + frontend_dist)
 %USERPROFILE%\PieManager\   logs\ (backend.log, postgres.log, worker.log, etc.)
 Start Menu                  PIE Manager  (Store-installed MSIX, → launcher-native.exe)
@@ -290,7 +291,7 @@ while local Go tests kept passing.
 Re-staging pgsql/the interpreter this way needs any orphaned `postgres.exe`/`python.exe` from a
 previous, uncleanly-terminated session cleared first — Windows locks a directory a running
 executable still holds open. `crash_recovery.go`'s `recoverFromPreviousSession` runs before
-`stageBundledFiles` (not just before `startPostgres`), and also covers the backend/worker via a
+`stageBundledFiles` (not just before Postgres starts), and also covers the backend/worker via a
 self-written `backend.pid`/`worker.pid` record (`writePidRecord`, `backend.go`'s
 `recordSpawnedPid`) that also tracks process start time (`processStartTime`,
 `processtime_windows.go`) and re-verifies it before killing anything — closing the PID-reuse
@@ -322,17 +323,44 @@ console-window suppression, the PgQueuer worker, and this module's own CI covera
 Auto-update is handled entirely by the Microsoft Store, like any other Store app — no
 in-app update mechanism, no Scheduled Task, no manual re-run needed.
 
-### Bundled PostgreSQL bumped from 16.14 to 18.4 (`git log --grep '16.14 to 18.4'`)
+### Bundled PostgreSQL and its major-version upgrades (`pg_migrate.go`)
 
-`build-installer.yml`'s EDB Windows download URL pins PostgreSQL 18 (18.7 since #318). The
-containers moved to 19 first; the launcher follows once it can migrate its own data directory. Dependabot can't see that URL, so check EDB's latest 18.x
-minor at each release: a minor bump needs no dump/restore. It stayed on 18.4 for three minor
-releases before anyone noticed. This launcher's data directory (`%USERPROFILE%\PieManager\pgdata`) is a plain
-filesystem path, not a Podman volume mount, so the container installer's PGDATA-on-a-fresh-mount
-concern (`.claude/rules/containers-and-backup.md`'s "PostgreSQL major-version bumps") doesn't
-apply here — only version compatibility does, guarded by `pg_version_guard.go`'s
-`checkPostgresUpgradeCompatibility` (see the "Non-obvious facts" list in this file's
-"Installer test coverage policy" section for the mechanism).
+`build-installer.yml`'s EDB Windows download URL pins PostgreSQL 19 for `pgsql\`, the same major
+as the containers (history: 16.14, then 18.4, `git log --grep '16.14 to 18.4'`, then 18.7). A PG18
+backup couldn't be restored by the PG16 `pg_restore.exe` this launcher once bundled, which is why
+it tracks the other platforms. Dependabot can't see that URL, so check EDB's latest minor at each
+release: a minor bump needs no dump/restore. It stayed on 18.4 for three minor releases before
+anyone noticed.
+
+A major bump migrates the data directory at the first launch after the Store update
+(`preparePgData`, after staging and before first-run detection), the PostgreSQL docs'
+dump/restore way. `pg_upgrade` is out: on Windows it needs an administrator account. The package
+also bundles the previous major (`pgsql18\`), since the Store has
+already removed the old package. The sequence:
+1. stage `pgsql18\` and start it on `pgdata`;
+2. fingerprint every table, then `pg_dump` 19 into `%USERPROFILE%\PieManager\backups\`;
+3. `initdb` 19 into `pgdata-new`, `pg_restore --single-transaction`, `ANALYZE`, fingerprint again;
+4. on a match, write the `pgdata-new.verified` marker, rename `pgdata` to `pgdata-pg18`, then
+   `pgdata-new` to `pgdata`.
+
+Any failure before the marker leaves `pgdata` untouched and the next launch retries. A crash
+between the two renames is finished by the next launch (`finishPgDataSwap`). Renames retry for a
+few seconds, since an antivirus scan can hold a file open after the server exits. `pgdata-pg18` is
+never deleted. A downgrade, or a data major the package has no binaries for, is refused untouched
+with a "contact support" message: the Store leaves no old version to reopen and back up with.
+
+Checked against real binaries once (PG18 and PG19 wrappers in a `postgres:19` container running
+`preparePgData`, 2026-12-19): data identical, sequences carried over, and the PG19 `pg_ctl` stops an
+orphaned PG18 server, so crash recovery before the upgrade works. One expected oddity: an
+`immediate` stop is a crash for PostgreSQL, so sequences jump by up to 32 on the next start.
+
+Drop `pgsql18\` and its packaging line once every install has opened a PG19 release. The fingerprint
+query is duplicated from `installer/pg_migrate.go` (separate module); `TestFingerprintSQLMatchesInstaller`
+fails if they drift.
+
+This data directory is a plain filesystem path, not a Podman volume mount, so the container
+installer's PGDATA-on-a-fresh-mount concern (`.claude/rules/containers-and-backup.md`'s
+"PostgreSQL major-version bumps") doesn't apply here.
 
 ### Native window integration (wrapper.py / WebKitGTK) — Linux only
 
@@ -589,13 +617,13 @@ them. Windows has no equivalent to share with: the native launcher (`installer/l
 is an entirely separate module with its own architecture (bundled Postgres + Python, no
 Podman/compose/image-pull concept at all), not a variant of this Podman-based install flow.
 
-**PostgreSQL major-version migration, Linux + macOS only.** On an upgrade that changes the
+**PostgreSQL major-version migration, Linux + macOS.** On an upgrade that changes the
 PostgreSQL major, `performInstall` dumps the old data volume and restores it into a new one
 (`pg_migrate.go`) right after the new images are pulled, before any installed file changes; see
 `.claude/rules/containers-and-backup.md`'s "PostgreSQL major-version bumps" for the mechanism.
 The upgrade confirmation prompt (`confirmUpgrade`) and macOS's Podman Machine start both run
-before it, since it reads volumes. The native Windows launcher has its own guard
-(`pg_version_guard.go`, below).
+before it, since it reads volumes. The native Windows launcher migrates its own data directory
+(`launcher-native/pg_migrate.go`, see "Bundled PostgreSQL and its major-version upgrades" above).
 
 ## Install-flow CI testing (Linux full install; macOS/native-Windows smoke tests)
 
@@ -745,16 +773,18 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
   Podman, orchestrating a bundled Postgres + Python backend directly. Same fully-tested/
   untestable split as above; packaging assets (`AppxManifest.xml`,
   `gen-assets/`, `winres/`) live in this module.
-  - Fully tested: `paths.go`, `ports.go`, the arg-builder functions in `postgres.go`/`backend.go`
-    (`buildInitdbArgs`, `buildPostgresArgs`, `buildPgCtlStopArgs`, `buildCreateDbArgs`,
-    `databaseURL`, `buildUvicornArgs`, `healthURL`, `buildPgqueuerArgs`), `runCapturedCommand`,
-    `stopChildProcess`, `waitForHealth`, `readPostmasterPid`, `hideWindow`, `startPostgres`,
-    `waitForPostgresReady`, `writePidRecord`/`readPidRecord`, `processStartTime`,
-    `checkPostgresUpgradeCompatibility`'s two no-op branches (fresh install, version unchanged),
-    and all of `staging.go`.
-  - Untestable (real process spawn / OS liveness check): `runInitdb`, `stopPostgres`,
-    `createAppDatabase`, `startBackend`, `startWorker`, `isPidRunning`,
-    `recoverFromPreviousSession`, `recoverOrphanedPostgres`, `recoverOrphanedPythonProcess`,
+  - Fully tested: `paths.go`, `ports.go`, the arg-builder functions in `postgres.go`/`backend.go`/
+    `pg_migrate.go` (`buildInitdbArgs`, `buildPostgresArgs`, `buildPgCtlStopArgs`, `buildCreateDbArgs`,
+    `buildPgDumpArgs`, `buildPgRestoreArgs`, `buildPsqlArgs`, `databaseURL`, `buildUvicornArgs`,
+    `healthURL`, `buildPgqueuerArgs`), `runCapturedCommand`, `stopChildProcess`, `waitForHealth`,
+    `readPidFromFile`, `hideWindow`, every `pgCluster` method (`postgres.go`: `initdb`, `start`,
+    `waitReady`, `stop`, `stopOrphan`, `createAppDatabase`, `startAndWait`),
+    `writePidRecord`/`readPidRecord`, `processStartTime`, all of `pg_migrate.go` (the whole
+    upgrade, swap included, runs against shell-script stand-ins for the PostgreSQL tools) and all
+    of `staging.go`. Fake tools are shell scripts named `*.exe` (`writeFakeExecutable`), so these
+    tests run on Linux, not on Windows.
+  - Untestable (real process spawn / OS liveness check): `startBackend`, `startWorker`,
+    `isPidRunning`, `recoverFromPreviousSession`, `recoverOrphanedPythonProcess`,
     `killPid`, `startupSequence` (top-level orchestrator — its decisions are covered by testing
     the pure functions it calls), and all of `main.go` (WebView2/window glue). Covered by the CI
     install+launch smoke test (`package-native-launcher-msix` job): installs the real MSIX,
@@ -767,12 +797,12 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
       *after* Windows allocates one. Matters specifically for Postgres: its Windows `EXEC_BACKEND`
       architecture (no `fork()`) has the postmaster relaunch itself via internal `CreateProcess`
       calls per background worker, each of which would otherwise get its own visible console.
-    - `startPostgres` launches `postgres.exe` directly rather than via `pg_ctl start`, because
+    - `pgCluster.start` launches `postgres.exe` directly rather than via `pg_ctl start`, because
       `pg_ctl` spawns `postgres.exe` through its own `CreateProcess` call with a console window
       that `hideWindow()` on the `pg_ctl.exe` process has no influence over. A real Windows
       service (`CreateService`/`pg_ctl register`) was considered and rejected — both hard-require
       admin elevation, conflicting with this launcher's no-elevation design.
-    - `waitForPostgresReady` polls the bundled `pg_isready.exe`, not a raw TCP dial — a bare
+    - `pgCluster.waitReady` polls the bundled `pg_isready.exe`, not a raw TCP dial — a bare
       `net.Dial` succeeds as soon as the listener socket is bound, measurably before the server
       can complete a real connection handshake, which broke `runMigrations` with "connection was
       closed in the middle of operation."
@@ -797,12 +827,10 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
       running executable still holds open), tracked via a self-written `backend.pid`/`worker.pid`
       record re-verified by process start time before being killed — closing the PID-reuse
       false-positive gap `isPidRunning` otherwise has for a non-Postgres process.
-    - PostgreSQL is pinned to 18.x (16.14 to 18.4, then 18.7) to match every other platform — a PG18
-      backup couldn't be restored by this launcher's previously-bundled PG16 `pg_restore.exe`.
-      `pg_version_guard.go`'s `checkPostgresUpgradeCompatibility` refuses to start against an
-      incompatible on-disk data directory, mirroring the container installer's own guard, but
-      with different remediation text: the Microsoft Store silently replaces the previous package
-      on update, so there's no old binary left to reopen and back up with.
+    - PostgreSQL follows the containers' major (19), and a major bump migrates the data directory
+      at first launch with the previous major's binaries bundled alongside (`pg_migrate.go`, see
+      "Bundled PostgreSQL and its major-version upgrades" above). `pg_version_guard.go` only
+      reads the two majors now: the bundled `postgres.exe --version` and `pgdata\PG_VERSION`.
 - `testing/` — reproducible scripts to recreate the win11 libvirt/QEMU test VM from scratch on
   a fresh Fedora host (not part of the shipped product; see its own `README.md`)
 - `testing/msix-loopback-poc/` — throwaway diagnostic confirming a full-trust MSIX-packaged

@@ -32,10 +32,9 @@ type nativeSession struct {
 // time (user-reported UX gap after #82/#83 shipped). May be nil (e.g. from a future test that
 // doesn't care about progress reporting) - callers must not assume it's always set.
 //
-// It composes runInitdb/startPostgres/createAppDatabase/startBackend/startWorker/
-// recoverFromPreviousSession - already-documented, intentionally-untestable process-spawning
-// functions (see
-// postgres.go/backend.go/crash_recovery.go) - so this function is itself not meaningfully
+// It composes preparePgData, the pgCluster methods, startBackend/startWorker and
+// recoverFromPreviousSession - already-documented process-spawning functions (see
+// pg_migrate.go/postgres.go/backend.go/crash_recovery.go) - so this function is itself not meaningfully
 // unit-testable and is covered instead by the CI install+launch smoke test planned for this MVP
 // (see issue #82's sequencing). This matches this project's own established policy for the
 // existing Podman-based installer's equivalent orchestration functions (runInstall,
@@ -74,40 +73,33 @@ func startupSequence(pkgRoot, home string, onProgress func(string)) (*nativeSess
 		return nil, fmt.Errorf("staging bundled files: %w", err)
 	}
 
-	firstRun := isFirstRun(home)
-
-	if !firstRun {
-		report("Checking database compatibility…")
-		if err := checkPostgresUpgradeCompatibility(home); err != nil {
-			return nil, err
-		}
+	// Must run after staging (it runs the freshly staged postgres.exe --version) and before
+	// first-run detection: finishing an interrupted upgrade is what puts a cluster back in pgdata.
+	report("Checking database compatibility…")
+	if err := preparePgData(pkgRoot, home, report); err != nil {
+		return nil, err
 	}
 
+	firstRun := isFirstRun(home)
+	db := appCluster(home)
 	p := selectPorts()
 
 	if firstRun {
 		report("Setting up local database (first run)…")
-		if err := runInitdb(home); err != nil {
+		if err := db.initdb(); err != nil {
 			return nil, fmt.Errorf("initializing database: %w", err)
 		}
 	}
 
 	report("Starting local database…")
-	postgresCmd, err := startPostgres(home, p.Postgres)
-	if err != nil {
+	if err := db.startAndWait(p.Postgres); err != nil {
 		return nil, fmt.Errorf("starting postgres: %w", err)
-	}
-
-	pgReadyCtx, pgReadyCancel := context.WithTimeout(context.Background(), processTimeout)
-	defer pgReadyCancel()
-	if err := waitForPostgresReady(pgReadyCtx, postgresCmd, home, p.Postgres); err != nil {
-		return nil, fmt.Errorf("waiting for postgres to become ready: %w", err)
 	}
 
 	if firstRun {
 		report("Creating application database (first run)…")
-		if err := createAppDatabase(home, p.Postgres); err != nil {
-			_ = stopPostgres(home)
+		if err := db.createAppDatabase(p.Postgres); err != nil {
+			_ = db.stop()
 			return nil, fmt.Errorf("creating application database: %w", err)
 		}
 	}
@@ -117,14 +109,14 @@ func startupSequence(pkgRoot, home string, onProgress func(string)) (*nativeSess
 	// unconditional "alembic upgrade head && uvicorn" startup sequence.
 	report("Updating local database…")
 	if err := runMigrations(home, p.Postgres); err != nil {
-		_ = stopPostgres(home)
+		_ = db.stop()
 		return nil, fmt.Errorf("applying database migrations: %w", err)
 	}
 
 	report("Starting backend service…")
 	backendCmd, err := startBackend(home, p.Backend, p.Postgres)
 	if err != nil {
-		_ = stopPostgres(home)
+		_ = db.stop()
 		return nil, fmt.Errorf("starting backend: %w", err)
 	}
 
@@ -132,7 +124,7 @@ func startupSequence(pkgRoot, home string, onProgress func(string)) (*nativeSess
 	defer cancel()
 	if err := waitForHealth(ctx, p.Backend); err != nil {
 		_ = stopChildProcess(backendCmd)
-		_ = stopPostgres(home)
+		_ = db.stop()
 		return nil, fmt.Errorf("waiting for backend to become healthy: %w", err)
 	}
 
@@ -144,7 +136,7 @@ func startupSequence(pkgRoot, home string, onProgress func(string)) (*nativeSess
 	workerCmd, err := startWorker(home, p.Postgres)
 	if err != nil {
 		_ = stopChildProcess(backendCmd)
-		_ = stopPostgres(home)
+		_ = db.stop()
 		return nil, fmt.Errorf("starting worker: %w", err)
 	}
 
@@ -161,5 +153,5 @@ func (s *nativeSession) shutdown() {
 	}
 	_ = stopChildProcess(s.workerCmd)
 	_ = stopChildProcess(s.backendCmd)
-	_ = stopPostgres(s.home)
+	_ = appCluster(s.home).stop()
 }

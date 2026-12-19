@@ -22,7 +22,6 @@ func TestPathBuilders(t *testing.T) {
 		{"logDir", logDir, filepath.Join(home, "PieManager", "logs")},
 		{"frontendDistDir", frontendDistDir, filepath.Join(home, "PieManager", "frontend_dist")},
 		{"pgVersionMarkerPath", pgVersionMarkerPath, filepath.Join(home, "PieManager", "pgdata", "PG_VERSION")},
-		{"postmasterPidPath", postmasterPidPath, filepath.Join(home, "PieManager", "pgdata", "postmaster.pid")},
 		{"backendPidPath", backendPidPath, filepath.Join(home, "PieManager", "backend.pid")},
 		{"workerPidPath", workerPidPath, filepath.Join(home, "PieManager", "worker.pid")},
 	}

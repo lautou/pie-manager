@@ -22,8 +22,8 @@ const pgSuperuser = "pie"
 const pgDatabaseName = "pie_db"
 
 // processTimeout bounds every short-lived native Postgres process this file spawns (initdb,
-// pg_ctl stop, createdb), and separately doubles as orchestrator.go's budget for
-// waitForPostgresReady now that startPostgres bypasses "pg_ctl start" (see startPostgres's own
+// pg_ctl stop, createdb), and separately doubles as pgCluster.startAndWait's budget for
+// pgCluster.waitReady now that pgCluster.start bypasses "pg_ctl start" (see start's own
 // comment for why) — reused rather than a dedicated constant since both represent the same
 // underlying concern: how long a locked-down environment might delay Postgres becoming usable.
 // Not a workaround for a known Go-specific hang (the #76 poc's
@@ -40,24 +40,46 @@ const pgDatabaseName = "pie_db"
 // runCapturedCommandIn call, and killed a slow-but-legitimate first-run migration mid-flight).
 const processTimeout = 60 * time.Second
 
-func initdbExePath(home string) string    { return filepath.Join(pgBinDir(home), "initdb.exe") }
-func pgCtlExePath(home string) string     { return filepath.Join(pgBinDir(home), "pg_ctl.exe") }
-func postgresExePath(home string) string  { return filepath.Join(pgBinDir(home), "postgres.exe") }
-func createdbExePath(home string) string  { return filepath.Join(pgBinDir(home), "createdb.exe") }
-func pgIsReadyExePath(home string) string { return filepath.Join(pgBinDir(home), "pg_isready.exe") }
+// pgCluster is one PostgreSQL server as this launcher runs it: the bin directory its tools come
+// from, the data directory it serves, and the directory its own logs go to. Every launch runs
+// appCluster(home); a major-version upgrade (pg_migrate.go) also runs the previous major's
+// binaries against the old data directory, then the bundled ones against a staging directory,
+// through the same methods.
+type pgCluster struct {
+	binDir  string
+	dataDir string
+	logDir  string
+}
 
-func buildInitdbArgs(home string) []string {
-	return []string{"-D", pgDataDir(home), "-U", pgSuperuser, "--auth=trust"}
+// appCluster is the app's own server: the bundled binaries against pgdata.
+func appCluster(home string) pgCluster {
+	return pgCluster{binDir: pgBinDir(home), dataDir: pgDataDir(home), logDir: logDir(home)}
+}
+
+// exe returns the path of one of this cluster's tools, e.g. c.exe("pg_ctl").
+func (c pgCluster) exe(tool string) string { return filepath.Join(c.binDir, tool+".exe") }
+
+// logPath returns where one of this cluster's commands writes its output.
+func (c pgCluster) logPath(name string) string { return filepath.Join(c.logDir, name) }
+
+func initdbExePath(home string) string    { return appCluster(home).exe("initdb") }
+func pgCtlExePath(home string) string     { return appCluster(home).exe("pg_ctl") }
+func postgresExePath(home string) string  { return appCluster(home).exe("postgres") }
+func createdbExePath(home string) string  { return appCluster(home).exe("createdb") }
+func pgIsReadyExePath(home string) string { return appCluster(home).exe("pg_isready") }
+
+func buildInitdbArgs(dataDir string) []string {
+	return []string{"-D", dataDir, "-U", pgSuperuser, "--auth=trust"}
 }
 
 // buildPostgresArgs binds Postgres to 127.0.0.1 only, on the dynamically selected port - never
 // the default 5432 unconditionally (see ports.go). Used to launch postgres.exe directly (see
-// startPostgres) rather than via "pg_ctl start" - pg_ctl accepts the same two settings through
+// pgCluster.start) rather than via "pg_ctl start" - pg_ctl accepts the same two settings through
 // its own "-o" passthrough flag, but direct invocation takes them as top-level postgres.exe
 // arguments instead.
-func buildPostgresArgs(home string, port int) []string {
+func buildPostgresArgs(dataDir string, port int) []string {
 	return []string{
-		"-D", pgDataDir(home),
+		"-D", dataDir,
 		"-p", fmt.Sprintf("%d", port),
 		"-c", "listen_addresses=127.0.0.1",
 	}
@@ -67,19 +89,19 @@ func buildPostgresArgs(home string, port int) []string {
 // transactions, checkpoint, then exit) — the right mode for a normal graceful window-close, as
 // opposed to "immediate" (skips the checkpoint, only appropriate for forced cleanup after an
 // error, which is what the #76 poc used since it never needed a clean shutdown guarantee).
-func buildPgCtlStopArgs(home string) []string {
-	return []string{"-D", pgDataDir(home), "-w", "stop", "-m", "fast"}
+func buildPgCtlStopArgs(dataDir string) []string {
+	return []string{"-D", dataDir, "-w", "stop", "-m", "fast"}
 }
 
-// buildPgCtlStopImmediateArgs uses "immediate" mode - see recoverOrphanedPostgres
-// (crash_recovery.go), the only caller: cleaning up a previous session's orphaned postmaster,
+// buildPgCtlStopImmediateArgs uses "immediate" mode - see pgCluster.stopOrphan,
+// the only caller: cleaning up a previous session's orphaned postmaster,
 // where there's no live connection to gracefully disconnect and Postgres's own WAL-based crash
 // recovery already handles data-integrity concerns on its next start regardless.
-func buildPgCtlStopImmediateArgs(home string) []string {
-	return []string{"-D", pgDataDir(home), "-w", "stop", "-m", "immediate"}
+func buildPgCtlStopImmediateArgs(dataDir string) []string {
+	return []string{"-D", dataDir, "-w", "stop", "-m", "immediate"}
 }
 
-// buildCreateDbArgs targets the same dynamically-selected port startPostgres just bound to.
+// buildCreateDbArgs targets the same dynamically-selected port pgCluster.start just bound to.
 func buildCreateDbArgs(port int) []string {
 	return []string{"-h", "127.0.0.1", "-p", fmt.Sprintf("%d", port), "-U", pgSuperuser, pgDatabaseName}
 }
@@ -157,23 +179,22 @@ func tailLogFile(logPath string, maxBytes int) string {
 	return string(data)
 }
 
-// runInitdb initializes a fresh Postgres data directory. Only ever called when isFirstRun
-// reports true — this and startPostgres/stopPostgres exec real external programs and are not
-// unit-testable, matching this project's own documented policy for the existing Podman-based
-// installer's system-interaction functions (see CLAUDE.md's "Installer test coverage policy");
-// covered instead by the CI install+launch smoke test planned for this MVP.
-func runInitdb(home string) error {
-	return runCapturedCommand(initdbExePath(home), filepath.Join(logDir(home), "initdb.log"), buildInitdbArgs(home)...)
+// initdb initializes a fresh data directory at c.dataDir. For the app's cluster, only ever called
+// when isFirstRun reports true. This and start/stop exec real external programs, covered by the
+// launcher's CI and real-machine runs rather than unit tests (see CLAUDE.md's "Installer test
+// coverage policy").
+func (c pgCluster) initdb() error {
+	return runCapturedCommand(c.exe("initdb"), c.logPath("initdb.log"), buildInitdbArgs(c.dataDir)...)
 }
 
-// postgresLogPath is postgres.exe's own direct stdout/stderr capture - distinct from
-// pgctl-stop.log, which is pg_ctl's own output for the (still pg_ctl-based) stop path.
-func postgresLogPath(home string) string { return filepath.Join(logDir(home), "postgres.log") }
+// postgresLogPath is postgres.exe's own direct stdout/stderr capture for the app's cluster -
+// distinct from pgctl-stop.log, which is pg_ctl's own output for the (still pg_ctl-based) stop
+// path.
+func postgresLogPath(home string) string { return appCluster(home).logPath("postgres.log") }
 
-// startPostgres launches postgres.exe directly, bypassing "pg_ctl start" - not unit-testable
-// (a real external process spawn), same documented policy as startBackend/runInitdb. Not
-// idempotent restart-safe on its own: unlike pg_ctl -w, there's no built-in readiness wait here,
-// which is why waitForPostgresReady is a separate, explicit step the caller must run afterward.
+// start launches postgres.exe directly, bypassing "pg_ctl start". Not idempotent restart-safe on
+// its own: unlike pg_ctl -w, there's no built-in readiness wait here, which is why waitReady is a
+// separate, explicit step the caller must run afterward.
 //
 // Why not pg_ctl start: pg_ctl internally spawns postgres.exe via its own Windows CreateProcess
 // call, with its own new console - confirmed live (issue #82's Store verification): hiding
@@ -184,15 +205,15 @@ func postgresLogPath(home string) string { return filepath.Join(logDir(home), "p
 // requires admin privileges to register (Windows SCM's CreateService, and PostgreSQL's own
 // "pg_ctl register" wrapper around it, both require elevation - confirmed, no unprivileged
 // exception exists), which conflicts with this launcher's hard no-elevation design constraint.
-func startPostgres(home string, port int) (*exec.Cmd, error) {
-	if err := os.MkdirAll(logDir(home), 0o755); err != nil {
+func (c pgCluster) start(port int) (*exec.Cmd, error) {
+	if err := os.MkdirAll(c.logDir, 0o755); err != nil {
 		return nil, fmt.Errorf("creating log directory: %w", err)
 	}
-	out, err := os.Create(postgresLogPath(home))
+	out, err := os.Create(c.logPath("postgres.log"))
 	if err != nil {
 		return nil, fmt.Errorf("creating postgres log: %w", err)
 	}
-	cmd := exec.Command(postgresExePath(home), buildPostgresArgs(home, port)...)
+	cmd := exec.Command(c.exe("postgres"), buildPostgresArgs(c.dataDir, port)...)
 	hideWindow(cmd)
 	cmd.Stdout = out
 	cmd.Stderr = out
@@ -203,45 +224,42 @@ func startPostgres(home string, port int) (*exec.Cmd, error) {
 	return cmd, nil
 }
 
-// postgresReadyPollInterval bounds how often waitForPostgresReady retries pg_isready - short
-// enough that a fast-starting Postgres isn't held up waiting on the previous poll's sleep, long
-// enough not to busy-loop or flood the log directory with pg_isready's own short-lived spawns.
+// postgresReadyPollInterval bounds how often waitReady retries pg_isready - short enough that a
+// fast-starting Postgres isn't held up waiting on the previous poll's sleep, long enough not to
+// busy-loop or flood the log directory with pg_isready's own short-lived spawns.
 const postgresReadyPollInterval = 100 * time.Millisecond
 
-// postgresAcceptingConnections runs the bundled pg_isready against 127.0.0.1:port, reporting
-// true only on exit code 0 ("the server is accepting connections normally" per pg_isready's own
-// documented exit codes - 1 means rejecting connections, e.g. still starting up, 2 means no
-// response at all). Deliberately not a raw TCP dial: issue #83's live functional-pass testing
-// found a real race - a bare net.Dial succeeds as soon as postgres.exe's listener socket is
-// bound, which is measurably earlier than the server can actually complete a real connection
-// handshake, and runMigrations's asyncpg connection attempt failed with
-// "ConnectionDoesNotExistError: connection was closed in the middle of operation" as a direct
-// result. pg_isready performs a real, lightweight libpq-level connection attempt - the same
-// class of check pg_ctl's own "-w" flag relies on internally - so it cannot report ready before
-// Postgres genuinely can handle one.
-func postgresAcceptingConnections(home string, port int) bool {
-	cmd := exec.Command(pgIsReadyExePath(home), buildPgIsReadyArgs(port)...)
+// acceptingConnections runs this cluster's pg_isready against 127.0.0.1:port, reporting true only
+// on exit code 0 ("the server is accepting connections normally" per pg_isready's own documented
+// exit codes - 1 means rejecting connections, e.g. still starting up, 2 means no response at
+// all). Deliberately not a raw TCP dial: issue #83's live functional-pass testing found a real
+// race - a bare net.Dial succeeds as soon as postgres.exe's listener socket is bound, which is
+// measurably earlier than the server can actually complete a real connection handshake, and
+// runMigrations's asyncpg connection attempt failed with "ConnectionDoesNotExistError:
+// connection was closed in the middle of operation" as a direct result. pg_isready performs a
+// real, lightweight libpq-level connection attempt - the same class of check pg_ctl's own "-w"
+// flag relies on internally - so it cannot report ready before Postgres genuinely can handle one.
+func (c pgCluster) acceptingConnections(port int) bool {
+	cmd := exec.Command(c.exe("pg_isready"), buildPgIsReadyArgs(port)...)
 	hideWindow(cmd)
 	return cmd.Run() == nil
 }
 
-// waitForPostgresReady polls until Postgres genuinely accepts connections on 127.0.0.1:port
-// (see postgresAcceptingConnections), cmd's process exits early (a real startup failure - reads
-// its own log content back into the error, same #82-driven philosophy as runCapturedCommandIn:
-// Microsoft Store certification screenshots are the only diagnostic surface available, so the
-// real failure has to already be in the message), or ctx's deadline passes. Replaces
-// "pg_ctl start"'s own built-in "-w" readiness wait now that startPostgres bypasses pg_ctl (see
-// startPostgres's own comment for why).
+// waitReady polls until Postgres genuinely accepts connections on 127.0.0.1:port (see
+// acceptingConnections), cmd's process exits early (a real startup failure - reads its own log
+// content back into the error, same #82-driven philosophy as runCapturedCommandIn: Microsoft
+// Store certification screenshots are the only diagnostic surface available, so the real failure
+// has to already be in the message), or ctx's deadline passes. Replaces "pg_ctl start"'s own
+// built-in "-w" readiness wait now that start bypasses pg_ctl.
 //
 // Detects early exit via cmd.Wait() in a background goroutine, not crash_recovery.go's
 // isPidRunning - isPidRunning's own doc comment already notes it's only a real liveness check on
 // Windows (os.FindProcess always succeeds on POSIX regardless of whether the pid exists), which
-// would make this function's early-exit path untestable on Linux for the wrong reason (a
-// platform quirk of a helper picked for convenience, not because cmd.Wait() itself is
-// platform-limited - it isn't). cmd.Wait() is safe to call exactly once per *exec.Cmd; nothing
-// else ever waits on postgresCmd (stopPostgres shuts it down via a separate "pg_ctl stop"
-// signal, not this handle), so this is the only consumer.
-func waitForPostgresReady(ctx context.Context, cmd *exec.Cmd, home string, port int) error {
+// would make this function's early-exit path untestable on Linux for the wrong reason.
+// cmd.Wait() is safe to call exactly once per *exec.Cmd; nothing else ever waits on the server's
+// cmd (stop shuts it down via a separate "pg_ctl stop" signal, not this handle), so this is the
+// only consumer.
+func (c pgCluster) waitReady(ctx context.Context, cmd *exec.Cmd, port int) error {
 	exited := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
@@ -252,14 +270,14 @@ func waitForPostgresReady(ctx context.Context, cmd *exec.Cmd, home string, port 
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("postgres did not become ready before the deadline: %w\n\n%s",
-				ctx.Err(), tailLogFile(postgresLogPath(home), maxErrorLogTail))
+				ctx.Err(), tailLogFile(c.logPath("postgres.log"), maxErrorLogTail))
 		case <-exited:
 			return fmt.Errorf("postgres exited unexpectedly before becoming ready\n\n%s",
-				tailLogFile(postgresLogPath(home), maxErrorLogTail))
+				tailLogFile(c.logPath("postgres.log"), maxErrorLogTail))
 		default:
 		}
 
-		if postgresAcceptingConnections(home, port) {
+		if c.acceptingConnections(port) {
 			return nil
 		}
 
@@ -267,16 +285,58 @@ func waitForPostgresReady(ctx context.Context, cmd *exec.Cmd, home string, port 
 	}
 }
 
-// stopPostgres gracefully stops the server. Called on window close, and defensively before a
-// fresh start whenever crash_recovery.go detects a previous session's server may still be
-// running.
-func stopPostgres(home string) error {
-	return runCapturedCommand(pgCtlExePath(home), filepath.Join(logDir(home), "pgctl-stop.log"), buildPgCtlStopArgs(home)...)
+// stop gracefully stops the server. Called on window close, and on every error path once the
+// server has started.
+func (c pgCluster) stop() error {
+	return runCapturedCommand(c.exe("pg_ctl"), c.logPath("pgctl-stop.log"), buildPgCtlStopArgs(c.dataDir)...)
 }
 
-// createAppDatabase runs createdb against the just-started server. Only ever called on first
-// run, once startPostgres has returned successfully - initdb only creates the "postgres"
-// maintenance database, not this app's own.
-func createAppDatabase(home string, port int) error {
-	return runCapturedCommand(createdbExePath(home), filepath.Join(logDir(home), "createdb.log"), buildCreateDbArgs(port)...)
+// stopOrphan stops a server a previous, uncleanly-terminated session left running on
+// c.dataDir, identified by the PID Postgres itself recorded in postmaster.pid. A no-op when
+// there's no lock file, or only a stale one (Postgres cleans that up itself on its next start).
+//
+// Uses "pg_ctl stop -w -m immediate", not a raw kill on the postmaster pid alone - confirmed live
+// during issue #119's real-VM testing that a bare kill of just the postmaster process is not
+// enough: Postgres's Windows EXEC_BACKEND architecture spawns every backend (checkpointer,
+// autovacuum launcher, WAL writer, background writer, ...) as its own separate OS process, and
+// these do not exit instantly when the postmaster dies. Killing only the postmaster PID left
+// several of these still running for a real, non-negligible window, during which
+// stageIfBundleChanged's os.RemoveAll lost the race against them and failed with "The process
+// cannot access the file because it is being used by another process" - observed live, not
+// theoretical. "-w" makes pg_ctl wait until every one of them has actually exited.
+//
+// postmaster.pid's format is PostgreSQL's own, with no start-time field, so unlike
+// recoverOrphanedPythonProcess this cannot rule out a recycled PID (accepted narrow risk, see
+// isPidRunning).
+func (c pgCluster) stopOrphan() error {
+	pid, ok := readPidFromFile(filepath.Join(c.dataDir, "postmaster.pid"))
+	if !ok || !isPidRunning(pid) {
+		return nil
+	}
+	if err := runCapturedCommand(c.exe("pg_ctl"), c.logPath("pgctl-stop-orphan.log"), buildPgCtlStopImmediateArgs(c.dataDir)...); err != nil {
+		return fmt.Errorf("stopping orphaned postgres: %w", err)
+	}
+	return nil
+}
+
+// createAppDatabase runs createdb against the just-started server - initdb only creates the
+// "postgres" maintenance database, not this app's own.
+func (c pgCluster) createAppDatabase(port int) error {
+	return runCapturedCommand(c.exe("createdb"), c.logPath("createdb.log"), buildCreateDbArgs(port)...)
+}
+
+// startAndWait starts the server and waits until it accepts connections, stopping it again if it
+// never does.
+func (c pgCluster) startAndWait(port int) error {
+	cmd, err := c.start(port)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), processTimeout)
+	defer cancel()
+	if err := c.waitReady(ctx, cmd, port); err != nil {
+		_ = c.stop()
+		return fmt.Errorf("waiting for postgres to become ready: %w", err)
+	}
+	return nil
 }

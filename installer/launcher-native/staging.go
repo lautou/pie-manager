@@ -10,14 +10,20 @@ import (
 	"path/filepath"
 )
 
-// copyFileContents copies the content of src into dst, creating/truncating dst.
+// copyFileContents copies the content of src into dst, creating/truncating dst with src's
+// permission bits (meaningless on Windows, but they keep a staged tool executable where the
+// tests run it).
 func copyFileContents(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
+	mode := os.FileMode(0o644)
+	if info, statErr := in.Stat(); statErr == nil {
+		mode = info.Mode().Perm()
+	}
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return err
 	}

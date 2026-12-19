@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """PIE Manager — native WebKitGTK window (no browser chrome)."""
 import gi
+import json
 import os
 import urllib.request
 
@@ -15,6 +16,12 @@ DOWNLOAD_DIR = os.path.expanduser("~/Downloads")
 INSTALL_DIR = os.path.expanduser("~/.local/share/pie-manager")
 DEFAULT_PORT = 14943
 
+STATUS_PATH = os.path.join(INSTALL_DIR, "startup-status.json")
+HINT_AFTER_SECONDS = 20
+
+# Same page and window.pieProgress API as the Windows launcher's loading screen
+# (installer/launcher-native/loading_page.go): keep the two in step. Fed from the status file
+# `pie-manager start` writes (installer/startup_status.go).
 LOADING_HTML = """\
 <!DOCTYPE html><html><head><meta charset="utf-8">
 <style>
@@ -28,29 +35,91 @@ body {
 .logo { font-size: 3rem; margin-bottom: 0.5rem; }
 h1 { font-size: 1.8rem; font-weight: 600; letter-spacing: 0.04em; }
 .sub { color: #8899bb; margin: 0.4rem 0 2.5rem; font-size: 0.95rem; }
+#status { color: #c8d4ee; font-size: 0.95rem; margin-bottom: 0.8rem; }
 .track {
-  width: 280px; height: 5px;
+  position: relative; width: 360px; height: 5px;
   background: #2a3a5c; border-radius: 3px; overflow: hidden;
 }
-.bar {
-  height: 100%; width: 45%; background: #00d4aa;
-  border-radius: 3px;
-  animation: slide 1.6s ease-in-out infinite;
+#fill { height: 100%; width: 0; background: #00d4aa; border-radius: 3px; transition: width 0.4s ease; }
+.shimmer {
+  position: absolute; top: 0; left: 0; height: 100%; width: 30%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+  animation: shimmer 1.6s ease-in-out infinite;
 }
-@keyframes slide {
-  0%   { transform: translateX(-120%); }
-  100% { transform: translateX(320%); }
+@keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+.meta { display: flex; justify-content: space-between; width: 360px; margin-top: 0.5rem; color: #5577aa; font-size: 0.8rem; }
+#detail {
+  width: 560px; min-height: 1.2em; margin-top: 1rem; text-align: center;
+  font-family: monospace; font-size: 0.75rem; color: #5577aa;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.status { margin-top: 1.5rem; color: #5577aa; font-size: 0.85rem; }
+#hint { visibility: hidden; margin-top: 1.2rem; max-width: 460px; text-align: center; color: #e0b84a; font-size: 0.85rem; }
 </style>
 </head>
 <body>
   <div class="logo">🥧</div>
   <h1>PIE Manager</h1>
   <p class="sub">Portfolio Investment &amp; Savings</p>
-  <div class="track"><div class="bar"></div></div>
-  <p class="status">Starting services…</p>
-</body></html>"""
+  <p id="status">Starting services…</p>
+  <div class="track"><div id="fill"></div><div class="shimmer"></div></div>
+  <div class="meta"><span id="counter"></span><span id="elapsed"></span></div>
+  <div id="detail"></div>
+  <p id="hint">This step can take a few minutes on the first launch or after an update, while the containers start and the database is updated. PIE Manager is still working.</p>
+<script>
+window.pieProgress = (function () {
+  var byId = function (id) { return document.getElementById(id); };
+  var index = 0, startedAt = Date.now();
+  function tick() {
+    var seconds = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    byId('elapsed').textContent = index ? seconds + ' s' : '';
+    byId('hint').style.visibility = index && seconds >= __HINT_AFTER__ ? 'visible' : 'hidden';
+  }
+  setInterval(tick, 500);
+  return {
+    step: function (i, total, label, startedAtMs) {
+      if (i !== index) { byId('detail').textContent = ''; }
+      index = i;
+      startedAt = startedAtMs;
+      byId('status').textContent = label;
+      byId('counter').textContent = 'Step ' + i + ' of ' + total;
+      byId('fill').style.width = ((i - 1) / total * 100) + '%';
+      tick();
+    },
+    detail: function (text) { byId('detail').textContent = text; }
+  };
+})();
+</script>
+</body></html>""".replace("__HINT_AFTER__", str(HINT_AFTER_SECONDS))
+
+
+def _read_startup_status():
+    """The step `pie-manager start` is on, or None when it isn't starting anything."""
+    try:
+        with open(STATUS_PATH) as f:
+            status = json.load(f)
+        return {
+            "index": int(status["index"]),
+            "total": int(status["total"]),
+            "label": str(status["label"]),
+            "detail": str(status.get("detail", "")),
+            "started_at_ms": int(status["started_at_ms"]),
+        }
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _progress_script(status) -> str:
+    """The pieProgress calls showing status; json.dumps quotes the strings safely."""
+    return (
+        "window.pieProgress && (window.pieProgress.step({index}, {total}, {label}, {started}),"
+        " {detail} && window.pieProgress.detail({detail}))"
+    ).format(
+        index=status["index"],
+        total=status["total"],
+        label=json.dumps(status["label"]),
+        started=status["started_at_ms"],
+        detail=json.dumps(status["detail"]),
+    )
 
 
 def _read_app_port() -> int:
@@ -111,7 +180,8 @@ class PIEWindow(Gtk.Window):
         GLib.timeout_add(600, self._poll_backend)
 
     def _poll_backend(self) -> bool:
-        """Poll every 600 ms; navigate to app when backend is ready."""
+        """Poll every 600 ms; navigate to app when backend is ready, otherwise show the start's
+        current step."""
         try:
             req = urllib.request.urlopen(VERSION_URL, timeout=0.8)
             if req.status == 200:
@@ -119,7 +189,18 @@ class PIEWindow(Gtk.Window):
                 return False  # stop polling
         except Exception:
             pass
+        status = _read_startup_status()
+        if status is not None:
+            self._run_script(_progress_script(status))
         return True  # keep polling
+
+    def _run_script(self, script: str):
+        """evaluate_javascript where WebKitGTK has it (2.40+); run_javascript, deprecated there,
+        on older versions."""
+        if hasattr(self._webview, "evaluate_javascript"):
+            self._webview.evaluate_javascript(script, -1, None, None, None, None, None)
+        else:
+            self._webview.run_javascript(script, None, None, None)
 
     def _on_policy(self, _webview, decision, dtype):
         if dtype == WebKit2.PolicyDecisionType.RESPONSE:

@@ -167,7 +167,7 @@ L'installateur effectue les étapes suivantes :
 
 ### Intégration bureau (fenêtre native)
 
-Si Python 3 et WebKitGTK 2 (`gi`, `WebKit2 4.1`) sont installés sur votre système, l'application s'ouvre dans une fenêtre native GTK (1400 × 900) sans chrome de navigateur. Elle affiche un écran de chargement animé pendant le démarrage des containers.
+Si Python 3 et WebKitGTK 2 (`gi`, `WebKit2 4.1`) sont installés sur votre système, l'application s'ouvre dans une fenêtre native GTK (1400 × 900) sans chrome de navigateur. Pendant le démarrage des containers, elle affiche l'écran de chargement décrit dans [Premier démarrage](#6-premier-démarrage).
 
 Sans WebKitGTK, le navigateur par défaut est utilisé à la place.
 
@@ -189,6 +189,14 @@ télécharger.
 2. Sélection dynamique d'un port libre
 3. Application des migrations de base de données (Alembic)
 4. Démarrage du backend (uvicorn) et ouverture de la fenêtre native (WebView2)
+
+Pendant le démarrage, la fenêtre affiche l'étape en cours (« Step 3 of 8 ») avec une barre de
+progression, le temps écoulé dans l'étape et une ligne de détail : nombre de fichiers copiés,
+sortie des migrations, dernière ligne du journal du backend. Au premier lancement ou après une
+mise à jour, certaines étapes prennent une à deux minutes, le temps que Windows analyse les
+nouveaux fichiers. Au-delà de 20 secondes, un message le rappelle : l'application n'est pas
+bloquée. La durée de chaque étape est notée dans
+`%USERPROFILE%\PieManager\logs\startup-timings.log`, utile pour signaler un démarrage lent.
 
 Aucun avertissement Windows SmartScreen : l'app est signée et certifiée par Microsoft dans le
 cadre du processus de publication sur le Store.
@@ -300,6 +308,11 @@ pie-manager start
 ```
 
 Au premier démarrage, le backend applique les migrations de base de données avant d'accepter les connexions. Compter jusqu'à 90 secondes.
+
+Le terminal et la fenêtre native affichent chaque étape (« [3/4] Starting containers… »). Pendant
+l'attente du backend, ils affichent aussi la dernière ligne de son journal. La fenêtre ajoute une
+barre de progression, le temps écoulé dans l'étape, et un message au-delà de 20 secondes pour
+rappeler qu'une étape lente est normale au premier lancement ou après une mise à jour.
 
 L'application est accessible à `http://localhost:14943` (ou le port détecté lors de l'installation).
 

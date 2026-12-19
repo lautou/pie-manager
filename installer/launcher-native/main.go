@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/jchv/go-webview2"
@@ -26,44 +27,9 @@ var (
 
 const windowTitle = "PIE Manager"
 
-const loadingHTMLTpl = `<!DOCTYPE html>
-<html>
-<head>
-<meta charset="utf-8">
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    height: 100vh; background: #1a1a2e; color: #e0e0e0;
-  }
-  h2 { font-size: 2rem; font-weight: 300; letter-spacing: 2px; margin-bottom: 8px; }
-  .version { font-size: 0.8rem; color: #888; margin-bottom: 40px; }
-  p  { font-size: 0.95rem; color: #aaa; margin-bottom: 24px; }
-  .spinner {
-    width: 40px; height: 40px;
-    border: 3px solid #333;
-    border-top: 3px solid #4a9eff;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  .firewall-hint { font-size: 0.75rem; color: #666; margin-top: 32px; max-width: 420px; text-align: center; }
-</style>
-</head>
-<body>
-  <h2>PIE Manager</h2>
-  <div class="version">{{VERSION}}</div>
-  <p id="status">Starting services, please wait…</p>
-  <div class="spinner"></div>
-  <p class="firewall-hint">Windows may show a firewall alert on first launch — this is expected, the app only ever communicates locally (127.0.0.1) regardless of your answer.</p>
-</body>
-</html>`
-
 // A plain <p> with no white-space handling used to be enough when this only ever showed a
 // short one-line message. It now also carries a failed command's full log tail (see
-// postgres.go's runCapturedCommandIn) — a real multi-line Python traceback — so this needs a
+// postgres.go's capturedCommand.run) — a real multi-line Python traceback — so this needs a
 // scrollable, monospace, whitespace-preserving container instead, or that content collapses
 // into one unreadable run-on line (confirmed live: this exact gap is why issue #82's
 // certification failures only ever showed a bare "exit status N" with no way to see why).
@@ -83,17 +49,14 @@ func focusExistingWindow() bool {
 	return false
 }
 
-// setStatus updates the status message in the WebView2 page without reloading.
-func setStatus(w webview2.WebView, msg string) {
-	js := fmt.Sprintf(`document.getElementById('status').textContent = %q`, msg)
+// evalOnPage runs js in the WebView2 page from any goroutine, without reloading it.
+func evalOnPage(w webview2.WebView, js string) {
 	w.Dispatch(func() { w.Eval(js) })
 }
 
 func showError(w webview2.WebView, message string) {
-	// Escaped, unlike the loading screen's {{VERSION}}/{{STATUS}} substitutions elsewhere in
-	// this file — those only ever carry this app's own version string or fixed status text,
-	// but this carries a failed command's real log output (see postgres.go's
-	// runCapturedCommandIn), which can contain "<"/">"/"&" (Python type reprs like
+	// Escaped like the loading screen's version (loading_page.go): this carries a failed command's real log output (see postgres.go's
+	// capturedCommand.run), which can contain "<"/">"/"&" (Python type reprs like
 	// "<class '...'>" are common in a traceback) that would otherwise corrupt the HTML.
 	page := strings.Replace(errorHTMLTpl, "{{MESSAGE}}", html.EscapeString(message), 1)
 	w.Dispatch(func() { w.SetHtml(page) })
@@ -130,7 +93,7 @@ func main() {
 
 	w.SetTitle(windowTitle)
 	w.SetSize(1400, 900, webview2.HintNone)
-	w.SetHtml(strings.Replace(loadingHTMLTpl, "{{VERSION}}", Version, 1))
+	w.SetHtml(loadingPage(Version))
 
 	// Written by the startup goroutine, read by the main goroutine after w.Run() returns -
 	// atomic.Pointer avoids a data race between the two without needing a mutex for what is
@@ -138,7 +101,8 @@ func main() {
 	var session atomic.Pointer[nativeSession]
 
 	go func() {
-		s, err := startupSequence(pkgRoot, home, func(status string) { setStatus(w, status) })
+		progress := newStartupProgress(func(js string) { evalOnPage(w, js) }, time.Now, plannedSteps(isFirstRun(home)))
+		s, err := startupSequence(pkgRoot, home, progress)
 		if err != nil {
 			showError(w, fmt.Sprintf("Failed to start PIE Manager: %v", err))
 			return

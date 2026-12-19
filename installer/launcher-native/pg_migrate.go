@@ -274,7 +274,7 @@ func withServer(c pgCluster, fn func(port int) error) error {
 // data, unlike the quick server commands.
 func runClient(home, logDir, tool string, args ...string) error {
 	client := pgCluster{binDir: pgBinDir(home), logDir: logDir}
-	return runCapturedCommandIn("", nil, migrationTimeout, client.exe(tool), client.logPath(tool+".log"), args...)
+	return capturedCommand{exe: client.exe(tool), args: args, logPath: client.logPath(tool + ".log"), timeout: migrationTimeout}.run()
 }
 
 // readFingerprint runs pgFingerprintSQL against the server at port.
@@ -308,7 +308,7 @@ func migratePgData(pkgRoot, home string, from, to int) error {
 	if err := os.RemoveAll(staged); err != nil {
 		return fmt.Errorf("clearing %s: %w", staged, err)
 	}
-	if err := copyTree(previousPgsqlDir(pkgRoot, from), staged); err != nil {
+	if err := copyTree(previousPgsqlDir(pkgRoot, from), staged, nil); err != nil {
 		return fmt.Errorf("staging PostgreSQL %d: %w", from, err)
 	}
 	dumpPath := pgMigrationDumpPath(home, from, to, time.Now())

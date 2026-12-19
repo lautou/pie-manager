@@ -266,7 +266,7 @@ Une mise à jour de PIE Manager peut, occasionnellement, changer la version maje
 
 L'ancien volume (par exemple `pie-manager_postgres_data` pour PostgreSQL 18) n'est jamais modifié ni supprimé. Faites quand même une sauvegarde `.dump` avant la mise à jour (section 3) : l'installateur vous le rappelle et attend que vous appuyiez sur Entrée.
 
-**Sur Windows, l'app native migre ses données au premier lancement après la mise à jour**, selon la même procédure. L'écran de chargement affiche « Upgrading the local database to PostgreSQL 19 » pendant l'opération (quelques secondes à quelques minutes selon la taille de la base) :
+**Sur Windows, l'app native migre ses données au premier lancement après la mise à jour**, selon la même procédure. L'écran de chargement affiche « Upgrading the local database to PostgreSQL 19 » sous l'étape « Checking database compatibility… » pendant l'opération (quelques secondes à quelques minutes selon la taille de la base) :
 
 1. Elle démarre une dernière fois l'ancienne version de PostgreSQL, embarquée pour l'occasion, sur vos données.
 2. Elle les sauvegarde avec le `pg_dump` de la nouvelle version, dans `%USERPROFILE%\PieManager\backups\`.

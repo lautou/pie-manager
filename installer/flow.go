@@ -19,6 +19,18 @@ import (
 // starting in the background regardless).
 const maxStartupWaitSeconds = 90
 
+// backendLogEverySeconds is how often performStart shows the backend's last log line while it
+// waits: each read runs a compose command.
+const backendLogEverySeconds = 2
+
+// startSteps are performStart's steps, in order, once it knows the app isn't already running.
+var startSteps = []string{
+	"Starting Podman…",
+	"Checking container images…",
+	"Starting containers…",
+	"Starting the database and the backend (migrations included)…",
+}
+
 // performInstall runs the platform-independent core of the install flow shared by Linux's
 // and macOS's own runInstall: resolve the install directory, confirm an upgrade, pull container
 // images, migrate the database to a new PostgreSQL major version when needed (pg_migrate.go),
@@ -96,6 +108,8 @@ func performInstall(
 // runStartWithCompose: if the app is already responding, hand off to onAlreadyRunning and
 // return; otherwise resolve a free port, pull images if needed, (re)start services via
 // forceRecreate, and poll the health endpoint until ready or maxStartupWaitSeconds elapses.
+// Each step (startSteps) is printed and written to the status file wrapper.py shows on its
+// loading screen (startup_status.go), with the backend's last log line while it waits.
 // onPodmanMachineReady mirrors performInstall's own hook (no-op on Linux; ensures Podman
 // Machine is running on macOS). notify's signature is shared across both platforms (macOS
 // ignores `urgency`, which has no equivalent there) specifically so this core can call it
@@ -125,17 +139,20 @@ func performStart(
 		ln.Close()
 	}
 
+	status := newStartupStatus(startupStatusPath(target), startSteps, os.Stdout, time.Now)
 	notify("PIE Manager", "Starting…", "low")
 
+	status.next()
 	if err := onPodmanMachineReady(); err != nil {
 		fmt.Printf("ERROR: %v\n", err)
 		os.Exit(1)
 	}
 
+	status.next()
 	if !podmanImageExists(backendImageRepo + ":" + Version) {
 		notify("PIE Manager", "Downloading images…", "low")
 		for _, img := range versionedImages(Version) {
-			fmt.Printf("  Pulling %s…\n", img)
+			status.detail("Pulling " + img)
 			pull := exec.Command("podman", "pull", img)
 			pull.Stdout = os.Stdout
 			pull.Stderr = os.Stderr
@@ -145,29 +162,26 @@ func performStart(
 
 	go openBrowser(url)
 
+	status.next()
 	notify("PIE Manager", "Starting services…", "low")
 	forceRecreate(composeCmd, composePath)
 
-	fmt.Println("Waiting for PIE Manager to be ready…")
-	statusMessages := map[int]string{
-		5:  "  → Containers started, waiting for database…",
-		15: "  → Database ready, starting backend…",
-		30: "  → Backend starting (running migrations)…",
-		50: "  → Still starting — first launch may take up to 90 s…",
-		70: "  → Almost there…",
-	}
+	status.next()
+	ready := false
 	for i := 0; i < maxStartupWaitSeconds; i++ {
-		resp, err := http.Get(url) //nolint:noctx
-		if err == nil {
+		if resp, err := http.Get(url); err == nil { //nolint:noctx
 			resp.Body.Close()
-			fmt.Printf("  ✓ Ready in %ds\n", i)
+			ready = true
 			break
 		}
-		if msg, ok := statusMessages[i]; ok {
-			fmt.Println(msg)
-			notify("PIE Manager", msg[5:], "low")
+		if i%backendLogEverySeconds == 0 {
+			status.detail(backendLastLogLine(composeCmd, composePath))
 		}
 		time.Sleep(time.Second)
+	}
+	elapsed := status.finish()
+	if ready {
+		fmt.Printf("  ✓ Ready in %ds\n", int(elapsed.Seconds()))
 	}
 
 	notify("PIE Manager", "Ready!", "normal")

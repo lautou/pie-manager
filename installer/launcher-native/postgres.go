@@ -37,7 +37,7 @@ const pgDatabaseName = "pie_db"
 // Deliberately NOT used for backend.go's runMigrations — see migrationTimeout there for why a
 // first-run Alembic chain needs a much longer, separate budget (issue #82 certification
 // failure: this constant used to be shared with runMigrations via the same
-// runCapturedCommandIn call, and killed a slow-but-legitimate first-run migration mid-flight).
+// capturedCommand call, and killed a slow-but-legitimate first-run migration mid-flight).
 const processTimeout = 60 * time.Second
 
 // pgCluster is one PostgreSQL server as this launcher runs it: the bin directory its tools come
@@ -118,35 +118,46 @@ func buildPgIsReadyArgs(port int) []string {
 // Postgres process call in this file. Not used for startBackend, which spawns a long-lived
 // server rather than running a command to completion.
 func runCapturedCommand(exe, logPath string, args ...string) error {
-	return runCapturedCommandIn("", nil, processTimeout, exe, logPath, args...)
+	return capturedCommand{exe: exe, args: args, logPath: logPath, timeout: processTimeout}.run()
 }
 
-// runCapturedCommandIn is runCapturedCommand with an optional working directory, extra
-// environment variables, and an explicit timeout - used by backend.go's runMigrations, which
-// needs all three (alembic.ini's relative script_location requires the right working directory;
-// DATABASE_URL must point at the dynamically-selected Postgres port; migrationTimeout must be
-// far longer than the quick Postgres commands' processTimeout - see migrationTimeout's own
-// comment for why).
-func runCapturedCommandIn(dir string, extraEnv []string, timeout time.Duration, exe, logPath string, args ...string) error {
-	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
-		return fmt.Errorf("creating log directory for %s: %w", filepath.Base(logPath), err)
+// capturedCommand is a run-to-completion command whose combined stdout/stderr goes to logPath.
+// The optional fields serve backend.go's runMigrations, which needs them all: alembic.ini's
+// relative script_location requires the right working directory (dir); DATABASE_URL must point
+// at the dynamically-selected Postgres port (env); migrationTimeout must be far longer than the
+// quick Postgres commands' processTimeout (see migrationTimeout's own comment for why); and
+// onLine shows each output line on the loading screen while the command runs.
+type capturedCommand struct {
+	exe     string
+	args    []string
+	logPath string
+	timeout time.Duration
+	dir     string
+	env     []string
+	onLine  func(string)
+}
+
+func (c capturedCommand) run() error {
+	if err := os.MkdirAll(filepath.Dir(c.logPath), 0o755); err != nil {
+		return fmt.Errorf("creating log directory for %s: %w", filepath.Base(c.logPath), err)
 	}
-	out, err := os.Create(logPath)
+	out, err := os.Create(c.logPath)
 	if err != nil {
-		return fmt.Errorf("creating log file %s: %w", logPath, err)
+		return fmt.Errorf("creating log file %s: %w", c.logPath, err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd := exec.CommandContext(ctx, c.exe, c.args...)
 	hideWindow(cmd)
-	cmd.Dir = dir
-	if len(extraEnv) > 0 {
-		cmd.Env = append(os.Environ(), extraEnv...)
+	cmd.Dir = c.dir
+	if len(c.env) > 0 {
+		cmd.Env = append(os.Environ(), c.env...)
 	}
-	cmd.Stdout = out
-	cmd.Stderr = out
+	output := newLineWriter(out, c.onLine)
+	cmd.Stdout = output
+	cmd.Stderr = output
 	runErr := cmd.Run()
 	out.Close()
 	if runErr != nil {
@@ -155,7 +166,7 @@ func runCapturedCommandIn(dir string, extraEnv []string, timeout time.Duration, 
 		// issue #82: two rejections in a row, neither with a usable "Supporting files" ZIP) —
 		// main.go's on-screen fatal error is the ONLY diagnostic surface a reviewer's own
 		// screenshot can capture, so the real failure needs to already be in that message.
-		return fmt.Errorf("%s failed: %w\n\n%s", filepath.Base(exe), runErr, tailLogFile(logPath, maxErrorLogTail))
+		return fmt.Errorf("%s failed: %w\n\n%s", filepath.Base(c.exe), runErr, tailLogFile(c.logPath, maxErrorLogTail))
 	}
 	return nil
 }
@@ -166,7 +177,7 @@ func runCapturedCommandIn(dir string, extraEnv []string, timeout time.Duration, 
 const maxErrorLogTail = 4000
 
 // tailLogFile returns up to maxBytes of logPath's tail, or a placeholder if it can't be read.
-// Reads the file back after the writer has already closed it (see runCapturedCommandIn), so
+// Reads the file back after the writer has already closed it (see capturedCommand.run), so
 // there's no cross-platform concern about reading a still-open file.
 func tailLogFile(logPath string, maxBytes int) string {
 	data, err := os.ReadFile(logPath)
@@ -247,7 +258,7 @@ func (c pgCluster) acceptingConnections(port int) bool {
 
 // waitReady polls until Postgres genuinely accepts connections on 127.0.0.1:port (see
 // acceptingConnections), cmd's process exits early (a real startup failure - reads its own log
-// content back into the error, same #82-driven philosophy as runCapturedCommandIn: Microsoft
+// content back into the error, same #82-driven philosophy as capturedCommand.run: Microsoft
 // Store certification screenshots are the only diagnostic surface available, so the real failure
 // has to already be in the message), or ctx's deadline passes. Replaces "pg_ctl start"'s own
 // built-in "-w" readiness wait now that start bypasses pg_ctl.

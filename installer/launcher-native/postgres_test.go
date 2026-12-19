@@ -161,7 +161,7 @@ func TestRunCapturedCommand_MissingExecutable(t *testing.T) {
 	}
 }
 
-func TestRunCapturedCommandIn_UsesWorkingDirectoryAndEnv(t *testing.T) {
+func TestCapturedCommand_UsesWorkingDirectoryAndEnv(t *testing.T) {
 	home := t.TempDir()
 	logPath := filepath.Join(home, "logs", "test.log")
 
@@ -169,10 +169,18 @@ func TestRunCapturedCommandIn_UsesWorkingDirectoryAndEnv(t *testing.T) {
 	if _, err := os.Stat(shExe); err != nil {
 		t.Skip("/bin/sh not available on this platform")
 	}
-	// Prints the CWD and an env var set via extraEnv - proves both are actually applied, not
-	// just accepted as parameters.
-	if err := runCapturedCommandIn(home, []string{"MY_TEST_VAR=hello"}, processTimeout, shExe, logPath, "-c", "pwd && echo $MY_TEST_VAR"); err != nil {
-		t.Fatalf("runCapturedCommandIn failed: %v", err)
+	// Prints the CWD and an env var set via env - proves both are actually applied, not just
+	// accepted as fields. onLine sees the same lines the log gets.
+	var lines []string
+	cmd := capturedCommand{
+		exe: shExe, args: []string{"-c", "pwd && echo $MY_TEST_VAR"}, logPath: logPath, timeout: processTimeout,
+		dir: home, env: []string{"MY_TEST_VAR=hello"}, onLine: func(l string) { lines = append(lines, l) },
+	}
+	if err := cmd.run(); err != nil {
+		t.Fatalf("capturedCommand.run failed: %v", err)
+	}
+	if len(lines) != 2 || lines[0] != home || lines[1] != "hello" {
+		t.Errorf("onLine got %q, want [%q \"hello\"]", lines, home)
 	}
 	content, err := os.ReadFile(logPath)
 	if err != nil {
@@ -200,13 +208,13 @@ func TestRunCapturedCommand_ErrorWhenLogPathIsDirectory(t *testing.T) {
 	}
 }
 
-// TestRunCapturedCommandIn_RespectsPerCallTimeout guards against issue #82's certification
+// TestCapturedCommand_RespectsPerCallTimeout guards against issue #82's certification
 // failure regressing: runMigrations was killed at 60s because the timeout used to be a single
-// package-level constant baked into runCapturedCommandIn, shared by every caller regardless of
+// package-level constant baked into the command runner, shared by every caller regardless of
 // how long its command legitimately needs. Proves the timeout is a real per-call parameter, not
 // a fixed value, by giving the same long-running command two different budgets and observing
 // two different outcomes.
-func TestRunCapturedCommandIn_RespectsPerCallTimeout(t *testing.T) {
+func TestCapturedCommand_RespectsPerCallTimeout(t *testing.T) {
 	sleepExe := "/bin/sleep"
 	if _, err := os.Stat(sleepExe); err != nil {
 		t.Skip("/bin/sleep not available on this platform")
@@ -215,7 +223,7 @@ func TestRunCapturedCommandIn_RespectsPerCallTimeout(t *testing.T) {
 	home := t.TempDir()
 	shortTimeoutLog := filepath.Join(home, "logs", "short.log")
 	start := time.Now()
-	err := runCapturedCommandIn("", nil, 200*time.Millisecond, sleepExe, shortTimeoutLog, "5")
+	err := capturedCommand{exe: sleepExe, args: []string{"5"}, logPath: shortTimeoutLog, timeout: 200 * time.Millisecond}.run()
 	elapsed := time.Since(start)
 	if err == nil {
 		t.Error("expected a timeout error for a command exceeding its short per-call timeout")
@@ -225,7 +233,7 @@ func TestRunCapturedCommandIn_RespectsPerCallTimeout(t *testing.T) {
 	}
 
 	generousTimeoutLog := filepath.Join(home, "logs", "generous.log")
-	if err := runCapturedCommandIn("", nil, 5*time.Second, sleepExe, generousTimeoutLog, "0.1"); err != nil {
+	if err := (capturedCommand{exe: sleepExe, args: []string{"0.1"}, logPath: generousTimeoutLog, timeout: 5 * time.Second}).run(); err != nil {
 		t.Errorf("expected a generous timeout to let a quick command finish normally, got %v", err)
 	}
 }

@@ -206,8 +206,8 @@ this app's bundled `postgres.exe`/`python.exe` sit at stable, non-versioned path
 (`%USERPROFILE%\PieManager\pgsql\bin\postgres.exe`, `...\python\python.exe` — see
 `paths.go`), and Windows Firewall rules are keyed on full executable path with no wildcard
 support — so this should be a true one-time-per-machine event on first install, not a
-recurring one on every app update. `main.go`'s `loadingHTMLTpl` (the WebView2 loading screen
-shown while `startupSequence` runs) includes a one-line hint that this is expected and safe
+recurring one on every app update. `loading_page.go`'s `loadingHTMLTpl` (the WebView2 loading
+screen shown while `startupSequence` runs) includes a one-line hint that this is expected and safe
 to dismiss either way, so a real user isn't left wondering if something's wrong.
 
 ### Installed files (Linux)
@@ -267,8 +267,8 @@ as the embeddable interpreter (`backendAppDir(home)` is literally `pythonDir(hom
 `backend.go`), so the interpreter's skip-if-present marker also gated the FastAPI app code and
 migration scripts, which change on nearly every release — worse than the frontend case, since
 `runMigrations` runs `alembic upgrade head` against these exact staged scripts on every launch.
-**Fix**: `staging.go`'s `stageBackendAppSource` always wipes and re-copies `app/`, `alembic/`,
-and `alembic.ini` on every launch, same pattern as `frontend_dist` — only the interpreter and its
+**Fix**: `staging.go`'s `plannedStagingJobs` always lists `app/`, `alembic/` and `alembic.ini`,
+wiped and re-copied on every launch, same pattern as `frontend_dist` — only the interpreter and its
 site-packages use a different mechanism, described next.
 
 **`pgsql`/the Python interpreter re-stage on a real content-based check, not an exe-presence
@@ -281,9 +281,9 @@ could misread a partial copy as "fully staged" with no way to self-correct. **Fi
 `pkgRoot/python/` at packaging time, computed from each payload's actual build inputs (the pgsql
 download URL; the Python version + a `Get-FileHash` of `requirements.txt`) — deliberately
 **not** this app's own release `Version`, which would force a needless ~150-250MB re-copy on
-every ordinary update. `staging.go`'s `stageIfBundleChanged` compares this against a
-`staged-bundle-id.txt` it writes into the data directory only *after* `copyTree` fully succeeds,
-re-staging whenever they differ or no staged id exists yet. **MakeAppx gotcha**: the manifest
+every ordinary update. `staging.go`'s `bundleJob` compares this against a
+`staged-bundle-id.txt` that `stagingJob.run` writes into the data directory only *after* the copy
+fully succeeds, re-staging whenever they differ or no staged id exists yet. **MakeAppx gotcha**: the manifest
 files are named `bundle-id.txt`, not `.bundle-id` — MakeAppx excludes dot-prefixed files/folders
 from a package by default, which would silently drop the manifest from every real MSIX build
 while local Go tests kept passing.
@@ -388,8 +388,10 @@ over Epiphany application mode, then falls back to the default browser via `xdg-
 `wrapper.py` behavior:
 - Opens a GTK window sized 1400 × 900.
 - If the backend already responds on first launch, navigates directly to the app.
-- Otherwise shows an **animated loading screen** (dark background, progress bar) and polls
-  `GET /api/admin/version` every 600 ms; navigates once the backend is ready.
+- Otherwise shows the **loading screen** and polls `GET /api/admin/version` every 600 ms;
+  navigates once the backend is ready. Each poll also reads `startup-status.json`, which
+  `pie-manager start` writes in the install directory (`startup_status.go`), and shows its step,
+  timer and detail line: see "Startup progress screen" below.
 - Intercepts navigation: external URLs are blocked, non-HTML responses trigger a file download
   (used for the database backup endpoint).
 
@@ -399,6 +401,27 @@ then falls back to checking whether `wrapper.py` is in the process list via `pgr
 
 The desktop entry (`Exec=<install-dir>/pie-manager start`) always invokes `pie-manager start`,
 which handles the case where containers have stopped after a reboot.
+
+### Startup progress screen (Windows launcher and Linux window)
+
+A start can sit for a minute or two in one step (on Windows, after an update: staging the files
+while Defender scans them, then a cold Python start for Alembic). One static line under a spinner
+read as a frozen app, so both loading screens show the step and its position ("Step 3 of 8"), a
+bar, a timer the page runs itself (it keeps counting while Go is blocked in a step), a detail line,
+and after `hintAfterSeconds` (20 s) a message that a slow step is expected.
+- Windows: `progress.go`'s `startupProgress` drives `loading_page.go`'s `window.pieProgress`
+  through WebView2 script calls. The plan is `plannedSteps(firstRun)`, details are throttled
+  (`detailInterval`). Details come from the file copy (`stageBundledFiles` counts every job's files
+  first), Alembic's output (`capturedCommand.onLine`) and `backend.log`'s last line
+  (`followLogFile`). The backend's output stays a plain file, never a pipe: a long-lived child must
+  not depend on the launcher to write. Each launch appends its step durations to
+  `logs\startup-timings.log` (last 100 launches), success or failure: read it before guessing
+  where a slow start spends its time.
+- Linux/macOS: `performStart` walks `startSteps` with `startupStatus`, printing each step and
+  writing `startup-status.json` (atomic rename, removed at the end), with the backend container's
+  last log line while it waits. macOS has no window to show it in: it opens the default browser.
+- `wrapper.py` carries a copy of the page's script; `TestLoadingScriptMatchesTheLinuxWindow` fails
+  when the two differ.
 
 ### Local win11 test VM (`installer/testing/`) — maintenance notes
 
@@ -760,7 +783,8 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
   planning and checking (`composeProjectName`, `composePgVolumeKey`, `composePgVolumeName`,
   `envValue`, `readPgCredentials`, `planPostgresMigration`, `majorLess`, `pgMigrationDumpName`,
   `compareFingerprints`, `printManualMigration`; see `.claude/rules/containers-and-backup.md`),
-  `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`. Each file's tests sit in its
+  `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`, `startup_status.go`
+  (`startupStatus`, `lastNonBlankLine`). Each file's tests sit in its
   `<file>_test.go` (`//go:build linux`). `pullImages` pre-pulls the exact Postgres and HAProxy
   references (tag + `@sha256:` digest) parsed from the embedded `compose-prod.yaml` by
   `composeImageRef`, never a hand-written tag: a floating tag like `haproxy:alpine` pulled an
@@ -768,7 +792,7 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
 - Untestable (exec `podman`/OS directly — covered by the CI `go build + ./pie-manager version`
   smoke test): `runInstall`, `runStartWithCompose`, `forceRecreate`, `notify`,
   `podmanImageExists`, `focusExistingWindow`, `openBrowser`, `pgVersionMajor`, `confirmUpgrade`,
-  `pullImages`, `removeOldImageVersions`, `symlinkBinaryIntoLocalBin`, `performInstall` (thin
+  `pullImages`, `removeOldImageVersions`, `backendLastLogLine`, `symlinkBinaryIntoLocalBin`, `performInstall` (thin
   sequencing glue — every decision it makes is covered by testing the pure functions it calls),
   `pg_migrate.go`'s container steps (`migratePostgresIfNeeded`, `runPostgresMigration` and its
   helpers, covered by the release's upgrade test), and everything in
@@ -783,6 +807,7 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
   - `binary.go`: `copyFile`, `selfUpdateBinary`, the `~/.local/bin` symlink;
   - `pg_guard.go`: PostgreSQL major detection and the upgrade confirmation prompt;
   - `pg_migrate.go`: the data migration to a new PostgreSQL major;
+  - `startup_status.go`: `pie-manager start`'s steps, in the terminal and the status file;
   - `flow.go`: `performInstall`/`performStart`, the sequences both platforms share.
 - `install.go`, `start.go` — Linux only (`//go:build linux`), embedding the assets
 - `install_darwin.go`, `start_darwin.go` — macOS (`//go:build darwin`)
@@ -797,12 +822,12 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
     `readPidFromFile`, `hideWindow`, every `pgCluster` method (`postgres.go`: `initdb`, `start`,
     `waitReady`, `stop`, `stopOrphan`, `createAppDatabase`, `startAndWait`),
     `writePidRecord`/`readPidRecord`, `processStartTime`, all of `pg_migrate.go` (the whole
-    upgrade, swap included, runs against shell-script stand-ins for the PostgreSQL tools) and all
-    of `staging.go`. Fake tools are shell scripts named `*.exe` (`writeFakeExecutable`), so these
+    upgrade, swap included, runs against shell-script stand-ins for the PostgreSQL tools), all
+    of `staging.go`, `progress.go` and `loading_page.go`. Fake tools are shell scripts named `*.exe` (`writeFakeExecutable`), so these
     tests run on Linux, not on Windows.
   - Untestable (real process spawn / OS liveness check): `startBackend`, `startWorker`,
     `isPidRunning`, `recoverFromPreviousSession`, `recoverOrphanedPythonProcess`,
-    `killPid`, `startupSequence` (top-level orchestrator — its decisions are covered by testing
+    `killPid`, `waitForBackend`, `startupSequence` (top-level orchestrator — its decisions are covered by testing
     the pure functions it calls), and all of `main.go` (WebView2/window glue). Covered by the CI
     install+launch smoke test (`package-native-launcher-msix` job): installs the real MSIX,
     launches it via `shell:AppsFolder`, polls `/api/admin/version`.

@@ -25,11 +25,14 @@ vi.mock('../api/queries', async () => (await import('../../tests/utils/dashboard
 
 import DashboardPage from './DashboardPage';
 
-/** Makes every element `width` × `height` px, so recharts' ResponsiveContainer has a size. */
+/**
+ * Makes every element `width` × `height` px, so recharts' ResponsiveContainer has a size: jsdom
+ * lays nothing out. Since recharts 3.11 it measures clientWidth/clientHeight, no longer
+ * getBoundingClientRect.
+ */
 function mockContainerSize(width: number, height: number) {
-  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-    width, height, top: 0, left: 0, bottom: height, right: width, x: 0, y: 0, toJSON: () => ({}),
-  } as DOMRect);
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(height);
 }
 
 /** Renders the dashboard with these pools and holdings. */

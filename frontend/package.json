@@ -24,7 +24,7 @@
     "react-dom": "^19.3.0",
     "react-i18next": "^17.0.16",
     "react-router-dom": "^7.18.7",
-    "recharts": "^3.10.1",
+    "recharts": "^3.11.3",
     "victory-area": "^37.4.1",
     "victory-axis": "^37.4.1",
     "victory-bar": "^37.4.1",

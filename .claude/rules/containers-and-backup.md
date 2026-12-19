@@ -159,16 +159,14 @@ The `.env` file also holds `APP_VERSION=<n>`. Both variables are consumed by `co
 ## Database backup
 
 - Endpoint `GET /api/admin/backup` → calls `pg_dump` via `subprocess` from the backend container
-- Endpoint `POST /api/admin/restore` → first drops and recreates the `public` schema via `psql`
-  (`reset_public_schema` in `app/services/backup_service.py`), then `pg_restore --clean --if-exists --no-owner
-  --no-privileges` — deliberately **no** `--single-transaction`: it would fail the whole
-  restore on a non-critical `transaction_timeout` error emitted by dumps taken with a pg_dump
-  newer than the target server (a documented pg_restore quirk, not something to "fix" by
-  adding the flag back)
+- Endpoint `POST /api/admin/restore` (`restore_dump` in `app/services/backup_service.py`) →
+  `pg_restore --file=-` only renders the dump as SQL; `psql --single-transaction -v
+  ON_ERROR_STOP=1` then runs `DROP SCHEMA public CASCADE; CREATE SCHEMA public;` followed by
+  that SQL, as **one transaction**
 - Format `.dump` (custom binary pg_dump, compressed)
 
-**Why the schema is reset before `pg_restore` runs, not left to `--clean --if-exists`
-alone** (`git log --grep 'reset public schema'`): `--clean --if-exists` only drops/recreates
+**Why the schema is reset, not left to `pg_restore --clean --if-exists`**
+(`git log --grep 'reset public schema'`): `--clean --if-exists` only drops/recreates
 objects that are present *in the dump file itself* — it never touches a table that exists in
 the live database but is absent from the dump. Restoring a backup older than a migration that
 has since added a table therefore leaves that newer table in place (orphaned) while
@@ -176,6 +174,18 @@ has since added a table therefore leaves that newer table in place (orphaned) wh
 re-run that migration and fails with a duplicate-object error. Dropping and recreating the
 schema first guarantees the post-restore state matches the dump exactly, with no leftover
 objects of any kind — a fix at the restore endpoint itself, not a one-off manual `DROP TABLE`.
+
+**Why one transaction (issue #321):** `pgq-worker` keeps running during a restore. Done in steps
+(reset, then `pg_restore`), the worker's startup jobs inserted `job_runs` rows into a freshly
+restored table before its primary key was rebuilt, and the restore failed on "could not create
+unique index" (4 failures in 28 restores started right after a backend start, against
+production-sized data; 0 in 28 in one transaction). `DROP SCHEMA` could also deadlock with it.
+In one transaction the other sessions wait for the `COMMIT` and never see a half-restored
+database. A deadlock rolls everything back and is retried (`RESTORE_ATTEMPTS`); `psql` runs with
+`VERBOSITY=verbose` so it is matched by its SQLSTATE `40P01`, never by the message, which a
+non-English server translates. `--single-transaction` used to be avoided because a newer
+pg_dump's `SET transaction_timeout` failed against PostgreSQL 16; every install now runs 18 or
+later, which knows the setting.
 - `backend/Containerfile` pins `postgresql-client-${PG_MAJOR}` (its global `ARG PG_MAJOR`, 19)
   to match the server — a
   mismatched client version produces dumps the server's own pg_restore can't read, and an
@@ -183,7 +193,7 @@ objects of any kind — a fix at the restore endpoint itself, not a one-off manu
 
 **Known bug, fixed (issue #163, `git log --grep 'stage psql'`): `POST /api/admin/restore`
 was broken on every container-based install (Linux/macOS Podman) from v1.8.1 through v1.8.4.**
-`_reset_public_schema` calls `psql`, but the multi-stage build's runtime-stage `COPY` only ever
+The restore (`backup_service.py`) calls `psql`, but the multi-stage build's runtime-stage `COPY` only ever
 staged `pg_dump`/`pg_restore` plus their shared-library closure — `postgresql-client-18` is
 installed in the `builder` stage (so the build-time self-test's `pg_dump --version`/
 `pg_restore --version` passed, and the package install comment above reads as if `psql` were

@@ -231,21 +231,18 @@ curl -X POST "http://localhost:${PORT}/api/admin/restore" \
 ### Directement via pg_restore
 
 ```bash
-# Copier le fichier dans le container backend (qui a pg_restore v18)
+# Copier le fichier dans le container backend (qui a pg_restore v19)
 podman cp ~/Downloads/pie-backup-2026-01-15.dump \
   pie-manager_backend_1:/tmp/backup.dump
 
-# Vider le schéma avant restauration (même étape que l'endpoint /api/admin/restore —
-# sans elle, une table ajoutée après la date de la sauvegarde resterait orpheline)
-podman exec -e PGPASSWORD=pie_password pie-manager_backend_1 \
-  psql -h postgres -U pie -d pie_db \
-  -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
-
-# Restaurer via le backend
-podman exec -e PGPASSWORD=pie_password pie-manager_backend_1 \
-  pg_restore -h postgres -U pie -d pie_db \
-  --no-owner --clean --if-exists \
-  /tmp/backup.dump
+# Vider le schéma puis restaurer, en une seule transaction, comme l'endpoint
+# /api/admin/restore : sans la remise à zéro, une table ajoutée après la date de la
+# sauvegarde resterait orpheline ; sans la transaction unique, le worker peut écrire dans
+# une base à moitié restaurée et faire échouer la restauration.
+podman exec -e PGPASSWORD=pie_password pie-manager_backend_1 sh -c '
+  { echo "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+    pg_restore --no-owner --no-privileges --file=- /tmp/backup.dump; } |
+  psql -h postgres -U pie -d pie_db --single-transaction -v ON_ERROR_STOP=1 --quiet'
 ```
 
 ### Restauration sur une nouvelle machine

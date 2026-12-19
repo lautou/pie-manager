@@ -33,7 +33,7 @@ RUN pip install --no-cache-dir --root-user-action=ignore --prefix=/install -r re
 # (via ldd, not a hand-maintained .so list) into a clean tree mirroring their
 # real absolute paths, so the runtime stage below can reconstruct them with a
 # single COPY --from without needing apt/curl/gnupg/the pgdg repo at all.
-# psql is required by _reset_public_schema (app/api/routers/admin.py) — without it,
+# psql is required by restore_dump (app/services/backup_service.py) — without it,
 # POST /api/admin/restore fails at runtime with "No such file or directory: 'psql'"
 # even though pg_dump/pg_restore are both present (confirmed live, issue #163).
 RUN mkdir -p /pg-runtime/usr/lib/postgresql/${PG_MAJOR}/bin \

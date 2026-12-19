@@ -2,6 +2,16 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.11.0] - 2026-12-19
+
+### Added
+
+- Show startup progress on the loading screens (#330)
+
+### Changed
+
+- Align injection seule with the global tolerance trigger (#329)
+
 ## [1.10.1] - 2026-12-19
 
 ### Fixed

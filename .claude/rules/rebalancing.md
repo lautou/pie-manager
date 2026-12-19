@@ -94,28 +94,30 @@ X €" badge for a cosmetic, sub-tolerance amount, since the pool card (`pages/r
 whenever `Math.abs(amount) > 0.01`, independent of the severity label. Confirmed live against a
 real portfolio: two pools within 0.15% of target both showed a spurious 1-10€ buy recommendation.
 
-**The tolerance gates differently per mode** (in euros of the mode's own total: `total_after`
-for injection seule/hybride, `total_current` for rééquilibrage complet). Never gate on "today's
-gap vs total_current" alone: a single pool targeting 100% is always exactly 100% of
-`total_current`, which would suppress its injection even when it is far below its
-post-injection euro target (`test_tolerance_does_not_suppress_sole_pool_far_below_its_own_target`).
-- **Hybride and Rééquilibrage complet: a global trigger, then all or nothing (a user decision).**
-  The tolerance only decides whether rebalancing is worth it: as soon as one pool is off target
-  by the tolerance or more (`_needs_rebalancing`), every pool goes back to its exact target,
-  small gaps included (`_full_rebalance`). Otherwise nothing is sold. A per-pool filter once
-  zeroed the small sells while the buys still counted on them, so in rééquilibrage complet the
-  buys exceeded the sells by the sum of the skipped surpluses.
-- **Injection seule** never sells, so it keeps a per-pool filter: the apport is split by the
-  shortfall of the pools past tolerance.
+**The tolerance is measured in euros of each mode's own total**: `total_after` for hybride,
+`total_current` for rééquilibrage complet. Never gate on "today's gap vs total_current" alone: a
+single pool targeting 100% is always exactly 100% of `total_current`, which would read it as on
+target even when it is far below its post-injection euro target (`test_tolerance_does_not_suppress_sole_pool_far_below_its_own_target`).
+**One global trigger, then all or nothing, in every mode (a user decision).** The tolerance only
+decides whether rebalancing is worth it: as soon as one pool is off target by the tolerance or
+more (`_needs_rebalancing`), every pool goes back toward its target, small gaps included.
+- Hybride and Rééquilibrage complet: triggered, every pool goes to its exact target
+  (`_full_rebalance`); otherwise nothing is sold. A per-pool filter once zeroed the small sells
+  while the buys still counted on them, so in rééquilibrage complet the buys exceeded the sells by
+  the sum of the skipped surpluses.
+- Injection seule never sells, so the trigger can't change its amounts: the apport always follows
+  every pool's raw shortfall (`_place_apport`), the same split as Hybride not triggered. The
+  tolerance has no effect on its amounts, only on the labels. A per-pool filter (only pools past
+  tolerance received money) was dropped to align it with the two other modes
+  (`test_injection_ignores_tolerance_and_follows_every_raw_shortfall`).
 
 **Injection seule and Hybride always place the whole apport (#285, a user decision)**, and the
 sells of rééquilibrage complet finance its buys exactly: amounts add up to `total_apport`, or to 0,
 to the cent (`_round_to_total` puts the rounding remainder on the largest amount). The "après"
 percentages divide by `total_after`, which counts the whole apport, so any euro left unplaced used
 to show up as a spurious under-target gap on every pool:
-- Injection seule, every pool within tolerance: the apport follows the raw shortfalls
-  (`_apport_weights`), whatever its size, including the day's leftover cash.
-- Hybride, not triggered: the apport goes to the pools below target, by shortfall, with no sell.
+- Injection seule, and Hybride not triggered: the apport goes to the pools below target, by
+  shortfall, with no sell (`_place_apport`), whatever its size, including the day's leftover cash.
 - Targets summing to less than 100%: the money they leave over follows the target weights.
 
 A pool without a target that still holds money (a "Legacy" pool) is sold in full by Hybride and

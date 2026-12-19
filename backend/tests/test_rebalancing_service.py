@@ -431,34 +431,33 @@ def test_fee_four_pool_with_injection():
 
 
 # ---------------------------------------------------------------------------
-# Tolerance-aware trade suppression — a gap smaller than tolerance_ok_pct must
-# not propose a cosmetic trade, in any of the 3 modes.
+# Tolerance: one global trigger in every mode. Hybride and Rééquilibrage complet
+# sell only once it fires; Injection seule never sells, so it ignores it.
 # ---------------------------------------------------------------------------
 
-def test_tolerance_suppresses_tiny_injection_and_redistributes_to_real_shortfall():
+def test_injection_ignores_tolerance_and_follows_every_raw_shortfall():
     """
-    4 pools, each within 1% of its 25% target except one (Or) that is
-    meaningfully underweight. With tolerance_ok_pct=1, the 3 near-target pools
-    must receive 0 injection and the entire injection must go to Or alone —
-    reproducing the real-world case (Énergie/Or showing "Acheter X€" despite
-    being within the "En cible" tolerance already shown on screen).
+    Injection seule uses the same global trigger as the two other modes, which can't change its
+    amounts since it never sells: the pools below target but within tolerance (Asie, Energie) get their
+    share of the apport, by shortfall vs total_after, exactly as with no tolerance at all.
     """
     pools = _make_pools([
-        ("Asie",    "Offensive", 0.25, 25_000),   # exactly on target
-        ("Energie", "Offensive", 0.25, 24_900),   # 0.1% under — within tolerance
-        ("Yen",     "Defensive", 0.25, 25_100),   # 0.1% over — within tolerance
-        ("Or",      "Defensive", 0.25, 20_000),   # meaningfully underweight
+        ("Asie",    "Offensive", 0.25, 25_000),   # 500 short of 25 500 after the apport
+        ("Energie", "Offensive", 0.25, 24_900),   # 600 short
+        ("Yen",     "Defensive", 0.25, 26_100),   # 600 over
+        ("Or",      "Defensive", 0.25, 24_000),   # 1 500 short: past the 1 020 tolerance
     ])
-    results = compute_rebalancing(
-        pools, liquidity_available=0.0, external_injection=5_000.0, tolerance_ok_pct=1.0
+    with_tolerance = compute_rebalancing(
+        pools, liquidity_available=0.0, external_injection=2_000.0, tolerance_ok_pct=1.0
     )
-    by_name = {r.name: r for r in results}
+    without_tolerance = compute_rebalancing(pools, liquidity_available=0.0, external_injection=2_000.0)
 
-    assert by_name["Asie"].injection_amount == 0.0
-    assert by_name["Energie"].injection_amount == 0.0
-    assert by_name["Yen"].injection_amount == 0.0
-    # Or alone absorbs the full injection instead of a quarter of it.
-    assert by_name["Or"].injection_amount == pytest.approx(5_000.0, abs=0.02)
+    # 2 000 split over 2 600 of shortfalls; Or no longer takes the whole apport alone.
+    assert {r.name: r.injection_amount for r in with_tolerance} == {
+        "Asie": pytest.approx(384.62, abs=0.01), "Energie": pytest.approx(461.54, abs=0.01),
+        "Yen": 0.0, "Or": pytest.approx(1_153.85, abs=0.01),
+    }
+    assert [r.injection_amount for r in with_tolerance] == [r.injection_amount for r in without_tolerance]
 
 
 def _assert_sells_cover_buys(results) -> None:
@@ -543,13 +542,9 @@ def test_tolerance_all_pools_within_band_still_places_small_apport_without_sells
 
 def test_tolerance_meaningful_apport_still_distributed_even_if_every_gap_rounds_to_ok():
     """
-    Found via live testing against real production data: injecting a sum
-    comparable to a few percent of an already well-balanced portfolio moves
-    no single pool's gap past 1% of the new total, so per-pool suppression
-    alone would leave the ENTIRE apport unallocated — a real, deliberate
-    injection silently vanishing into "do nothing" recommendations. The
-    fallback must kick in here (apport is clearly meaningful relative to the
-    portfolio), unlike the tiny-leftover-cash case above.
+    Found via live testing: injecting a few percent of an already well-balanced portfolio moves
+    no pool's gap past 1% of the new total, so Hybride is not triggered. The whole apport must
+    still be placed, never left as "do nothing" recommendations.
     """
     pools = _make_pools([
         ("Asie",    "Offensive", 0.25, 25_000),
@@ -571,13 +566,15 @@ def test_tolerance_does_not_suppress_sole_pool_far_below_its_own_target():
     (there is nowhere else for the money to currently be), so gating on that
     would wrongly read as "already on target" even when it's genuinely far
     below its target vs total_after. Gating on total_after/total_current
-    (the mode's own basis) instead must still recommend the full injection.
+    (the mode's own basis) instead must still recommend the full injection, and still trigger
+    Hybride.
     """
     pools = _make_pools([("A", "Offensive", 1.0, 100.0)])
     results = compute_rebalancing(
         pools, liquidity_available=0.0, external_injection=1_000.0, tolerance_ok_pct=1.0
     )
     assert results[0].injection_amount == pytest.approx(1_000.0, abs=0.02)
+    assert results[0].hybrid_amount == pytest.approx(1_000.0, abs=0.02)
 
 
 # ---------------------------------------------------------------------------
@@ -756,13 +753,14 @@ def test_distribute_proportional_or_zero():
     assert _distribute(40.0, {1: 0.0, 2: 0.0}) == {1: 0.0, 2: 0.0}
 
 
-def test_apport_weights_fall_back_to_targets_when_no_pool_is_short():
+def test_place_apport_follows_shortfalls_or_falls_back_to_targets():
     """Targets summing to less than 100% (or a legacy pool) can leave no pool below target:
     the apport then follows the target weights instead of vanishing."""
-    from app.services.rebalancing_service import _apport_weights
+    from app.services.rebalancing_service import _place_apport
     pools = _make_pools([("A", "Offensive", 0.3, 600.0), ("B", "Defensive", 0.2, 400.0)])
-    assert _apport_weights(pools, 1000.0) == {0: 0.3, 1: 0.2}
-    assert _apport_weights(pools, 4000.0) == {0: pytest.approx(600.0), 1: pytest.approx(400.0)}
+    assert _place_apport(pools, 50.0, 1050.0) == {0: pytest.approx(30.0), 1: pytest.approx(20.0)}
+    # at 4 000: A is 600 short, B 400 short
+    assert _place_apport(pools, 3000.0, 4000.0) == {0: pytest.approx(1800.0), 1: pytest.approx(1200.0)}
 
 
 def test_round_to_total_puts_the_remainder_on_the_largest_amount():
@@ -793,7 +791,8 @@ def test_hybrid_brings_a_within_tolerance_pool_to_target_once_triggered():
     assert {r.name: r.hybrid_amount for r in results} == {
         "Asie": -1_500.0, "Energie": 300.0, "Yen": 4_000.0, "Or": 1_200.0,
     }
-    assert next(r for r in results if r.name == "Energie").injection_amount == 0.0
+    # Injection seule gives Energie its share too: 300 of the 5 500 total shortfall.
+    assert next(r for r in results if r.name == "Energie").injection_amount == pytest.approx(218.18, abs=0.01)
 
 
 def test_hybrid_places_the_apport_when_targets_sum_below_100_pct():
@@ -804,9 +803,8 @@ def test_hybrid_places_the_apport_when_targets_sum_below_100_pct():
     _assert_apport_placed(results, 100.0)
 
 
-def test_shortfalls_leave_out_pools_above_target_or_within_tolerance():
+def test_shortfalls_leave_out_pools_above_target():
     from app.services.rebalancing_service import _shortfalls
     pools = _make_pools([("A", "Offensive", 0.5, 400.0), ("B", "Defensive", 0.3, 290.0), ("C", "Defensive", 0.2, 310.0)])
     # gaps at 1 000: A +100, B +10, C -110
     assert _shortfalls(pools, 1000.0) == {0: 100.0, 1: 10.0, 2: 0.0}
-    assert _shortfalls(pools, 1000.0, 50.0) == {0: 100.0, 1: 0.0, 2: 0.0}

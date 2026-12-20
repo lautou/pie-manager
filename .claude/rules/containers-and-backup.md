@@ -135,6 +135,16 @@ works under both Docker and Podman DNS), and each server line `resolve-prefer ip
 dual-stack IPv6 issue in rootless Podman) and `init-addr libc,none` (HAProxy starts before the
 backend is up).
 
+### The backend image's CMD
+
+`backend/Containerfile` ends with the backend service's command, `sh -c "alembic upgrade head &&
+exec uvicorn ..."`. `compose-prod.yaml`'s `backend` and the release smoke test run the image with
+no command, so both start exactly this; `pgq-worker` and the dev `compose.yaml` (which adds
+`--reload`) override it. Keep the `exec` in every variant: it makes uvicorn the container's PID 1.
+Without it `sh` stayed PID 1, never forwarded SIGTERM, and every `podman stop` (stop, restart,
+upgrade) waited 10 s, then killed uvicorn instead of letting it shut down (until v1.12.0). The
+smoke test's "Backend stops on SIGTERM" step fails if a stop takes 5 s or more.
+
 ### Replacing one container of a running stack
 
 podman-compose turns each `depends_on` into `--requires`, so `podman rm` of `backend` (e.g. to

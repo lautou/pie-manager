@@ -46,10 +46,11 @@ just-published backend image: starts a real
 container uses its own ephemeral storage, so the PGDATA/mount-layout fix documented in
 `.claude/rules/containers-and-backup.md`'s "PostgreSQL major-version bumps" section doesn't apply here), runs the image via
 `podman run --network host` (so `localhost:5432` inside the container reaches the
-service's host-published port) with the same `alembic upgrade head && uvicorn ...` command as
+service's host-published port) with no command, so the image's own `CMD` runs as in
 `compose-prod.yaml`, waits for `/api/admin/health`, seeds one portfolio, downloads
-`/api/admin/backup`, re-uploads it to `/api/admin/restore`, then confirms the seeded portfolio is
-still present. This exists because the multi-stage build hand-copies `pg_dump`/`pg_restore`/`psql`
+`/api/admin/backup`, re-uploads it to `/api/admin/restore`, confirms the seeded portfolio is
+still present, then checks that `podman stop` takes under 5 s (see `containers-and-backup.md`'s
+"The backend image's CMD"). This exists because the multi-stage build hand-copies `pg_dump`/`pg_restore`/`psql`
 and their shared-library closure instead of apt-installing `postgresql-client`, and the
 Containerfile's build-time `--version` check only proves the binaries *start*.
 

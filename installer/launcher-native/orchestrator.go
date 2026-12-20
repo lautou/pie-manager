@@ -143,8 +143,8 @@ func startupSequence(ctx context.Context, pkgRoot, home string, progress *startu
 	}
 
 	// Every launch, not just first run - an app update carrying new migrations needs them
-	// applied the next time the user opens the app, mirroring compose-prod.yaml's own
-	// unconditional "alembic upgrade head && uvicorn" startup sequence.
+	// applied the next time the user opens the app, mirroring the backend image's CMD
+	// (backend/Containerfile), which migrates on every container start.
 	if err := begin(stepMigrations); err != nil {
 		return fail(err)
 	}

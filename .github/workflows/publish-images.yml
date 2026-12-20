@@ -92,8 +92,9 @@ jobs:
   # multi-stage build hand-copies pg_dump/pg_restore's shared-library closure instead of
   # apt-installing postgresql-client, and the Containerfile's own build-time check only
   # proves the binaries *start* (`--version`), not that a full round-trip against a real
-  # database still works (#45). A failure turns the run red but can't retract the images
-  # already pushed (see .claude/rules/release-pipeline.md).
+  # database still works (#45). It runs the image with no command, as compose-prod.yaml does,
+  # and ends by checking the backend stops on SIGTERM. A failure turns the run red but can't
+  # retract the images already pushed (see .claude/rules/release-pipeline.md).
   smoke-test-backend:
     needs: publish
     runs-on: ubuntu-latest
@@ -118,8 +119,7 @@ jobs:
           podman run -d --name backend-smoke --network host \
             -e DATABASE_URL="postgresql+asyncpg://pie:pie_password@localhost:5432/pie_db" \
             -e PYTHONPATH=/app \
-            "quay.io/ltourreau/pie-manager-backend:${{ needs.publish.outputs.version }}" \
-            sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+            "quay.io/ltourreau/pie-manager-backend:${{ needs.publish.outputs.version }}"
 
       - name: Wait for backend health
         run: |
@@ -152,6 +152,16 @@ jobs:
       - name: Verify data survived the round-trip
         run: |
           curl -sf http://localhost:8000/api/portfolios/ | grep -q "SmokeTest"
+
+      - name: Backend stops on SIGTERM
+        # The image's CMD execs uvicorn so it gets the signal (backend/Containerfile). A stop
+        # that runs into podman's 10 s timeout means uvicorn was killed, not shut down.
+        run: |
+          start=$SECONDS
+          podman stop -t 10 backend-smoke
+          elapsed=$((SECONDS - start))
+          echo "Stopped in ${elapsed}s"
+          [ "$elapsed" -lt 5 ] || { echo "::error::backend ignored SIGTERM (${elapsed}s to stop)"; exit 1; }
 
       - name: Dump backend logs on failure
         if: failure()

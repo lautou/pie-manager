@@ -93,3 +93,9 @@ ENV PYTHONPATH=/app
 # a non-root user — instead of only discovering either at container start.
 RUN python -c "from app.main import app; import app.tasks.pgq_app" \
     && pg_dump --version && pg_restore --version && psql --version
+
+# The backend service's command (compose-prod.yaml and the release smoke test run it as is;
+# pgq-worker and the dev compose override it). `exec` makes uvicorn the container's PID 1:
+# without it `sh` stays PID 1, never forwards SIGTERM, and every `podman stop` waited 10 s
+# before killing uvicorn instead of letting it shut down cleanly.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]

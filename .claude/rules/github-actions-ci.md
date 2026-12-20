@@ -13,6 +13,10 @@ paths:
   pushes `CHANGELOG.md`.
 - The Go version lives only in the two installer `go.mod` files; `setup-go` reads it with
   `go-version-file`. Keep both modules on the same supported Go release.
+- Every `setup-go` step with caching on also sets `cache-dependency-path` to its module's
+  `go.sum`: both modules live in subdirectories, and without it `setup-go` looks for `go.sum` at
+  the repository root, logs `Restore cache failed: Dependencies file is not found`, and never
+  caches (the launcher's MSIX job did until v1.12.0).
 
 ### Never chain more than 2 commands with `&&` in a workflow `run:` block
 
@@ -51,16 +55,32 @@ When deleting tags/releases (cleanup), always do all 3 actions:
 3. Quay.io images: delete manually via Quay.io UI (no automatic cleanup configured)
    Registry: `quay.io/ltourreau/pie-manager-backend` and `quay.io/ltourreau/pie-manager-frontend`
 
-### Expected noise in `ci.yml`'s `integration-tests` job
-- `WARNING: no usable system locales were found` from the Postgres service container: Alpine
-  ships no locale data, Postgres falls back to `C`, and no schema or query here is
-  locale-sensitive.
+### Expected noise in the workflow logs
+These lines show up in the logs of green runs; none of them is something to fix.
+
+From the Postgres service containers (`ci.yml`'s `integration-tests`, `publish-images.yml`'s
+`smoke-test-backend`):
+- `WARNING: no usable system locales were found`: Alpine ships no locale data, Postgres falls
+  back to `C`, and no schema or query here is locale-sensitive.
 - `initdb: warning: enabling "trust" authentication for local connections`: initdb's default for
   local Unix-socket connections when only `POSTGRES_PASSWORD` is set; the ephemeral container is
   never exposed.
+
+From `integration-tests` only:
 - `ERROR: duplicate key value violates unique constraint "uq_fiscal_carry_forward_portfolio_year"`:
   Postgres logs every constraint violation at `ERROR` before SQLAlchemy raises
   `IntegrityError`. A test exercises the carry-forward create endpoint's duplicate path, which
   `fiscal.py`'s `except IntegrityError` turns into a 400.
 
-None of these is something to fix.
+From the release workflows:
+- `[DEP0005] DeprecationWarning: Buffer() is deprecated` in every step that downloads an artifact:
+  emitted by `actions/download-artifact` itself
+  ([actions/download-artifact#484](https://github.com/actions/download-artifact/issues/484)).
+- `SalesUnsupportedWarning - The sales resource is no longer supported` in `publish-store`: the
+  Store submission API's notice about a retired field; the submission goes through.
+- git-cliff's `N commit(s) were skipped due to parse error(s)`: old merge commits and two
+  `docs,feat(...)` commits from before squash merges, which the changelog deliberately leaves out.
+- Vite's `Some chunks are larger than 500 kB` in the MSIX job's frontend build: the app ships as
+  one bundle, which only the Windows launcher serves, from disk.
+- `pip as the 'root' user`, `update-alternatives: warning: skip creation of ... .1.gz` and git's
+  default-branch-name hint: image build and checkout chatter.

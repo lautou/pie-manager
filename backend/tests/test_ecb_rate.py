@@ -75,10 +75,14 @@ async def test_ecb_failures(client, ecb, handler, status):
     assert r.status_code == status
 
 
-async def test_unreachable_ecb_is_a_502(client, ecb):
+@pytest.mark.parametrize("error, shown", [
+    (httpx.ConnectError("down"), "down"),
+    (httpx.ReadTimeout(""), "ReadTimeout"),  # no message of its own: the error type is shown
+])
+async def test_unreachable_ecb_is_a_502(client, ecb, error, shown):
     def boom(request):
-        raise httpx.ConnectError("down", request=request)
+        raise error
     ecb["handler"] = boom
     r = await client.get("/api/prices/ecb-rate", params={"currency": "USD", "date": "2026-03-02"})
     assert r.status_code == 502
-    assert r.json()["detail"]["params"] == {"error": "down"}
+    assert r.json()["detail"]["params"] == {"error": shown}

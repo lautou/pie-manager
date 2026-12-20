@@ -2,7 +2,7 @@
 """
 Unit tests for services/price_service.py.
 
-Covers get_active_tickers, upsert_price and get_price_on_date.
+Covers get_active_tickers, upsert_price, get_price_on_date and the per-date spot rates.
 Tested directly with db_session (no HTTP layer).
 """
 
@@ -17,7 +17,10 @@ from app.services.price_service import (
     get_price_on_date,
     held_quantity,
     r2,
+    spot_rates_by_date,
+    get_spot_rates_by_date,
 )
+from types import SimpleNamespace
 
 
 # ---------------------------------------------------------------------------
@@ -265,3 +268,50 @@ async def test_upsert_price_returns_stored_row(db_session):
 
     assert second.id == first.id
     assert (second.price, second.source) == (12.0, "manual")
+
+
+# ---------------------------------------------------------------------------
+# spot_rates_by_date / get_spot_rates_by_date
+# ---------------------------------------------------------------------------
+
+def _fx(ticker: str, day: date, price: float) -> SimpleNamespace:
+    return SimpleNamespace(ticker=ticker, date=day, price=price)
+
+
+def test_spot_rates_by_date_takes_each_dates_latest_rate():
+    rows = [
+        _fx("USDEUR=X", date(2025, 1, 6), 0.90),
+        _fx("JPYEUR=X", date(2025, 1, 7), 0.0060),
+        _fx("USDEUR=X", date(2025, 1, 8), 0.95),
+    ]
+    rates = spot_rates_by_date(rows, [date(2025, 1, 7), date(2025, 1, 8), date(2025, 1, 10)])
+    assert rates == {
+        date(2025, 1, 7): {"USDEUR=X": 0.90, "JPYEUR=X": 0.0060},
+        date(2025, 1, 8): {"USDEUR=X": 0.95, "JPYEUR=X": 0.0060},
+        date(2025, 1, 10): {"USDEUR=X": 0.95, "JPYEUR=X": 0.0060},
+    }
+
+
+def test_spot_rates_by_date_uses_the_earliest_rate_before_the_history_starts():
+    rows = [_fx("USDEUR=X", date(2025, 1, 6), 0.90), _fx("USDEUR=X", date(2025, 1, 7), 0.92)]
+    assert spot_rates_by_date(rows, [date(2024, 12, 31)]) == {date(2024, 12, 31): {"USDEUR=X": 0.90}}
+
+
+def test_spot_rates_by_date_without_rates():
+    assert spot_rates_by_date([], [date(2025, 1, 6)]) == {date(2025, 1, 6): {}}
+
+
+async def test_get_spot_rates_by_date_reads_the_forex_rows(db_session):
+    ticker = f"T{id(db_session) % 10_000}EUR=X"
+    other = f"NOTFX.{id(db_session)}"
+    await ensure_product(db_session, ticker, instrument_type="Cash")
+    await ensure_product(db_session, other)
+    for day, price in [(date(2025, 2, 3), 0.5), (date(2025, 2, 5), 0.6)]:
+        db_session.add(AssetPrice(ticker=ticker, date=day, price=price, currency="EUR", source="test"))
+    db_session.add(AssetPrice(ticker=other, date=date(2025, 2, 3), price=9.0,
+                              currency="EUR", source="test"))
+    await db_session.flush()
+
+    rates = await get_spot_rates_by_date(db_session, [date(2025, 2, 4), date(2025, 2, 5)])
+    assert [rates[d][ticker] for d in (date(2025, 2, 4), date(2025, 2, 5))] == [0.5, 0.6]
+    assert all(not t.startswith("NOTFX.") for r in rates.values() for t in r)

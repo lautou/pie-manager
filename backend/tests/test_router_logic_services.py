@@ -9,6 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.models import AssetPrice, Portfolio
+from app.core.errors import ApiError
 from app.services.backup_service import MIN_DUMP_BYTES, restore_dump
 from app.services.dashboard_summary_service import build_dashboard
 from app.services.fiscal_service import compute_current_year_pv, get_loss_harvesting_candidates
@@ -139,6 +140,6 @@ async def test_committing_an_unknown_row_is_rejected(db_session):
     (None, MIN_DUMP_BYTES), ("backup.sql", MIN_DUMP_BYTES), ("backup.dump", MIN_DUMP_BYTES - 1),
 ])
 def test_restore_rejects_a_wrong_or_tiny_file_before_touching_the_database(filename, size):
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApiError) as exc:
         restore_dump(filename, b"x" * size)
     assert exc.value.status_code == 400

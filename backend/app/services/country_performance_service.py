@@ -23,10 +23,9 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.country_performance import CountryPerfConfig
-from app.models.system_setting import SystemSetting
 from app.services.code_keyed_crud import make_code_keyed_crud
 from app.core.errors import ApiError
-from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS  # noqa: F401
+from app.services.settings_service import get_int_setting
 from app.services.performance_universe import (
     PerformanceUniverse,
     UniversePerformanceResult,
@@ -38,12 +37,6 @@ _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 DEFAULT_TOP_N = 15
 TOP_N_SETTING_KEY = "country_perf.top_n"
-
-# TRAILING_WINDOW_DAYS / ASOF_TOLERANCE_DAYS now live in performance_math.py (shared with
-# sector_performance_service.py) — re-imported above so this module's own public constants
-# are unchanged for anything already importing them qualified as
-# country_performance_service.TRAILING_WINDOW_DAYS / .ASOF_TOLERANCE_DAYS.
-
 
 # ---------------------------------------------------------------------------
 # Country CRUD — user-managed leaderboard universe. No "last remaining row" guard, unlike
@@ -100,14 +93,7 @@ async def delete_country_config(db: AsyncSession, code: str) -> Optional[bool]:
 async def get_top_n(db: AsyncSession) -> int:
     """Reads country_perf.top_n from SystemSetting, falling back to DEFAULT_TOP_N when
     unset, unparsable, or non-positive."""
-    setting = await db.get(SystemSetting, TOP_N_SETTING_KEY)
-    if setting is None:
-        return DEFAULT_TOP_N
-    try:
-        value = int(setting.value)
-    except (TypeError, ValueError):
-        return DEFAULT_TOP_N
-    return value if value > 0 else DEFAULT_TOP_N
+    return await get_int_setting(db, TOP_N_SETTING_KEY, DEFAULT_TOP_N, positive=True)
 
 
 # ---------------------------------------------------------------------------

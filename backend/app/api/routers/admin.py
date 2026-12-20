@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from __future__ import annotations
+import asyncio
 import json
 from datetime import date, timedelta, datetime
 from typing import Optional
@@ -14,6 +15,7 @@ from app.core.errors import api_error
 from app.tasks import job_runs
 from app.services import settings_service
 from app.services.backup_service import dump_database, restore_dump
+from app.services.github_update_service import compute_github_update_status, get_current_version
 from app.services.health_service import database_is_reachable
 from app.core.database import get_db
 from app.core.pgq import get_pgq_queries
@@ -29,10 +31,13 @@ def yesterday() -> date:
 
 @router.get("/backup")
 async def download_backup():
-    """Full pg_dump backup in custom binary format (.dump) — compressed, fast restore."""
+    """Full pg_dump backup in custom binary format (.dump) — compressed, fast restore.
+    pg_dump (like the restore's psql) runs in a worker thread: on the event loop it would
+    block every other request, HAProxy's health checks included, for as long as it runs."""
     filename = f"pie_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.dump"
+    dump = await asyncio.to_thread(dump_database)
     return StreamingResponse(
-        iter([dump_database()]),
+        iter([dump]),
         media_type="application/octet-stream",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
@@ -41,7 +46,7 @@ async def download_backup():
 @router.post("/restore")
 async def restore_backup(file: UploadFile = File(...)):
     """Restore a pg_dump custom-format backup (see backup_service.restore_dump)."""
-    restore_dump(file.filename, await file.read())
+    await asyncio.to_thread(restore_dump, file.filename, await file.read())
     return {"status": "ok", "message": "Restore completed successfully."}
 
 
@@ -162,7 +167,6 @@ async def get_version():
               → APP_VERSION env var (fallback)
               → "UNKNOWN" (installer did not run or env not injected)
     """
-    from app.tasks.github_update import get_current_version
     return {"version": get_current_version()}
 
 
@@ -171,6 +175,6 @@ async def get_github_update_status(db: AsyncSession = Depends(get_db)):
     """Compares the running version against the latest GitHub release (issue #113). The
     actual GitHub API call happens periodically via app/tasks/pgq_app.py's scheduled
     check_github_update task; this endpoint only reads that cached result and computes the
-    up_to_date/update_available verdict live against the current version."""
-    from app.tasks.github_update import compute_github_update_status
+    up_to_date/update_available verdict live against the current version
+    (github_update_service)."""
     return await compute_github_update_status(db)

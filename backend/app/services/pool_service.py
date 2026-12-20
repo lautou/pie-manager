@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
-from app.models import Pool, PoolProduct
+from app.models import DailyPoolSnapshot, MonthlyPoolSnapshot, Pool, PoolProduct
 
 
 async def list_pools(db: AsyncSession, portfolio_id: int) -> list[tuple[Pool, int]]:
@@ -44,6 +44,12 @@ def update_pool(pool: Pool, changes: dict[str, Any]) -> None:
 
 
 async def delete_pool(db: AsyncSession, pool: Pool) -> None:
+    """Deletes the pool with its ticker assignments and its per-pool snapshot rows (none of
+    their foreign keys cascades). The portfolio-level daily/monthly snapshots keep their
+    totals. Refusing while history exists would make every valued pool undeletable: the UI
+    has no way to deactivate one instead."""
+    for model in (PoolProduct, DailyPoolSnapshot, MonthlyPoolSnapshot):
+        await db.execute(delete(model).where(model.pool_id == pool.id))
     await db.delete(pool)
 
 

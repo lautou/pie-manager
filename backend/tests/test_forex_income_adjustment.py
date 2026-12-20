@@ -134,7 +134,4 @@ async def test_income_in_another_currency_is_ignored(db_session):
     db_session.add(_tx(pid, b, date(2025, 2, 2), "Revenu", fx, 40.0, quantity=1.0))
     await db_session.flush()
 
-    assert await get_forex_position_adjustments(db_session, pid, [fx]) == {fx: pytest.approx(40.0)}
-    assert await get_forex_position_adjustments(db_session, pid, [fx], group_by_account=True) == {
-        (b.id, fx): pytest.approx(40.0)
-    }
+    assert await get_forex_position_adjustments(db_session, pid, [fx]) == {(b.id, fx): pytest.approx(40.0)}

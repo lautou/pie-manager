@@ -19,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.bond_performance import BondPerfConfig
 from app.services.code_keyed_crud import make_code_keyed_crud
 from app.core.errors import ApiError
-from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS  # noqa: F401
 from app.services.performance_universe import (
     PerformanceUniverse,
     UniversePerformanceResult,

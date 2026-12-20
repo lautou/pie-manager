@@ -17,7 +17,7 @@ from app.services.cash_service import (
 )
 from app.services.dashboard_service import get_liquidity_eur
 from app.core.errors import ApiError, error_detail
-from tests.factories import add_broker_account, add_portfolio, ensure_product
+from tests.factories import add_broker_account, add_portfolio, ensure_product, make_transaction
 from tests.helpers import wallet_balance
 
 USD_RATE = 0.9  # USDEUR=X spot rate seeded where a test values USD cash
@@ -360,8 +360,38 @@ async def test_relinking_portfolios_keeps_existing_wallets(client, db_session):
     assert r.status_code == 200
     assert sorted(r.json()["portfolio_ids"]) == sorted([pid, other])
     assert await wallet_balance(db_session, pid, broker.id) == 42.0
-    r = await client.put(f"/api/brokers/{broker.id}/portfolios", json={"portfolio_ids": [other]})
-    assert r.json()["portfolio_ids"] == [other]
+    r = await client.put(f"/api/brokers/{broker.id}/portfolios", json={"portfolio_ids": [pid]})
+    assert r.json()["portfolio_ids"] == [pid]
+
+
+async def test_unlinking_a_portfolio_refuses_an_account_holding_cash(client, db_session):
+    """Unlinking would delete the account and, by cascade, its wallets: refused while one
+    still holds cash, the account and its balance kept."""
+    pid, broker = await _account(db_session, id(db_session), eur=42.0)
+    r = await client.put(f"/api/brokers/{broker.id}/portfolios", json={"portfolio_ids": []})
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "broker.account_has_cash"
+    assert r.json()["detail"]["params"]["currency"] == "EUR"
+    assert await wallet_balance(db_session, pid, broker.id) == 42.0
+
+
+async def test_unlinking_a_portfolio_refuses_an_account_with_transactions(client, db_session):
+    pid, broker = await _account(db_session, id(db_session), eur=0.004)  # below the tolerance
+    await _products(db_session, ("UNL.PA", "EUR", "ETF"))
+    db_session.add(make_transaction(pid, broker.id, "UNL.PA", -1, 10.0, date(2026, 3, 2)))
+    await db_session.flush()
+    r = await client.put(f"/api/brokers/{broker.id}/portfolios", json={"portfolio_ids": []})
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "broker.account_has_transactions"
+    assert r.json()["detail"]["params"]["count"] == 1
+
+
+async def test_unlinking_an_unused_empty_account_is_allowed(client, db_session):
+    pid, broker = await _account(db_session, id(db_session), eur=0.004)
+    r = await client.put(f"/api/brokers/{broker.id}/portfolios", json={"portfolio_ids": []})
+    assert r.status_code == 200
+    assert r.json()["portfolio_ids"] == []
+    assert await db_session.get(PortfolioAccount, (pid, broker.id)) is None
 
 
 async def test_summary_and_dashboard_value_every_wallet_at_todays_rate(client, db_session):

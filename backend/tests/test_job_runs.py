@@ -127,22 +127,6 @@ async def test_standalone_wrappers_round_trip_against_real_db():
         await eng.dispose()
 
 
-def test_run_tracked_returns_the_coroutine_result_on_success():
-    async def _ok():
-        return 42
-
-    assert job_runs.run_tracked(_ok()) == 42
-
-
-def test_run_tracked_swallows_exceptions_and_returns_none():
-    """job_runs bookkeeping must never be able to break the primary Celery task it's
-    attached to — a raising coroutine (e.g. Postgres briefly unreachable) is swallowed."""
-    async def _boom():
-        raise RuntimeError("boom")
-
-    assert job_runs.run_tracked(_boom()) is None
-
-
 async def test_standalone_start_run_forwards_pgq_job_id():
     run_id = await job_runs.start_run("refresh_prices_live", trigger="on_demand", pgq_job_id=99)
 

@@ -24,6 +24,7 @@ from app.models.system_setting import SystemSetting
 from app.services.code_keyed_crud import make_code_keyed_crud
 from app.core.errors import ApiError
 from app.services.macro_series_price_service import get_series
+from app.services.settings_service import get_float_setting
 
 # Regions (US/France/Monde/...) are user-managed rows in `macro_regions` — see the CRUD
 # functions below. Only the shared oil/gold pair stays as simple default tickers here.
@@ -41,12 +42,12 @@ _REGION_CODE_RE = re.compile(r"^[a-z0-9_]{2,20}$")
 
 async def get_macro_settings(db: AsyncSession) -> dict[str, str | float | None]:
     """Reads the macro.* SystemSetting keys (oil/gold tickers + labels + ma_years), falling
-    back to defaults for any that are unset. Used by both the fetch task and the ratio
-    computation. Returns e.g. {"oil": "CL=F", "oil_label": None, ...}: a label is None
-    when its setting is unset."""
+    back to defaults for any that are unset (ma_years too when it isn't a positive number).
+    Used by both the fetch task and the ratio computation. Returns e.g. {"oil": "CL=F",
+    "oil_label": None, ...}: a label is None when its setting is unset."""
     ticker_keys = [f"macro.ticker.{series}" for series in DEFAULT_TICKERS]
     label_keys = [f"macro.ticker.{series}.label" for series in DEFAULT_TICKERS]
-    keys = ticker_keys + label_keys + ["macro.ma_years"]
+    keys = ticker_keys + label_keys
     result = await db.execute(select(SystemSetting).where(SystemSetting.key.in_(keys)))
     stored = {row.key: row.value for row in result.scalars().all()}
 
@@ -56,7 +57,7 @@ async def get_macro_settings(db: AsyncSession) -> dict[str, str | float | None]:
     }
     for series in DEFAULT_TICKERS:
         settings[f"{series}_label"] = stored.get(f"macro.ticker.{series}.label")
-    settings["ma_years"] = float(stored.get("macro.ma_years", DEFAULT_MA_YEARS))
+    settings["ma_years"] = await get_float_setting(db, "macro.ma_years", DEFAULT_MA_YEARS, positive=True)
     return settings
 
 
@@ -109,7 +110,7 @@ async def update_region(
 
 
 async def delete_region(db: AsyncSession, code: str) -> Optional[bool]:
-    """Raises ValueError if it's the last remaining region — the page must always have at
+    """Raises an ApiError if it's the last remaining region — the page must always have at
     least one to show."""
     return await _region_crud.delete(db, code)
 

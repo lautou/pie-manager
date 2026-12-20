@@ -157,7 +157,7 @@ async def test_refresh_uses_universe_series_keys_and_shared_fx():
         ("USDEUR=X", [(date(2026, 1, 1), 0.9)], None),
     ]
     with patch("app.tasks.performance_universe_refresh.fetch_yahoo_history", side_effect=fetch_results) as mock_fetch, \
-         patch("app.tasks.performance_universe_refresh.replace_series_prices", new_callable=AsyncMock) as mock_replace, \
+         patch("app.tasks.series_store.replace_series_prices", new_callable=AsyncMock) as mock_replace, \
          patch("app.tasks.performance_universe_refresh.httpx", _make_httpx_mock()), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
          patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory):

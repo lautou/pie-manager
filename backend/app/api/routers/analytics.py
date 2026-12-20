@@ -12,7 +12,6 @@ router = APIRouter(tags=["dashboard"])
 
 class TRIOut(BaseModel):
     tri_pct: float
-    tri_label: str
     total_investi: float
     total_retire: float
     valeur_actuelle: float

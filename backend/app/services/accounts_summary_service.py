@@ -35,9 +35,7 @@ async def _positions_by_account(db: AsyncSession, portfolio_id: int) -> dict[int
 
     all_tickers_seen = {t for tickers in positions.values() for t in tickers}
     zero_sum = {(a, t) for a, tickers in positions.items() for t, q in tickers.items() if q == 0}
-    adjustments = await get_forex_position_adjustments(
-        db, portfolio_id, list(all_tickers_seen), group_by_account=True,
-    )
+    adjustments = await get_forex_position_adjustments(db, portfolio_id, list(all_tickers_seen))
     for (account_id, ticker), adj in adjustments.items():
         if adj:
             positions[account_id][ticker] = max(0.0, positions[account_id][ticker] + adj)

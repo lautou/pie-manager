@@ -21,7 +21,7 @@ shortfall (_place_apport), the same split Hybride uses when not triggered.
 from dataclasses import dataclass
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.price_service import r2
-from app.models.system_setting import SystemSetting
+from app.services.settings_service import get_float_setting
 
 TOLERANCE_OK_SETTING_KEY = "rebalancing.tolerance_ok_pct"
 DEFAULT_TOLERANCE_OK_PCT = 1.0
@@ -32,13 +32,7 @@ async def get_tolerance_ok_pct(db: AsyncSession) -> float:
     DEFAULT_TOLERANCE_OK_PCT when unset or unparsable — matches the frontend's own
     default (RebalancingPage.tsx's DEFAULT_TOLERANCE_OK_PCT) for a fresh install with
     no SystemSetting row yet."""
-    setting = await db.get(SystemSetting, TOLERANCE_OK_SETTING_KEY)
-    if setting is None:
-        return DEFAULT_TOLERANCE_OK_PCT
-    try:
-        return float(setting.value)
-    except (TypeError, ValueError):
-        return DEFAULT_TOLERANCE_OK_PCT
+    return await get_float_setting(db, TOLERANCE_OK_SETTING_KEY, DEFAULT_TOLERANCE_OK_PCT)
 
 
 @dataclass

@@ -343,7 +343,11 @@ helper across modules, and never import a router from a service):
 **No router touches the database directly.** Every query and write lives in a service
 (`broker_service`, `product_service`, `portfolio_service`, `pool_service`, `fiscal_service`,
 `snapshot_service`, `settings_service`, `health_service`, `price_service`, `transaction_service`,
-`macro_indicators_service`...). A router keeps parameter parsing, the 404 (a service lookup
+`macro_indicators_service`...). A numeric setting is read through `settings_service`'s
+`get_float_setting`/`get_int_setting` (default on an unset, unparsable or out-of-range value),
+never parsed by hand. An `async def` route never calls blocking code (`subprocess.run`,
+`time.sleep`) directly: it goes through `asyncio.to_thread` (see the backup routes), otherwise
+it freezes every request, health checks included. A router keeps parameter parsing, the 404 (a service lookup
 returning `None`, then `api_error(404, ...)`), the transaction boundary (`commit`/`refresh`, and an
 `except IntegrityError` → 400 where one exists) and the mapping to its response schema. A service
 raises `ApiError` for a business-rule refusal, never `HTTPException`, and never imports a router.

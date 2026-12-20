@@ -134,21 +134,21 @@ async def compute_current_year_pv(db: AsyncSession, portfolio_id: int, year: int
     if not cto_ids:
         return {"year": fiscal_year, "net_realized_pv": 0.0, "details": [], "loss_harvesting_candidates": []}
 
-    # One load for the whole portfolio's realized PV (filtered below by year and CTO account)
-    # and each CTO account's own positions (loss-harvesting candidates).
+    # One load for the realized PV, replayed over the CTO accounts together (French rule: one
+    # weighted average price across the securities accounts, the PEA left out), and each CTO
+    # account's own positions (loss-harvesting candidates).
+    cto_scope = frozenset(cto_ids)
     gains = await compute_capital_gains_by_account(
-        db, portfolio_id, [None, *sorted(cto_ids)], force_include_fees=True,
+        db, portfolio_id, [cto_scope, *sorted(cto_ids)], force_include_fees=True,
     )
-    pv_data = gains.pop(None)
+    pv_data = gains.pop(cto_scope)
 
-    year_str = str(fiscal_year)
     details: list[dict] = []
     for ticker_data in pv_data.tickers:
         if is_forex_ticker(ticker_data.ticker):
             continue
         for ev in ticker_data.events:
-            ev_year = ev.date[:4] if isinstance(ev.date, str) else str(ev.date)[:4]
-            if ev_year == year_str and ev.account_id in cto_ids:
+            if ev.date.year == fiscal_year:
                 details.append({
                     "date": str(ev.date),
                     "ticker": ev.ticker,

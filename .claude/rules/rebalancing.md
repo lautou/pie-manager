@@ -134,7 +134,8 @@ See `test_tolerance_is_a_global_trigger_then_every_pool_goes_to_target`,
 `test_tolerance_all_pools_within_band_still_places_small_apport_without_sells`.
 
 Backend now reads `rebalancing.tolerance_ok_pct` itself (`get_tolerance_ok_pct` in
-`rebalancing_service.py`, same `SystemSetting` key and default as the frontend) rather than only
+`rebalancing_service.py`, through `settings_service.get_float_setting`, same `SystemSetting`
+key and default as the frontend) rather than only
 the frontend consuming it — keeps both sides of the "is this pool on target" judgment in sync.
 
 ## Rebalancing — banner/card copy conventions

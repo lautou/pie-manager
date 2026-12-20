@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
 # index.html is requested at a stable, unhashed URL, so a client that caches it without
@@ -38,6 +38,10 @@ def mount_frontend(app: FastAPI, dist_dir: str | None) -> None:
 
     @app.get("/{full_path:path}")
     async def serve_frontend(full_path: str):
+        # An API path no router matched is a wrong URL, not a client-side route: answer
+        # FastAPI's own 404 instead of index.html with a 200.
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404)
         candidate = os.path.realpath(os.path.join(real_dist_dir, full_path))
         if _is_within(real_dist_dir, candidate) and full_path and os.path.isfile(candidate):
             headers = _INDEX_HTML_HEADERS if os.path.basename(candidate) == "index.html" else _ASSET_HEADERS

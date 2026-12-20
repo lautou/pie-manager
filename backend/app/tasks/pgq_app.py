@@ -157,7 +157,7 @@ async def _run_tracked(
 ) -> None:
     """Shared glue for the 4 real tasks: start a job_runs row, run the unchanged
     _run_X_refresh() core, finish the row with its {status, total_tickers, succeeded,
-    failed_tickers, error} result. No run_tracked()/asyncio.run() needed here — PgQueuer
+    failed_tickers, error} result. No asyncio.run() needed here — PgQueuer
     handlers are natively async, already running inside the worker's persistent event loop."""
     run_id = await job_runs.start_run(task_name, trigger, pgq_job_id=pgq_job_id)
     try:

@@ -38,6 +38,18 @@ async def test_dashboard_no_pools_returns_empty(client, db_session):
     assert data["last_updated"] is None
 
 
+async def test_dashboard_without_pools_still_counts_the_cash(client, db_session):
+    """No pool yet, but cash in a wallet: it is the whole portfolio (it used to show 0)."""
+    portfolio = await add_portfolio(db_session, f"Dash-CashOnly-{id(db_session)}")
+    await add_broker_account(db_session, portfolio.id, "CashOnly", wallets={"EUR": 250.0})
+    data = await _get_dashboard(client, portfolio.id)
+    assert data["pools"] == []
+    assert data["invested_eur"] == 0.0
+    assert data["liquidity_eur"] == pytest.approx(250.0)
+    assert data["total_eur"] == pytest.approx(250.0)
+    assert [c["currency"] for c in data["cash_by_currency"]] == ["EUR"]
+
+
 async def test_dashboard_with_pools_and_prices(client, db_session):
     setup = await _full_setup(db_session, str(id(db_session)))
     data = await _get_dashboard(client, setup["portfolio_id"])

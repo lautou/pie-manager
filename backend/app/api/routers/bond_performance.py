@@ -23,7 +23,7 @@ from app.services.bond_performance_service import (
     list_bond_configs,
     update_bond_config,
 )
-from app.services.code_keyed_crud import crud_or_http
+from app.api.code_keyed_routes import commit_crud
 from app.core.errors import error_detail
 
 router = APIRouter(tags=["bond-performance"])
@@ -89,21 +89,21 @@ async def get_bond_countries(db: AsyncSession = Depends(get_db)):
 
 @router.post("/bond-performance/countries", response_model=BondPerfConfigOut, status_code=201)
 async def post_bond_country(body: BondPerfConfigCreate, db: AsyncSession = Depends(get_db)):
-    return await crud_or_http(create_bond_config(
+    return await commit_crud(db, create_bond_config(
         db, body.code, body.label, body.index_ticker, body.currency, body.index_label,
     ))
 
 
 @router.put("/bond-performance/countries/{code}", response_model=BondPerfConfigOut)
 async def put_bond_country(code: str, body: BondPerfConfigUpdate, db: AsyncSession = Depends(get_db)):
-    return await crud_or_http(update_bond_config(
+    return await commit_crud(db, update_bond_config(
         db, code, body.label, body.index_ticker, body.currency, body.index_label,
     ), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code))
 
 
 @router.delete("/bond-performance/countries/{code}", status_code=204)
 async def delete_bond_country_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(
+    await commit_crud(db,
         delete_bond_config(db, code), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code),
     )
 

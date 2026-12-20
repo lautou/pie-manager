@@ -32,7 +32,7 @@ CASH_TICKER_PREFIX = "LIQUIDITE."
 _EUR_CASH_TICKER = "LIQUIDITE.EURO"
 _FOREX_TICKER_RE = re.compile(r"^[A-Z]{3}EUR=X$")
 # Below this, a balance left by rounding counts as zero (same tolerance as fee matching).
-_ZERO_TOLERANCE = 0.005
+ZERO_BALANCE_TOLERANCE = 0.005
 
 
 def cash_ticker(currency: str) -> str:
@@ -242,7 +242,7 @@ async def check_wallets_change(db: AsyncSession, broker: Broker, new_wallets: li
         rows = (await db.execute(select(AccountCashBalance).where(
             AccountCashBalance.broker_id == broker.id, AccountCashBalance.currency == currency,
         ))).scalars().all()
-        if any(abs(r.balance) >= _ZERO_TOLERANCE for r in rows):
+        if any(abs(r.balance) >= ZERO_BALANCE_TOLERANCE for r in rows):
             raise ApiError(
                 400, "cash.wallet_not_empty",
                 "{broker} still holds {currency} cash: bring the balance to zero before removing the {currency} wallet",

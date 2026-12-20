@@ -9,6 +9,7 @@ plus cash: the flows bring cash in, so the value they're measured against must c
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from datetime import date
 
 from sqlalchemy import select
@@ -20,9 +21,68 @@ from app.services.cash_service import cash_eur_at
 from app.services.flow_service import load_external_flows
 
 
+# Rates are searched above -100 %: below it (1 + r)^t turns complex for a fractional t.
+_RATE_FLOOR = -1.0
+_NEWTON_START = 0.10
+_NEWTON_MAX_ITERATIONS = 100
+_NEWTON_TOLERANCE = 1e-10
+# Bracket edges tried, left to right, when Newton fails: the first adjacent pair whose NPVs
+# have opposite signs is bisected.
+_BRACKET_RATES = (-0.999999, -0.9999, -0.99, -0.9, -0.5, 0.0, 0.5, 1.0, 10.0, 100.0, 1e3, 1e4)
+_BISECTION_ITERATIONS = 200
+
+
+def _evaluate(f: Callable[[float], float], r: float) -> float | None:
+    """f(r), or None when it overflows, divides by zero or isn't a finite real number."""
+    try:
+        value = f(r)
+    except (OverflowError, ZeroDivisionError):
+        return None
+    if isinstance(value, complex) or not math.isfinite(value):
+        return None
+    return value
+
+
+def _newton(f: Callable[[float], float], df: Callable[[float], float], r: float) -> float | None:
+    """Newton-Raphson from r, kept above _RATE_FLOOR: a step past it goes halfway there
+    instead, and only a full Newton step can end the search (halving alone would "converge"
+    on the floor). None when it doesn't converge."""
+    for _ in range(_NEWTON_MAX_ITERATIONS):
+        value, slope = _evaluate(f, r), _evaluate(df, r)
+        if value is None or not slope:
+            return None
+        r_new = r - value / slope
+        if r_new <= _RATE_FLOOR:
+            r = (r + _RATE_FLOOR) / 2
+            continue
+        if abs(r_new - r) < _NEWTON_TOLERANCE * (1 + abs(r)):
+            return r_new
+        r = r_new
+    return None
+
+
+def _bisect(f: Callable[[float], float]) -> float | None:
+    """A root of f bracketed by two adjacent _BRACKET_RATES, or None when no pair brackets
+    one."""
+    edges = [(r, v) for r in _BRACKET_RATES if (v := _evaluate(f, r)) is not None]
+    for (lo, f_lo), (hi, f_hi) in zip(edges, edges[1:]):
+        if f_lo * f_hi > 0:
+            continue
+        for _ in range(_BISECTION_ITERATIONS):
+            mid = (lo + hi) / 2
+            f_mid = f(mid)
+            if f_lo * f_mid <= 0:
+                hi = mid
+            else:
+                lo, f_lo = mid, f_mid
+        return (lo + hi) / 2
+    return None
+
+
 def xirr(cash_flows: list[tuple[date, float]]) -> float:
-    """Annual rate r with sum(cf / (1 + r)^years) = 0, by Newton-Raphson from 10%.
-    Raises ValueError when it doesn't converge to a real number."""
+    """Annual rate r > -100 % with sum(cf / (1 + r)^years) = 0: Newton-Raphson from 10 %,
+    then a bracketed bisection when Newton doesn't converge. Raises ValueError when no such
+    rate exists (e.g. every flow on one date, or nothing left to measure)."""
     t0 = cash_flows[0][0]
     years = [((d - t0).days / 365.25, cf) for d, cf in cash_flows]
 
@@ -32,18 +92,11 @@ def xirr(cash_flows: list[tuple[date, float]]) -> float:
     def npv_deriv(r: float) -> float:
         return -sum(t * cf / (1 + r) ** (t + 1) for t, cf in years)
 
-    r = 0.10
-    for _ in range(1000):
-        fp = npv_deriv(r)
-        if abs(fp) < 1e-12:
-            break
-        r_new = r - npv(r) / fp
-        if abs(r_new - r) < 1e-8:
-            r = r_new
-            break
-        r = r_new
-    if math.isnan(r) or math.isinf(r):  # pragma: no cover — Newton-Raphson raises ValueError/TypeError before producing NaN with fractional exponents
-        raise ValueError("TRI incalculable")
+    r = _newton(npv, npv_deriv, _NEWTON_START)
+    if r is None:
+        r = _bisect(npv)
+    if r is None:
+        raise ValueError("no internal rate of return")
     return r
 
 
@@ -69,11 +122,15 @@ async def compute_tri(db: AsyncSession, portfolio_id: int) -> dict:
     # backfill does that).
     cash = snap.cash_eur if snap.cash_eur is not None else await cash_eur_at(db, portfolio_id, snap.date)
     valeur_actuelle = float(snap.total_eur) + cash
-    r = xirr([*cash_flows, (snap.date, valeur_actuelle)])
+    try:
+        r = xirr([*cash_flows, (snap.date, valeur_actuelle)])
+    except ValueError:
+        raise ApiError(
+            422, "tri.not_computable", "No rate of return matches these cash flows and the current value",
+        ) from None
 
     return {
         "tri_pct": round(r * 100, 2),
-        "tri_label": f"{r * 100:.2f} % / an",
         "total_investi": round(total_investi, 2),
         "total_retire": round(total_retire, 2),
         "valeur_actuelle": round(valeur_actuelle, 2),

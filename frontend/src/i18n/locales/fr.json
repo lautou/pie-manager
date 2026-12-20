@@ -392,7 +392,7 @@
     "title": "Pools",
     "newPool": "Nouveau pool",
     "editPool": "Modifier le pool",
-    "deleteConfirm": "Supprimer le pool \"{{name}}\" ? Ses associations aux actifs seront perdues.",
+    "deleteConfirm": "Supprimer le pool \"{{name}}\" ? Ses associations aux actifs et son historique par pool seront perdus.",
     "fields": {
       "name": "Nom",
       "strategy": "Stratégie",
@@ -1015,6 +1015,8 @@
       "restore_failed": "Échec de la restauration : {{error}}"
     },
     "broker": {
+      "account_has_cash": "Le compte de ce courtier dans ce portefeuille détient encore {{balance}} {{currency}} : ramenez le solde à zéro avant de le retirer",
+      "account_has_transactions": "Le compte de ce courtier dans ce portefeuille a encore {{count}} transaction(s) : impossible de le retirer",
       "currency_required": "La devise ne peut pas être vide",
       "has_transactions": "Suppression impossible : {{count}} transaction(s) sont liées à ce courtier.",
       "invalid_currency": "« {{value}} » n'est pas un code devise à 3 lettres",
@@ -1097,7 +1099,8 @@
     },
     "tri": {
       "no_cash_flows": "Aucun dépôt ni retrait enregistré pour ce portefeuille, le TRI ne peut pas être calculé",
-      "no_snapshot": "Aucun snapshot disponible pour l'instant, le TRI ne peut pas être calculé"
+      "no_snapshot": "Aucun snapshot disponible pour l'instant, le TRI ne peut pas être calculé",
+      "not_computable": "Aucun taux de rendement ne correspond à ces flux et à la valeur actuelle, le TRI ne peut pas être calculé"
     }
   }
 }

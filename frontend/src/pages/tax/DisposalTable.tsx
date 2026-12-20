@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
-import { formatEUR, formatDate, formatUnitPrice, formatNumber } from '../../utils/format';
+import { formatDate, formatUnitPrice, formatNumber } from '../../utils/format';
 import type { FiscalPvDetail } from '../../api/queries';
-import { ui } from '../../theme/uiColors';
+import PvCell from '../../components/PvCell';
 import './tax.css';
 
 /** One row per disposal of the current year behind the net realized figure. */
@@ -36,9 +36,7 @@ export default function DisposalTable({ rows }: { rows: FiscalPvDetail[] }) {
               )}
             </Td>
             <Td>
-              <span className="tax-fw-500" style={{ color: d.realized_pv >= 0 ? ui.text.success : ui.text.danger }}>
-                {d.realized_pv > 0 ? '+' : ''}{formatEUR(d.realized_pv)}
-              </span>
+              <PvCell val={d.realized_pv} className="tax-fw-500" />
             </Td>
           </Tr>
         ))}

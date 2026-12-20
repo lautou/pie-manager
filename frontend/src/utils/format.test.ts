@@ -12,6 +12,10 @@ import {
   formatEUR3,
   formatPct1,
   formatPct2,
+  formatPct,
+  formatRatePct,
+  formatSignedEUR,
+  formatCompactEUR,
   formatQty,
   formatNativeCurrency,
   formatDate,
@@ -127,6 +131,52 @@ describe('formatPct2', () => {
 
   it('does not add + sign for zero', () => {
     expect(formatPct2(0, true)).toBe('0,00 %')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// formatPct / formatRatePct / formatSignedEUR / formatCompactEUR
+// ---------------------------------------------------------------------------
+// Intl separates French thousands with a narrow no-break space: compare on plain spaces.
+const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
+
+describe('formatPct', () => {
+  it('takes the number of decimals', () => {
+    expect(formatPct(12.345, 0)).toBe('12 %')
+    expect(formatPct(12.345, 2)).toBe('12,35 %')
+  })
+
+  it('never signs a value that rounds to zero', () => {
+    expect(formatPct(0.04, 1, true)).toBe('0,0 %')
+    expect(formatPct(-0.04, 1, true)).toBe('0,0 %')
+    expect(formatPct(-0.04, 1)).toBe('0,0 %')
+  })
+
+  it('keeps the minus sign of a negative value without withSign', () => {
+    expect(formatPct(-1.26, 1)).toBe('-1,3 %')
+  })
+})
+
+describe('formatRatePct', () => {
+  it('shows a fraction as a percentage with 2 decimals by default', () => {
+    expect(formatRatePct(0.0025)).toBe('0,25 %')
+    expect(formatRatePct(0.01, 1)).toBe('1,0 %')
+  })
+})
+
+describe('formatSignedEUR', () => {
+  it('signs gains and losses, not zero', () => {
+    expect(plain(formatSignedEUR(1234.5))).toBe('+1 234,50 €')
+    expect(plain(formatSignedEUR(-12))).toBe('-12,00 €')
+    expect(plain(formatSignedEUR(0))).toBe('0,00 €')
+  })
+})
+
+describe('formatCompactEUR', () => {
+  it('abbreviates thousands', () => {
+    expect(plain(formatCompactEUR(500))).toBe('500 €')
+    expect(plain(formatCompactEUR(10000))).toBe('10 k €')
+    expect(plain(formatCompactEUR(1500))).toBe('2 k €')
   })
 })
 

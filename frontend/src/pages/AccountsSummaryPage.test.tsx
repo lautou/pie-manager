@@ -49,6 +49,7 @@ vi.mock('../utils/format', async (importOriginal) => ({
     b && b.some((x) => x.currency !== 'EUR') ? b.map((x) => `${x.balance} ${x.currency}`).join(' · ') : '',
   formatUnitPrice: (v: number, c: string) => `${v} ${c}`,
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
+  formatSignedEUR: (val: number) => `${val > 0 ? '+' : ''}${val.toFixed(2)} €`,
   formatPct2: (val: number, withSign?: boolean) =>
     `${withSign && val > 0 ? '+' : ''}${val.toFixed(2)} %`,
   formatNativeCurrency: (val: number, currency: string, maxDecimals = 3) => `${val.toFixed(maxDecimals)} ${currency}`,
@@ -262,7 +263,7 @@ describe('AccountsSummaryPage', () => {
   it('shows "—" for the quantity, price and native value of physical gold, its price date under the EUR value', () => {
     renderAccounts([mockAccountSummaryManualSource]);
     expect(texts(rowCells('Positions auCoffre.com', 'Or physique')).slice(1, 6)).toEqual([
-      'Or physique', '—', '—', '—', '25480.50 €2026-03-02',
+      'Or physique', '—', '—', '—', '25480.50 €02/03/2026',
     ]);
   });
 

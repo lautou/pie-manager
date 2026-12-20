@@ -3,10 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCountryPerformance } from '../api/queries';
 import { qk } from '../api/queryKeys';
 import { useCountryPerfSyncStatus } from '../hooks/useMacroSyncStatus';
-import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
-import { formatSyncDateTime } from '../hooks/useSyncStatus';
-import PerformanceBarChart from './PerformanceBarChart';
-import './indicators.css';
+import PerformanceSection, { performanceDatum } from './PerformanceSection';
 
 /**
  * Country stock-market performance leaderboard tab (Top N, trailing 1 year, EUR-adjusted)
@@ -15,27 +12,13 @@ import './indicators.css';
  */
 export default function MarketPerformanceSection() {
   const { t } = useTranslation();
-  const { data: countryPerf, isLoading } = useCountryPerformance();
-  const { data: syncStatus } = useCountryPerfSyncStatus();
-
-  useSyncStatusInvalidation(syncStatus?.finished_at, [qk.countryPerformance()]);
-
-  const chartData = countryPerf?.map((c) => ({
-    label: c.label, value: c.perf_pct, tooltipLabel: c.index_label,
-  }));
-
   return (
-    <div>
-      {syncStatus && syncStatus.status !== 'never' && (
-        <div className="ind-sync-line">
-          {t('indicators.lastSync', { time: formatSyncDateTime(syncStatus) })}
-        </div>
-      )}
-      <PerformanceBarChart
-        title={t('marketPerformance.chartTitle')}
-        data={chartData}
-        isLoading={isLoading}
-      />
-    </div>
+    <PerformanceSection
+      useData={useCountryPerformance}
+      useSyncStatus={useCountryPerfSyncStatus}
+      queryKey={qk.countryPerformance()}
+      title={t('marketPerformance.chartTitle')}
+      toDatum={performanceDatum}
+    />
   );
 }

@@ -10,6 +10,7 @@ import type { Broker } from '../../types';
 import { useBrokerEditor } from '../../hooks/useBrokerEditor';
 import { useBrokerDelete } from '../../hooks/useBrokerDelete';
 import BrokerModal from './BrokerModal';
+import { formatRatePct, formatWholeEUR } from '../../utils/format';
 import { formatScheduleSummary } from './globalConfig.utils';
 import { DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
 import './globalConfig.css';
@@ -67,7 +68,7 @@ export default function CommissionManager() {
               <td className="gc-broker-td gc-broker-td-center">{acc.is_cto ? '✓' : ''}</td>
               <td className="gc-broker-td gc-broker-td-muted">{formatScheduleSummary(acc.commission_schedule, t)}</td>
               <td className="gc-broker-td gc-broker-td-small">
-                {acc.commission_sale_rate > 0 ? `${(acc.commission_sale_rate * 100).toFixed(2)}%`
+                {acc.commission_sale_rate > 0 ? formatRatePct(acc.commission_sale_rate)
                   : acc.commission_schedule ? (
                     <span className="gc-same-as-buy" title={t('brokers.commission.sameAsBuyHelp')}>{t('brokers.commission.sameAsBuy')}</span>
                   ) : <span className="gc-subtle">—</span>}
@@ -81,9 +82,9 @@ export default function CommissionManager() {
               <td className="gc-broker-td gc-broker-td-fx">
                 {acc.monthly_free_eur !== null ? (
                   <div className="gc-fx-summary">
-                    <span>{t('brokers.fx.freeMonthly', { amount: acc.monthly_free_eur })}</span>
-                    <span className="gc-subtle">{t('brokers.fx.above', { rate: (acc.above_monthly_rate * 100).toFixed(2) })}</span>
-                    {acc.weekend_rate !== null && <span className="gc-subtle">{t('brokers.fx.weekend', { rate: (acc.weekend_rate * 100).toFixed(2) })}</span>}
+                    <span>{t('brokers.fx.freeMonthly', { amount: formatWholeEUR(acc.monthly_free_eur) })}</span>
+                    <span className="gc-subtle">{t('brokers.fx.above', { rate: formatRatePct(acc.above_monthly_rate) })}</span>
+                    {acc.weekend_rate !== null && <span className="gc-subtle">{t('brokers.fx.weekend', { rate: formatRatePct(acc.weekend_rate) })}</span>}
                   </div>
                 ) : <span className="gc-subtle">—</span>}
               </td>

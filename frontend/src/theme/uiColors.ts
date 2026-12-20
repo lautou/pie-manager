@@ -46,3 +46,8 @@ export const ui = {
     danger: token('color--status--danger--default'),
   },
 } as const;
+
+/** Alternating row background of the striped tables: plain for even rows, tinted for odd ones. */
+export const zebraRowStyle = (index: number): { backgroundColor: string } => ({
+  backgroundColor: index % 2 === 0 ? ui.background.primary : ui.background.secondary,
+});

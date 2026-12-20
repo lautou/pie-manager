@@ -121,7 +121,7 @@ describe('PatrimoineChart', () => {
     renderChart();
     expect(screen.getByText('Évolution du patrimoine (€)')).toBeInTheDocument();
     expect(JSON.parse(screen.getByTestId('chart').getAttribute('data-domain-y')!)).toEqual([9500, 11220]);
-    expect(screen.getByTestId('y-ticks').textContent).toBe('500€|1k€|2k€');
+    expect(screen.getByTestId('y-ticks').textContent!.replace(/[\u00a0\u202f]/g, ' ')).toBe('500 €|1 k €|2 k €');
   });
 
   it('renders "Aucune donnée disponible." and no chart when patrimoineData is empty', () => {

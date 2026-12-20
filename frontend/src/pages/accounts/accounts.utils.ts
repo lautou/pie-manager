@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { AccountPosition, AccountSummary, TickerCapitalGains } from '../../types';
 import { compareText } from '../../utils/compare';
+import { gainPct } from '../../utils/pv';
 import { ACCOUNT_COLORS, DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
 
 // Fallback colors by account name (used when account.color is not set in DB)
@@ -18,9 +19,9 @@ type AccColIndex = typeof ACC_COL[keyof typeof ACC_COL];
 export function computePV(pos: AccountPosition, cump: number | undefined): { pvEur: number; pvPct: number } | null {
   if (!cump || cump === 0 || pos.category === 'Frais') return null;
   const costBasis = Math.abs(pos.quantity) * cump;
-  if (costBasis === 0) return null;
   const pvEur = pos.value_eur - costBasis;
-  return { pvEur, pvPct: (pvEur / costBasis) * 100 };
+  const pvPct = gainPct(pvEur, costBasis);
+  return pvPct === null ? null : { pvEur, pvPct };
 }
 
 /** Each ticker's CUMP, from one account's capital gains. */

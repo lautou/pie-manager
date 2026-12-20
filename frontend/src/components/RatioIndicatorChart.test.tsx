@@ -471,7 +471,7 @@ describe('RatioIndicatorChart', () => {
     fireEvent.mouseMove(container, { clientX: 780 });
 
     expect(screen.getByTestId('crosshair-line')).toHaveStyle({ left: '780px' });
-    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 110.00', 'Moyenne mobile: 105.00']);
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 110,00', 'Moyenne mobile: 105,00']);
     const bullets = Array.from(screen.getByTestId('crosshair-tooltip').querySelectorAll<HTMLElement>('.chart-crosshair-bullet'));
     expect(bullets.map((b) => b.style.backgroundColor)).toEqual([RATIO_COLORS.ratio, RATIO_COLORS.movingAverage].map(rgb));
   });
@@ -493,7 +493,7 @@ describe('RatioIndicatorChart', () => {
     render(<RatioIndicatorChart title="Growth" data={baseData} isLoading={false} aboveLabel="Up" belowLabel="Down" {...interpretationProps} />);
     const container = getChartContainer();
     fireEvent.mouseMove(container, { clientX: 60 }); // relX=0 → nearest to the first point
-    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 100.00', 'Moyenne mobile: 100.00']);
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 100,00', 'Moyenne mobile: 100,00']);
   });
 
   it('hovering left of the plot area (relX < 0) clears the crosshair', () => {
@@ -530,9 +530,9 @@ describe('RatioIndicatorChart', () => {
     fireEvent.mouseMove(container, { clientX: 780 }); // near the right edge of the now-zoomed (1Y) range
     // Both edges of the 1Y window are nearest the dataset's last point; unzoomed, 70px
     // would land nearest the 2015 point instead.
-    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 130.00', 'Moyenne mobile: 120.00']);
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 130,00', 'Moyenne mobile: 120,00']);
     fireEvent.mouseMove(container, { clientX: 70 });
-    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 130.00', 'Moyenne mobile: 120.00']);
+    expect(tooltipRows()).toEqual(['S&P 500 Equal Weight / Pétrole (WTI): 130,00', 'Moyenne mobile: 120,00']);
   });
 
   it('the crosshair is hidden while a brush drag is active', () => {

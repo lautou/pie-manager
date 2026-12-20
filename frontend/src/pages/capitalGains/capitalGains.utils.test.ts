@@ -27,7 +27,7 @@ describe('compareTickers', () => {
     expect(compareTickers(a, b, 'current_value_eur')).toBe(5);
     expect(compareTickers(a, b, 'cost_basis_eur')).toBe(8);
     expect(compareTickers(a, b, 'unrealized_pv')).toBe(1);
-    expect(compareTickers(a, b, 'unrealized_pv_pct')).toBe(0.25);
+    expect(compareTickers(a, b, 'unrealized_pv_pct')).toBe(25);
     expect(compareTickers(a, b, 'realized_pv_total')).toBe(-4);
     expect(compareTickers(a, b, 'net_pv')).toBe(-3);
   });

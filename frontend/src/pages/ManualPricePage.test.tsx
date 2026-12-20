@@ -156,7 +156,7 @@ describe('ManualPricePage', () => {
       setup({ prices: [{ ...goldPrice, currency: 'USD' }, { ...goldPrice, date: '2023-12-01', price: 1700 }] });
       const line = screen.getByText('Dernier prix connu :').parentElement!;
       expect(line).toHaveTextContent(formatPrice(1800, 'USD').replace(/\s/g, ' '));
-      expect(line).toHaveTextContent('(2024-01-01)');
+      expect(line).toHaveTextContent('(01/01/2024)');
       expect(priceInput()).toHaveValue(1800);
       expect(saveButton()).not.toBeDisabled();
     });

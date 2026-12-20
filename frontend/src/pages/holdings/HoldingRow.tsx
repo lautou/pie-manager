@@ -3,13 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@patternfly/react-core';
 import { ExclamationTriangleIcon } from '@patternfly/react-icons';
 import { Tr, Td } from '@patternfly/react-table';
-import { formatEUR, formatPct1, formatPct2, formatUnitPrice, formatNativeCurrency, formatNumber } from '../../utils/format';
-import { pvColor } from '../../utils/pv';
+import { formatDate, formatEUR, formatPct1, formatPct2, formatUnitPrice, formatNativeCurrency, formatNumber } from '../../utils/format';
 import { INSTRUMENT_TYPE_GOLD } from '../../utils/productConstants';
 import type { Holding, TickerCapitalGains } from '../../types';
 import TickerLink from '../../components/TickerLink';
+import PvCell from '../../components/PvCell';
 import { PriceSourceBadge, StalePriceBadge } from '../../components/PriceBadges';
-import { ui } from '../../theme/uiColors';
+import { zebraRowStyle } from '../../theme/uiColors';
 import { holdingRowFigures } from './poolHoldings.utils';
 
 /** One position of a pool's holdings table. */
@@ -26,7 +26,7 @@ export default function HoldingRow({ holding: h, index, poolTotal, isStale, pvDa
   const isGold = h.instrument_type === INSTRUMENT_TYPE_GOLD;
 
   return (
-    <Tr style={{ backgroundColor: index % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
+    <Tr style={zebraRowStyle(index)}>
       <Td>
         <strong>
           <TickerLink ticker={h.ticker} instrumentType={h.instrument_type} onClick={onTickerClick} />
@@ -47,7 +47,7 @@ export default function HoldingRow({ holding: h, index, poolTotal, isStale, pvDa
               <Tooltip content={t('holdings.priceNotUpdated')}>
                 <div className="pt-stale-date">
                   <ExclamationTriangleIcon className="pt-stale-icon" />
-                  {h.last_price_date}
+                  {formatDate(h.last_price_date)}
                 </div>
               </Tooltip>
             )}
@@ -58,7 +58,7 @@ export default function HoldingRow({ holding: h, index, poolTotal, isStale, pvDa
         {formatEUR(h.value_eur)}
         {isGold && h.last_price_date && (
           <div className="pt-date-note">
-            {h.last_price_date}
+            {formatDate(h.last_price_date)}
           </div>
         )}
       </Td>
@@ -71,16 +71,12 @@ export default function HoldingRow({ holding: h, index, poolTotal, isStale, pvDa
       <Td><PriceSourceBadge source={h.last_price_source} /></Td>
       <Td>
         {unrealizedPv !== undefined
-          ? <span className="pt-fw-500" style={{ color: pvColor(unrealizedPv) }}>
-              {unrealizedPv > 0 ? '+' : ''}{formatEUR(unrealizedPv)}
-            </span>
+          ? <PvCell val={unrealizedPv} className="pt-fw-500" />
           : <span className="pt-subtle">—</span>}
       </Td>
       <Td>
         {pvPct !== undefined
-          ? <span style={{ color: pvColor(pvPct) }}>
-              {formatPct2(pvPct, true)}
-            </span>
+          ? <PvCell val={pvPct} format={(v) => formatPct2(v, true)} />
           : <span className="pt-subtle">—</span>}
       </Td>
     </Tr>

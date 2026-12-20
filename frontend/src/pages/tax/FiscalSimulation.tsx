@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next';
 import { Title } from '@patternfly/react-core';
 import { formatEUR } from '../../utils/format';
+import PvCell from '../../components/PvCell';
 import type { Broker } from '../../types';
 import type { FiscalPvDetail, FiscalLossCandidate } from '../../api/queries';
 import CtoDisclaimer from './CtoDisclaimer';
@@ -9,11 +10,7 @@ import LossHarvestingSection from './LossHarvestingSection';
 import LossHarvestingPlanSection from './LossHarvestingPlanSection';
 import RealizedDisposalsDetail from './RealizedDisposalsDetail';
 import { currentYear, summarizeDisposals } from './tax.utils';
-import { ui } from '../../theme/uiColors';
 import './tax.css';
-
-const signed = (amount: number) => `${amount >= 0 ? '+' : ''}${formatEUR(amount)}`;
-const signColor = (amount: number) => (amount >= 0 ? ui.text.success : ui.text.danger);
 
 /** Current-year simulation: loss backlog + net realized gains (CTO), and what to do about it. */
 export default function FiscalSimulation({
@@ -50,9 +47,7 @@ export default function FiscalSimulation({
         </div>
         <div className="tax-line">
           <span>{t('taxation.netRealizedGains', { year: currentYear() })}</span>
-          <strong style={{ color: signColor(pvNetCurrentYear) }}>
-            {signed(pvNetCurrentYear)}
-          </strong>
+          <PvCell val={pvNetCurrentYear} as="strong" />
         </div>
         {pvDetails.length > 0 && (
           <div className="tax-line tax-line--gross">
@@ -68,9 +63,7 @@ export default function FiscalSimulation({
         )}
         <div className="tax-line tax-line--stock">
           <strong>{t('taxation.remainingLossStock')}</strong>
-          <strong className="tax-stock-amount" style={{ color: signColor(stockAjuste) }}>
-            {signed(stockAjuste)}
-          </strong>
+          <PvCell val={stockAjuste} as="strong" className="tax-stock-amount" />
         </div>
       </div>
       {stockAjuste >= 0 ? (

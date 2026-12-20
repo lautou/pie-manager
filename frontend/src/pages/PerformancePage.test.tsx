@@ -73,13 +73,13 @@ describe('PerformancePage', () => {
 
   it('TWRR period grid shows the 1Y value (index 120→130 = +8.33%)', () => {
     render_();
-    expect(screen.getByText('+8.33 %')).toBeInTheDocument();
+    expect(screen.getByText('+8,33 %')).toBeInTheDocument();
   });
 
   it('TWRR period grid shows a negative value', () => {
     // index 120 → 108: 1Y and MAX = (108/120-1)*100 = -10.00%
     render_([], mockTWRRNegative);
-    expect(screen.getAllByText('-10.00 %').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('-10,00 %').length).toBeGreaterThanOrEqual(1);
   });
 
   it('shows "Non disponible" in Valeur patrimoine when there are no daily snapshots', () => {
@@ -232,7 +232,7 @@ describe('PerformancePage', () => {
       const user = render_(mockDailySnapshots);
 
       const modal = await openSnapshot(user, '2024-01-01');
-      expect(within(modal).getByTestId('modal-title')).toHaveTextContent('Positions actuelles 2024-01-01 — Total 10000.00 €');
+      expect(within(modal).getByTestId('modal-title')).toHaveTextContent('Positions actuelles 01/01/2024 — Total 10000.00 €');
       expect(mockUseHoldingsAtDate).toHaveBeenLastCalledWith('1', '2024-01-01');
     });
 

@@ -6,7 +6,7 @@
  * instead of falling back to Victory's default flyout (verbose legend names, no bullets, no
  * date) — see CLAUDE.md's "Custom drag-to-zoom chart checklist".
  */
-import { formatLocaleDate } from '../utils/format';
+import { formatLocaleDate, formatNumber } from '../utils/format';
 import './charts.css';
 
 export interface ChartCrosshairSeries {
@@ -52,7 +52,7 @@ export default function ChartCrosshair({ crosshair }: ChartCrosshairProps) {
           <div key={s.name} className="chart-crosshair-row">
             <span className="chart-crosshair-bullet" style={{ backgroundColor: s.color }} />
             <span>{s.name}: </span>
-            <span className="chart-bold">{s.value.toFixed(2)}</span>
+            <span className="chart-bold">{formatNumber(s.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
         ))}
       </div>

@@ -250,8 +250,8 @@
     "fractionalParentNote": "⚠️ Exécution fractionnée — les frais de courtage sont gérés sur l'ordre parent uniquement et ne seront pas modifiés ici.",
     "totalCost": "Coût total :",
     "brokerageAutoNote": "Saisissez chaque frais dans sa devise, tel que le courtier l'affiche. Le courtage en EUR est estimé automatiquement quand le broker a un barème.",
-    "weekendFXNote": "⚠️ Week-end NY — change payant ({{rate}}%)",
-    "fxVolumeNote": "{{volume}}€ échangés ce mois / {{limit}}€ gratuits",
+    "weekendFXNote": "⚠️ Week-end NY — change payant ({{rate}})",
+    "fxVolumeNote": "{{volume}} échangés ce mois / {{limit}} gratuits",
     "feeLines": {
       "title": "Frais liés",
       "add": "+ Ajouter un frais",
@@ -324,7 +324,7 @@
     "cashBalance": "Solde espèces (EUR)",
     "updateCashBalance": "Mettre à jour le solde",
     "commission": {
-      "flatSummary": "Fixe {{amount}} €",
+      "flatSummary": "Fixe {{amount}}",
       "buy": "Commission achat",
       "salePct": "Comm. vente %",
       "feesInCumpHelp": "Si coché : le courtage payé est inclus dans le coût de revient (CUMP/PRU). Si décoché : le CUMP est calculé sur le prix d'exécution seul, sans frais.",
@@ -348,15 +348,15 @@
       "addTier": "Ajouter une tranche",
       "emptyGrid": "Grille vide → commission = 0€ pour tous les montants.",
       "invalidValue": "Valeur invalide",
-      "tiersSummary_one": "{{count}} tranche — ex. 700€ → {{example}} €",
-      "tiersSummary_other": "{{count}} tranches — ex. 700€ → {{example}} €"
+      "tiersSummary_one": "{{count}} tranche — ex. {{base}} → {{example}}",
+      "tiersSummary_other": "{{count}} tranches — ex. {{base}} → {{example}}"
     },
     "fx": {
       "help": "Frais de change avec plafond mensuel gratuit",
       "title": "Change FX",
-      "freeMonthly": "{{amount}}€/mois gratuits",
-      "above": "au-delà: {{rate}}%",
-      "weekend": "week-end: {{rate}}%",
+      "freeMonthly": "{{amount}}/mois gratuits",
+      "above": "au-delà : {{rate}}",
+      "weekend": "week-end : {{rate}}",
       "emptyToDisable": "Laisser vide pour désactiver. Les taux sont en %.",
       "monthlyFree": "Plafond mensuel gratuit (€)",
       "aboveRate": "Taux au-delà du plafond (%)",

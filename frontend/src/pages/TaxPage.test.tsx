@@ -506,7 +506,7 @@ describe('TaxPage', () => {
       // backlog -1000, net gains +2000 → 1000 taxable
       ['taxable gains', -1000, 2000, `+${formatEUR(2000)}`, ui.text.success, `+${formatEUR(1000)}`, ui.text.success, taxableAlert(1000)],
       // backlog fully used: 0 counts as taxable
-      ['a stock used up exactly', -2000, 2000, `+${formatEUR(2000)}`, ui.text.success, `+${formatEUR(0)}`, ui.text.success, taxableAlert(0)],
+      ['a stock used up exactly', -2000, 2000, `+${formatEUR(2000)}`, ui.text.success, formatEUR(0), ui.text.subtle, taxableAlert(0)],
       // a net loss this year adds to the backlog
       ['a net loss this year', -8000, -1500, formatEUR(-1500), ui.text.danger, formatEUR(-9500), ui.text.danger, lossStockAlert(9500)],
     ])('simulates the current year with %s', (_label, backlog, netPv, netText, netColor, stockText, stockColor, alertText) => {

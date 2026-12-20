@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect, vi } from 'vitest';
-import type { Dashboard, Holding, PoolDashboard } from '../../types';
+import type { Holding, PoolDashboard } from '../../types';
 
 vi.mock('../../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/format')>()),
-  localDateStr: () => '2026-03-31',
   formatPct1: (val: number) => `${val.toFixed(1)} %`,
 }));
 
@@ -13,15 +12,9 @@ import { ui } from '../../theme/uiColors';
 import {
   buildDonutData,
   buildTreemapData,
-  daysSince,
   gapColor,
   isActivePool,
-  isPriceStale,
   poolPositionsSorted,
-  signColor,
-  signPrefix,
-  strategySharePct,
-  unrealizedPvPct,
 } from './dashboard.utils';
 
 const pool = (over: Partial<PoolDashboard>): PoolDashboard => ({
@@ -33,27 +26,6 @@ const holding = (over: Partial<Holding>): Holding => ({
   ticker: 'AAA', product_name: 'Product A', category: 'Actif', instrument_type: 'ETF',
   pool_id: 1, pool_name: 'Asie', quantity: 1, last_price: 10, last_price_date: null,
   last_price_source: 'yahoo', value_eur: 10, currency: 'EUR', ...over,
-});
-
-const dashboard = (over: Partial<Dashboard>): Dashboard => ({
-  total_eur: 1200, invested_eur: 1000, offensive_eur: 600, defensive_eur: 400,
-  pools: [], liquidity_eur: 200, last_updated: null, ...over,
-});
-
-describe('daysSince / isPriceStale', () => {
-  it('counts calendar days from today', () => {
-    expect(daysSince('2026-03-01')).toBe(30);
-    expect(daysSince('2026-03-31')).toBe(0);
-  });
-
-  it('flags an empty history as stale', () => {
-    expect(isPriceStale([])).toBe(true);
-  });
-
-  it('flags a latest price older than 30 days, not one exactly 30 days old', () => {
-    expect(isPriceStale([{ date: '2026-02-28' }])).toBe(true);
-    expect(isPriceStale([{ date: '2026-03-01' }])).toBe(false);
-  });
 });
 
 describe('isActivePool', () => {
@@ -94,16 +66,6 @@ describe('buildTreemapData', () => {
   });
 });
 
-describe('strategySharePct', () => {
-  it('divides by invested assets, never by the total portfolio', () => {
-    expect(strategySharePct(dashboard({}), 600)).toBe('60.0 %');
-  });
-
-  it('formats zero in the current locale when nothing is invested', () => {
-    expect(strategySharePct(dashboard({ invested_eur: 0 }), 600)).toBe('0.0 %');
-  });
-});
-
 describe('poolPositionsSorted', () => {
   it('keeps the pool positive positions, largest first', () => {
     const holdings = [
@@ -122,23 +84,6 @@ describe('color and sign helpers', () => {
     expect(gapColor(-2)).toBe('inherit');
     expect(gapColor(2.1)).toBe(ui.text.success);
     expect(gapColor(-2.1)).toBe(ui.text.danger);
-  });
-
-  it('signColor follows the sign, undefined for zero', () => {
-    expect(signColor(1)).toBe(ui.text.success);
-    expect(signColor(-1)).toBe(ui.text.danger);
-    expect(signColor(0)).toBeUndefined();
-  });
-
-  it('signPrefix adds + to positive figures only', () => {
-    expect(signPrefix(1)).toBe('+');
-    expect(signPrefix(0)).toBe('');
-    expect(signPrefix(-1)).toBe('');
-  });
-
-  it('unrealizedPvPct is null for a zero cost basis', () => {
-    expect(unrealizedPvPct(50, 200)).toBe(25);
-    expect(unrealizedPvPct(50, 0)).toBeNull();
   });
 
   it('exposes the default pool color', () => {

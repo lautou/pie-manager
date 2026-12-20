@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Tr, Td } from '@patternfly/react-table';
-import { formatEUR, formatPct2, formatUnitPrice, formatNativeCurrency, formatNumber } from '../../utils/format';
-import { pvColor } from '../../utils/pv';
+import { formatDate, formatEUR, formatPct2, formatUnitPrice, formatNativeCurrency, formatNumber } from '../../utils/format';
 import { INSTRUMENT_TYPE_GOLD } from '../../utils/productConstants';
 import TickerLink from '../../components/TickerLink';
+import PvCell from '../../components/PvCell';
 import { PriceSourceBadge, StalePriceBadge } from '../../components/PriceBadges';
 import type { AccountPosition } from '../../types';
-import { ui } from '../../theme/uiColors';
+import { zebraRowStyle } from '../../theme/uiColors';
 import { nativePositionValue } from '../../utils/positionValue';
 import { computePV } from './accounts.utils';
 
@@ -22,7 +22,7 @@ export default function AccountPositionRow({ position: pos, index, cump, onTicke
   const currency = pos.currency || 'EUR';
   const nativeValue = nativePositionValue(pos, currency);
   return (
-    <Tr style={{ backgroundColor: index % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
+    <Tr style={zebraRowStyle(index)}>
       <Td className="pt-cell-ticker">
         <strong>
           <TickerLink ticker={pos.ticker} instrumentType={pos.instrument_type} onClick={onTickerClick} />
@@ -47,22 +47,18 @@ export default function AccountPositionRow({ position: pos, index, cump, onTicke
         {formatEUR(pos.value_eur)}
         {pos.instrument_type === INSTRUMENT_TYPE_GOLD && pos.last_price_date && (
           <div className="pt-small-note">
-            {pos.last_price_date}
+            {formatDate(pos.last_price_date)}
           </div>
         )}
       </Td>
       <Td>
         {pv !== null ? (
-          <span className="pt-fw-500" style={{ color: pvColor(pv.pvEur) }}>
-            {pv.pvEur > 0 ? '+' : ''}{formatEUR(pv.pvEur)}
-          </span>
+          <PvCell val={pv.pvEur} className="pt-fw-500" />
         ) : <span className="pt-subtle">—</span>}
       </Td>
       <Td>
         {pv !== null ? (
-          <span style={{ color: pvColor(pv.pvPct) }}>
-            {formatPct2(pv.pvPct, true)}
-          </span>
+          <PvCell val={pv.pvPct} format={(v) => formatPct2(v, true)} />
         ) : <span className="pt-subtle">—</span>}
       </Td>
       <Td>

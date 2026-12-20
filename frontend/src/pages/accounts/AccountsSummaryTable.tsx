@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { Table, Thead, Tbody, Tr, Th, Td, type SortByDirection } from '@patternfly/react-table';
-import { formatEUR, formatCashBreakdown, formatNumber } from '../../utils/format';
+import { formatEUR, formatCashBreakdown, formatPct1 } from '../../utils/format';
 import type { AccountSummary } from '../../types';
 import { SUMM_COL, getAccountColor } from './accounts.utils';
 
@@ -46,10 +46,7 @@ export default function AccountsSummaryTable({ accounts, grandTotal, sortBy, onS
             <Td className="pt-cell-bold">{formatEUR(account.total_eur)}</Td>
             <Td className="pt-cell-subtle">
               {grandTotal > 0
-                ? formatNumber((account.total_eur / grandTotal * 100), {
-                    minimumFractionDigits: 1,
-                    maximumFractionDigits: 1,
-                  }) + ' %'
+                ? formatPct1(account.total_eur / grandTotal * 100)
                 : '—'}
             </Td>
           </Tr>

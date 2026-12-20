@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardBody, CardTitle, Content, ContentVariants } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, type SortByDirection } from '@patternfly/react-table';
-import { formatEUR, formatCashBreakdown } from '../../utils/format';
-import { pvColor } from '../../utils/pv';
+import { formatEUR, formatCashBreakdown, formatSignedEUR } from '../../utils/format';
+import PvCell from '../../components/PvCell';
 import { useCapitalGains } from '../../api/queries';
 import { applyColumnSort, type SortDir } from '../../hooks/useColumnSort';
 import EtfCompositionModal from '../../components/EtfCompositionModal';
@@ -34,9 +34,11 @@ function AccountCardTitle({ account, accountPV, hasPV }: {
         {hasPV && (
           <>
             &nbsp;·&nbsp;
-            <span className="pt-fw-600" style={{ color: pvColor(accountPV) }}>
-              {t('accountsSummary.pvLabel')} : {accountPV > 0 ? '+' : ''}{formatEUR(accountPV)}
-            </span>
+            <PvCell
+              val={accountPV}
+              className="pt-fw-600"
+              format={(v) => `${t('accountsSummary.pvLabel')} : ${formatSignedEUR(v)}`}
+            />
           </>
         )}
       </span>

@@ -83,7 +83,7 @@ describe('DashboardPage — ticker popup', () => {
     // 9900 / 99000 invested
     expect(fieldText(modal, 'Valeur EUR')).toBe('9900.00 €(10.0 % investi)');
     expect(fieldText(modal, 'Quantité')).toBe('10');
-    expect(fieldText(modal, 'Dernier prix')).toBe('150 USD2024-02-01');
+    expect(fieldText(modal, 'Dernier prix')).toBe('150 USD01/02/2024');
     // No gains for AAPL in the capital gains → no CUMP field
     expect(within(modal).queryByText('PRU (CUMP)')).toBeNull();
   });
@@ -112,7 +112,7 @@ describe('DashboardPage — ticker popup', () => {
   it.each([
     ['a gain with a + prefix in the success colour', { cump: 100, unrealized_pv: 500, cost_basis_eur: 1000 }, '+500.00 €(+50.0 %)', ui.text.success],
     ['a loss without prefix in the danger colour', { cump: 200, unrealized_pv: -300, cost_basis_eur: 1500 }, '-300.00 €(-20.0 %)', ui.text.danger],
-    ['a zero gain with no % (zero cost basis) in the default colour', { cump: 150, unrealized_pv: 0, cost_basis_eur: 0 }, /^0\.00 €$/, ''],
+    ['a zero gain with no % (zero cost basis) in the neutral colour', { cump: 150, unrealized_pv: 0, cost_basis_eur: 0 }, /^0\.00 €$/, ui.text.subtle],
   ])('shows the CUMP and %s', async (_name, gains, text, color) => {
     const user = renderDashboard(mockPositions, { realized_pv_total: 0, ...gains });
     const modal = await openAaplPopup(user);

@@ -2,11 +2,11 @@
 import { useTranslation } from 'react-i18next';
 import { Content, Modal, ModalBody, ModalHeader, ModalVariant } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
-import { formatEUR, formatPct1, formatUnitPrice, formatNumber } from '../../utils/format';
+import { formatDate, formatEUR, formatPct1, formatUnitPrice, formatNumber } from '../../utils/format';
 import type { Holding, PoolDashboard } from '../../types';
 import TickerLink from '../../components/TickerLink';
-import { ui } from '../../theme/uiColors';
-import { gapColor, poolPositionsSorted, signPrefix } from './dashboard.utils';
+import { zebraRowStyle } from '../../theme/uiColors';
+import { gapColor, poolPositionsSorted } from './dashboard.utils';
 import './dashboard.css';
 
 /** Popup listing a pool's positions, with its target, current share and gap. */
@@ -54,19 +54,19 @@ export default function PoolPositionsModal({
             </Thead>
             <Tbody>
               {poolPositions.map((pos, idx) => (
-                <Tr key={pos.ticker} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
+                <Tr key={pos.ticker} style={zebraRowStyle(idx)}>
                   <Td><strong><TickerLink ticker={pos.ticker} instrumentType={pos.instrument_type} onClick={onOpenComposition} /></strong></Td>
                   <Td>{pos.product_name}</Td>
                   <Td>{formatNumber(pos.quantity, { maximumFractionDigits: 4 })}</Td>
                   <Td>
                     {formatUnitPrice(pos.last_price, pos.currency || 'EUR')}
                     {pos.last_price_date && (
-                      <div className="dash-price-date">{pos.last_price_date}</div>
+                      <div className="dash-price-date">{formatDate(pos.last_price_date)}</div>
                     )}
                   </Td>
                   <Td>{formatEUR(pos.value_eur)}</Td>
                   {/* poolPositionsSorted keeps only value_eur > 0, so poolTotal > 0 here */}
-                  <Td>{`${(pos.value_eur / poolTotal * 100).toFixed(1)} %`}</Td>
+                  <Td>{formatPct1(pos.value_eur / poolTotal * 100)}</Td>
                 </Tr>
               ))}
             </Tbody>
@@ -76,7 +76,7 @@ export default function PoolPositionsModal({
               <span>{t('common.target')} : <strong>{formatPct1(poolInfo.target_pct * 100)}</strong></span>
               <span>{t('common.current')} : <strong>{formatPct1(poolInfo.current_pct)}</strong></span>
               <span>{t('common.gap')} : <strong style={{ color: gapColor(poolInfo.gap_pct) }}>
-                {signPrefix(poolInfo.gap_pct)}{formatPct1(poolInfo.gap_pct)}
+                {formatPct1(poolInfo.gap_pct, true)}
               </strong></span>
             </div>
           )}

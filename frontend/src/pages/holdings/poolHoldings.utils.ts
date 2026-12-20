@@ -4,6 +4,11 @@
 import type { Holding, TickerCapitalGains } from '../../types';
 import { compareText } from '../../utils/compare';
 import { nativePositionValue } from '../../utils/positionValue';
+import { gainPct } from '../../utils/pv';
+
+/** A position's unrealized gain as a % of its cost basis, or null without capital-gains data. */
+const pvPctOf = (d: TickerCapitalGains | undefined): number | null =>
+  d ? gainPct(d.unrealized_pv, d.cost_basis_eur) : null;
 
 // Column indices for holdings table sort
 export const POS_COL = { ticker: 0, name: 1, qty: 2, price: 3, totalEur: 4, totalNative: 5, pctPool: 6, source: 7, pvLatente: 8, pvLatentePct: 9 } as const;
@@ -32,11 +37,7 @@ export function makeHoldingsCompare(poolTotal: number, pvMap: Map<string, Ticker
         return pvA - pvB;
       }
       case POS_COL.pvLatentePct: {
-        const dA = pvMap.get(a.ticker);
-        const dB = pvMap.get(b.ticker);
-        const pctA = dA && dA.cost_basis_eur !== 0 ? dA.unrealized_pv / dA.cost_basis_eur : 0;
-        const pctB = dB && dB.cost_basis_eur !== 0 ? dB.unrealized_pv / dB.cost_basis_eur : 0;
-        return pctA - pctB;
+        return (pvPctOf(pvMap.get(a.ticker)) ?? 0) - (pvPctOf(pvMap.get(b.ticker)) ?? 0);
       }
       default: return 0;
     }
@@ -63,9 +64,6 @@ export function holdingRowFigures(h: Holding, poolTotal: number, pvData: TickerC
   const currency = h.currency || 'EUR';
   const valueNative = nativePositionValue(h, currency);
   const unrealizedPv = pvData?.unrealized_pv;
-  const costBasis = pvData?.cost_basis_eur;
-  const pvPct = pvData && costBasis !== undefined && costBasis !== 0
-    ? (pvData.unrealized_pv / costBasis) * 100
-    : undefined;
+  const pvPct = pvPctOf(pvData) ?? undefined;
   return { pctOfPool, currency, valueNative, unrealizedPv, pvPct };
 }

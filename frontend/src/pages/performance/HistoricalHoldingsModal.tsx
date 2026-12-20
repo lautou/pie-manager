@@ -5,7 +5,7 @@ import {
 } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import type { DailySnapshot, Holding } from '../../types';
-import { formatEUR, formatNumber, formatUnitPrice } from '../../utils/format';
+import { formatDate, formatEUR, formatNumber, formatPct1, formatUnitPrice } from '../../utils/format';
 import TickerLink from '../../components/TickerLink';
 import { groupHoldingsByPool, sumValueEur } from './performance.utils';
 
@@ -24,9 +24,7 @@ function PoolHoldingsGroup({ poolName, poolHoldings, snapshotTotal, onTickerClic
         <strong>{poolName}</strong>
         <Badge>{formatEUR(poolTotal)}</Badge>
         <span className="chart-pool-pct">
-          {snapshotTotal > 0
-            ? `${(poolTotal / snapshotTotal * 100).toFixed(1)} %`
-            : ''}
+          {snapshotTotal > 0 ? formatPct1(poolTotal / snapshotTotal * 100) : ''}
         </span>
       </div>
       <Table variant="compact" aria-label={poolName}>
@@ -61,7 +59,7 @@ export default function HistoricalHoldingsModal({ snapshot, holdings, loading, o
       isOpen
       onClose={onClose}
     >
-      <ModalHeader title={`${t('holdings.currentHoldings')} ${snapshot.date} — ${t('common.total')} ${formatEUR(snapshot.total_eur)}`} />
+      <ModalHeader title={`${t('holdings.currentHoldings')} ${formatDate(snapshot.date)} — ${t('common.total')} ${formatEUR(snapshot.total_eur)}`} />
       <ModalBody>
       {loading ? (
         <div className="chart-modal-spinner"><Spinner size="lg" /></div>

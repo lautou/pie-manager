@@ -146,7 +146,7 @@ describe('TransactionsPage — Revolut FX weekend-surcharge notice', () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     const modal = await openFxConversion(user);
-    expect(modal.getByText(/0€ échangés ce mois \/ 1000€ gratuits/)).toBeInTheDocument();
+    expect(modal.getByText(/0\s€ échangés ce mois \/ 1\s000\s€ gratuits/)).toBeInTheDocument();
     expect(modal.queryByText(/Week-end NY/)).not.toBeInTheDocument();
   }, 10000);
 
@@ -155,7 +155,7 @@ describe('TransactionsPage — Revolut FX weekend-surcharge notice', () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     const modal = await openFxConversion(user);
-    expect(modal.getByText(/⚠️ Week-end NY — change payant \(2\.0%\)/)).toBeInTheDocument();
+    expect(modal.getByText(/⚠️ Week-end NY — change payant \(2,0 %\)/)).toBeInTheDocument();
     expect(modal.queryByText(/échangés ce mois/)).not.toBeInTheDocument();
   }, 10000);
 });

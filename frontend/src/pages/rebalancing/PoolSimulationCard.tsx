@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@patternfly/react-core';
-import { formatEUR } from '../../utils/format';
+import { formatEUR, formatPct1 } from '../../utils/format';
 import { STRATEGY_COLORS } from '../../theme/chartPalette';
 import { ui } from '../../theme/uiColors';
 import {
-  barPosition, formatGapPct, poolSimulationView, severityLabelKey,
+  barPosition, poolSimulationView, severityLabelKey,
   type RebalMode, type SeverityLevel,
 } from './rebalancing.utils';
 import type { RebalancingPoolResult } from '../../types';
@@ -37,10 +37,10 @@ function AllocationBarRow({ label, variant, pct, targetPct, level, gap, gapLabel
           style={{ left: `${barPosition(targetPct, targetPct)}%` }} />
       </div>
       <span className="pt-bold" style={{ color: SEVERITY_TEXT_COLOR[level] }}>
-        {pct.toFixed(1)}%
+        {formatPct1(pct)}
       </span>
       <span className="pt-rb-gap" style={{ color: SEVERITY_TEXT_COLOR[level] }}>
-        {gapLabel} : <strong>{formatGapPct(gap)}%</strong>
+        {gapLabel} : <strong>{formatPct1(gap, true)}</strong>
       </span>
     </>
   );
@@ -109,7 +109,7 @@ export default function PoolSimulationCard({
 
       {/* Target label, shown once above both bars since it's shared by Actuel/Après */}
       <div className="pt-rb-target">
-        {t('common.target')} : {targetPct.toFixed(1)}%
+        {t('common.target')} : {formatPct1(targetPct)}
       </div>
 
       {/* Before / After bars, each with its own inline gap label */}

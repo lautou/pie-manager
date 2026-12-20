@@ -3,39 +3,22 @@ import { useTranslation } from 'react-i18next';
 import { useSectorPerformance } from '../api/queries';
 import { qk } from '../api/queryKeys';
 import { useSectorPerfSyncStatus } from '../hooks/useMacroSyncStatus';
-import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
-import { formatSyncDateTime } from '../hooks/useSyncStatus';
-import PerformanceBarChart from './PerformanceBarChart';
-import './indicators.css';
+import PerformanceSection, { performanceDatum } from './PerformanceSection';
 
 /**
  * Sector/commodity performance bar chart tab (trailing 1 year, EUR-adjusted, fixed 4-row
  * universe by default) — full CRUD mirror of MarketPerformanceSection.tsx/
- * country_performance, reusing the same generic PerformanceBarChart.
+ * country_performance.
  */
 export default function SectorPerformanceSection() {
   const { t } = useTranslation();
-  const { data: sectorPerf, isLoading } = useSectorPerformance();
-  const { data: syncStatus } = useSectorPerfSyncStatus();
-
-  useSyncStatusInvalidation(syncStatus?.finished_at, [qk.sectorPerformance()]);
-
-  const chartData = sectorPerf?.map((s) => ({
-    label: s.label, value: s.perf_pct, tooltipLabel: s.index_label,
-  }));
-
   return (
-    <div>
-      {syncStatus && syncStatus.status !== 'never' && (
-        <div className="ind-sync-line">
-          {t('indicators.lastSync', { time: formatSyncDateTime(syncStatus) })}
-        </div>
-      )}
-      <PerformanceBarChart
-        title={t('sectorPerformance.chartTitle')}
-        data={chartData}
-        isLoading={isLoading}
-      />
-    </div>
+    <PerformanceSection
+      useData={useSectorPerformance}
+      useSyncStatus={useSectorPerfSyncStatus}
+      queryKey={qk.sectorPerformance()}
+      title={t('sectorPerformance.chartTitle')}
+      toDatum={performanceDatum}
+    />
   );
 }

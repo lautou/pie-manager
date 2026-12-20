@@ -38,9 +38,9 @@ describe('makeHoldingsCompare', () => {
     expect(compare(c, a, POS_COL.pvLatente)).toBe(-20);
   });
 
-  it('compares unrealized gain ratios, 0 without cost basis or data', () => {
+  it('compares unrealized gain percentages, 0 without cost basis or data', () => {
     const c = makeHolding({ ticker: 'CCC' });
-    expect(compare(a, b, POS_COL.pvLatentePct)).toBeCloseTo(0.25);
+    expect(compare(a, b, POS_COL.pvLatentePct)).toBeCloseTo(25);
     expect(compare(c, b, POS_COL.pvLatentePct)).toBe(0);
   });
 

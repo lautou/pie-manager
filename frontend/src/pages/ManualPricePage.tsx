@@ -23,20 +23,13 @@ import {
 import { useParams } from 'react-router-dom';
 import { useProducts, usePrices, useCreatePrice, useHoldings } from '../api/queries';
 import type { Product } from '../types';
-import { localDateStr, formatPrice } from '../utils/format';
-import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
+import { localDateStr, formatDate, formatPrice } from '../utils/format';
+import { FRESH_DAYS, STALE_DAYS, daysSince, heldManualProducts } from '../utils/manualPrices';
 import { renderLoadingState } from '../components/QueryStateGuard';
 import FrDatePicker from '../components/FrDatePicker';
 import './transactions/transactions.css';
 
 const today = () => localDateStr();
-
-/** Returns how many calendar days ago `dateStr` (YYYY-MM-DD) is relative to today. */
-function priceDaysAgo(dateStr: string): number {
-  const priceMs = new Date(dateStr).getTime();
-  const todayMs = new Date(today()).getTime();
-  return Math.floor((todayMs - priceMs) / (1000 * 60 * 60 * 24));
-}
 
 function PriceAgeBadge({ dateStr }: { dateStr: string | null }) {
   const { t } = useTranslation();
@@ -47,15 +40,15 @@ function PriceAgeBadge({ dateStr }: { dateStr: string | null }) {
       </Label>
     );
   }
-  const days = priceDaysAgo(dateStr);
-  if (days <= 7) {
+  const days = daysSince(dateStr);
+  if (days <= FRESH_DAYS) {
     return (
       <Label color="green" isCompact>
         {t('manualPrices.updatedDaysAgo', { days })}
       </Label>
     );
   }
-  if (days <= 30) {
+  if (days <= STALE_DAYS) {
     return (
       <Label color="orange" isCompact>
         {t('manualPrices.updatedDaysAgo', { days })}
@@ -131,7 +124,7 @@ function ProductCard({ product }: ProductCardProps) {
                 <strong>{t('manualPrices.lastKnownPrice')}</strong>{' '}
                 {formatPrice(latestPrice.price, latestPrice.currency)}{' '}
                 <span className="tx-price-date">
-                  ({latestPrice.date})
+                  ({formatDate(latestPrice.date)})
                 </span>
                 {' '}
                 <PriceAgeBadge dateStr={latestPrice.date} />
@@ -232,13 +225,7 @@ export default function ManualPricePage() {
   const { data: holdings, isLoading: holdingsLoading } = useHoldings(portfolioId);
   const isLoading = productsLoading || holdingsLoading;
 
-  // Scope to this portfolio's actual holdings (issue #75) — the global product catalog has
-  // exactly one OR.PHYSIQUE row shared across every portfolio, so filtering it alone showed
-  // this screen for every portfolio regardless of whether it ever held physical gold.
-  const heldTickers = new Set((holdings ?? []).map((h) => h.ticker));
-  const manualProducts: Product[] = (products ?? []).filter(
-    (p) => p.instrument_type === INSTRUMENT_TYPE_GOLD && heldTickers.has(p.ticker),
-  );
+  const manualProducts = heldManualProducts(products, holdings);
 
   if (isLoading) return renderLoadingState(t('common.loading'));
 

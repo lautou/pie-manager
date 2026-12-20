@@ -38,6 +38,10 @@ export const formatLocaleTime = (d: Date, options?: Intl.DateTimeFormatOptions):
 /** Format as EUR currency: 37 353,27 € */
 export const formatEUR = (val: number): string => numberFormat(EUR).format(val);
 
+/** A whole EUR amount, no cents: 1 000 € */
+export const formatWholeEUR = (val: number): string =>
+  numberFormat({ ...EUR, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(val);
+
 /**
  * Format unit prices: 3 decimal places normally, up to 6 for very small values (e.g. JPY rates).
  * 52.317 → "52,317 €"  |  0.00577 → "0,005770 €"
@@ -49,19 +53,36 @@ export const formatEUR3 = (val: number): string => {
   return numberFormat({ ...EUR, minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(val);
 };
 
-/** Format as percentage with 1 decimal: +27,6 % */
-export const formatPct1 = (val: number, withSign = false): string => {
-  const s = numberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(val) + percentSuffix();
-  return withSign && val > 0 ? `+${s}` : s;
+/**
+ * A percentage with `digits` decimals: "27,6 %". With `withSign`, a "+" before a positive value;
+ * a value that rounds to zero never carries a sign ("0,0 %", never "+0,0 %" or "-0,0 %").
+ */
+export const formatPct = (val: number, digits = 1, withSign = false): string => {
+  // A value that rounds to zero is formatted as 0: Intl would otherwise print "-0,0".
+  const shown = Math.abs(val) < 0.5 * 10 ** -digits ? 0 : val;
+  return numberFormat({
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+    signDisplay: withSign ? 'exceptZero' : 'auto',
+  }).format(shown) + percentSuffix();
 };
+
+/** Format as percentage with 1 decimal: +27,6 % */
+export const formatPct1 = (val: number, withSign = false): string => formatPct(val, 1, withSign);
 
 /** Format as percentage with 2 decimals: +8,44 % */
-export const formatPct2 = (val: number, withSign = false): string => {
-  const s = numberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val) + percentSuffix();
-  return withSign && val > 0 ? `+${s}` : s;
-};
+export const formatPct2 = (val: number, withSign = false): string => formatPct(val, 2, withSign);
 
-/** Format integer: 4 830 216 */
+/** A rate stored as a fraction (0.0025), shown as a percentage with 2 decimals: "0,25 %". */
+export const formatRatePct = (fraction: number, digits = 2): string => formatPct(fraction * 100, digits);
+
+/** A gain or loss in EUR with its sign: "+1 234,50 €", "-12,00 €", "0,00 €". */
+export const formatSignedEUR = (val: number): string =>
+  numberFormat({ ...EUR, signDisplay: 'exceptZero' }).format(val);
+
+/** A short EUR amount for chart axes and presets: "500 €", "10 k €" / "€10k". */
+export const formatCompactEUR = (val: number): string =>
+  numberFormat({ ...EUR, notation: 'compact', maximumFractionDigits: 0 }).format(val);
 
 /** Format quantity with sign: +2 418 or −4 512 806,375 */
 export const formatQty = (val: number, maxDecimals = 6): string => {

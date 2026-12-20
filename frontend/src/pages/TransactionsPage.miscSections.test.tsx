@@ -126,7 +126,7 @@ describe('TransactionsPage — isRevolutFX section (Revolut FX commission info p
 
     const modal = await openEditForm(user);
     // This month's conversions come from the same mocked list: the 320 € row
-    expect(modal.getByText(/320€ échangés ce mois \/ 1000€ gratuits/)).toBeInTheDocument();
+    expect(modal.getByText(/320\s€ échangés ce mois \/ 1\s000\s€ gratuits/)).toBeInTheDocument();
     expect(modal.queryByText(/Week-end NY/)).not.toBeInTheDocument();
   }, 10000);
 
@@ -136,7 +136,7 @@ describe('TransactionsPage — isRevolutFX section (Revolut FX commission info p
     render(<TransactionsPage />);
 
     const modal = await openEditForm(user);
-    expect(modal.getByText(/⚠️ Week-end NY — change payant \(1\.0%\)/)).toBeInTheDocument();
+    expect(modal.getByText(/⚠️ Week-end NY — change payant \(1,0 %\)/)).toBeInTheDocument();
     expect(modal.queryByText(/échangés ce mois/)).not.toBeInTheDocument();
   }, 10000);
 });
@@ -286,7 +286,7 @@ describe('TransactionsPage — linked fee lines', () => {
     expect(modal.queryByText(/gratuits/)).not.toBeInTheDocument();
 
     await user.selectOptions(formSelect('Ticker'), 'JPYEUR=X');
-    expect(modal.getByText(/0€ échangés ce mois \/ 1000€ gratuits/)).toBeInTheDocument();
+    expect(modal.getByText(/0\s€ échangés ce mois \/ 1\s000\s€ gratuits/)).toBeInTheDocument();
     vi.restoreAllMocks();
   }, 10000);
 });

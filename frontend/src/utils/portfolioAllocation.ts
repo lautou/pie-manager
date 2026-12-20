@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Holding } from '../types';
+import { formatPct1 } from './format';
+
+/**
+ * A strategy sleeve's share of the invested value ('–' when nothing is invested). Uninvested cash
+ * sits outside both sleeves, so the share is never of the total portfolio (see CLAUDE.md).
+ */
+export function investedSharePct(amount: number, investedEur: number): string {
+  return investedEur > 0 ? formatPct1(amount / investedEur * 100) : '–';
+}
 
 /**
  * The 4 broad asset categories used by the growth/inflation quadrant's favorable/unfavorable

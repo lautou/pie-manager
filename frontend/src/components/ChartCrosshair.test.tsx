@@ -28,9 +28,9 @@ describe('ChartCrosshair', () => {
     const tooltip = screen.getByTestId('crosshair-tooltip');
     expect(tooltip).toHaveTextContent('15/06/2020');
     expect(tooltip).toHaveTextContent('Offensif:');
-    expect(tooltip).toHaveTextContent('111.53');
+    expect(tooltip).toHaveTextContent('111,53');
     expect(tooltip).toHaveTextContent('Défensif:');
-    expect(tooltip).toHaveTextContent('103.56');
+    expect(tooltip).toHaveTextContent('103,56');
   });
 
   it('positions the tooltip to the right of the cursor when there is room', () => {

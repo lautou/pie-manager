@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
 import {
-  afterTotalFor, barPosition, formatGapPct, hybridResidualGap, isHybridSufficient, modeTrade,
+  afterTotalFor, barPosition, hybridResidualGap, isHybridSufficient, modeTrade,
   poolSimulationView, severityLabelKey, severityLevel, summarizeSimulation,
 } from './rebalancing.utils';
 import type { RebalancingPoolResult, RebalancingResult } from '../../types';
@@ -173,15 +173,8 @@ describe('barPosition', () => {
     expect(barPosition(0.2, 0)).toBe(100);
     expect(barPosition(0, 0)).toBe(0);
   });
-});
 
-describe('formatGapPct', () => {
-  it('signs a gap and shows a gap rounding to zero as plain 0.0', () => {
-    expect(formatGapPct(0.84)).toBe('+0.8');
-    expect(formatGapPct(-1.26)).toBe('-1.3');
-    expect(formatGapPct(0.04)).toBe('0.0');
-    expect(formatGapPct(-0.04)).toBe('0.0');
-    expect(formatGapPct(0)).toBe('0.0');
+  it('caps a share above 1.5 × the target at the full bar', () => {
     expect(barPosition(90, 20)).toBe(100);
   });
 });

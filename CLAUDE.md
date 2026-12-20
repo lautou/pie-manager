@@ -142,6 +142,9 @@ labels and charts rebuild in the new language. Rules:
 - No `'fr-FR'` literal: format through `utils/format.ts` (`formatNumber`, `formatLocaleDate`,
   `formatLocaleTime`, `formatEUR`...), which reads the locale (`fr-FR`/`en-GB`/`es-ES`) at call time.
   en-GB and es-ES keep day/month/year; date inputs (`FrDatePicker`) always use dd/mm/yyyy.
+  Never `toFixed` or a literal `%`/`€` in a displayed figure (`formatPct`, `formatRatePct`,
+  `formatSignedEUR`, `formatCompactEUR`), nor a raw ISO date (`formatDate`). A signed,
+  sign-coloured gain goes through `components/PvCell.tsx`.
 - Values the backend stores in French (`Actif`, `Or physique`, `Courtage`, `Achat`...) are never
   translated, only their display, via `utils/valueLabels.ts`.
 - Backend errors carry `detail = {"code", "message", "params"}` (`app/core/errors.py`:

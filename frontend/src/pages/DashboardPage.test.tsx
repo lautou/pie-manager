@@ -85,15 +85,15 @@ describe('DashboardPage', () => {
     expect(within(kpiCard('Liquidités disponibles')).getByText('1000.00 €')).toBeInTheDocument();
   });
 
-  it('shows 0.0 % strategy shares when nothing is invested', () => {
+  it('shows a dash for the strategy shares when nothing is invested', () => {
     renderDashboard({ total_eur: 0, invested_eur: 0, offensive_eur: 0, defensive_eur: 0 });
-    expect(kpiCard('Offensif')).toHaveTextContent('0.00 €0.0 %');
-    expect(kpiCard('Défensif')).toHaveTextContent('0.00 €0.0 %');
+    expect(kpiCard('Offensif')).toHaveTextContent('0.00 €–');
+    expect(kpiCard('Défensif')).toHaveTextContent('0.00 €–');
   });
 
   it('shows the snapshot date when last_updated is set', () => {
     renderDashboard();
-    expect(screen.getByText('Snapshot : 2024-01-01')).toBeInTheDocument();
+    expect(screen.getByText('Snapshot : 01/01/2024')).toBeInTheDocument();
   });
 
   it('shows no snapshot date when last_updated is null', () => {
@@ -159,7 +159,7 @@ describe('DashboardPage — PV KPI cards', () => {
   it.each([
     ['positive values with a + prefix in the success colour', 1234.56, 500, '+1234.56 €', '+500.00 €', ui.text.success],
     ['negative values without a prefix in the danger colour', -300, -50, '-300.00 €', '-50.00 €', ui.text.danger],
-    ['zero values without a prefix in the default colour', 0, 0, '0.00 €', '0.00 €', ''],
+    ['zero values without a prefix in the neutral colour', 0, 0, '0.00 €', '0.00 €', ui.text.subtle],
   ])('shows the PV KPI cards with %s', (_name, unrealized, realized, unrealizedText, realizedText, color) => {
     mockUseCapitalGains.mockReturnValue(queryResult({ ...mockCapitalGains, total_unrealized_pv: unrealized, total_realized_pv: realized }));
     renderDashboard();

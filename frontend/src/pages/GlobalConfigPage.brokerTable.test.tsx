@@ -71,8 +71,8 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
   });
 
   it.each([
-    ['a multi-tier schedule as its tier count and a 700 EUR example', MOCK_BROKER.commission_schedule, /^2 tranches — ex\. 700/],
-    ['a single flat tier as its amount', [{ up_to: null, type: 'flat', value: 2.5 }], /^Fixe 2\.50 €/],
+    ['a multi-tier schedule as its tier count and a 700 EUR example', MOCK_BROKER.commission_schedule, /^2 tranches — ex\. 700\s€ → \d+,\d{2}\s€$/],
+    ['a single flat tier as its amount', [{ up_to: null, type: 'flat', value: 2.5 }], /^Fixe 2,50\s€$/],
     ['no schedule as —', null, /^—$/],
   ])('the buy commission column summarises %s', (_case, schedule, expected) => {
     renderBroker({ commission_schedule: schedule });
@@ -89,7 +89,7 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
 
   it('a sale rate above 0 shows as a percentage', () => {
     renderBroker();
-    expect(cell('saleRate')).toHaveTextContent(/^0\.50%$/);
+    expect(cell('saleRate')).toHaveTextContent(/^0,50 %$/);
   });
 
   it('a zero sale rate shows "= achat" when the broker has a buy schedule', () => {
@@ -113,9 +113,9 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
 
   it('shows the FX commission: free monthly amount, rate above it and weekend rate', () => {
     renderBroker();
-    expect(within(cell('fx')).getByText('1000€/mois gratuits')).toBeInTheDocument();
-    expect(within(cell('fx')).getByText(/au-delà: 1.00%/)).toBeInTheDocument();
-    expect(within(cell('fx')).getByText(/week-end: 1.50%/)).toBeInTheDocument();
+    expect(within(cell('fx')).getByText(/^1\s000\s€\/mois gratuits$/)).toBeInTheDocument();
+    expect(within(cell('fx')).getByText('au-delà : 1,00 %')).toBeInTheDocument();
+    expect(within(cell('fx')).getByText('week-end : 1,50 %')).toBeInTheDocument();
   });
 
   it('shows — for FX when monthly_free_eur is null', () => {
@@ -125,8 +125,8 @@ describe('GlobalConfigPage — CommissionManager broker display', () => {
 
   it('weekend_rate null does not render weekend-rate row', () => {
     renderBroker({ monthly_free_eur: 500, weekend_rate: null });
-    expect(within(cell('fx')).queryByText(/week-end:/)).toBeNull();
-    expect(within(cell('fx')).getByText('500€/mois gratuits')).toBeInTheDocument();
+    expect(within(cell('fx')).queryByText(/week-end :/)).toBeNull();
+    expect(within(cell('fx')).getByText(/^500\s€\/mois gratuits$/)).toBeInTheDocument();
   });
 
   it('the broker table is sorted by name, and clicking its header reverses the order', async () => {

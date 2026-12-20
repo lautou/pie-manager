@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import FeeLinesEditor from '../../components/FeeLinesEditor';
-import { formatEUR } from '../../utils/format';
+import { formatEUR, formatRatePct, formatWholeEUR } from '../../utils/format';
 import { isWeekendNewYork } from '../../utils/commission';
 import { totalFeesEur } from '../../utils/feeLines';
 import { fractionalOrderTotals } from '../../utils/fractionalExecutions';
@@ -43,8 +43,11 @@ export default function LinkedFeesSection({
           <span className={isWeekendNewYork() ? 'tx-fx-note tx-text-danger' : 'tx-fx-note tx-text-link'}>
             {
               isWeekendNewYork()
-              ? ` ${t('transactions.weekendFXNote', { rate: ((selectedAccount!.weekend_rate ?? selectedAccount!.above_monthly_rate) * 100).toFixed(1) })}`
-              : ` ${t('transactions.fxVolumeNote', { volume: monthFXTxs.reduce((s, tx) => s + Math.abs(tx.total_amount_eur), 0).toFixed(0), limit: selectedAccount!.monthly_free_eur })}`
+              ? ` ${t('transactions.weekendFXNote', { rate: formatRatePct(selectedAccount!.weekend_rate ?? selectedAccount!.above_monthly_rate, 1) })}`
+              : ` ${t('transactions.fxVolumeNote', {
+                  volume: formatWholeEUR(monthFXTxs.reduce((s, tx) => s + Math.abs(tx.total_amount_eur), 0)),
+                  limit: formatWholeEUR(selectedAccount!.monthly_free_eur!),
+                })}`
             }
           </span>
         )}

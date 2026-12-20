@@ -38,6 +38,10 @@ sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
   `Broker.cash_currencies`. `check_wallets_change` refuses removing a wallet that still holds
   cash or that a transaction still records, and a wallet in a currency the broker holds a
   `XXXEUR=X` forex position in (the two can't share an account).
+- Taking a portfolio off a broker (`broker_service.set_broker_portfolios`) deletes its account
+  and, by cascade, its wallets: refused (400, `broker.account_has_transactions` /
+  `broker.account_has_cash`) while a transaction records the account or a wallet holds at
+  least `ZERO_BALANCE_TOLERANCE`.
 - `settlement_currency` picks the wallet a new row moves: none for a forex-position row (not a
   fee) or a share grant; the row's currency if the account holds it (native `total_amount`);
   otherwise the EUR wallet by `total_amount_eur` on a EUR broker; otherwise a 400.

@@ -9,6 +9,7 @@ paths:
   - "backend/app/tasks/prices.py"
   - "backend/app/tasks/refresh_common.py"
   - "backend/app/tasks/github_update.py"
+  - "backend/app/services/github_update_service.py"
   - "backend/app/api/routers/admin.py"
   - "backend/app/main.py"
   - "frontend/src/hooks/useAutoRefresh.ts"
@@ -193,7 +194,9 @@ of waiting for the next blind interval tick.
   `error`/`checked_at` update, so a transient GitHub hiccup can't regress a working badge.
 - `GET /api/admin/github-update-status` always compares the cached `latest_version` against
   the **live** current version (never cached) — so the reported status is correct immediately
-  after an app upgrade, not stale until the next 6h tick.
+  after an app upgrade, not stale until the next 6h tick. The version, the cache read/write
+  (through `settings_service`) and that verdict live in `app/services/github_update_service.py`;
+  the task module keeps only the GitHub call and the scheduled check, on `task_session()`.
 - No token, no entrypoint (no on-demand trigger site), no `job_runs` row — this is a
   lightweight internal cache refresh, not a user-visible "sync," and the repo is public so an
   unauthenticated call is all that's ever needed at this check frequency.

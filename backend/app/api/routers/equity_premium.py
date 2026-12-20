@@ -21,7 +21,7 @@ from app.services.equity_premium_service import (
     list_premium_configs,
     update_premium_config,
 )
-from app.services.code_keyed_crud import crud_or_http
+from app.api.code_keyed_routes import commit_crud
 from app.core.errors import error_detail
 
 router = APIRouter(tags=["equity-premium"])
@@ -91,7 +91,7 @@ async def get_premium_countries(db: AsyncSession = Depends(get_db)):
 
 @router.post("/equity-premium/countries", response_model=EquityPremiumConfigOut, status_code=201)
 async def post_premium_country(body: EquityPremiumConfigCreate, db: AsyncSession = Depends(get_db)):
-    return await crud_or_http(create_premium_config(
+    return await commit_crud(db, create_premium_config(
         db, body.code, body.label, body.equity_ticker, body.bond_ticker,
         body.equity_label, body.bond_label,
     ))
@@ -101,8 +101,8 @@ async def post_premium_country(body: EquityPremiumConfigCreate, db: AsyncSession
 async def put_premium_country(code: str, body: EquityPremiumConfigUpdate, db: AsyncSession = Depends(get_db)):
     """Unlike sector-performance's PUT, update_premium_config has no field left to
     revalidate (code is immutable, there's no currency column) — it can only return None for
-    an unknown code, never raise ValueError."""
-    return await crud_or_http(update_premium_config(
+    an unknown code, never raise an ApiError."""
+    return await commit_crud(db, update_premium_config(
         db, code, body.label, body.equity_ticker, body.bond_ticker,
         body.equity_label, body.bond_label,
     ), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code))
@@ -110,7 +110,7 @@ async def put_premium_country(code: str, body: EquityPremiumConfigUpdate, db: As
 
 @router.delete("/equity-premium/countries/{code}", status_code=204)
 async def delete_premium_country_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(
+    await commit_crud(db,
         delete_premium_config(db, code), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code),
     )
 

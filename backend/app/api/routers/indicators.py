@@ -25,7 +25,7 @@ from app.services.macro_indicators_service import (
     list_regions,
     update_region,
 )
-from app.services.code_keyed_crud import crud_or_http
+from app.api.code_keyed_routes import commit_crud
 from app.core.errors import api_error, error_detail
 
 router = APIRouter(tags=["indicators"])
@@ -146,7 +146,7 @@ async def get_regions(db: AsyncSession = Depends(get_db)):
 
 @router.post("/regions", response_model=MacroRegionOut, status_code=201)
 async def post_region(body: MacroRegionCreate, db: AsyncSession = Depends(get_db)):
-    return await crud_or_http(create_region(
+    return await commit_crud(db, create_region(
         db, body.code, body.label, body.equity_ticker, body.bond_ticker,
         body.equity_label, body.bond_label,
     ))
@@ -154,7 +154,7 @@ async def post_region(body: MacroRegionCreate, db: AsyncSession = Depends(get_db
 
 @router.put("/regions/{code}", response_model=MacroRegionOut)
 async def put_region(code: str, body: MacroRegionUpdate, db: AsyncSession = Depends(get_db)):
-    return await crud_or_http(update_region(
+    return await commit_crud(db, update_region(
         db, code, body.label, body.equity_ticker, body.bond_ticker,
         body.equity_label, body.bond_label,
     ), error_detail("indicators.unknown_region", "Unknown region: {code}", code=code))
@@ -162,7 +162,7 @@ async def put_region(code: str, body: MacroRegionUpdate, db: AsyncSession = Depe
 
 @router.delete("/regions/{code}", status_code=204)
 async def delete_region_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await crud_or_http(
+    await commit_crud(db,
         delete_region(db, code), error_detail("indicators.unknown_region", "Unknown region: {code}", code=code),
     )
 

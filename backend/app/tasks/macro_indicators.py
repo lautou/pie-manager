@@ -28,7 +28,7 @@ from app.services.macro_indicators_service import (
     get_macro_settings,
     list_regions,
 )
-from app.services.macro_series_price_service import replace_series_prices
+from app.tasks.series_store import store_fetched_series
 
 # Comfortably before all 4 series' real Yahoo inception (^SPXEW 2006, ^TNX 1985,
 # CL=F/GC=F 2000) — no need for per-ticker introspection of firstTradeDate.
@@ -59,24 +59,6 @@ def _history_window() -> tuple[int, int]:
     return period1, period2
 
 
-async def _store_series(
-    db: AsyncSession, tickers_by_series: dict[str, str], results: list,
-) -> tuple[list[str], list[str]]:
-    """Replace each fetched series' prices; returns (succeeded series, failure labels)."""
-    series_by_ticker = {ticker: series for series, ticker in tickers_by_series.items()}
-    succeeded: list[str] = []
-    failed: list[str] = []
-    for ticker, points, error in results:
-        series = series_by_ticker[ticker]
-        if points is None:
-            failed.append(f"{series}({ticker}):{error}")
-            continue
-        await replace_series_prices(db, series, points)
-        succeeded.append(series)
-    await db.commit()
-    return succeeded, failed
-
-
 # ---------------------------------------------------------------------------
 # Core async refresh
 # ---------------------------------------------------------------------------
@@ -94,6 +76,6 @@ async def _run_macro_indicators_refresh() -> dict:
         )
 
     async with task_session() as db:
-        succeeded, failed = await _store_series(db, tickers_by_series, results)
+        succeeded, failed = await store_fetched_series(db, tickers_by_series, results)
 
     return sync_result(started_at, len(tickers_by_series), succeeded, failed)

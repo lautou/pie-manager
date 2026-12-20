@@ -59,7 +59,6 @@ async def test_tri_with_full_data(client, db_session):
     assert r.status_code == 200
     assert r.json() == {
         "tri_pct": pytest.approx(25.93),
-        "tri_label": "25.93 % / an",
         "total_investi": pytest.approx(10_000.0),
         "total_retire": pytest.approx(0.0),
         "valeur_actuelle": pytest.approx(11_000.0),
@@ -85,15 +84,34 @@ async def test_tri_with_withdrawal(client, db_session):
     assert data["tri_pct"] == pytest.approx(29.66)
 
 
-async def test_tri_near_zero_derivative_keeps_the_initial_guess(client, db_session):
-    """Every flow on the snapshot's own date: all time offsets are 0, the NPV derivative is
-    0, so Newton stops at once and returns its 10% starting guess instead of dividing by
-    zero."""
+async def test_tri_every_flow_on_the_snapshot_date_is_not_computable(client, db_session):
+    """Every flow on the snapshot's own date: all time offsets are 0, no rate can discount
+    them, so the endpoint answers 422 instead of a meaningless rate (it used to return
+    Newton's 10 % starting guess)."""
     same_date = date(2025, 4, 7)  # Monday
     uid = await _tri_portfolio(db_session, "TRI-Deriv", [(same_date, 5000.0)], (same_date, 5500.0))
     r = await _get_tri(client, uid)
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "tri.not_computable"
+
+
+async def test_tri_nothing_left_is_not_computable(client, db_session):
+    """A deposit now worth nothing: the NPV stays negative at every rate above -100 %."""
+    uid = await _tri_portfolio(db_session, "TRI-Zero", [(date(2025, 1, 6), 1000.0)],
+                               (date(2025, 2, 5), 0.0))
+    r = await _get_tri(client, uid)
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "tri.not_computable"
+
+
+async def test_tri_heavy_loss_stays_above_minus_100_percent(client, db_session):
+    """1000 down to 500 in 30 days: Newton from 10 % overshoots below -100 %, where (1 + r)^t
+    turns complex (it used to raise TypeError, a 500). The rate is 0.5^(365.25/30) - 1."""
+    uid = await _tri_portfolio(db_session, "TRI-Loss", [(date(2025, 1, 6), 1000.0)],
+                               (date(2025, 2, 5), 500.0))
+    r = await _get_tri(client, uid)
     assert r.status_code == 200
-    assert r.json()["tri_pct"] == pytest.approx(10.0)
+    assert r.json()["tri_pct"] == pytest.approx((0.5 ** (365.25 / 30) - 1) * 100, abs=0.01)
 
 
 async def test_tri_positive_return(client, db_session):

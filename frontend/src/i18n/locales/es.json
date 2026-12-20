@@ -392,7 +392,7 @@
     "title": "Pools",
     "newPool": "Nuevo pool",
     "editPool": "Editar pool",
-    "deleteConfirm": "¿Eliminar el pool \"{{name}}\"? Se perderán sus asociaciones de tickers.",
+    "deleteConfirm": "¿Eliminar el pool \"{{name}}\"? Se perderán sus asociaciones de tickers y su historial por pool.",
     "fields": {
       "name": "Nombre",
       "strategy": "Estrategia",
@@ -1015,6 +1015,8 @@
       "restore_failed": "Error al restaurar: {{error}}"
     },
     "broker": {
+      "account_has_cash": "La cuenta de este bróker en la cartera aún tiene {{balance}} {{currency}}: deja el saldo a cero antes de quitarla",
+      "account_has_transactions": "La cuenta de este bróker en la cartera aún tiene {{count}} transacción(es): no se puede quitar",
       "currency_required": "La divisa no puede estar vacía",
       "has_transactions": "No se puede eliminar: {{count}} transacción(es) vinculada(s) a este bróker.",
       "invalid_currency": "'{{value}}' no es un código de divisa de 3 letras",
@@ -1097,7 +1099,8 @@
     },
     "tri": {
       "no_cash_flows": "No hay ningún depósito ni retirada registrado en esta cartera, no se puede calcular la TIR",
-      "no_snapshot": "Aún no hay ninguna instantánea, no se puede calcular la TIR"
+      "no_snapshot": "Aún no hay ninguna instantánea, no se puede calcular la TIR",
+      "not_computable": "Ninguna tasa de rentabilidad corresponde a estos flujos y al valor actual, no se puede calcular la TIR"
     }
   }
 }

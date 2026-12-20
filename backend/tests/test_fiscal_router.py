@@ -694,3 +694,49 @@ async def test_loss_harvesting_candidate_cump_includes_acquisition_fee(client, d
     assert r.status_code == 200
     tickers = {t["ticker"]: t for t in r.json()["tickers"]}
     assert tickers["FEELOSS.DE"]["unrealized_pv"] == pytest.approx(1.0, abs=0.01)
+
+
+async def _sell_this_year(client, portfolio_id: int, account_id: int, ticker: str,
+                          qty: float, unit_price: float) -> None:
+    from datetime import date as date_cls
+    r = await client.post("/api/transactions/", json={
+        "portfolio_id": portfolio_id, "account_id": account_id,
+        "date": f"{date_cls.today().year}-01-02", "type": "Actif", "ticker": ticker,
+        "currency": "EUR", "exchange_rate": 1.0,
+        "quantity": abs(qty), "unit_price": unit_price, "unit_price_eur": unit_price,
+        "total_amount": abs(qty) * unit_price, "total_amount_eur": abs(qty) * unit_price,
+    })
+    assert r.status_code == 201, r.text
+
+
+async def test_current_year_pv_cump_leaves_out_pea_buys(client, db_session):
+    """French rule: the weighted average price covers the CTO accounts only. A cheaper buy of
+    the same ticker in a PEA used to pull the CTO's CUMP down (150 instead of 200)."""
+    from tests.helpers import create_broker
+
+    pid = await create_portfolio(client, "Fiscal-CUMP-PEA")
+    cto_id = await _make_cto_account(client, db_session, pid, "CTO-A")
+    pea = await create_broker(client, pid, name="PEA-A")
+    await create_product(client, "MIX.PA", name="Mixed ETF", category="Actif")
+    await _buy(client, pid, pea["id"], "MIX.PA", qty=10, unit_price=100.0)
+    await _buy(client, pid, cto_id, "MIX.PA", qty=10, unit_price=200.0)
+    await _sell_this_year(client, pid, cto_id, "MIX.PA", qty=5, unit_price=150.0)
+
+    r = await client.get("/api/fiscal/current-year-pv/", params={"portfolio_id": pid})
+    assert r.json()["net_realized_pv"] == pytest.approx(-250.0)  # 5 x (150 - 200)
+
+
+async def test_current_year_pv_cump_pools_every_cto_account(client, db_session):
+    """Two CTO accounts share one weighted average price: 10@100 and 10@200 give 150."""
+    pid = await create_portfolio(client, "Fiscal-CUMP-2CTO")
+    cto_a = await _make_cto_account(client, db_session, pid, "CTO-1")
+    cto_b = await _make_cto_account(client, db_session, pid, "CTO-2")
+    await create_product(client, "POOL.PA", name="Pooled ETF", category="Actif")
+    await _buy(client, pid, cto_a, "POOL.PA", qty=10, unit_price=100.0)
+    await _buy(client, pid, cto_b, "POOL.PA", qty=10, unit_price=200.0)
+    await _sell_this_year(client, pid, cto_b, "POOL.PA", qty=5, unit_price=180.0)
+
+    r = await client.get("/api/fiscal/current-year-pv/", params={"portfolio_id": pid})
+    (sale,) = r.json()["details"]
+    assert sale["realized_pv"] == pytest.approx(150.0)  # 5 x (180 - 150)
+    assert sale["account_id"] == cto_b

@@ -24,12 +24,9 @@ async def build_dashboard(db: AsyncSession, portfolio_id: int) -> dict:
         .limit(1)
     )).scalar_one_or_none()
 
+    # Without any pool the cash is still the whole portfolio: every figure below handles an
+    # empty pool list (zero invested, no rows).
     pools, pool_values = await load_pool_values(db, portfolio_id)
-    if not pools:
-        return {
-            "total_eur": 0.0, "invested_eur": 0.0, "offensive_eur": 0.0, "defensive_eur": 0.0,
-            "pools": [], "liquidity_eur": 0.0, "cash_by_currency": [], "last_updated": None,
-        }
     liquidity_eur = await get_liquidity_eur(db, portfolio_id)
 
     invested_eur = sum(pool_values.values())

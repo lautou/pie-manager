@@ -392,7 +392,7 @@
     "title": "Pools",
     "newPool": "New pool",
     "editPool": "Edit pool",
-    "deleteConfirm": "Delete pool \"{{name}}\"? Its ticker associations will be lost.",
+    "deleteConfirm": "Delete pool \"{{name}}\"? Its ticker associations and its per-pool history will be lost.",
     "fields": {
       "name": "Name",
       "strategy": "Strategy",
@@ -1015,6 +1015,8 @@
       "restore_failed": "Restore failed: {{error}}"
     },
     "broker": {
+      "account_has_cash": "This broker's account in the portfolio still holds {{balance}} {{currency}}: bring it to zero before removing it",
+      "account_has_transactions": "This broker's account in the portfolio still has {{count}} transaction(s): it can't be removed",
       "currency_required": "The currency cannot be empty",
       "has_transactions": "Cannot delete: {{count}} transaction(s) are linked to this broker.",
       "invalid_currency": "'{{value}}' is not a 3-letter currency code",
@@ -1097,7 +1099,8 @@
     },
     "tri": {
       "no_cash_flows": "No deposit or withdrawal recorded for this portfolio, the IRR cannot be computed",
-      "no_snapshot": "No snapshot available yet, the IRR cannot be computed"
+      "no_snapshot": "No snapshot available yet, the IRR cannot be computed",
+      "not_computable": "No rate of return matches these cash flows and the current value, the IRR cannot be computed"
     }
   }
 }

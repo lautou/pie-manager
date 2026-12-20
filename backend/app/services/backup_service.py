@@ -16,9 +16,7 @@ import tempfile
 import time
 from urllib.parse import urlparse
 
-from fastapi import HTTPException
-
-from app.core.errors import api_error
+from app.core.errors import ApiError
 from app.core.config import settings
 
 # A smaller upload can't be a pg_dump custom-format file.
@@ -53,7 +51,7 @@ def _launch(tool: str, args: list[str], **kwargs) -> subprocess.CompletedProcess
     try:
         return subprocess.run([tool, *args], capture_output=True, **kwargs)
     except OSError as exc:
-        raise api_error(500, "backup.launch_failed", "Could not launch {tool}: {error}", tool=tool, error=str(exc)) from exc
+        raise ApiError(500, "backup.launch_failed", "Could not launch {tool}: {error}", tool=tool, error=str(exc)) from exc
 
 
 def dump_database() -> bytes:
@@ -61,15 +59,15 @@ def dump_database() -> bytes:
     conn_args, env = pg_conn_args()
     result = _launch("pg_dump", [*conn_args, "--format=custom", "--no-owner", "--no-privileges"], env=env)
     if result.returncode != 0:
-        raise api_error(
+        raise ApiError(
             500, "backup.dump_failed", "pg_dump failed: {error}",
             error=result.stderr.decode(errors='replace')[:400],
         )
     return result.stdout
 
 
-def _restore_failed(stderr: bytes) -> HTTPException:
-    return api_error(500, "backup.restore_failed", "Restore failed: {error}", error=stderr.decode(errors="replace")[:400])
+def _restore_failed(stderr: bytes) -> ApiError:
+    return ApiError(500, "backup.restore_failed", "Restore failed: {error}", error=stderr.decode(errors="replace")[:400])
 
 
 def render_restore_script(dump_path: str) -> bytes:
@@ -119,9 +117,9 @@ def restore_dump(filename: str | None, dump_bytes: bytes) -> None:
     PostgreSQL 16; every install now runs 18 or later, which knows that setting.
     """
     if not filename or not filename.endswith(".dump"):
-        raise api_error(400, "backup.dump_file_required", "A .dump file is required")
+        raise ApiError(400, "backup.dump_file_required", "A .dump file is required")
     if len(dump_bytes) < MIN_DUMP_BYTES:
-        raise api_error(400, "backup.file_too_small", "The file is too small or empty")
+        raise ApiError(400, "backup.file_too_small", "The file is too small or empty")
 
     with tempfile.NamedTemporaryFile(suffix=".dump", delete=False) as tmp:
         tmp.write(dump_bytes)

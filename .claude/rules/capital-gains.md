@@ -29,6 +29,15 @@ as SELL with WACOP=0 → massive fictitious PV.
 When `qty_held ≤ 0.001` (float tolerance), position is closed: WACOP resets to 0 on the next buy.
 The cumulative `realized_pv_total` is never reset.
 
+### Tax page: one CUMP over the CTO accounts together, the PEA left out
+
+French tax computes the weighted average purchase price over every securities account
+(compte-titres) together, PEA excluded. `fiscal_service.compute_current_year_pv` therefore
+replays the CUMP over the portfolio's `is_cto` accounts as one scope (`frozenset` of their ids,
+`pv_service.AccountScope`), never over the whole portfolio: a PEA buy of the same ticker used
+to blend into the CTO's CUMP. Loss-harvesting candidates stay per account (a sale executes on
+one broker).
+
 ### `force_include_fees` — the tax page always includes both fee types, pv.py never does
 
 `compute_capital_gains(db, portfolio_id, account_id=None, force_include_fees=False)`: when

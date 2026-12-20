@@ -57,7 +57,10 @@ impossible to ignore:
   `create_country_config(db, code, label, index_ticker, currency, index_label)` just forwards
   to `_country_crud.create(db, code, label=..., ...)`) — this is deliberate: it means the
   factory extraction required **zero** router changes, since every router still calls the
-  exact same function names/signatures as before.
+  exact same function names/signatures as before. The CRUD operations only flush: each router
+  wraps the call in `app/api/code_keyed_routes.py`'s `commit_crud(db, call, not_found_detail)`,
+  which turns a `None` result into the 404, commits and refreshes the returned row (the
+  "routers commit, services flush" boundary of the root `CLAUDE.md`).
 - **Frontend**: `frontend/src/components/CrudManager.tsx`'s generic `<CrudManager<T>>`
   component renders the table + add/edit modal + delete-confirm shell shared by
   `RegionManager`/`MarketCountryManager`/`SectorManager`/`EquityPremiumManager` in

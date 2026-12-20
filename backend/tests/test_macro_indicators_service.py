@@ -55,6 +55,14 @@ async def test_get_macro_settings_overrides_and_parses_ma_years(db_session):
     assert settings["ma_years"] == pytest.approx(5.0)
 
 
+@pytest.mark.parametrize("bad_value", ["seven", "0", "-3", "nan"])
+async def test_get_macro_settings_falls_back_on_a_bad_ma_years(db_session, bad_value):
+    """A bad macro.ma_years typed in the settings used to raise ValueError (a 500)."""
+    db_session.add(SystemSetting(key="macro.ma_years", value=bad_value))
+    await db_session.flush()
+    assert (await get_macro_settings(db_session))["ma_years"] == DEFAULT_MA_YEARS
+
+
 # ---------------------------------------------------------------------------
 # Region CRUD
 # ---------------------------------------------------------------------------

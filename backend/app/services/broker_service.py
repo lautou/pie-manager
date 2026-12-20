@@ -16,8 +16,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
-from app.models import Broker, PortfolioAccount, Product, Transaction
-from app.services.cash_service import broker_wallets, check_wallets_change, ensure_cash_products
+from app.models import AccountCashBalance, Broker, PortfolioAccount, Product, Transaction
+from app.services.cash_service import (
+    ZERO_BALANCE_TOLERANCE, broker_wallets, check_wallets_change, ensure_cash_products,
+)
 
 
 def _currency_code(v: str) -> str:
@@ -130,10 +132,36 @@ async def create_broker(db: AsyncSession, body: BrokerCreate) -> Broker:
     return broker
 
 
+async def _check_account_removable(db: AsyncSession, link: PortfolioAccount) -> None:
+    """Refuses (400) to drop an account a transaction still records, or one of whose wallets
+    still holds cash: dropping the link would delete them (cascade)."""
+    count = (await db.execute(select(func.count()).select_from(Transaction).where(
+        Transaction.portfolio_id == link.portfolio_id, Transaction.account_id == link.broker_id,
+    ))).scalar_one()
+    if count > 0:
+        raise ApiError(
+            400, "broker.account_has_transactions",
+            "This broker's account in the portfolio still has {count} transaction(s): it can't be removed",
+            count=count,
+        )
+    wallet = (await db.execute(select(AccountCashBalance).where(
+        AccountCashBalance.portfolio_id == link.portfolio_id,
+        AccountCashBalance.broker_id == link.broker_id,
+        func.abs(AccountCashBalance.balance) >= ZERO_BALANCE_TOLERANCE,
+    ).order_by(AccountCashBalance.currency).limit(1))).scalar_one_or_none()
+    if wallet is not None:
+        raise ApiError(
+            400, "broker.account_has_cash",
+            "This broker's account in the portfolio still holds {balance} {currency}: bring it to zero before removing it",
+            balance=round(wallet.balance, 2), currency=wallet.currency,
+        )
+
+
 async def set_broker_portfolios(db: AsyncSession, broker_id: int, portfolio_ids: list[int]) -> None:
     """Links the broker to exactly these portfolios. Only the links that change are touched:
-    unlinking a portfolio deletes its account and, by cascade, the account's cash wallets, so
-    an unchanged link must never be deleted and re-created (issue #186)."""
+    dropping a portfolio deletes its account and, by cascade, the account's cash wallets, so
+    an unchanged link must never be deleted and re-created (issue #186), and an account still
+    in use can't be dropped (_check_account_removable)."""
     existing = await db.execute(
         select(PortfolioAccount).where(PortfolioAccount.broker_id == broker_id)
     )
@@ -142,6 +170,7 @@ async def set_broker_portfolios(db: AsyncSession, broker_id: int, portfolio_ids:
     for link in existing.scalars().all():
         linked.add(link.portfolio_id)
         if link.portfolio_id not in wanted:
+            await _check_account_removable(db, link)
             await db.delete(link)
     for pid in sorted(wanted - linked):
         db.add(PortfolioAccount(portfolio_id=pid, broker_id=broker_id))

@@ -5,8 +5,13 @@ Integration tests for /api/pools — CRUD and pool-product association.
 Uses the `client` fixture from conftest.py (test DB injected).
 """
 
-import pytest
+from datetime import date
 
+import pytest
+from sqlalchemy import select
+
+from app.models import DailyPoolSnapshot, DailySnapshot, MonthlyPoolSnapshot
+from tests.factories import add_daily_snapshot, add_monthly_snapshot
 from tests.helpers import create_portfolio, create_pool, create_product
 
 _create_portfolio = create_portfolio
@@ -90,6 +95,36 @@ async def test_delete_pool(client, db_session):
     r = await client.delete(f"/api/pools/{pool['id']}")
     assert r.status_code == 204
     assert (await client.get("/api/pools/", params={"portfolio_id": uid})).json() == []
+
+
+async def test_delete_pool_with_tickers_and_history(client, db_session):
+    """A pool holding tickers and per-pool snapshot rows (daily and monthly) is deleted with
+    them; the portfolio-level snapshots stay. It used to fail on the foreign keys (500)."""
+    uid = await _create_portfolio(client, f"PoolDelFull-{id(db_session)}")
+    pool = await _create_pool(client, uid, "Valued")
+    kept = await _create_pool(client, uid, "Kept", "Defensive")
+    ticker = f"DELP.{id(db_session)}"
+    await _create_product(client, ticker)
+    await client.post(f"/api/pools/{pool['id']}/products", json={"ticker": ticker})
+    daily = await add_daily_snapshot(
+        db_session, uid, date(2025, 3, 3), 300.0, pool_values={pool["id"]: 200.0, kept["id"]: 100.0},
+    )
+    monthly = await add_monthly_snapshot(db_session, uid, date(2025, 2, 28), 300.0)
+    db_session.add(MonthlyPoolSnapshot(monthly_snapshot_id=monthly.id, pool_id=pool["id"], value_eur=200.0))
+    await db_session.flush()
+
+    r = await client.delete(f"/api/pools/{pool['id']}")
+
+    assert r.status_code == 204
+    assert [p["name"] for p in (await client.get("/api/pools/", params={"portfolio_id": uid})).json()] == ["Kept"]
+    remaining = (await db_session.execute(
+        select(DailyPoolSnapshot.pool_id).where(DailyPoolSnapshot.daily_snapshot_id == daily.id)
+    )).scalars().all()
+    assert remaining == [kept["id"]]
+    assert (await db_session.execute(
+        select(MonthlyPoolSnapshot).where(MonthlyPoolSnapshot.monthly_snapshot_id == monthly.id)
+    )).first() is None
+    assert await db_session.get(DailySnapshot, daily.id) is not None
 
 
 async def test_delete_pool_not_found(client):

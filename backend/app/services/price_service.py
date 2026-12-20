@@ -156,9 +156,8 @@ async def _held_forex_rows(
     portfolio_id: int,
     held_tickers: list[str],
     as_of: Optional[date],
-    group_by_account: bool,
 ) -> list:
-    """Distinct (account_id,) ticker, currency of the held Cash positions' non-EUR Actif rows."""
+    """Distinct account_id, ticker, currency of the held Cash positions' non-EUR Actif rows."""
     ticker_clauses = [
         Transaction.portfolio_id == portfolio_id,
         Transaction.ticker.in_(held_tickers),
@@ -168,12 +167,8 @@ async def _held_forex_rows(
     if as_of is not None:
         ticker_clauses.append(Transaction.date <= as_of)
 
-    ticker_columns = [Transaction.ticker, Transaction.currency]
-    if group_by_account:
-        ticker_columns.insert(0, Transaction.account_id)
-
     return (await db.execute(
-        select(*ticker_columns)
+        select(Transaction.account_id, Transaction.ticker, Transaction.currency)
         .join(Product, Transaction.ticker == Product.ticker)
         .where(*ticker_clauses, Product.instrument_type == "Cash")
         .distinct()
@@ -183,13 +178,12 @@ async def _held_forex_rows(
 def _adjustment_sum_query(
     portfolio_id: int,
     as_of: Optional[date],
-    group_by_account: bool,
     type_: str,
     key_column,
     keys: list[str],
     *extra_clauses,
 ):
-    """Sum of total_amount of one transaction type, grouped by (account_id,) key_column, currency."""
+    """Sum of total_amount of one transaction type, grouped by account_id, key_column, currency."""
     clauses = [
         Transaction.portfolio_id == portfolio_id,
         Transaction.type == type_,
@@ -198,9 +192,7 @@ def _adjustment_sum_query(
     ]
     if as_of is not None:
         clauses.append(Transaction.date <= as_of)
-    group_by = [key_column, Transaction.currency]
-    if group_by_account:
-        group_by.insert(0, Transaction.account_id)
+    group_by = [Transaction.account_id, key_column, Transaction.currency]
     return select(*group_by, func.sum(Transaction.total_amount).label("adj")) \
         .where(*clauses).group_by(*group_by)
 
@@ -220,9 +212,8 @@ def _not_linked_to_a_security():
     )
 
 
-def _adjustment_key(r, group_by_account: bool, *fields) -> tuple:
-    prefix = (r.account_id,) if group_by_account else ()
-    return prefix + tuple(getattr(r, f) for f in fields)
+def _adjustment_key(r, *fields) -> tuple:
+    return (r.account_id, *(getattr(r, f) for f in fields))
 
 
 async def get_forex_position_adjustments(
@@ -230,7 +221,6 @@ async def get_forex_position_adjustments(
     portfolio_id: int,
     held_tickers: list[str],
     as_of: Optional[date] = None,
-    group_by_account: bool = False,
 ) -> dict:
     """Returns the amount (in the position's own currency) to add to each held Cash/forex
     position, on top of its Actif quantity. Two kinds of row move a forex position without
@@ -248,40 +238,39 @@ async def get_forex_position_adjustments(
     currency (that would subtract a EUR/USD/... fee amount from a *share count*), and a
     dividend booked on a share ticker never changes its share count.
 
-    Returns {ticker: adjustment} normally, or {(account_id, ticker): adjustment} when
-    group_by_account=True (fees and income are matched to the position in the *same*
-    account, never pooled across accounts). Callers are responsible for applying the
+    Returns {(account_id, ticker): adjustment}: fees and income are matched to the position
+    in the *same* account, never pooled across accounts. Callers are responsible for applying the
     adjustment to their own holdings dict (each has a different shape/timing relative to
     held_quantity()) — this function only computes the amounts.
     """
     if not held_tickers:
         return {}
 
-    ticker_rows = await _held_forex_rows(db, portfolio_id, held_tickers, as_of, group_by_account)
+    ticker_rows = await _held_forex_rows(db, portfolio_id, held_tickers, as_of)
     if not ticker_rows:
         return {}
 
     fee_rows = (await db.execute(_adjustment_sum_query(
-        portfolio_id, as_of, group_by_account,
+        portfolio_id, as_of,
         "Frais", Transaction.currency, list({r.currency for r in ticker_rows}), _not_linked_to_a_security(),
     ))).all()
     income_rows = (await db.execute(_adjustment_sum_query(
-        portfolio_id, as_of, group_by_account,
+        portfolio_id, as_of,
         "Revenu", Transaction.ticker, list({r.ticker for r in ticker_rows}),
     ))).all()
 
-    fee_by_key = {_adjustment_key(r, group_by_account, "currency"): float(r.adj or 0) for r in fee_rows}
+    fee_by_key = {_adjustment_key(r, "currency"): float(r.adj or 0) for r in fee_rows}
     # Income only counts when booked in the position's own currency (a EUR-denominated
     # credit on a JPY position is not JPY units).
     income_by_key = {
-        _adjustment_key(r, group_by_account, "ticker", "currency"): float(r.adj or 0) for r in income_rows
+        _adjustment_key(r, "ticker", "currency"): float(r.adj or 0) for r in income_rows
     }
 
     result = {}
     for r in ticker_rows:
-        adj = fee_by_key.get(_adjustment_key(r, group_by_account, "currency"), 0.0) \
-            + income_by_key.get(_adjustment_key(r, group_by_account, "ticker", "currency"), 0.0)
-        result[(r.account_id, r.ticker) if group_by_account else r.ticker] = adj
+        adj = fee_by_key.get(_adjustment_key(r, "currency"), 0.0) \
+            + income_by_key.get(_adjustment_key(r, "ticker", "currency"), 0.0)
+        result[(r.account_id, r.ticker)] = adj
     return result
 
 

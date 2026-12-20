@@ -111,6 +111,18 @@ async def test_api_routes_take_priority_over_catchall(dist_dir):
     assert resp.json() == {"status": "from-api"}
 
 
+@pytest.mark.parametrize("path", ["/api", "/api/unknown", "/api/portfolios/1/nothing-here"])
+async def test_unknown_api_path_is_a_404_not_the_spa(dist_dir, path):
+    """An API path no route matches answers FastAPI's own 404, like the containerized
+    deployment: the SPA's index.html with a 200 hid a wrong URL behind an HTML body the
+    client then failed to parse as JSON."""
+    app = _make_app(dist_dir)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        resp = await ac.get(path)
+    assert resp.status_code == 404
+    assert resp.json() == {"detail": "Not Found"}
+
+
 async def test_path_traversal_encoded_falls_back_to_index(dist_dir):
     """Defense in depth at the HTTP level: even a percent-encoded traversal attempt (bypassing
     httpx's own client-side dot-segment normalization on a literal "..") must not leak a file

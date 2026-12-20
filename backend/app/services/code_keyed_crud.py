@@ -14,8 +14,6 @@ import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Optional
 
-from fastapi import HTTPException
-
 from app.core.errors import ApiError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -53,7 +51,8 @@ class _CodeKeyedOps:
         return list(result.scalars().all())
 
     async def create(self, db: AsyncSession, code: str, **values: str) -> Any:
-        """Raises an ApiError on an invalid code/field or a duplicate."""
+        """Raises an ApiError on an invalid code/field or a duplicate. Flushes only: the
+        router commits (app/api/code_keyed_routes.commit_crud)."""
         if not self.code_re.match(code):
             raise self.invalid_code_message(code)
         self._validate_fields(values)
@@ -61,26 +60,24 @@ class _CodeKeyedOps:
             raise self.duplicate_message(code)
         obj = self.model_cls(code=code, **values)
         db.add(obj)
-        await db.commit()
-        await db.refresh(obj)
+        await db.flush()
         return obj
 
     async def update(self, db: AsyncSession, code: str, **values: str) -> Optional[Any]:
-        """`code` is immutable. Returns None if the row doesn't exist. Raises ValueError on
-        an invalid field value (ApiError)."""
+        """`code` is immutable. Returns None if the row doesn't exist. Raises an ApiError on
+        an invalid field value."""
         obj = await db.get(self.model_cls, code)
         if obj is None:
             return None
         self._validate_fields(values)
         for name, value in values.items():
             setattr(obj, name, value)
-        await db.commit()
-        await db.refresh(obj)
+        await db.flush()
         return obj
 
     async def delete(self, db: AsyncSession, code: str) -> Optional[bool]:
-        """Returns None if the row doesn't exist, True on success. Raises ValueError if
-        `last_row_guard_message` is set and this is the last remaining row (ApiError)."""
+        """Returns None if the row doesn't exist, True on success. Raises an ApiError if
+        `last_row_guard_message` is set and this is the last remaining row."""
         obj = await db.get(self.model_cls, code)
         if obj is None:
             return None
@@ -89,7 +86,7 @@ class _CodeKeyedOps:
             if total is not None and total <= 1:
                 raise self.last_row_guard_message()
         await db.delete(obj)
-        await db.commit()
+        await db.flush()
         return True
 
 
@@ -120,14 +117,3 @@ def make_code_keyed_crud(
     )
     return CodeKeyedCrud(list=ops.list_all, create=ops.create, update=ops.update, delete=ops.delete)
 
-
-async def crud_or_http(coro: Awaitable[Any], not_found_detail: Optional[dict] = None) -> Any:
-    """Router-level wrapper for a `CodeKeyedCrud` call: when `not_found_detail` (a coded
-    detail, see app/core/errors.py) is given, a `None` result (unknown code on update/delete)
-    becomes a 404. An invalid field, duplicate code or last-row guard is already an ApiError
-    (400). Hand-copied identically across indicators.py/country_performance.py/
-    sector_performance.py/equity_premium.py before being collapsed here."""
-    result = await coro
-    if not_found_detail is not None and result is None:
-        raise HTTPException(status_code=404, detail=not_found_detail)
-    return result

@@ -80,7 +80,7 @@ async def update_premium_config(
 
 
 async def delete_premium_config(db: AsyncSession, code: str) -> Optional[bool]:
-    """Raises ValueError if it's the last remaining country — the tab must always have at
+    """Raises an ApiError if it's the last remaining country — the tab must always have at
     least one to show."""
     return await _premium_crud.delete(db, code)
 

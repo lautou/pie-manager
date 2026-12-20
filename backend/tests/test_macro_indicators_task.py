@@ -46,17 +46,17 @@ _POINTS = [(date(2020, 1, 1), 1.0)]
 _HISTORY_FLOOR_TS = int(datetime(2000, 1, 1, tzinfo=timezone.utc).timestamp())
 
 
-async def _run(errors: dict[str, str]):
+async def _run(errors: dict[str, str], regions=_REGIONS, tickers=_TICKERS):
     """Run the refresh with every ticker fetched, except those in `errors` (ticker -> error)."""
     mock_eng, session_factory, mock_db = make_db_mocks()
     mock_httpx, client = make_httpx_mock()
     fetch_results = [
-        (t, None, errors[t]) if t in errors else (t, _POINTS, None) for t in _TICKERS
+        (t, None, errors[t]) if t in errors else (t, _POINTS, None) for t in tickers
     ]
-    with patch("app.tasks.macro_indicators.list_regions", new_callable=AsyncMock, return_value=_REGIONS), \
+    with patch("app.tasks.macro_indicators.list_regions", new_callable=AsyncMock, return_value=regions), \
          patch("app.tasks.macro_indicators.get_macro_settings", new_callable=AsyncMock, return_value=_SETTINGS), \
          patch("app.tasks.macro_indicators.fetch_yahoo_history", side_effect=fetch_results) as mock_fetch, \
-         patch("app.tasks.macro_indicators.replace_series_prices", new_callable=AsyncMock) as mock_replace, \
+         patch("app.tasks.series_store.replace_series_prices", new_callable=AsyncMock) as mock_replace, \
          patch("app.tasks.macro_indicators.httpx", mock_httpx), \
          patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
          patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory):
@@ -96,3 +96,15 @@ async def test_run_refresh_reports_failed_series_and_stores_the_others(errors, s
     assert result["status"] == status
     assert result["succeeded"] == len(stored)
     assert result["failed_tickers"] == failed
+
+
+async def test_run_refresh_stores_every_series_of_a_shared_ticker():
+    """Two regions on the same bond ETF: both bond series are stored (only the last was)."""
+    regions = [
+        MacroRegion(code="aa", label="A", equity_ticker="^AA", bond_ticker="SAME"),
+        MacroRegion(code="bb", label="B", equity_ticker="^BB", bond_ticker="SAME"),
+    ]
+    _, _, mock_replace, *_ = await _run({}, regions, ["CL=F", "GC=F", "^AA", "SAME", "^BB", "SAME"])
+    assert [c.args[1] for c in mock_replace.call_args_list] == [
+        "oil", "gold", "aa_equity", "aa_bond", "bb_equity", "bb_bond",
+    ]

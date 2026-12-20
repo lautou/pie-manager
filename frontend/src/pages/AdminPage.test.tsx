@@ -449,6 +449,19 @@ describe('AdminPage — account assignment', () => {
     expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(broker.id, expectedIds);
   });
 
+  it('shows why an assignment change was refused, and clears it on the next success', async () => {
+    vi.mocked(updateBrokerPortfoliosAPI).mockRejectedValueOnce({ response: { data: { detail: {
+      code: 'broker.account_has_cash', message: 'still holds cash',
+      params: { balance: 12.5, currency: 'EUR' },
+    } } } });
+    mockUseAllBrokers.mockReturnValue(queryResult([degiro]));
+    const user = setup();
+    await user.click(screen.getByRole('checkbox'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('12.5 EUR');
+    await user.click(screen.getByRole('checkbox'));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('disables the account\'s checkbox while its assignment is saving', async () => {
     let resolve!: () => void;
     vi.mocked(updateBrokerPortfoliosAPI).mockReturnValueOnce(new Promise(r => { resolve = () => r({} as any); }));

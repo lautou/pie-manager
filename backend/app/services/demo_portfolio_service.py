@@ -59,21 +59,21 @@ async def _get_or_create_product(db: AsyncSession, ticker: str, name: str, categ
 
 
 async def _pick_example_products(db: AsyncSession) -> list[Product]:
-    """One already-existing product per instrument_type present in this install's own
+    """One already-existing EUR product per instrument_type present in this install's own
     catalogue (excluding Cash, which is funding plumbing, not an investment example) — reusing
     real tickers means they already have real Yahoo-synced price history, so the demo
-    portfolio's valuation/PV is genuinely functional instead of showing "prix inconnu"."""
-    types = await db.execute(
-        select(Product.instrument_type)
-        .where(Product.category == "Actif", Product.instrument_type.isnot(None),
-               Product.instrument_type != "Cash")
-        .distinct()
+    portfolio's valuation/PV is genuinely functional instead of showing "prix inconnu". EUR
+    only: the demo trades at exchange_rate 1.0, on the EUR deposit."""
+    eur_investments = (
+        Product.category == "Actif", Product.currency == "EUR", Product.instrument_type.isnot(None),
+        Product.instrument_type != "Cash",
     )
+    types = await db.execute(select(Product.instrument_type).where(*eur_investments).distinct())
     products: list[Product] = []
     for (instrument_type,) in types.all():
         row = await db.execute(
             select(Product)
-            .where(Product.category == "Actif", Product.instrument_type == instrument_type)
+            .where(*eur_investments, Product.instrument_type == instrument_type)
             .order_by(Product.ticker)
             .limit(1)
         )
@@ -194,7 +194,8 @@ async def build_demo_portfolio(db: AsyncSession) -> Portfolio:
     for broker in brokers:
         await create_transaction_core(TransactionCreate(
             portfolio_id=portfolio.id, account_id=broker.id, date=deposit_date,
-            type="Actif", operation="Achat", ticker=CASH_TICKER, currency="EUR",
+            # A deposit, recorded like a manual one: no Achat/Vente operation on cash.
+            type="Actif", operation=None, ticker=CASH_TICKER, currency="EUR",
             exchange_rate=1.0, quantity=DEMO_DEPOSIT_EUR, unit_price=1.0,
         ), db)
 

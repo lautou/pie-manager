@@ -118,6 +118,32 @@ async def test_demo_portfolio_existing_products_no_broker(client, db_session):
     )).scalars().all() == []
 
 
+async def test_demo_portfolio_picks_eur_products_only(client, db_session):
+    """The demo trades at exchange_rate 1.0: a USD product picked as an example would be
+    valued as if a dollar were a euro. The first ETF by ticker is in USD here: skipped for the
+    EUR one; an instrument type with only a USD product gets no example."""
+    db_session.add_all([
+        Product(ticker="AAA.USD", name="USD ETF", category="Actif", instrument_type="ETF", currency="USD"),
+        Product(ticker="ZZZ.EUR", name="EUR ETF", category="Actif", instrument_type="ETF", currency="EUR"),
+        Product(ticker="BOND.USD", name="USD bond", category="Actif", instrument_type="Obligation", currency="USD"),
+    ])
+    await db_session.commit()
+
+    pid = await _demo_id(client)
+
+    tickers = await _tickers(db_session, pid)
+    assert "ZZZ.EUR" in tickers
+    assert not tickers & {"AAA.USD", "BOND.USD"}
+
+
+async def test_demo_portfolio_deposit_has_no_operation(client, db_session):
+    """A demo deposit is recorded like a manual one: no Achat/Vente operation on cash."""
+    await _seed_broker_and_products(db_session)
+    pid = await _demo_id(client)
+    deposits = await _transactions(db_session, pid, ticker="LIQUIDITE.EURO")
+    assert deposits and all(t.operation is None for t in deposits)
+
+
 async def test_demo_portfolio_links_all_brokers_and_pools(client, db_session):
     broker = await _seed_broker_and_products(db_session)
 

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Non-regression tests for app/tasks/github_update.py (issue #113).
+Non-regression tests for the GitHub update check (issue #113): app/services/github_update_service.py
+and app/tasks/github_update.py.
 
-_read_cache/_write_cache/compute_github_update_status take an explicit `db` and are tested
+read_update_cache/write_update_cache/compute_github_update_status take an explicit `db` and are tested
 with a lightweight AsyncMock session — the same pattern already used for the generic settings
 CRUD endpoints in test_admin_router.py (system_settings is a plain key/value table either way).
-run_github_update_check opens its own engine/session per call (mirrors app/tasks/prices.py's
-_run_price_refresh) and is tested with the engine/session-factory mock pattern from
+run_github_update_check opens its own session (refresh_common.task_session) and is tested with the engine/session-factory mock pattern from
 test_macro_indicators_task.py, plus a mocked httpx.AsyncClient for the GitHub API call itself
 — no real network access, no real database.
 """
@@ -17,16 +17,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.models.system_setting import SystemSetting
-from app.tasks.github_update import (
+from app.services.github_update_service import (
     CACHE_KEY,
-    _fetch_latest_release,
-    _parse_semver,
-    _read_cache,
-    _write_cache,
     compute_github_update_status,
     get_current_version,
-    run_github_update_check,
+    parse_semver as _parse_semver,
+    read_update_cache as _read_cache,
+    write_update_cache as _write_cache,
 )
+from app.tasks.github_update import _fetch_latest_release, run_github_update_check
 
 
 # ---------------------------------------------------------------------------
@@ -135,7 +134,7 @@ async def test_write_cache_creates_new_row_when_absent():
     added = db.add.call_args[0][0]
     assert added.key == CACHE_KEY
     assert json.loads(added.value) == {"latest_version": "1.4.6"}
-    db.commit.assert_awaited_once()
+    db.commit.assert_not_awaited()  # the caller commits
 
 
 async def test_write_cache_updates_existing_row():
@@ -144,7 +143,7 @@ async def test_write_cache_updates_existing_row():
     await _write_cache(db, {"latest_version": "1.4.6"})
     db.add.assert_not_called()
     assert json.loads(existing.value) == {"latest_version": "1.4.6"}
-    db.commit.assert_awaited_once()
+    db.commit.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------
@@ -270,6 +269,7 @@ async def test_run_check_success_writes_cache(monkeypatch):
     written = json.loads(db.add.call_args[0][0].value)
     assert written["latest_version"] == "1.4.6"
     assert written["error"] is None
+    db.commit.assert_awaited_once()
     mock_eng.dispose.assert_awaited_once()
 
 
@@ -288,6 +288,7 @@ async def test_run_check_failure_with_no_prior_cache_records_error_only():
     written = json.loads(db.add.call_args[0][0].value)
     assert written["latest_version"] is None
     assert "network down" in written["error"]
+    db.commit.assert_awaited_once()
     mock_eng.dispose.assert_awaited_once()
 
 

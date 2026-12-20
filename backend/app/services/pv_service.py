@@ -163,11 +163,11 @@ async def compute_capital_gains(
 async def compute_capital_gains_by_account(
     db: AsyncSession,
     portfolio_id: int,
-    account_ids,
+    account_ids: list["AccountScope"],
     force_include_fees: bool = False,
 ) -> dict:
-    """compute_capital_gains for several accounts (None = the whole portfolio), from a single
-    load of the portfolio's products, transactions and fees: {account_id: PortfolioCapitalGains}."""
+    """compute_capital_gains for several account scopes (see AccountScope), from a single
+    load of the portfolio's products, transactions and fees: {scope: PortfolioCapitalGains}."""
     inputs = await _load_capital_gains_inputs(db, portfolio_id)
     return {aid: _compute_capital_gains(portfolio_id, inputs, aid, force_include_fees) for aid in account_ids}
 
@@ -181,15 +181,29 @@ class _TickerCumpState:
     events: list[CapitalGainsEvent] = field(default_factory=list)
 
 
+# Which accounts a CUMP replay covers: None = the whole portfolio, an id = that account, a
+# frozenset of ids = those accounts replayed together (the tax page's CTO accounts: French tax
+# computes one weighted average price over every securities account but the PEA).
+AccountScope = int | frozenset[int] | None
+
+
+def _in_scope(account_id: int, scope: AccountScope) -> bool:
+    if scope is None:
+        return True
+    if isinstance(scope, frozenset):
+        return account_id in scope
+    return account_id == scope
+
+
 def _fees_by_parent(
-    inputs: _CapitalGainsInputs, account_id: int | None, force_include_fees: bool,
+    inputs: _CapitalGainsInputs, account_id: AccountScope, force_include_fees: bool,
 ) -> dict[int, float]:
     """Linked fees per parent transaction id. They count only for accounts where
     include_fees_in_cump = True, unless force_include_fees (fiscal callers), and only the
     fees booked on the account analysed."""
     fees_by_parent: dict[int, float] = {}
     for parent_id, fee_account, amount in inputs.fees:
-        if account_id is not None and fee_account != account_id:
+        if not _in_scope(fee_account, account_id):
             continue
         if not force_include_fees and fee_account not in inputs.fees_in_cump_accounts:
             continue
@@ -298,12 +312,12 @@ def _replay_cump(
 def _compute_capital_gains(
     portfolio_id: int,
     inputs: _CapitalGainsInputs,
-    account_id: int | None,
+    account_id: AccountScope,
     force_include_fees: bool,
 ) -> PortfolioCapitalGains:
     """The CUMP computation over pre-loaded inputs (see compute_capital_gains)."""
     product_map = inputs.product_map
-    transactions = [tx for tx in inputs.transactions if account_id is None or tx.account_id == account_id]
+    transactions = [tx for tx in inputs.transactions if _in_scope(tx.account_id, account_id)]
     fees_by_parent = _fees_by_parent(inputs, account_id, force_include_fees)
     states = _replay_cump(transactions, product_map, fees_by_parent, force_include_fees)
 

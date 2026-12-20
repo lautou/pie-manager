@@ -23,9 +23,9 @@ from typing import Awaitable, Callable, Sequence
 
 import httpx
 
-from app.services.macro_series_price_service import replace_series_prices
 from app.services.performance_universe import PerformanceConfigRow, PerformanceUniverse, fx_series_key, fx_ticker
 from app.tasks.refresh_common import empty_sync_result, sync_result, task_session, utc_now_iso
+from app.tasks.series_store import store_fetched_series
 from app.tasks.yahoo_fetch import fetch_yahoo_history
 
 HISTORY_WINDOW_DAYS = 450  # trailing 1 year + buffer for weekends/holidays/retry lag
@@ -50,7 +50,8 @@ async def run_performance_universe_refresh(
             *[fetch_yahoo_history(client, ticker, period1, period2) for ticker in tickers_by_series.values()]
         )
 
-    succeeded, failed = await _store_series(results, tickers_by_series)
+    async with task_session() as db:
+        succeeded, failed = await store_fetched_series(db, tickers_by_series, results)
     return sync_result(started_at, len(tickers_by_series), succeeded, failed)
 
 
@@ -70,19 +71,3 @@ def _tickers_by_series(
         tickers_by_series[fx_series_key(currency)] = fx_ticker(currency)
     return tickers_by_series
 
-
-async def _store_series(results, tickers_by_series: dict[str, str]) -> tuple[list[str], list[str]]:
-    """Replaces each fetched series' prices, returns (succeeded series, failed labels)."""
-    series_by_ticker = {ticker: series for series, ticker in tickers_by_series.items()}
-    succeeded: list[str] = []
-    failed: list[str] = []
-    async with task_session() as db:
-        for ticker, points, error in results:
-            series = series_by_ticker[ticker]
-            if points is None:
-                failed.append(f"{series}({ticker}):{error}")
-                continue
-            await replace_series_prices(db, series, points)
-            succeeded.append(series)
-        await db.commit()
-    return succeeded, failed

@@ -1,43 +1,23 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Postgres-backed foundation for background-job progress/status tracking (issue #66).
+Postgres-backed progress/status tracking of the PgQueuer background jobs (issue #66): one
+`job_runs` row per execution attempt. See app/models/job_run.py for the schema.
 
-Generalizes two things Celery+Redis currently provide for free that no queue-library
-replacement gives out of the box: `recompute_snapshots_range`'s live PROGRESS state, and the
-4 sync tasks' rich terminal status dict. See app/models/job_run.py for the schema.
-
-As of issue #66 step 4, `job_runs` is the sole status store for all 6 periodic/on-demand
-background tasks — the 4 independent sync tasks migrated in step 3
-(refresh_prices_live/refresh_etf_holdings/refresh_macro_indicators/refresh_country_performance)
-plus the 4 snapshot-family tasks migrated in step 4 (compute_daily_snapshots_all_users/
-compute_monthly_snapshots_all_users/fill_missing_snapshots/recompute_snapshots_range). Their
-Redis dual-write (app/tasks/sync_status.py) and Celery's own AsyncResult have both been
-removed. `recompute_snapshots_range` is the one task whose `job_runs` row is created by its
-*caller* (app/api/routers/admin.py) before enqueueing, not by its own PgQueuer handler — see
-`get_by_id`/`to_task_status_dict` below and pgq_app.py's registration for why.
+`job_runs` is the sole status store of every periodic/on-demand background task: the sync
+tasks' terminal status dict (`to_sync_status_dict`) and `recompute_snapshots_range`'s live
+PROGRESS state (`to_task_status_dict`). `recompute_snapshots_range` is the one task whose
+`job_runs` row is created by its *caller* (app/api/routers/admin.py) before enqueueing, not by
+its own PgQueuer handler — see `get_by_id`/`to_task_status_dict` below and pgq_app.py's
+registration for why.
 
 Two API levels: `_start_run`/`record_progress`/`_finish_run` take an explicit `db` session
 (directly testable against the real db_session fixture; `record_progress` is public, the
 snapshot recompute calls it on its own session); `start_run`/`finish_run`/`get_latest` are
-the standalone, own-session convenience wrappers callable from
-either a sync Celery task body (via `asyncio.run(...)`) or directly `await`ed from an async
-context (PgQueuer handlers, FastAPI routes) — both are safe since each opens its own fresh
-engine per call (see below).
-
-The standalone wrappers each open a *fresh* engine per call rather than reusing the shared
-module-level `AsyncSessionLocal` — mirroring app/tasks/snapshots.py's own `make_session()`
-helper and its documented reason ("Fresh engine + session per asyncio.run() call to avoid loop
-binding issues"). A sync Celery task body can call multiple of these wrappers across separate
-`asyncio.run()` calls (each spins up and tears down its own event loop); a shared,
-already-connected engine gets bound to whichever loop first touched it and silently
-misbehaves on a later, different one. Confirmed live: reusing the shared AsyncSessionLocal
-here made `start_run` intermittently fail (swallowed by `run_tracked`, surfacing only as a
-stray "fully NULL primary key identity" SAWarning from the following progress update).
+standalone wrappers, awaited from PgQueuer handlers and FastAPI routes, each opening a fresh
+engine per call so a run's bookkeeping never shares the caller's session or transaction.
 """
 
-import asyncio
 from datetime import datetime, timezone
-from typing import Any, Coroutine
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
@@ -196,17 +176,6 @@ async def finish_run(
             )
     finally:
         await eng.dispose()
-
-
-def run_tracked(coro: Coroutine[Any, Any, Any]) -> Any | None:
-    """Run a job_runs coroutine via asyncio.run from inside a sync Celery task body,
-    swallowing any failure. This is observability/progress-tracking plumbing (issue #66 step
-    1, dual-written alongside the still-authoritative Redis/update_state calls) and must never
-    be able to break the primary task it's attached to."""
-    try:
-        return asyncio.run(coro)
-    except Exception:
-        return None
 
 
 async def latest_sync_status(db: AsyncSession, task_name: str) -> dict:

@@ -61,9 +61,7 @@ async def _forex_positions_by_broker(
     # fee events, not JPY units; interest booked as a Revenu row on JPYEUR=X raises it. Every
     # Cash ticker is passed, not only the held ones: a position whose Actif rows net to zero
     # or below can still be held thanks to its income.
-    adjustments = await get_forex_position_adjustments(
-        db, portfolio_id, cash_tickers, as_of, group_by_account=True,
-    )
+    adjustments = await get_forex_position_adjustments(db, portfolio_id, cash_tickers, as_of)
     forex_tickers = {ticker for _, ticker in adjustments}
     if not forex_tickers:
         return {}

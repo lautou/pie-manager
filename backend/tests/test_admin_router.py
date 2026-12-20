@@ -17,6 +17,7 @@ exhaustive 5-row state-mapping table itself is unit-tested directly in test_job_
 import io
 import json
 import subprocess
+import threading
 from datetime import date, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -29,7 +30,7 @@ from app.main import app as fastapi_app
 from app.models.system_setting import SystemSetting
 from app.services import backup_service
 from app.tasks import job_runs
-from app.tasks.github_update import CACHE_KEY
+from app.services.github_update_service import CACHE_KEY
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +79,25 @@ async def test_backup_returns_sql_from_pg_dump():
     call_args = mock_run.call_args[0][0]
     assert "pg_dump" in call_args
     assert "--format=custom" in call_args
+
+
+async def test_backup_and_restore_run_off_the_event_loop_thread():
+    """pg_dump/psql block for as long as the database takes: run on the event loop, they
+    froze every other request, health checks included, and HAProxy marked the backend down."""
+    loop_thread = threading.current_thread()
+    threads = []
+
+    def run(*_args, **_kwargs):
+        threads.append(threading.current_thread())
+        return _make_proc(stdout=b"-- dump\n")
+
+    with patch("app.services.backup_service.subprocess.run", side_effect=run):
+        async with _client() as client:
+            assert (await client.get("/api/admin/backup")).status_code == 200
+            assert (await client.post("/api/admin/restore", files=[_dump_file(DUMP)])).status_code == 200
+
+    assert len(threads) == 3  # pg_dump, then pg_restore and psql
+    assert all(t is not loop_thread for t in threads)
 
 
 async def test_backup_pg_dump_failure_returns_500():

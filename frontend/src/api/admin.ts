@@ -59,20 +59,26 @@ export function useGitHubUpdateStatus() {
   });
 }
 
+/** A system setting; `value` is null while the setting has never been saved. */
+export interface SystemSetting {
+  key: string;
+  value: string | null;
+}
+
 export function useSystemSetting(key: string) {
-  return useQuery<{ key: string; value: string }>({
+  return useQuery<SystemSetting>({
     queryKey: qk.systemSetting(key),
     queryFn: async () =>
-      (await apiClient.get<{ key: string; value: string }>(`/api/admin/settings/${key}`)).data,
+      (await apiClient.get<SystemSetting>(`/api/admin/settings/${key}`)).data,
     retry: false,
   });
 }
 
 export function useSetSystemSetting() {
   const qc = useQueryClient();
-  return useMutation<{ key: string; value: string }, Error, { key: string; value: string }>({
+  return useMutation<SystemSetting, Error, { key: string; value: string }>({
     mutationFn: async ({ key, value }) =>
-      (await apiClient.put<{ key: string; value: string }>(`/api/admin/settings/${key}`, { value })).data,
+      (await apiClient.put<SystemSetting>(`/api/admin/settings/${key}`, { value })).data,
     onSuccess: (_data, vars) =>
       qc.invalidateQueries({ queryKey: qk.systemSetting(vars.key) }),
   });

@@ -688,8 +688,8 @@ def _make_async_db(scalar_return=None):
     return mock_db
 
 
-async def test_get_setting_not_found_returns_404():
-    """GET /settings/{key} → 404 when key does not exist in DB."""
+async def test_get_setting_never_saved_returns_null_value():
+    """GET /settings/{key} → 200 with a null value when the key was never saved."""
 
     mock_db = _make_async_db(scalar_return=None)
 
@@ -700,8 +700,8 @@ async def test_get_setting_not_found_returns_404():
     try:
         async with _client() as client:
             r = await client.get("/api/admin/settings/nonexistent_key")
-        assert r.status_code == 404
-        assert r.json()["detail"]["code"] == "admin.setting_not_found"
+        assert r.status_code == 200
+        assert r.json() == {"key": "nonexistent_key", "value": None}
     finally:
         fastapi_app.dependency_overrides.pop(get_db, None)
 

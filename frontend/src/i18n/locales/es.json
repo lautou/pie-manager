@@ -1001,7 +1001,6 @@
     "admin": {
       "database_unavailable": "Base de datos no disponible",
       "end_date_after_yesterday": "La fecha de fin no puede ser posterior a ayer ({{yesterday}})",
-      "setting_not_found": "Ajuste no encontrado.",
       "start_after_end": "La fecha de inicio debe ser anterior a la fecha de fin",
       "task_not_found": "Tarea no encontrada"
     },

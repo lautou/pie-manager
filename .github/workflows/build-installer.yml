@@ -692,7 +692,6 @@ jobs:
     needs: [build, detect-installer-changes]
     if: needs.detect-installer-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - name: Download Linux binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -762,7 +761,6 @@ jobs:
     needs: [build, detect-installer-changes]
     if: needs.detect-installer-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
-    continue-on-error: true
     env:
       VERSION: ${{ needs.build.outputs.version }}
       INSTALL_DIR: /home/runner/.local/share/pie-manager

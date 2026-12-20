@@ -44,7 +44,8 @@ surfacing at container start.
 **Every client binary the backend runs must be staged and self-tested.** The restore calls
 `psql`; when only `pg_dump`/`pg_restore` were staged, restore was broken on every container
 install from v1.8.1 to v1.8.4 (#163), visible only as `publish-images.yml`'s
-`smoke-test-backend` failing under `continue-on-error`.
+`smoke-test-backend` failing softly (it was still `continue-on-error`; it now blocks, see
+`release-pipeline.md`).
 
 **Both `Containerfile`s pull OS security patches at build time** (`apt-get upgrade -y` for
 backend/Debian, `apk upgrade --no-cache` for frontend/Alpine; #21) — a digest-pinned base image

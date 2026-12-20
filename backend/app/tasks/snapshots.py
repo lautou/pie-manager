@@ -166,7 +166,7 @@ async def days_from(db, start: date) -> list[date]:
 
 
 async def _run_recompute_snapshots(start_date: str, end_date: str, run_id: int) -> dict:
-    """Recompute daily snapshots for all users between start_date and end_date (inclusive).
+    """Recompute daily snapshots for all portfolios between start_date and end_date (inclusive).
 
     `run_id` is created by the caller (app/api/routers/admin.py's POST /recompute-snapshots,
     before enqueueing) so the client has a pollable task_id immediately, even before PgQueuer

@@ -577,6 +577,7 @@
   },
   "rebalancing": {
     "title": "Rééquilibrage",
+    "simulationError": "La simulation a échoué",
     "currentAllocation": "Allocation actuelle",
     "targetAllocation": "Allocation cible",
     "delta": "Écart",

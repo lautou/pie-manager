@@ -17,6 +17,7 @@ import {
 } from '@patternfly/react-charts/victory';
 import type { RatioIndicator } from '../types';
 import { clampZoomRange, timeAxisStyle } from '../utils/chartZoom';
+import { PERIODS, periodDateRange, type Period } from '../utils/periods';
 import ChartCrosshair, { type ChartCrosshairState } from './ChartCrosshair';
 import { ResetZoomButton, ZoomBrushOverlay } from './ChartZoomParts';
 import {
@@ -44,25 +45,6 @@ interface RatioIndicatorChartProps {
 }
 
 type ZoomDomain = [Date, Date] | undefined;
-
-// Preset ranges — same set as PerformancePage's time-scale selector, for a consistent UX
-// across every chart in the app that supports zooming.
-const PERIODS = ['1M', '3M', '1Y', 'YTD', '5Y', '10Y', 'MAX'] as const;
-type Period = typeof PERIODS[number];
-
-function periodToDateRange(period: Period, end: Date): [Date, Date] | undefined {
-  const start = new Date(end);
-  switch (period) {
-    case '1M': start.setMonth(start.getMonth() - 1); break;
-    case '3M': start.setMonth(start.getMonth() - 3); break;
-    case '1Y': start.setFullYear(start.getFullYear() - 1); break;
-    case 'YTD': return [new Date(end.getFullYear(), 0, 1), end];
-    case '5Y': start.setFullYear(start.getFullYear() - 5); break;
-    case '10Y': start.setFullYear(start.getFullYear() - 10); break;
-    case 'MAX': return undefined;
-  }
-  return [start, end];
-}
 
 export default function RatioIndicatorChart({
   title, data, isLoading, aboveLabel, belowLabel, interpretationAbove, interpretationBelow,
@@ -169,7 +151,7 @@ export default function RatioIndicatorChart({
 
   const applyPeriod = (period: Period) => {
     const latest = hasData ? new Date(data!.dates[data!.dates.length - 1]) : new Date();
-    const range = periodToDateRange(period, latest);
+    const range = periodDateRange(period, latest);
     setZoomDomain(range && clampZoomRange(range, MIN_ZOOM_MS));
     setActivePeriod(period);
   };

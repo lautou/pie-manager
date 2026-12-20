@@ -297,6 +297,15 @@ describe('PortfolioSelectPage', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
 
+    it('trims the typed name before renaming', async () => {
+      const user = setup();
+      await openRename(user);
+      await user.clear(dialogInput());
+      await user.type(dialogInput(), '  New Name  ');
+      await confirm(user, 'button', 'Renommer');
+      expect(mockRenamePortfolio).toHaveBeenCalledWith({ id: 3, name: 'New Name' });
+    });
+
     it.each(['', '   '])('does not rename to a blank name (%j)', async (name) => {
       const user = setup();
       await openRename(user);
@@ -362,6 +371,31 @@ describe('PortfolioSelectPage', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
       await openDelete(user);
       expect(dialogInput()).toHaveValue('');
+    });
+
+    it.each([
+      ['the API error message', API_DETAIL_ERROR, 'Boom'],
+      ['"Erreur suppression" when the error has no detail', new Error('Network error'), 'Erreur suppression'],
+    ] as const)('shows %s in the modal when the deletion fails, and keeps it open', async (_label, error, message) => {
+      mockDeletePortfolio.mockRejectedValueOnce(error);
+      const user = setup();
+      await openDelete(user);
+      await user.type(dialogInput(), 'Portfolio 1');
+      await user.click(dialogButton('Supprimer définitivement'));
+      expect(await inDialog().findByText(message)).toBeInTheDocument();
+      expect(dialogInput()).toHaveValue('Portfolio 1');
+    });
+
+    it('reopening the modal after a failed deletion shows no stale error', async () => {
+      mockDeletePortfolio.mockRejectedValueOnce(API_DETAIL_ERROR);
+      const user = setup();
+      await openDelete(user);
+      await user.type(dialogInput(), 'Portfolio 1');
+      await user.click(dialogButton('Supprimer définitivement'));
+      await inDialog().findByText('Boom');
+      await dismiss(user, 'Annuler');
+      await openDelete(user);
+      expect(inDialog().queryByText('Boom')).toBeNull();
     });
 
     it('blocks pasting into the confirmation field', async () => {

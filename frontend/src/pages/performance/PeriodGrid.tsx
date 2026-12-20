@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { formatEUR } from '../../utils/format';
 import { ui } from '../../theme/uiColors';
-import { PERIODS } from './performance.utils';
+import { PERIODS } from '../../utils/periods';
 
 /** A signed percentage, green when positive and red when negative, or a dash when unknown. */
 function PctBadge({ value }: { value: number | null }) {

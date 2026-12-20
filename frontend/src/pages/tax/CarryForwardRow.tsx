@@ -33,6 +33,7 @@ export default function CarryForwardRow({
   const [editValue, setEditValue] = useState(Math.abs(entry.amount_eur));
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const rowStyle: React.CSSProperties = expired
     ? { backgroundColor: ui.background.secondary, color: ui.text.subtle }
@@ -59,15 +60,19 @@ export default function CarryForwardRow({
 
   function startEdit() {
     setEditValue(Math.abs(entry.amount_eur));
+    setEditError(null);
     setEditing(true);
   }
 
-  function saveEdit() {
+  async function saveEdit() {
     const newAmount = -Math.abs(editValue);
-    if (newAmount !== entry.amount_eur) {
-      updateMutation.mutate({ id: entry.id, portfolio_id: portfolioId, amount_eur: newAmount });
-    }
     setEditing(false);
+    if (newAmount === entry.amount_eur) return;
+    try {
+      await updateMutation.mutateAsync({ id: entry.id, portfolio_id: portfolioId, amount_eur: newAmount });
+    } catch (err) {
+      setEditError(extractApiErrorMessage(err, t('error.saveFailed')));
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -125,6 +130,7 @@ export default function CarryForwardRow({
             {displayAmount}
           </span>
         )}
+        {editError && <div className="cmn-confirm-error">{editError}</div>}
       </Td>
 
       {/* Reste à imputer */}

@@ -7,7 +7,7 @@ import {
 } from '@patternfly/react-charts/victory';
 import { CHART_GRID_STROKE } from '../theme/chartPalette';
 import {
-  DEF_COLOR, OFF_COLOR, holdingValues, indexViewValues, isShown, poolColorOf, valueBounds, yDomainFor,
+  DEF_COLOR, INDEX_CHART_PADDING, OFF_COLOR, holdingValues, indexViewValues, isShown, poolColorOf, valueBounds, yDomainFor,
   type IndexChartData, type IndexView,
 } from './indexChart.utils';
 
@@ -27,7 +27,7 @@ function IndexLineChart({ ariaDesc, chartWidth, yDomain, themeColor, zoomContain
     <Chart
       ariaDesc={ariaDesc}
       height={340} width={chartWidth}
-      padding={{ bottom: 70, left: 50, right: 10, top: 10 }}
+      padding={INDEX_CHART_PADDING}
       domain={{ y: yDomain }}
       themeColor={themeColor}
       containerComponent={zoomContainer}

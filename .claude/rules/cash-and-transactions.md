@@ -152,8 +152,9 @@ non-EUR row; recompute `balance_currency × exchange_rate` instead.
 
 **Also critical: only one row per day is ever displayed.** `endOfDayCurrencyIds` in
 `pages/transactions/transactionsTable.utils.ts` shows a balance only on the transaction with the **highest id** for a
-given `(date, currency)` group (assumed to be the day's closing state) — every other
-same-day-same-currency row shows "—" regardless of what its own `balance_eur`/
+given `(account, date, currency)` group (assumed to be the day's closing state; balances chain per
+account, so with no account filter two accounts' same-day EUR rows each keep their own closing row)
+— every other same-account-same-day-same-currency row shows "—" regardless of what its own `balance_eur`/
 `balance_currency` columns actually contain. A raw-data "chain consistency" check
 (`balance == prev + amount`) will flag many rows that are never rendered at all.
 

@@ -27,7 +27,7 @@ vi.mock('../utils/format', async (importOriginal) =>
 vi.mock('../api/queries', async () => (await import('../../tests/utils/performance-page-mocks')).queriesMock());
 
 import PerformancePage from './PerformancePage';
-import { MIN_ZOOM_INDEX_MS } from './performance/performance.utils';
+import { MIN_ZOOM_INDEX_MS } from '../components/indexChart.utils';
 
 const render_ = (daily: unknown = [], twrrData?: unknown) => renderPerformance(PerformancePage, daily, twrrData);
 const ms = (iso: string) => new Date(iso).getTime();

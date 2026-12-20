@@ -195,15 +195,15 @@ describe('TransactionsPage', () => {
     expect(screen.getByTestId('pagination')).toBeInTheDocument();
   });
 
-  it('page 2 shows the rows after the first 50 (none here)', async () => {
+  it('a page past the last one falls back to the last page instead of an empty table', async () => {
     setup();
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
     expect(tableRowOf('AAPL')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Page 2' }));
-    expect(screen.queryByRole('cell', { name: 'AAPL' })).not.toBeInTheDocument();
-    expect(screen.getByRole('cell', { name: 'Aucune transaction trouvée.' })).toBeInTheDocument();
+    expect(tableRowOf('AAPL')).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: 'Aucune transaction trouvée.' })).not.toBeInTheDocument();
   });
 
   it("clicking a row's trash button asks to confirm the deletion", async () => {

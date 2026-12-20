@@ -19,12 +19,12 @@ import EtfCompositionModal from '../components/EtfCompositionModal';
 import PerformanceSummaryCards from './performance/PerformanceSummaryCards';
 import TimeScaleSelector from './performance/TimeScaleSelector';
 import HistoricalHoldingsModal from './performance/HistoricalHoldingsModal';
-import {
-  CHART_PADDING_LEFT, MIN_ZOOM_INDEX_MS, MIN_ZOOM_PATRIMOINE_MS,
-  buildIndexChartSeries, clampZoom, defaultScale, downsamplePatrimoine, makeAxisStyle, scaleToDateRange,
-  type Period, type ZoomDomain,
-} from './performance/performance.utils';
+import { buildIndexChartSeries, downsamplePatrimoine } from './performance/performance.utils';
+import type { ZoomDomain } from '../utils/chartZoom';
+import { scaleToDateRange, type Period } from '../utils/periods';
 import '../components/charts.css';
+
+const DEFAULT_TIME_SCALE: Period = '1Y';
 
 export default function PerformancePage() {
   const { t } = useTranslation();
@@ -33,13 +33,12 @@ export default function PerformancePage() {
   const [snapPage, setSnapPage] = useState(1);
   const [selectedSnap, setSelectedSnap] = useState<DailySnapshot | null>(null);
   const [compositionTicker, setCompositionTicker] = useState<string | null>(null);
-  const [zoomIndex, setZoomIndex] = useState<ZoomDomain | undefined>(defaultScale);
-  const [zoomPatrimoine, setZoomPatrimoine] = useState<ZoomDomain | undefined>(defaultScale);
+  // Time scale selector; both charts start zoomed to it, counted back from today
+  const [timeScale, setTimeScale] = useState<Period>(DEFAULT_TIME_SCALE);
+  const [zoomIndex, setZoomIndex] = useState<ZoomDomain | undefined>(() => scaleToDateRange(DEFAULT_TIME_SCALE));
+  const [zoomPatrimoine, setZoomPatrimoine] = useState<ZoomDomain | undefined>(() => scaleToDateRange(DEFAULT_TIME_SCALE));
   const [isManuallyZoomedIndex, setIsManuallyZoomedIndex] = useState(false);
   const [isManuallyZoomedPatrimoine, setIsManuallyZoomedPatrimoine] = useState(false);
-
-  // Time scale selector
-  const [timeScale, setTimeScale] = useState<Period>('1Y');
 
   const applyTimeScale = (scale: Period) => {
     const range = scaleToDateRange(scale);
@@ -115,7 +114,6 @@ export default function PerformancePage() {
         chartWidth={chartWidth}
         chartContainerRef={chartContainerRef}
         timeScale={timeScale}
-        scaleToDateRange={scaleToDateRange}
         totalIndexData={series.totalIndexData}
         offIndexData={series.offIndexData}
         defIndexData={series.defIndexData}
@@ -131,10 +129,6 @@ export default function PerformancePage() {
         setVisibleStrats={setVisibleStrats}
         visibleHoldings={visiblePositions}
         setVisibleHoldings={setVisiblePositions}
-        makeAxisStyle={makeAxisStyle}
-        clampZoom={clampZoom}
-        MIN_ZOOM_INDEX_MS={MIN_ZOOM_INDEX_MS}
-        CHART_PADDING_LEFT={CHART_PADDING_LEFT}
       />
 
       {/* ── Graphique patrimoine ── */}
@@ -148,11 +142,6 @@ export default function PerformancePage() {
         setBrush={setBrush}
         chartWidth={chartWidth}
         timeScale={timeScale}
-        scaleToDateRange={scaleToDateRange}
-        makeAxisStyle={makeAxisStyle}
-        clampZoom={clampZoom}
-        MIN_ZOOM_PATRIMOINE_MS={MIN_ZOOM_PATRIMOINE_MS}
-        CHART_PADDING_LEFT={CHART_PADDING_LEFT}
       />
 
       {/* ── Tableau snapshots journaliers ── */}

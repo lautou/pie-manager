@@ -2,6 +2,7 @@
 paths:
   - "frontend/src/components/*Chart*.tsx"
   - "frontend/src/utils/chartZoom.ts"
+  - "frontend/src/utils/periods.ts"
   - "frontend/src/hooks/useChartZoom.ts"
   - "frontend/src/pages/PerformancePage.tsx"
   - "frontend/src/pages/performance/**"
@@ -15,10 +16,17 @@ chart in this app after `IndexChart.tsx`/`PerformancePage.tsx` (Performance page
 first build shipped 3 separate regressions that IndexChart's already-working implementation
 doesn't have. All three came from re-deriving IndexChart's behavior from memory instead of
 reusing/re-reading it. **`frontend/src/utils/chartZoom.ts` (`clampZoomRange`, `timeAxisStyle`)
-now holds the shared, tested logic for #2 and #3 below — import it, don't re-derive it.** The
-period-preset-button row (1M/3M/1Y/YTD/5Y/10Y/MAX) is the other reusable piece; copy its JSX
-shape from `RatioIndicatorChart.tsx` for the next chart. The Performance page's charts use it
-too, through `pages/performance/performance.utils.ts` (`makeAxisStyle`).
+now holds the shared, tested logic for #2 and #3 below — import it, don't re-derive it.** It
+also has `clampZoom` and `makeAxisStyle` (a time axis on `timeAxisStyle`), which the Performance
+page's charts import directly. The period presets (1M/3M/1Y/YTD/5Y/10Y/MAX) live in
+`frontend/src/utils/periods.ts`: `PERIODS`, `periodStart`, `periodDateRange` and
+`scaleToDateRange` (ending today), plus `parseLocalDate` for a `YYYY-MM-DD` string (a local day,
+never `new Date('YYYY-MM-DD')`, which is UTC midnight and lands on the previous day west of UTC).
+Copy the preset-button row's JSX shape from `RatioIndicatorChart.tsx` for the next chart.
+
+A chart draws with the same padding object its pointer math reads (`INDEX_CHART_PADDING` in
+`components/indexChart.utils.ts`, `CHART_PADDING` in `PatrimoineChart.tsx`): the wealth chart once
+drew at 55px left while its brush and crosshair assumed 50px, shifting every zoomed range.
 
 The brush mechanics all three charts (`IndexChart`, `PatrimoineChart`, `RatioIndicatorChart`)
 share live in `frontend/src/hooks/useChartZoom.ts`; reuse it for the next chart:
@@ -81,8 +89,8 @@ Zoom state, crosshair content and what "reset" means stay in each chart.
    evenly-spaced ticks then legitimately fall within the same calendar year. `timeAxisStyle`
    in `chartZoom.ts` only ever has two tiers — day-level (`yyyy-mm-dd`, zoomed to < 90 days) or
    month-level (`yyyy-mm`, everything else, including fully unzoomed) — plus `tickCount: 16`,
-   `fixLabelOverlap: true`, and 45°-angled right-anchored labels, matching
-   `pages/performance/performance.utils.ts`'s `makeAxisStyle` exactly. Use it for any new time-series chart
+   `fixLabelOverlap: true`, and 45°-angled right-anchored labels; `makeAxisStyle` (same file)
+   wraps it with a time scale. Use it for any new time-series chart
    instead of writing a fresh `tickFormat`.
 
 4. **Preset-period buttons and the manual "↺ Réinitialiser zoom" button are both required, and

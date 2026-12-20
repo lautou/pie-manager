@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Shared drag-to-zoom helpers for custom time-series Victory charts (mirrors
- * pages/performance/performance.utils.ts's makeAxisStyle/clampZoom). Extracted so every future chart pulls in
+ * Shared drag-to-zoom helpers for custom time-series Victory charts. Extracted so every future chart pulls in
  * the same, already-correct tick granularity instead of re-deriving it — see CLAUDE.md's
  * "Drag-to-zoom chart checklist" for the full list of gotchas this encodes.
  */
@@ -46,3 +45,18 @@ export function timeAxisStyle(zoomDomain: [Date, Date] | undefined) {
     },
   };
 }
+
+/** A chart's zoom: an x (time) range and an optional y range. */
+export type ZoomDomain = { x?: [Date, Date]; y?: [number, number] };
+
+/** `clampZoomRange` on a zoom domain's x range; a domain without one is returned as is. */
+export const clampZoom = (domain: ZoomDomain, minMs: number): ZoomDomain => {
+  if (!domain.x) return domain;
+  return { ...domain, x: clampZoomRange(domain.x, minMs) };
+};
+
+/** Victory props of a zoomable chart's time axis: a time scale with `timeAxisStyle`'s ticks. */
+export const makeAxisStyle = (zoomDom?: { x?: [Date, Date] }) => ({
+  scale: 'time' as const,
+  ...timeAxisStyle(zoomDom?.x),
+});

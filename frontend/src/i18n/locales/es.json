@@ -577,6 +577,7 @@
   },
   "rebalancing": {
     "title": "Reequilibrio",
+    "simulationError": "La simulación ha fallado",
     "currentAllocation": "Asignación actual",
     "targetAllocation": "Asignación objetivo",
     "delta": "Desviación",

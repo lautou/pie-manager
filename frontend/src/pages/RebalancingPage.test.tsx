@@ -252,6 +252,52 @@ describe('RebalancingPage', () => {
     await expectSimulationRequest({ external_injection: 0 });
   });
 
+  it.each([
+    ['the API error message', { response: { data: { detail: { code: 'x.y', message: 'Boom' } } } }, 'Boom'],
+    ['a generic message when the error has no detail', new Error('Network error'), 'La simulation a échoué'],
+  ])('a failed simulation shows %s', async (_label, error, message) => {
+    post.mockRejectedValueOnce(error);
+    renderPage();
+    expect(await screen.findByText(message, {}, DEBOUNCE_WAIT)).toBeInTheDocument();
+    expect(screen.getByTestId('alert-danger')).toBeInTheDocument();
+  });
+
+  it('a successful simulation after a failed one clears the error', async () => {
+    post.mockRejectedValueOnce(new Error('Network error'));
+    const { user } = renderPage();
+    await screen.findByText('La simulation a échoué', {}, DEBOUNCE_WAIT);
+    await user.type(injectionInput(), '2000');
+    await findPoolCard('Asie');
+    expect(screen.queryByText('La simulation a échoué')).not.toBeInTheDocument();
+  });
+
+  it('a slow older simulation answering after a newer one is ignored', async () => {
+    let answerFirst: (value: unknown) => void = () => {};
+    post.mockImplementationOnce(() => new Promise((resolve) => { answerFirst = resolve; }));
+    const { user } = renderPage();
+    await expectSimulationRequest({ external_injection: 0 });
+
+    await user.type(injectionInput(), '2000');
+    await findPoolCard('Asie');
+    answerFirst({ data: { ...DEFAULT_SIMULATION, pools: [simPool({ id: 9, name: 'Stale' })] } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('Stale')).not.toBeInTheDocument();
+    expect(await findPoolCard('Asie')).toBeInTheDocument();
+  });
+
+  it('a slow older simulation failing after a newer one shows no error', async () => {
+    let failFirst: (reason: unknown) => void = () => {};
+    post.mockImplementationOnce(() => new Promise((_resolve, reject) => { failFirst = reject; }));
+    const { user } = renderPage();
+    await expectSimulationRequest({ external_injection: 0 });
+
+    await user.type(injectionInput(), '2000');
+    await findPoolCard('Asie');
+    failFirst(new Error('Network error'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('La simulation a échoué')).not.toBeInTheDocument();
+  });
+
   it('focusing the injection input selects its text', () => {
     renderPage();
     const select = vi.spyOn(injectionInput(), 'select');

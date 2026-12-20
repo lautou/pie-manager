@@ -110,6 +110,17 @@ describe('TransactionsPage — fractional order executions', () => {
     expect(modal.getByText('Total : 50.00 € · 5 parts')).toBeInTheDocument();
   }, 10000);
 
+  it('the total cost counts every execution of the order, not just the first', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+    const modal = await openFractionalOrder(user);
+    setExecRow(0, { rate: '1', quantity: '2', price: '10' });
+    await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
+    setExecRow(1, { quantity: '3' });
+
+    expect(modal.getByText('Coût total :').querySelector('strong')).toHaveTextContent('50.00 €');
+  }, 10000);
+
   it('turning the fractional switch off drops the added executions', async () => {
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);

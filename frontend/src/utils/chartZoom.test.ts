@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
-import { clampZoomRange, timeAxisStyle } from './chartZoom';
+import { clampZoom, clampZoomRange, makeAxisStyle, timeAxisStyle } from './chartZoom';
 
 describe('clampZoomRange', () => {
   it('widens a range narrower than the minimum, centered on the original midpoint', () => {
@@ -52,5 +52,27 @@ describe('timeAxisStyle', () => {
     const style = timeAxisStyle(undefined);
     expect(style.style.tickLabels).toEqual({ fontSize: 10, angle: -45, textAnchor: 'end' });
     expect(style.style.grid).toEqual({ stroke: '#d4d4d4', strokeWidth: 0.5 });
+  });
+});
+
+describe('clampZoom', () => {
+  it('leaves a domain without x alone', () => {
+    const domain = { y: [0, 1] as [number, number] };
+    expect(clampZoom(domain, 1000)).toBe(domain);
+  });
+  it('widens an x range narrower than the minimum', () => {
+    const d = new Date(2024, 0, 1);
+    const { x } = clampZoom({ x: [d, d] }, 86_400_000);
+    expect(x![1].getTime() - x![0].getTime()).toBe(86_400_000);
+  });
+});
+
+describe('makeAxisStyle', () => {
+  it('is a time axis with day ticks once zoomed under 90 days, month ticks otherwise', () => {
+    const day = new Date(2024, 0, 5);
+    const narrow = makeAxisStyle({ x: [new Date(2024, 0, 1), new Date(2024, 1, 1)] });
+    expect(narrow.scale).toBe('time');
+    expect(narrow.tickFormat(day)).toBe('2024-01-05');
+    expect(makeAxisStyle().tickFormat(day)).toBe('2024-01');
   });
 });

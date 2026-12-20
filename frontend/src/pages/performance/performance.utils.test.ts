@@ -1,31 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { makeHolding } from '../../../tests/utils/factories';
 import type { DailySnapshot } from '../../types';
 import {
-  buildIndexChartSeries, clampZoom, downsamplePatrimoine, groupHoldingsByPool, patrimoineAbsChange,
-  patrimoinePct, periodStart, rebaseToZoom, scaleToDateRange, sumValueEur, twrrPct,
+  buildIndexChartSeries, downsamplePatrimoine, groupHoldingsByPool, patrimoineAbsChange,
+  patrimoinePct, rebaseToZoom, sumValueEur, twrrPct,
 } from './performance.utils';
 
 const snap = (date: string, total_eur: number): DailySnapshot =>
   ({ id: 0, portfolio_id: 1, date, total_eur, offensive_eur: 0, defensive_eur: 0 });
-
-describe('periodStart', () => {
-  const ref = new Date(2024, 5, 15);
-  it.each([
-    ['1M', new Date(2024, 4, 15)],
-    ['3M', new Date(2024, 2, 15)],
-    ['1Y', new Date(2023, 5, 15)],
-    ['YTD', new Date(2024, 0, 1)],
-    ['5Y', new Date(2019, 5, 15)],
-    ['10Y', new Date(2014, 5, 15)],
-  ] as const)('%s counts back from the reference date', (period, expected) => {
-    expect(periodStart(period, ref)).toEqual(expected);
-  });
-  it('MAX has no start', () => {
-    expect(periodStart('MAX', ref)).toBeNull();
-  });
-});
 
 describe('twrrPct', () => {
   const total = [
@@ -76,37 +59,6 @@ describe('patrimoinePct / patrimoineAbsChange', () => {
   });
 });
 
-describe('scaleToDateRange', () => {
-  afterEach(() => { vi.useRealTimers(); });
-  it.each([
-    ['1M', new Date(2024, 4, 15)],
-    ['3M', new Date(2024, 2, 15)],
-    ['1Y', new Date(2023, 5, 15)],
-    ['YTD', new Date(2024, 0, 1)],
-    ['5Y', new Date(2019, 5, 15)],
-    ['10Y', new Date(2014, 5, 15)],
-    ['unknown', new Date(2023, 5, 15)],
-  ])('%s ends today at midnight', (scale, start) => {
-    vi.useFakeTimers({ now: new Date(2024, 5, 15, 14, 30) });
-    expect(scaleToDateRange(scale)).toEqual({ x: [start, new Date(2024, 5, 15)] });
-  });
-  it('MAX has no range', () => {
-    expect(scaleToDateRange('MAX')).toBeUndefined();
-  });
-});
-
-describe('clampZoom', () => {
-  it('leaves a domain without x alone', () => {
-    const domain = { y: [0, 1] as [number, number] };
-    expect(clampZoom(domain, 1000)).toBe(domain);
-  });
-  it('widens an x range narrower than the minimum', () => {
-    const d = new Date(2024, 0, 1);
-    const { x } = clampZoom({ x: [d, d] }, 86_400_000);
-    expect(x![1].getTime() - x![0].getTime()).toBe(86_400_000);
-  });
-});
-
 describe('rebaseToZoom', () => {
   const raw = [{ x: new Date(2024, 0, 1), y: 50 }, { x: new Date(2024, 1, 1), y: 100 }];
   it('returns an empty series unchanged', () => {
@@ -139,7 +91,7 @@ describe('buildIndexChartSeries', () => {
       pools: { A: [{ date: '2024-01-01', index: 4 }], B: [], C: [{ date: '2020-01-01', index: 1 }] },
       positions: { X: [{ date: '2024-01-01', index: 5 }], Y: [] },
     };
-    const zoom = { x: [new Date('2023-12-01'), new Date('2024-02-01')] as [Date, Date] };
+    const zoom = { x: [new Date(2023, 11, 1), new Date(2024, 1, 1)] as [Date, Date] };
     const s = buildIndexChartSeries(twrr, zoom);
     expect(s.totalIndexData[0].y).toBe(100);
     expect(s.poolSeriesData.A[0]).toMatchObject({ y: 100, name: 'A' });
@@ -154,7 +106,7 @@ describe('buildIndexChartSeries', () => {
 describe('downsamplePatrimoine', () => {
   it('keeps every snapshot of a short history', () => {
     expect(downsamplePatrimoine([snap('2024-01-01', 1.4), snap('2024-01-02', 2.6)]))
-      .toEqual([{ x: new Date('2024-01-01'), y: 1 }, { x: new Date('2024-01-02'), y: 3 }]);
+      .toEqual([{ x: new Date(2024, 0, 1), y: 1 }, { x: new Date(2024, 0, 2), y: 3 }]);
   });
   it('keeps one snapshot per step, and always the last', () => {
     const many = Array.from({ length: 301 }, (_, i) => snap(`2024-01-01`, i));

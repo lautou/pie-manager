@@ -7,7 +7,8 @@ import type { TWRRPoint } from '../../api/queries';
 import type { DailySnapshot } from '../../types';
 import { formatEUR } from '../../utils/format';
 import PeriodGrid from './PeriodGrid';
-import { PERIODS, patrimoineAbsChange, patrimoinePct, twrrPct } from './performance.utils';
+import { PERIODS } from '../../utils/periods';
+import { patrimoineAbsChange, patrimoinePct, twrrPct } from './performance.utils';
 
 /** The two summary cards: the wealth value with its change per period, and the TWRR per period. */
 export default function PerformanceSummaryCards({ sortedDaily, twrrTotal, timeScale }: {

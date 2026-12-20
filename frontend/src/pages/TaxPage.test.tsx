@@ -135,7 +135,7 @@ describe('TaxPage', () => {
       isPending: false,
     });
     mockUseUpdateCarryForward.mockReturnValue({
-      mutate: vi.fn(),
+      mutateAsync: vi.fn(),
       isPending: false,
     });
     mockUseDeleteCarryForward.mockReturnValue({
@@ -376,7 +376,7 @@ describe('TaxPage', () => {
   ])('saves the edited amount as a loss on %s', (_label, commit, typed, saved) => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
+    mockUseUpdateCarryForward.mockReturnValue({ mutateAsync: mockMutate, isPending: false });
     render(<TaxPage />);
 
     const editInput = startEditing();
@@ -386,10 +386,26 @@ describe('TaxPage', () => {
     expect(screen.queryByRole('spinbutton')).toBeNull();
   });
 
+  it.each([
+    ['the API error message', { response: { data: { detail: { code: 'x.y', message: 'Boom' } } } }, 'Boom'],
+    ['"Erreur" when the error has no detail', new Error('Network error'), 'Erreur'],
+  ])('a failed amount update shows %s in the row, cleared when editing again', async (_label, error, message) => {
+    mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
+    mockUseUpdateCarryForward.mockReturnValue({ mutateAsync: vi.fn().mockRejectedValue(error), isPending: false });
+    render(<TaxPage />);
+
+    const editInput = startEditing();
+    fireEvent.change(editInput, { target: { value: '6000' } });
+    fireEvent.blur(editInput);
+    expect(await within(yearRow(2022)).findByText(message)).toBeInTheDocument();
+    startEditing();
+    expect(within(yearRow(2022)).queryByText(message)).toBeNull();
+  });
+
   it('does not call the update mutation on blur when the amount is unchanged', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
+    mockUseUpdateCarryForward.mockReturnValue({ mutateAsync: mockMutate, isPending: false });
     render(<TaxPage />);
 
     fireEvent.blur(startEditing());
@@ -400,7 +416,7 @@ describe('TaxPage', () => {
   it('pressing Escape while editing the amount cancels the edit', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([activeEntry]));
     const mockMutate = vi.fn();
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
+    mockUseUpdateCarryForward.mockReturnValue({ mutateAsync: mockMutate, isPending: false });
     render(<TaxPage />);
 
     const editInput = startEditing();
@@ -466,7 +482,7 @@ describe('TaxPage', () => {
   describe('TaxPage — fiscal simulation section', () => {
     beforeEach(() => {
       vi.clearAllMocks();
-      mockUseUpdateCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
+      mockUseUpdateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
       mockUseDeleteCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
       mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     });
@@ -754,7 +770,7 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
     vi.clearAllMocks();
     mockUseFiscalCurrentYearPv.mockReturnValue(queryResult(undefined));
     mockUseCreateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    mockUseUpdateCarryForward.mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
     mockUseDeleteCarryForward.mockReturnValue({ mutate: vi.fn(), isPending: false });
   });
 
@@ -779,7 +795,7 @@ describe('TaxPage — row badges, inline editing edge cases, and save error hand
   it('falls back to zero when the inline edit input is cleared to a non-numeric value', () => {
     mockUseFiscalCarryForwards.mockReturnValue(queryResult([{ id: 12, portfolio_id: 1, tax_year: 2022, amount_eur: -3000 }]));
     const mockMutate = vi.fn();
-    mockUseUpdateCarryForward.mockReturnValue({ mutate: mockMutate, isPending: false });
+    mockUseUpdateCarryForward.mockReturnValue({ mutateAsync: mockMutate, isPending: false });
 
     render(<TaxPage />);
     const editInput = startEditing();

@@ -52,12 +52,12 @@ export default function PortfolioSelectPage() {
   const [error, setError] = useState('');
 
   // Runs a modal's action; a failure keeps the modal open with the API's message.
-  const runOrShowError = async (action: () => Promise<void>) => {
+  const runOrShowError = async (action: () => Promise<void>, fallbackKey = 'error.saveFailed') => {
     setError('');
     try {
       await action();
     } catch (e) {
-      setError(extractApiErrorMessage(e, t('error.saveFailed')));
+      setError(extractApiErrorMessage(e, t(fallbackKey)));
     }
   };
 
@@ -71,18 +71,21 @@ export default function PortfolioSelectPage() {
   };
 
   const handleRename = async () => {
-    if (!renameTarget || !renameTarget.name.trim()) return;
+    const name = renameTarget?.name.trim();
+    if (!renameTarget || !name) return;
     await runOrShowError(async () => {
-      await renamePortfolio.mutateAsync({ id: renameTarget.id, name: renameTarget.name });
+      await renamePortfolio.mutateAsync({ id: renameTarget.id, name });
       setRenameTarget(null);
     });
   };
 
   const handleDelete = async () => {
     if (!deleteTarget || deleteConfirmName !== deleteTarget.name) return;
-    await deletePortfolio.mutateAsync(deleteTarget.id);
-    setDeleteTarget(null);
-    setDeleteConfirmName('');
+    await runOrShowError(async () => {
+      await deletePortfolio.mutateAsync(deleteTarget.id);
+      setDeleteTarget(null);
+      setDeleteConfirmName('');
+    }, 'error.deleteFailed');
   };
 
   const handleGenerateDemo = () => runOrShowError(async () => {
@@ -162,7 +165,7 @@ export default function PortfolioSelectPage() {
                         {t('portfolioSelect.rename')}
                       </Button>
                       <Button variant="danger" size="sm" icon={<TrashIcon />}
-                        onClick={() => setDeleteTarget({ id: portfolio.id, name: portfolio.name })}>
+                        onClick={() => { setDeleteTarget({ id: portfolio.id, name: portfolio.name }); setError(''); }}>
                         {t('common.delete')}
                       </Button>
                     </div>
@@ -224,7 +227,7 @@ export default function PortfolioSelectPage() {
       >
         <TextInput value={renameTarget?.name ?? ''}
           onChange={(_e, v) => setRenameTarget(
-            t => t ? { ...t, name: v } : t,
+            target => target ? { ...target, name: v } : target,
           )}
           onKeyDown={(e) => e.key === 'Enter' && handleRename()} />
       </ConfirmModal>
@@ -237,8 +240,9 @@ export default function PortfolioSelectPage() {
         confirmLabel={t('portfolioSelect.deleteConfirmButton')}
         isLoading={deletePortfolio.isPending}
         isConfirmDisabled={deleteConfirmName !== deleteTarget?.name}
+        error={error}
         onConfirm={handleDelete}
-        onCancel={() => { setDeleteTarget(null); setDeleteConfirmName(''); }}
+        onCancel={() => { setDeleteTarget(null); setDeleteConfirmName(''); setError(''); }}
       >
         <Content component={ContentVariants.p}>
           <Trans i18nKey="portfolioSelect.deleteWarning" values={{ name: deleteTarget?.name }} components={{ strong: <strong /> }} />

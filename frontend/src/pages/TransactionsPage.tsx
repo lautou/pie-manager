@@ -11,6 +11,7 @@ import {
   useDeleteTransaction,
 } from '../api/queries';
 import type { Transaction } from '../types';
+import { extractApiErrorMessage } from '../utils/errors';
 import ConfirmModal from '../components/ConfirmModal';
 import EtfCompositionModal from '../components/EtfCompositionModal';
 import TransactionModal from './transactions/TransactionModal';
@@ -37,6 +38,7 @@ export default function TransactionsPage() {
   const [showDevise, setShowDevise] = useState(true);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [compositionTicker, setCompositionTicker] = useState<string | null>(null);
 
   const { data: transactions = [], isLoading, isError } = useTransactions(portfolioId!, {
@@ -71,8 +73,11 @@ export default function TransactionsPage() {
     [transactions]
   );
 
-  // Pagination slice
+  // Pagination slice. When the list shrinks (a delete, a refetch), a page past the last one
+  // would show an empty table: move back to the last page, adjusting state during render.
   const totalItems = transactions.length;
+  const lastPage = Math.max(1, Math.ceil(totalItems / pageSize));
+  if (page > lastPage) setPage(lastPage);
   const paginated = useMemo(
     () => transactions.slice((page - 1) * pageSize, page * pageSize),
     [transactions, page, pageSize]
@@ -88,10 +93,19 @@ export default function TransactionsPage() {
     setIsModalOpen(true);
   };
 
+  const openDelete = (tx: Transaction) => {
+    setDeleteError(null);
+    setDeleteTarget(tx);
+  };
+
   const handleConfirmDelete = async () => {
     // The confirm modal is only open (and its button only clickable) while deleteTarget is set.
-    await deleteMutation.mutateAsync({ id: deleteTarget!.id, portfolio_id: Number(portfolioId) });
-    setDeleteTarget(null);
+    try {
+      await deleteMutation.mutateAsync({ id: deleteTarget!.id, portfolio_id: Number(portfolioId) });
+      setDeleteTarget(null);
+    } catch (e) {
+      setDeleteError(extractApiErrorMessage(e, t('error.deleteFailed')));
+    }
   };
 
   const handleModalClose = () => {
@@ -148,7 +162,7 @@ export default function TransactionsPage() {
             accountMap={accountMap}
             productByTicker={productByTicker}
             onEdit={handleEditClick}
-            onDelete={setDeleteTarget}
+            onDelete={openDelete}
             onTickerClick={setCompositionTicker}
           />
 
@@ -187,6 +201,7 @@ export default function TransactionsPage() {
         title={t('common.confirmDeleteTitle')}
         message={t('transactions.deleteConfirm')}
         isLoading={deleteMutation.isPending}
+        error={deleteError}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />

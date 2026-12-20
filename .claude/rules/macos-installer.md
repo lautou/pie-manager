@@ -6,50 +6,34 @@ paths:
 
 ## macOS installation architecture
 
-**Apple Silicon (arm64) only — no Intel/amd64 build.** Apple Silicon is now the dominant Mac
-architecture and the only one with a future: macOS 27 "Golden Gate" (Sept 2026) drops Intel
-support entirely, and GitHub's own `macos-latest` Actions runner already defaults to arm64.
-Building an amd64 binary too would cost nothing at compile time (Go cross-compiles both from
-the same source) but there is no way to *test* it — see below — so it's simply not built.
+**Apple Silicon (arm64) only — no Intel/amd64 build.** Apple announced macOS 26 Tahoe as the
+last release for Intel Macs, and GitHub's macOS runners are arm64. Building an amd64 binary would
+cost nothing (Go cross-compiles it) but nothing could test it, so it's not built.
 
 **Target macOS version: 14 Sonoma minimum, 15 Sequoia recommended.** The installer doesn't
 pass a `--provider` flag to `podman machine init`, so it relies on whatever Podman's own
 current default is for macOS — **`libkrun`, not `applehv`** (verified against
 docs.podman.io: `libkrun` is the starred/default provider for macOS in current Podman
-releases; `applehv` is only the alternative — correcting an earlier wrong claim in this
-file). Either provider requires macOS 13 Ventura at minimum — but Ventura is already EOL (no
-security patches since Aug 2025), so Sonoma (still patched) is the documented floor instead.
-No runtime OS-version check exists in
-the installer itself; like Linux/Windows, it lets Podman fail with its own error on an
+releases; `applehv` is only the alternative). Either provider requires macOS 13 Ventura at
+minimum, but Ventura no longer gets security updates, so Sonoma is the documented floor. The
+installer has no OS-version check of its own: it lets Podman fail with its own error on an
 unsupported OS.
 
-**No local test VM — testing happens exclusively on GitHub Actions' real Apple Silicon
-runners (`macos-26`).** Unlike Windows (tested via a local libvirt/QEMU VM, see
-`installer/testing/`), Apple Silicon macOS **cannot be virtualized on x86_64 hardware by any
-known method** — KVM only accelerates matching host/guest architectures, and arm64 macOS is
-hardware-locked to Apple Silicon SoC features (Secure Enclave, custom boot chain) with no
-non-Apple equivalent. The OSX-KVM/Hackintosh community tooling only ever supports x86_64
-macOS on x86_64 hosts, which is irrelevant now that amd64 is out of scope. `test-macos` in
-`build-installer.yml` runs the release smoke test on genuine Apple Silicon hardware instead —
-arguably better coverage than a VM would give anyway.
+**No local test VM.** arm64 macOS only virtualizes on Apple Silicon hardware, so it can't run on
+this x86_64 machine. CI's `test-macos` job (`macos-26` runner) only checks that the binary runs
+(`version`); a full install can only be tested on a real Mac (see `release-pipeline.md`).
 
-**No code signing or notarization — the binary is unsigned, exactly like the Windows
-SmartScreen situation.** Real macOS code signing + notarization requires a paid Apple
-Developer Program account ($99/year), which this project doesn't have. macOS Gatekeeper
-blocks first launch of an unsigned/unnotarized binary ("cannot be opened" / "is damaged") —
-the documented fix is `xattr -d com.apple.quarantine <binary>` (the GUI right-click bypass
-does not apply to a plain CLI binary, and became unreliable on macOS Tahoe anyway). No
-`osslsigncode`-equivalent tool exists for Apple's signing format, so unlike Windows there's
-nothing to automate here — see README's "Sécurité et signature de code" for the user-facing
-framing.
+**No code signing or notarization — the binary is unsigned.** Signing and notarization need a
+paid Apple Developer Program account, which this project doesn't have. Gatekeeper blocks the
+first launch of an unsigned binary ("cannot be opened" / "is damaged"); the fix is `xattr -d
+com.apple.quarantine <binary>` (the right-click bypass doesn't apply to a plain CLI binary).
+README's "Sécurité et signature de code" has the user-facing wording.
 
 **Podman itself is auto-installed via its own official `.pkg`, not Homebrew.** Homebrew was
 considered and rejected as the bootstrap mechanism: installing Homebrew itself requires Xcode
 Command Line Tools, whose install pops up an interactive GUI dialog with no reliable silent
-mode — unlike Windows's winget/DISM, which are fully scriptable. Instead,
-`installPodmanFromGitHub()` in `install_darwin.go` reuses the exact same "official package
-straight from GitHub, not a third-party package manager" pattern already used for WSL2/winget
-on Windows (`githubLatestAssetURL`/`downloadFile` from `download.go`): downloads
+mode. Instead, `installPodmanFromGitHub()` in `install_darwin.go` takes the official package
+straight from GitHub (`githubLatestAssetURL`/`downloadFile` from `download.go`): it downloads
 `podman-installer-macos-arm64.pkg` from `containers/podman`'s latest release, then
 `sudo installer -pkg ... -target /` (macOS's native package-install CLI, no GUI). Podman's own
 docs recommend this `.pkg` over Homebrew anyway ("community-maintained, we cannot guarantee
@@ -109,14 +93,8 @@ persistent app with a window.
 **Install location:** `~/Library/Application Support/PieManager` — macOS's own idiomatic
 per-user app-data convention, playing the same role as Linux's `~/.local/share/pie-manager`.
 
-**Shared refactor enabling this:** `readInstalledVersion`, `detectComposeCmd`,
-`podmanImageExists`, `updateEnvPort`, `forceRecreate`, and `copyFile` were moved from
-`install.go`/`start.go` (previously `//go:build linux`-scoped) into `common.go` (no build
-tag; since split by concern into `config.go`, `images.go` and `binary.go`, still untagged) — these six functions are pure `os`/`os/exec`/`path/filepath` calls with no Linux-specific
-behavior, so `install_darwin.go`/`start_darwin.go` reuse them directly instead of duplicating
-them. Windows has no equivalent to share with: the native launcher (`installer/launcher-native/`)
-is an entirely separate module with its own architecture (bundled Postgres + Python, no
-Podman/compose/image-pull concept at all), not a variant of this Podman-based install flow.
+**The darwin files reuse the untagged shared files** (`config.go`, `images.go`, `binary.go`,
+`flow.go`...; see `distribution.md`'s "Installer structure"), never a copy of them.
 
 **PostgreSQL major-version migration, Linux + macOS.** On an upgrade that changes the
 PostgreSQL major, `performInstall` dumps the old data volume and restores it into a new one

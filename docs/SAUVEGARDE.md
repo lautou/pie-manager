@@ -28,7 +28,7 @@ La sauvegarde logique est un fichier `.dump` contenant l'intégralité de la bas
 | **Avant chaque mise à jour** | L'installateur le rappelle automatiquement |
 | **Après une saisie importante** | Transactions, prix manuels, modifications de configuration |
 
-Le fichier `.dump` (quelques Mo) est indépendant de la machine et de la plateforme. Il peut être restauré sur n'importe quelle installation de PIE Manager, y compris sur une machine différente. Il est conseillé de le stocker dans un répertoire synchronisé (cloud personnel, clé USB dédiée).
+Le fichier `.dump` (de quelques centaines de Ko à quelques Mo) est indépendant de la machine et de la plateforme. Il peut être restauré sur n'importe quelle installation de PIE Manager, y compris sur une machine différente. Il est conseillé de le stocker dans un répertoire synchronisé (cloud personnel, clé USB dédiée).
 
 ### Sauvegarde de la machine — avant une mise à jour (macOS uniquement)
 
@@ -57,8 +57,8 @@ Toutes les données de PIE Manager sont dans la base de données PostgreSQL 19, 
 
 Ce volume est géré par Podman et persiste indépendamment du cycle de vie des containers :
 
-- `podman compose down` — **conserve** les données (volume intact)
-- `podman compose down --volumes` — **supprime** les données (irréversible)
+- `podman-compose down` (ou `podman compose down`) — **conserve** les données (volume intact)
+- `podman-compose down --volumes` — **supprime** les données (irréversible)
 
 **Sur Linux**, le volume est dans `~/.local/share/containers/storage/volumes/` — directement accessible sur le système de fichiers.
 
@@ -74,14 +74,14 @@ les données restent en place tant qu'elles ne sont pas supprimées manuellement
 
 > ⚠️ Supprimer `%USERPROFILE%\PieManager\pgdata\` **détruit irrémédiablement** les données. La sauvegarde logique quotidienne est donc indispensable.
 
-**Sur macOS**, le volume est de la même façon à l'intérieur de la Podman Machine — mais celle-ci utilise l'hyperviseur natif d'Apple, pas WSL2, et n'est donc **pas accessible directement depuis le Finder**. Pour l'atteindre, il faut passer par la VM elle-même :
+**Sur macOS**, le volume est à l'intérieur de la Podman Machine (une VM utilisant l'hyperviseur natif d'Apple) et n'est donc **pas accessible directement depuis le Finder**. Pour l'atteindre, il faut passer par la VM elle-même :
 ```bash
 podman machine ssh
 # puis, dans le shell de la VM :
 ls ~/.local/share/containers/storage/volumes/pie-manager_postgres19_data/
 ```
 
-> ⚠️ Sur macOS comme sur Windows, supprimer la Podman Machine (`podman machine rm`) **détruit irrémédiablement** le volume et toutes les données. La sauvegarde logique quotidienne est donc indispensable.
+> ⚠️ Sur macOS, supprimer la Podman Machine (`podman machine rm`) **détruit irrémédiablement** le volume et toutes les données. La sauvegarde logique quotidienne est donc indispensable.
 
 Le format de sauvegarde est `.dump` — format binaire compressé de `pg_dump`. Il est plus compact et plus fiable pour la restauration que le format SQL texte.
 
@@ -94,7 +94,7 @@ C'est la méthode recommandée. Elle ne nécessite pas d'accès au terminal.
 1. Ouvrir PIE Manager
 2. Cliquer sur **Administration système** (bouton en bas de l'écran d'accueil, ou menu de navigation d'un portefeuille)
 3. Cliquer sur **Télécharger une sauvegarde**
-4. Le fichier `pie-backup-YYYY-MM-DD.dump` est téléchargé dans `~/Downloads/`
+4. Le fichier `pie_backup_AAAAMMJJ_HHMMSS.dump` est téléchargé dans le dossier de téléchargements
 
 La sauvegarde est effectuée par le backend via `pg_dump`, puis transmise directement au navigateur.
 
@@ -108,6 +108,7 @@ Pour automatiser la sauvegarde ou la lancer sans interface graphique :
 
 ```bash
 # Sauvegarder via l'API (recommandé)
+# Linux ; sur macOS : ~/Library/Application\ Support/PieManager/.env
 PORT=$(grep APP_PORT ~/.local/share/pie-manager/.env | cut -d= -f2)
 curl -o ~/Downloads/pie-backup-$(date +%Y-%m-%d).dump \
   "http://localhost:${PORT}/api/admin/backup"
@@ -116,7 +117,7 @@ curl -o ~/Downloads/pie-backup-$(date +%Y-%m-%d).dump \
 ### Sauvegarde directe via pg_dump (accès container)
 
 ```bash
-podman exec pie-manager_backend_1 pg_dump \
+podman exec -e PGPASSWORD=pie_password pie-manager_backend_1 pg_dump \
   -h postgres -U pie -d pie_db \
   --format=custom --compress=9 \
   -f /tmp/backup.dump && \
@@ -124,7 +125,7 @@ podman cp pie-manager_backend_1:/tmp/backup.dump \
   ~/Downloads/pie-backup-$(date +%Y-%m-%d).dump
 ```
 
-> Note : utiliser le container **backend** (qui dispose de `pg_dump` v19) et non le container postgres directement.
+> Note : utiliser le container **backend** (qui dispose de `pg_dump` v19) et non le container postgres directement. `pie` et `pie_password` sont les identifiants par défaut : si `POSTGRES_USER`/`POSTGRES_PASSWORD` sont définis dans `.env`, utilisez ces valeurs. Les noms de containers sont ceux de `podman-compose` (`podman ps --format '{{.Names}}'` liste les noms réels).
 
 **Sur Windows (app native)** : ces méthodes en ligne de commande ne s'appliquent pas — il n'y a
 ni `.env` ni containers Podman. Le port de l'app est choisi dynamiquement à chaque lancement et
@@ -137,7 +138,7 @@ l'interface (section 3) est donc la méthode recommandée et pratiquement la seu
 
 L'app native Windows n'a pas de "machine" à sauvegarder — pas de VM, pas de containers. La
 sauvegarde logique quotidienne (`.dump`, section 3) est déjà la protection principale et
-suffisante, exactement comme sur macOS avec Podman Machine hors service. Pour une sauvegarde
+suffisante. Pour une sauvegarde
 plus large, allant au-delà des seules données PostgreSQL (utile avant une mise à jour majeure,
 ou pour un archivage complet), copier l'intégralité du dossier d'installation :
 
@@ -170,9 +171,9 @@ Copy-Item -Recurse "C:\Backups\PieManager-20260601" "$env:USERPROFILE\PieManager
 
 ## 6. Sauvegarde de la machine Podman — macOS
 
-**Contrairement à Windows, Podman n'a pas d'équivalent à `wsl --export` sur macOS** — il n'existe pas de commande officielle unique pour exporter/importer l'intégralité d'une Podman Machine sur cette plateforme. En conséquence :
+**Podman n'a pas de commande officielle pour exporter ou importer une Podman Machine sur macOS.** En conséquence :
 
-> **La sauvegarde logique quotidienne (`.dump`, voir [Stratégie de sauvegarde recommandée](#1-stratégie-de-sauvegarde-recommandée) et [Sauvegarde depuis l'interface](#3-sauvegarde-depuis-linterface)) est la protection principale et suffisante sur macOS** — pas juste un complément comme sur Windows. En cas de problème avec la Podman Machine elle-même (VM corrompue, mise à jour cassée), la solution la plus simple et la plus fiable est de **réinstaller l'installateur** (`./pie-manager-darwin-arm64 install`, recrée une Podman Machine saine) puis de **restaurer la dernière sauvegarde `.dump`** — plutôt que de tenter de récupérer la VM elle-même.
+> **La sauvegarde logique quotidienne (`.dump`, voir [Stratégie de sauvegarde recommandée](#1-stratégie-de-sauvegarde-recommandée) et [Sauvegarde depuis l'interface](#3-sauvegarde-depuis-linterface)) est la protection principale et suffisante sur macOS**. En cas de problème avec la Podman Machine elle-même (VM corrompue, mise à jour cassée), la solution la plus simple et la plus fiable est de **réinstaller l'installateur** (`./pie-manager-darwin-arm64 install`, recrée une Podman Machine saine) puis de **restaurer la dernière sauvegarde `.dump`** — plutôt que de tenter de récupérer la VM elle-même.
 
 ### Localiser les fichiers de la machine (optionnel, pour sauvegarde avancée)
 
@@ -210,11 +211,11 @@ podman machine start
 
 1. Ouvrir PIE Manager
 2. Cliquer sur **Administration système** (bouton en bas de l'écran d'accueil, ou menu de navigation d'un portefeuille)
-3. Dans la section **Restaurer une sauvegarde**, cliquer sur **Choisir un fichier**
+3. Cliquer sur **Restaurer une sauvegarde**, qui ouvre le sélecteur de fichier
 4. Sélectionner le fichier `.dump`
-5. Cliquer sur **Restaurer**
+5. Confirmer dans la fenêtre qui s'affiche
 
-La restauration vide d'abord entièrement le schéma de la base (toutes les tables existantes sont supprimées, y compris celles absentes du fichier `.dump` restauré), puis reconstruit tout depuis la sauvegarde via `pg_restore`. Si `pg_restore` échoue en cours de route, la base peut rester partiellement vide plutôt que revenir à son état précédent — conservez toujours le fichier de sauvegarde à portée de main tant que la restauration n'est pas confirmée réussie.
+La restauration vide entièrement le schéma de la base (toutes les tables existantes sont supprimées, y compris celles absentes du fichier `.dump`), puis reconstruit tout depuis la sauvegarde, le tout en une seule transaction : si elle échoue, la base reste dans son état précédent.
 
 ---
 
@@ -223,9 +224,10 @@ La restauration vide d'abord entièrement le schéma de la base (toutes les tabl
 ### Via l'API
 
 ```bash
+# Linux ; sur macOS : ~/Library/Application\ Support/PieManager/.env
 PORT=$(grep APP_PORT ~/.local/share/pie-manager/.env | cut -d= -f2)
 curl -X POST "http://localhost:${PORT}/api/admin/restore" \
-  -F "file=@~/Downloads/pie-backup-2026-01-15.dump"
+  -F "file=@$HOME/Downloads/pie-backup-2026-01-15.dump"
 ```
 
 ### Directement via pg_restore

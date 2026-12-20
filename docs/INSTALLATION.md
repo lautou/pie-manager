@@ -35,32 +35,22 @@ Les mesures ci-dessous sont relevées avec **1 à 2 portefeuilles actifs**, prix
 |---|---|---|---|
 | postgres | ~50 Mo | ~0 % | ~1 % |
 | backend (FastAPI) | ~150 Mo | ~0 % | ~5 % |
-| pgq-worker (PgQueuer) | — | — | — |
+| pgq-worker (PgQueuer) | *non mesuré* | *non mesuré* | *non mesuré* |
 | frontend (Vite) | ~200 Mo | ~0 % | ~0 % |
 | haproxy | ~5 Mo | ~0 % | ~0 % |
-| **Total** | *à re-mesurer* | *à re-mesurer* | *à re-mesurer* |
-
-*Mesures non rafraîchies depuis le remplacement de Celery/Redis par PgQueuer (issue #66) — les
-lignes `redis`/`worker (Celery)` ont disparu, mais `pgq-worker` n'a pas encore été mesuré
-séparément.*
 
 #### Windows 11 (état de repos, app démarrée)
 
-Depuis le passage à la distribution Microsoft Store (launcher natif, voir §4), il n'y a plus de
-VM ni de containers sur Windows — le backend Python et PostgreSQL tournent directement comme
-processus natifs, lancés par une fenêtre WebView2. Le processus `VmmemWSL` et son empreinte
-mémoire dédiée n'existent plus pour cette app.
+Sur Windows, il n'y a ni VM ni containers : le backend Python et PostgreSQL tournent
+directement comme processus natifs, lancés par une fenêtre WebView2.
 
 | Processus | RAM | Disque |
 |---|---|---|
 | Backend Python + PostgreSQL (bundlés) | *non mesuré* | *non mesuré* |
 
-*Chiffres à mesurer sur un premier passage d'utilisation réelle — voir aussi la vérification de
-l'issue #82.*
-
 #### macOS (état de repos, app démarrée)
 
-Sur macOS, comme sur Windows, les containers tournent dans une **Podman Machine** — mais la VM sous-jacente utilise l'hyperviseur natif d'Apple (pas WSL2), sans couche de virtualisation intermédiaire à installer :
+Sur macOS, les containers tournent dans une **Podman Machine**, une VM légère qui utilise l'hyperviseur natif d'Apple :
 
 | Couche | RAM | Disque |
 |---|---|---|
@@ -68,17 +58,17 @@ Sur macOS, comme sur Windows, les containers tournent dans une **Podman Machine*
 | 5 containers PIE Manager | *non re-mesuré* | *non re-mesuré* |
 | **Total** | **~1 Go** | **~4,5 Go** |
 
-Contrairement à Windows, il n'y a pas de processus hôte unique consolidant toute la mémoire de la VM (pas d'équivalent `VmmemWSL`) — `podman machine info` donne l'état courant de la machine.
+`podman machine info` donne l'état courant de la machine.
 
 ### Évolution du stockage dans le temps
 
 | Durée d'utilisation | Données PostgreSQL | Disque total (Linux) | Disque total (Windows) | Disque total (macOS) |
 |---|---|---|---|---|
-| 1 mois (2 portefeuilles) | ~5 Mo | ~500 Mo | *non mesuré (launcher natif Store)* | ~4,5 Go |
+| 1 mois (2 portefeuilles) | ~5 Mo | ~500 Mo | *non mesuré* | ~4,5 Go |
 | 6 mois | ~20 Mo | ~600 Mo | *non mesuré* | ~5 Go |
 | 2 ans | ~80 Mo | ~800 Mo | *non mesuré* | ~5,3 Go |
 
-La base de données reste légère — les prix historiques (yfinance) représentent l'essentiel du stockage. Les `.dump` de sauvegarde font généralement **300–500 Ko**.
+La base de données reste légère — les prix historiques (yfinance) représentent l'essentiel du stockage. Une sauvegarde `.dump` pèse de quelques centaines de Ko à quelques Mo.
 
 ### Impact des synchronisations
 
@@ -111,10 +101,6 @@ Vérifier l'installation :
 podman --version
 podman-compose --version   # ou : podman compose version
 ```
-
-
-
-
 
 ---
 
@@ -155,9 +141,10 @@ L'installateur effectue les étapes suivantes :
 ~/.local/share/pie-manager/
 ├── compose-prod.yaml       Configuration des containers
 ├── haproxy.cfg             Configuration HAProxy
-├── .env                    Port et version (APP_PORT, APP_VERSION)
+├── .env                    Port, versions et réglages (APP_PORT, APP_VERSION, INSTALLER_VERSION ; APP_BIND, POSTGRES_* optionnels)
 ├── pie-manager             Binaire (copie locale)
 ├── VERSION                 Version installée
+├── backups/                Dump gardé par une migration de version majeure de PostgreSQL
 └── wrapper.py              Fenêtre native GTK (si WebKitGTK disponible)
 
 ~/.local/bin/pie-manager           Lien symbolique vers le binaire
@@ -177,10 +164,9 @@ Sans WebKitGTK, le navigateur par défaut est utilisé à la place.
 
 **Installer [PIE Manager depuis le Microsoft Store](https://apps.microsoft.com/detail/9PM8GPSMJG0N)** — un clic sur **Obtenir**, aucune installation manuelle.
 
-**Prérequis :** Windows 11 64-bit — rien d'autre. Contrairement à l'ancien installateur (WSL2 +
-Podman + containers), l'app Store est un launcher natif qui embarque directement son propre
-backend Python et sa propre base PostgreSQL — pas de virtualisation, pas de containers à
-télécharger.
+**Prérequis :** Windows 11 64-bit, rien d'autre. L'app Store est un launcher natif qui embarque
+son propre backend Python et sa propre base PostgreSQL : pas de virtualisation, pas de containers
+à télécharger.
 
 **Ce que fait l'app au premier lancement :**
 
@@ -248,7 +234,7 @@ existante) à chaque nouvelle version souhaitée.
 
 ## 5. Installation sur macOS (Apple Silicon)
 
-**Uniquement Apple Silicon (arm64)** — les Mac Intel ne sont pas supportés (Apple abandonne lui-même le support Intel dès macOS 27, prévu fin 2026).
+**Uniquement Apple Silicon (arm64)** — les Mac Intel ne sont pas supportés (Apple a annoncé macOS 26 Tahoe comme dernière version pour les Mac Intel).
 
 **Prérequis :** macOS 14 Sonoma ou ultérieur (le reste, y compris Podman, est installé automatiquement).
 
@@ -280,9 +266,10 @@ L'installateur effectue les étapes suivantes :
 ~/Library/Application Support/PieManager/
 ├── compose-prod.yaml       Configuration des containers
 ├── haproxy.cfg             Configuration HAProxy
-├── .env                    Port et version (APP_PORT, APP_VERSION)
+├── .env                    Port, versions et réglages (APP_PORT, APP_VERSION, INSTALLER_VERSION ; APP_BIND, POSTGRES_* optionnels)
 ├── pie-manager             Binaire (copie locale)
-└── VERSION                 Version installée
+├── VERSION                 Version installée
+└── backups/                Dump gardé par une migration de version majeure de PostgreSQL
 
 ~/Library/LaunchAgents/com.pie-manager.podman-start.plist   Démarrage auto de la Podman Machine
 ~/Applications/PIE Manager.app                              Raccourci (lance le navigateur)
@@ -319,8 +306,9 @@ L'application est accessible à `http://localhost:14943` (ou le port détecté l
 Elle n'écoute que sur la machine elle-même (`127.0.0.1`) : l'application n'a pas
 d'authentification, donc depuis le réseau local n'importe qui pourrait télécharger une
 sauvegarde de la base ou en charger une. Pour y accéder depuis un autre appareil en
-connaissance de cause, ajouter `APP_BIND=0.0.0.0` dans `~/.local/share/pie-manager/.env`,
-puis relancer `pie-manager start`.
+connaissance de cause, ajouter `APP_BIND=0.0.0.0` dans le fichier `.env` du dossier
+d'installation (`~/.local/share/pie-manager/.env` sur Linux,
+`~/Library/Application Support/PieManager/.env` sur macOS), puis relancer `pie-manager start`.
 
 ---
 
@@ -329,7 +317,8 @@ puis relancer `pie-manager start`.
 La mise à jour utilise la même commande que l'installation initiale. L'installateur détecte la version existante et affiche un avertissement de sauvegarde.
 
 ```bash
-~/Downloads/pie-manager-linux-amd64 install
+~/Downloads/pie-manager-linux-amd64 install     # Linux
+./pie-manager-darwin-arm64 install              # macOS (binaire de la nouvelle version)
 ```
 
 Déroulement :
@@ -337,7 +326,9 @@ Déroulement :
 2. Affiche : `Updating: X.Y.Z → A.B.C`
 3. Demande de faire une sauvegarde avant de continuer
 4. Télécharge les nouvelles images
-5. Redémarre les containers avec les nouvelles images
+5. Si la version majeure de PostgreSQL change, migre les données vers la nouvelle version (voir
+   [SAUVEGARDE.md](SAUVEGARDE.md#9-migration-entre-versions-majeures-de-postgresql))
+6. Redémarre les containers avec les nouvelles images
 
 Si les nouvelles images ne peuvent pas être téléchargées (pas de connexion, par exemple), la
 version installée reste en place avec ses fichiers et continue de fonctionner : relancer
@@ -359,15 +350,17 @@ autre app — rien à faire manuellement.
 
 **Windows (Microsoft Store) :** Paramètres → Applications → PIE Manager → Désinstaller. Les
 données restent dans `%USERPROFILE%\PieManager\` (choix délibéré pour survivre à une
-désinstallation, voir CLAUDE.md) — les supprimer manuellement si un nettoyage complet est
-voulu.
+désinstallation, voir [SAUVEGARDE.md](SAUVEGARDE.md#2-où-sont-stockées-les-données)) : les
+supprimer manuellement si un nettoyage complet est voulu.
 
-Les commandes ci-dessous concernent l'installation Linux/macOS (Podman) :
+Les commandes ci-dessous concernent l'installation Linux/macOS (Podman). Les chemins sont ceux
+de Linux ; sur macOS, le dossier d'installation est `~/Library/Application Support/PieManager`
+(voir [Désinstallation sur macOS](#désinstallation-sur-macos)).
 
 ### Arrêter et supprimer les containers et les volumes
 
 ```bash
-podman compose -f ~/.local/share/pie-manager/compose-prod.yaml down --volumes
+podman-compose -f ~/.local/share/pie-manager/compose-prod.yaml down --volumes
 ```
 
 L'option `--volumes` supprime également les volumes de données (base de données). **Cette action est irréversible** — faites une sauvegarde avant.
@@ -375,12 +368,11 @@ L'option `--volumes` supprime également les volumes de données (base de donné
 ### Supprimer les images Podman
 
 ```bash
-podman rmi quay.io/ltourreau/pie-manager-backend:latest
-podman rmi quay.io/ltourreau/pie-manager-frontend:latest
+podman images --format '{{.Repository}}:{{.Tag}}' | grep '^quay.io/ltourreau/pie-manager-' | xargs -r podman rmi
 grep -oE 'docker\.io/library/(postgres|haproxy):[^[:space:]"]+' ~/.local/share/pie-manager/compose-prod.yaml | xargs -r podman rmi
 ```
 
-La dernière commande supprime exactement les images PostgreSQL et HAProxy épinglées (tag + digest) dans `compose-prod.yaml`. Les autres images `postgres`/`haproxy` présentes sur la machine pour d'autres projets ne sont pas touchées. À lancer avant de supprimer les fichiers installés (section suivante).
+La première commande supprime toutes les versions des images PIE Manager. La seconde supprime exactement les images PostgreSQL et HAProxy épinglées (tag + digest) dans `compose-prod.yaml`. Les autres images `postgres`/`haproxy` présentes sur la machine pour d'autres projets ne sont pas touchées. À lancer avant de supprimer les fichiers installés (section suivante).
 
 ### Supprimer les fichiers installés
 
@@ -390,7 +382,6 @@ rm -f ~/.local/bin/pie-manager
 rm -f ~/.local/share/applications/pie-manager.desktop
 rm -f ~/.local/share/icons/hicolor/scalable/apps/pie-manager.svg
 rm -f ~/.local/share/icons/hicolor/64x64/apps/pie-manager.png
-rm -rf ~/.config/pie-manager
 ```
 
 ### Rafraîchir le cache GNOME
@@ -400,17 +391,35 @@ update-desktop-database ~/.local/share/applications
 gtk-update-icon-cache -f ~/.local/share/icons/hicolor
 ```
 
+### Désinstallation sur macOS
+
+Après avoir supprimé les images (commandes ci-dessus, en remplaçant le chemin de
+`compose-prod.yaml`) :
+
+```bash
+# Arrêter et supprimer les containers et les volumes (irréversible : faites une sauvegarde avant)
+podman compose -f ~/Library/Application\ Support/PieManager/compose-prod.yaml down --volumes
+
+# Supprimer les fichiers installés
+launchctl unload ~/Library/LaunchAgents/com.pie-manager.podman-start.plist
+rm -f ~/Library/LaunchAgents/com.pie-manager.podman-start.plist
+rm -rf ~/Library/Application\ Support/PieManager
+rm -f ~/.local/bin/pie-manager
+rm -rf ~/Applications/PIE\ Manager.app
+```
+
 ---
 
 ## 9. Dépannage
 
 ### Le port 14943 est déjà utilisé
 
-À la première installation, l'installateur choisit un port libre en partant de 14943 et l'enregistre dans `~/.local/share/pie-manager/.env`. Une mise à jour garde ce port. Si un autre programme l'occupe au moment du démarrage, `pie-manager start` passe au port libre suivant et met `.env` à jour.
+À la première installation, l'installateur choisit un port libre en partant de 14943 et l'enregistre dans le fichier `.env` du dossier d'installation. Une mise à jour garde ce port. Si un autre programme l'occupe au moment du démarrage, `pie-manager start` passe au port libre suivant et met `.env` à jour.
 
 Pour vérifier le port actuel :
 ```bash
-grep APP_PORT ~/.local/share/pie-manager/.env
+grep APP_PORT ~/.local/share/pie-manager/.env                      # Linux
+grep APP_PORT ~/Library/Application\ Support/PieManager/.env        # macOS
 ```
 
 ### L'application ne démarre pas après un redémarrage
@@ -421,17 +430,21 @@ Les containers ne démarrent pas automatiquement au démarrage du système. Cliq
 
 ```bash
 podman logs pie-manager_backend_1
-podman logs pie-manager_worker_1
+podman logs pie-manager_pgq-worker_1
 ```
+
+Ces noms sont ceux de `podman-compose`, que l'installateur utilise quand il est installé. Sans
+lui (`podman compose`), les noms peuvent s'écrire avec des tirets (`pie-manager-backend-1`) :
+`podman ps --format '{{.Names}}'` liste les noms réels.
 
 ### Les données semblent perdues
 
-Les données sont dans le volume Podman `pie-manager_postgres19_data` (le nom suit la version majeure de PostgreSQL). Ce volume n'est pas supprimé par `podman compose down` (sans `--volumes`). Si vous avez lancé `down --volumes`, les données sont perdues — restaurer depuis une sauvegarde.
+Les données sont dans le volume Podman `pie-manager_postgres19_data` (le nom suit la version majeure de PostgreSQL). Ce volume n'est pas supprimé par `podman-compose down` (sans `--volumes`). Si vous avez lancé `down --volumes`, les données sont perdues — restaurer depuis une sauvegarde.
 
 Voir [SAUVEGARDE.md](SAUVEGARDE.md).
 
 ### Vérifier l'état des containers
 
 ```bash
-podman compose -f ~/.local/share/pie-manager/compose-prod.yaml ps
+podman-compose -f ~/.local/share/pie-manager/compose-prod.yaml ps
 ```

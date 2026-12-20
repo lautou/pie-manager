@@ -11,24 +11,20 @@ paths:
 
 A `vX.Y.Z` tag push runs `publish-images.yml` (container images to Quay.io) and
 `build-installer.yml` (installers, GitHub release, then the Store submission described in
-`windows-launcher.md`). Workflow-file conventions (action pins, `&&` chains, artifacts) are in
-`github-actions-ci.md`.
+`windows-launcher.md`). Workflow-file conventions (hardening rules and action pins, `&&` chains,
+artifacts) are in `github-actions-ci.md`.
 
 ### Container image vulnerability scanning (Trivy)
 
 `publish-images.yml` scans both published images with Trivy (`severity: HIGH,CRITICAL`) on every
 release, with `ignore-unfixed: true` — Debian OS-package CVEs with no upstream fix are common and
-not actionable (confirmed live: 103 such HIGH/CRITICAL findings on a single release, see #11/#18), so
-filtering them out keeps the report limited to CVEs that can actually be fixed by bumping a
+not actionable (#11/#18), so filtering them out keeps the report limited to CVEs that can actually be fixed by bumping a
 pinned version.
 
-`msgpack`/`setuptools` (the two HIGH CVEs `requirements.txt` had no lever to fix — see #11) are
-now structurally gone from the backend image via the multi-stage build in #20 (see
-`.claude/rules/containers-and-backup.md`'s "Container architecture" section) rather than suppressed in the scan config.
+CVEs in the base image's own pip/npm are removed by the multi-stage builds
+(`containers-and-backup.md`'s "Container architecture"), never suppressed in the scan config.
 
-**Real release gate since #21** (`exit-code: 1`, no `continue-on-error`) — the filtered scan ran
-clean (0 findings) across 6 consecutive releases (v1.3.2 through v1.4.3) before this was flipped,
-mirroring `test-linux-install`'s progressive-hardening pattern below.
+**The scan is a real release gate** (`exit-code: 1`, no `continue-on-error`, #21).
 
 **Scans happen BEFORE push, not after — this matters, don't revert to post-push scanning.**
 Each image is built, saved to a local tarball (`podman save`), and scanned from that tarball via
@@ -43,8 +39,8 @@ and rejected too — `compose-prod.yaml`/the installer always pin the exact vers
 
 ### Backend backup/restore smoke test (`smoke-test-backend`, #45)
 
-`publish-images.yml`'s `smoke-test-backend` job (`needs: publish`, `continue-on-error: true` —
-same progressive-hardening pattern as `test-linux-install`) runs a real
+`publish-images.yml`'s `smoke-test-backend` job (`needs: publish`, `continue-on-error: true`, see
+below) runs a real
 `pg_dump`/`pg_restore` round-trip against the just-published backend image: starts a real
 `postgres:19-alpine` GitHub Actions service (no volume mount at all — a GitHub Actions service
 container uses its own ephemeral storage, so the PGDATA/mount-layout fix documented in
@@ -53,11 +49,9 @@ container uses its own ephemeral storage, so the PGDATA/mount-layout fix documen
 service's host-published port) with the same `alembic upgrade head && uvicorn ...` command as
 `compose-prod.yaml`, waits for `/api/admin/health`, seeds one portfolio, downloads
 `/api/admin/backup`, re-uploads it to `/api/admin/restore`, then confirms the seeded portfolio is
-still present. This exists because #20's multi-stage build hand-copies `pg_dump`/`pg_restore`'s
-shared-library closure instead of apt-installing `postgresql-client`, and the Containerfile's own
-build-time check (`pg_dump --version`) only proves the binaries *start* — it can't catch a future
-base-image bump breaking the closure in a way that only surfaces against a real database. Verified
-locally end-to-end (same commands, standalone containers) before landing.
+still present. This exists because the multi-stage build hand-copies `pg_dump`/`pg_restore`/`psql`
+and their shared-library closure instead of apt-installing `postgresql-client`, and the
+Containerfile's build-time `--version` check only proves the binaries *start*.
 
 ### Install-flow CI testing (Linux full install; macOS/native-Windows smoke tests)
 
@@ -66,16 +60,13 @@ up, health-check poll) for Linux at release time — not just a cross-compile ch
 `version` smoke test. This only exists because the repo is **public**: standard GitHub-hosted
 runner minutes are free and uncapped on public repos regardless of the 2x/10x-vs-Linux
 multiplier that applies to private-repo paid quotas — the only real cost is wall-clock time,
-not money. Windows has no equivalent full-install job of this kind anymore — the native
-launcher's own install+launch validation is a real MSIX package install + app launch, covered
-by `package-native-launcher-msix`'s own smoke test (see `windows-launcher.md`'s "Test coverage and
-non-obvious facts"), not this Podman-based flow at all (issue #84 removed the old
-WSL2/Podman `test-windows-install` job along with the install path it tested).
+not money. Windows: CI only checks that the MSIX installs (`package-native-launcher-msix`, #116);
+its launch and upgrade are tested on the win11 VM (`win11-test-vm.md`).
 
 **Gated by `detect-installer-changes`, not run on every release.** A full install test is
 expensive relative to a routine backend/frontend-only release where the installer's own code
-provably didn't move. That job diffs `installer/`, `packaging/`, `compose-prod.yaml`, and the
-two workflow files themselves against the *previous* release tag (`git describe --tags
+provably didn't move. That job diffs `installer/`, `packaging/`, `compose-prod.yaml`,
+`build-installer.yml` and `ci.yml` against the *previous* release tag (`git describe --tags
 --abbrev=0 "${GITHUB_REF_NAME}~1"`); no previous tag (first-ever release) defaults to "changed"
 rather than silently skipping. If that path didn't move, the gated `test-linux-install` job is
 skipped — `test-macos` is **not** gated by this (it always runs, but only ever does a
@@ -108,19 +99,15 @@ make it pass; `continue-on-error` would only hide a test that can never succeed.
 smoke test is the full extent of macOS CI coverage; a genuine full-install validation needs
 the user's own Apple Silicon Mac.
 
-**`test-linux-install` is `continue-on-error: true` — informational, not a release gate, until
-proven reliable across a few real releases.** Lower risk than the old Windows job ever was (no
-elevation dance, no nested hypervisor), but new and unproven when first added — kept
-`continue-on-error` for that reason, tighten once stable. The job installs `podman-compose`
+**`test-linux-install`, `test-linux-upgrade` and `publish-images.yml`'s `smoke-test-backend` are
+still `continue-on-error: true`**, added as informational until proven reliable. Several releases
+have passed since: whether to make them real release gates is a decision for the maintainer to
+revisit, not something to leave soft forever by default. `test-linux-install` installs `podman-compose`
 explicitly (`pip install podman-compose`, matching `ci.yml`'s own compose-syntax step) —
 without it, `detectComposeCmd()` falls back to the `podman compose` subcommand, which on this
 runner image auto-delegates to Docker's pre-installed compose CLI plugin instead of using
 Podman's own compose implementation, and that plugin can't reach a Docker daemon (confirmed
 live). A real end-user machine without Docker installed alongside Podman wouldn't hit this.
-
-Once it has run clean across a handful of real releases, remove its `continue-on-error: true`
-to make it a real release gate — don't leave it soft-failing forever just because it started
-that way.
 
 **`test-linux-install` polls Quay.io before pulling — `publish-images.yml` fires off the same
 tag push with no ordering guarantee** (`git log --grep 'wait for Quay.io'`, issue #16). A "Wait
@@ -142,8 +129,8 @@ installer-tests both Linux and macOS but never touches GitHub Releases or Quay.i
 **`test-linux-upgrade` installs the previous release, seeds it through the API
 (`installer/testing/seed-upgrade-data.sh`: a broker, an ETF, trades with linked fees, the demo
 portfolio), runs this release's installer over it and diffs `snapshot-data.sh`'s output before
-and after**, with the same gate and `continue-on-error` as `test-linux-install`. A snapshot with
-no transaction fails: seeding the demo alone on a fresh install used to compare empty lists.
+and after**, with the same gate as `test-linux-install`. A snapshot with no transaction fails, so
+an empty seed can't pass by comparing empty lists.
 When the PostgreSQL major changed in between, it also checks that the old volume and the migration dump are still there: it is
 the only CI run of `pg_migrate.go`'s container steps. The previous installer is built from its
 tag, since the `build` job deletes every older GitHub release before this job runs.

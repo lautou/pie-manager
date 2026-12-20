@@ -1,12 +1,10 @@
 # Windows 11 test VM — reproducible setup
 
-Scripts to recreate the libvirt/QEMU Windows 11 VM used to test the PIE Manager Windows
-installer end-to-end, from a fresh Fedora host. Built from the actual working configuration
-reached after extensive live debugging — the *why* behind each tuning choice is inlined as
-comments directly in `01-create-vm.sh` (NOCOW disk placement, the specific CPU model) rather
-than referenced externally, so this stays reproducible from a fresh clone alone. See also the
-root repo's `.claude/rules/win11-test-vm.md` for the higher-level maintenance overview (script
-roles, the ISO-download mechanism's fragility caveat).
+Scripts to recreate, from a fresh Fedora host, the libvirt/QEMU Windows 11 VM used to test the
+PIE Manager native Windows launcher (MSIX install, first launch and upgrade). The *why* behind
+each tuning choice (NOCOW disk placement, the CPU model) is inlined as comments in
+`01-create-vm.sh`. The root repo's `.claude/rules/win11-test-vm.md` holds the live-found facts
+the scripts depend on and how to automate checks on the VM.
 
 ## Prerequisites
 
@@ -42,13 +40,11 @@ roles, the ISO-download mechanism's fragility caveat).
 
 2. **`./02-tune-and-snapshot.sh`** — applies the hyperv enlightenment set (fixes nested-Hyper-V
    crashes under KVM), verifies it landed, boots the VM, pushes and runs `tune-guest.ps1`
-   (debloat + Defender exclusions + High Performance power plan), shuts down, and takes a
-   `base-clean-tuned-<date>` snapshot — the reusable baseline for future installer test runs.
+   (debloat + High Performance power plan), shuts down, and takes a
+   `base-clean-tuned-<date>` snapshot — the reusable baseline for the launcher tests.
    This baseline has zero pre-trusted certificates and zero private keys (verified live via
    `Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPublisher, Cert:\
-   LocalMachine\My` — 18 stock Windows root CAs, nothing else) — a genuinely fresh Windows
-   machine's state, not the "PIEManager cert + private key pre-imported" pollution issue #62
-   found on an earlier, undocumented, manually-modified copy of this VM.
+   LocalMachine\My`: only the stock Windows root CAs), like a fresh Windows machine.
 
 3. **`./03-upgrade-test.py OLD.msix NEW.msix [--snapshot NAME]`**: the native launcher's
    upgrade test, unattended. It reverts the VM to the snapshot, uploads both packages, their
@@ -67,7 +63,7 @@ roles, the ISO-download mechanism's fragility caveat).
 
 ## Notes
 
-- Pitfalls `03-upgrade-test.py` works around, all met on 2026-12-19:
+- Pitfalls the upgrade test (`03-upgrade-test.py` and `upgrade-test.ps1`) works around:
   - the install ISOs (`win11.iso`, and the answer-file ISO `01-create-vm.sh` writes under
     `/tmp`) stay attached to the VM: once one is gone, the VM no longer starts. The script
     ejects any CD whose file is missing;
@@ -81,14 +77,12 @@ roles, the ISO-download mechanism's fragility caveat).
   - guest-agent messages must stay small: a 1 MiB `guest-file-write` hung the agent until
     reboot. The upload uses 48 KiB chunks;
   - `cmd` reads a batch file line by line, so a Startup script that deletes itself before its
-    last line stops there.
+    last line stops there;
   - releases up to 1.10.0 gave the backend 30s to answer (`healthTimeout`), and a cold first
     start on this VM takes up to 3 minutes: the launcher then shows "Failed to start PIE
     Manager". `upgrade-test.ps1` relaunches the old version once; the new one gets no retry.
-- On a fresh install the demo portfolio used to have no transaction (no broker, no product),
-  so a test seeding only the demo compared empty lists. The snapshot now fails on zero
-  transactions.
-
+- The data snapshot fails on zero transactions, so a seed that silently created nothing (as when
+  only the demo portfolio was seeded) can't pass by comparing empty lists.
 - OneDrive disable in `tune-guest.ps1` uses the standard, well-known
   `DisableFileSyncNGSC` Group Policy method. This is **not verified** against whatever command
   was actually used originally (not recoverable from session history) — review before relying

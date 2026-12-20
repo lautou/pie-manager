@@ -13,16 +13,20 @@ PIE Manager permet de suivre plusieurs portefeuilles d'investissement depuis une
 - **Espèces multi-devises** — chaque compte détient ses espèces dans plusieurs devises (EUR, USD…), valorisées au cours du jour
 - **Composition des ETF** — top 10 des avoirs et répartition sectorielle (clic sur un ticker)
 - **Allocation réelle par pool** — recoupement des actions détenues en direct avec leur poids dans chaque ETF du pool, par secteur et par entreprise
-- **Indicateurs macro** — croissance (actions/pétrole) et inflation (obligations/or) par zone géographique, zones entièrement configurables par l'utilisateur, écran indépendant du portefeuille
+- **Indicateurs macro** — croissance (actions/pétrole) et inflation (obligations/or) par zone géographique, zones entièrement configurables par l'utilisateur, quadrant croissance × inflation, écran indépendant du portefeuille
 - **Performance des marchés** — classement Top 15 des pays dont la bourse a le plus progressé sur un an glissant, performance ajustée en EUR, univers de pays configurable
 - **Dashboard** — vue synthétique de la valeur totale, répartition par compte et par pool
+- **Performance** — indice de performance pondéré par le temps (TWRR, base 100) du portefeuille, insensible aux dépôts et retraits
 - **Plus-values (CUMP/WACOP)** — calcul automatique des plus-values latentes et réalisées
+- **Fiscalité** — plus-values réalisées par année fiscale sur les comptes-titres, avec report des moins-values
 - **Rééquilibrage** — outil de rééquilibrage par rapport aux allocations cibles
 - **Prix manuels** — saisie manuelle des prix pour les produits non cotés
 - **Import Excel** — import en masse de transactions depuis un modèle Excel téléchargeable, avec prévisualisation, détection de doublons et validation avant import
 - **Synchronisation Yahoo Finance** — mise à jour des cours toutes les 15 minutes
 - **Snapshots journaliers** — historique de valorisation (jours ouvrés)
+- **Taux BCE** — un bouton propose le taux de référence BCE du jour de la transaction, quand le relevé du courtier n'en donne pas
 - **Sauvegarde et restauration** — depuis l'interface d'administration
+- **Avis de mise à jour** — l'application signale qu'une nouvelle version est disponible
 - **Interface en français, en anglais ou en espagnol** — sélecteur FR/EN/ES dans le bandeau, choix mémorisé ; nombres et dates au format de la langue choisie
 
 ---
@@ -57,7 +61,7 @@ chmod +x pie-manager-linux-amd64
 
 ```bash
 # Avec GitHub CLI (si gh est installé)
-gh release download v1.0.0 --repo lautou/pie-manager \
+gh release download --repo lautou/pie-manager \
   --pattern 'pie-manager-linux-amd64' --dir ~/Downloads/ --clobber
 chmod +x ~/Downloads/pie-manager-linux-amd64
 ~/Downloads/pie-manager-linux-amd64 install
@@ -72,7 +76,7 @@ pie-manager start
 
 Installer [PIE Manager depuis le Microsoft Store](https://apps.microsoft.com/detail/9PM8GPSMJG0N) — un clic sur **Obtenir**, aucune configuration manuelle.
 
-Aucun prérequis : contrairement à l'ancien installateur, l'app Store embarque directement son propre backend Python et sa propre base PostgreSQL — pas de WSL2, pas de Podman, pas de containers à télécharger.
+Aucun prérequis : l'app Store embarque son propre backend Python et sa propre base PostgreSQL, sans Podman ni containers.
 
 Après l'installation, utiliser l'icône **PIE Manager** dans le menu Démarrer. Les mises à jour sont automatiques via le Microsoft Store.
 
@@ -99,48 +103,24 @@ services. Après l'installation, lancer via **PIE Manager** dans `~/Applications
 pie-manager start
 ```
 
-Uniquement Apple Silicon (arm64) — les Mac Intel ne sont pas supportés (Apple abandonne
-lui-même le support Intel dès macOS 27, prévu fin 2026).
+Uniquement Apple Silicon (arm64) — les Mac Intel ne sont pas supportés (Apple a annoncé macOS 26
+Tahoe comme dernière version pour les Mac Intel).
 
 ---
 
 ## Mise à jour
 
-Même commande que l'installation initiale. L'installateur détecte la version existante et propose de faire une sauvegarde avant de mettre à jour.
+Linux et macOS : même commande que l'installation initiale, avec le binaire de la nouvelle
+version. L'installateur détecte la version existante et propose de faire une sauvegarde avant de
+mettre à jour. Windows : automatique via le Microsoft Store.
 
-```bash
-~/Downloads/pie-manager-linux-amd64 install
-```
+Voir [docs/INSTALLATION.md](docs/INSTALLATION.md#7-mise-à-jour).
 
 ---
 
 ## Désinstallation
 
-```bash
-# Arrêter et supprimer les containers
-podman compose -f ~/.local/share/pie-manager/compose-prod.yaml down --volumes
-
-# Supprimer les fichiers installés
-rm -rf ~/.local/share/pie-manager
-rm -f ~/.local/bin/pie-manager
-rm -f ~/.local/share/applications/pie-manager.desktop
-rm -f ~/.local/share/icons/hicolor/scalable/apps/pie-manager.svg
-rm -f ~/.local/share/icons/hicolor/64x64/apps/pie-manager.png
-rm -rf ~/.config/pie-manager
-```
-
-macOS :
-```bash
-# Arrêter et supprimer les containers
-podman compose -f ~/Library/Application\ Support/PieManager/compose-prod.yaml down --volumes
-
-# Supprimer les fichiers installés
-rm -rf ~/Library/Application\ Support/PieManager
-rm -f ~/.local/bin/pie-manager
-rm -rf ~/Applications/PIE\ Manager.app
-launchctl unload ~/Library/LaunchAgents/com.pie-manager.podman-start.plist
-rm -f ~/Library/LaunchAgents/com.pie-manager.podman-start.plist
-```
+Voir [docs/INSTALLATION.md](docs/INSTALLATION.md#8-désinstallation-complète).
 
 ---
 
@@ -199,20 +179,18 @@ Guide détaillé : [docs/SAUVEGARDE.md](docs/SAUVEGARDE.md).
 
 ---
 
----
-
 ## Sécurité et signature de code
 
 **Windows (Microsoft Store) :** l'app distribuée via le Store est signée et certifiée par
 Microsoft dans le cadre du processus de publication — aucun avertissement SmartScreen, aucune
-étape de contournement nécessaire (l'ancien installateur WSL2/Podman a été retiré). Une
+étape de contournement nécessaire. Une
 alternative existe pour installer directement depuis une release GitHub sans passer par le
 Store — dans ce cas le package `.msix` est signé par un certificat auto-signé, pas par
 Microsoft, et nécessite une étape manuelle de mise en confiance : voir
 [docs/INSTALLATION.md](docs/INSTALLATION.md#alternative--installation-manuelle-depuis-github-sideload).
 
 Le binaire macOS n'est ni signé ni notarié — cela nécessiterait un compte Apple Developer
-Program payant (99$/an), qui n'est pas utilisé pour ce projet. macOS Gatekeeper bloquera donc
+Program payant, qui n'est pas utilisé pour ce projet. macOS Gatekeeper bloquera donc
 le premier lancement ; la commande `xattr -d com.apple.quarantine` (voir la section
 Installation ci-dessus) est le contournement documenté et sûr, à exécuter une seule fois.
 

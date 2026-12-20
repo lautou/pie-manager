@@ -27,7 +27,7 @@ before creating a new file in a subsystem, read its rule file first.
 | `.claude/rules/macos-installer.md` | macOS install |
 | `.claude/rules/win11-test-vm.md` | the local Windows 11 test VM |
 | `.claude/rules/release-pipeline.md` | image publishing and scanning, install/upgrade CI tests, changelog |
-| `.claude/rules/containers-and-backup.md` | container images, compose, database backup, PostgreSQL major-version bumps |
+| `.claude/rules/containers-and-backup.md` | container images, Dependabot and base-image digests, compose and HAProxy, database backup, PostgreSQL major-version bumps |
 | `.claude/rules/background-jobs.md` | PgQueuer jobs and `job_runs` |
 | `.claude/rules/alembic-migrations.md` | testing data migrations against a throwaway database |
 | `.claude/rules/capital-gains.md` | capital gains and tax rules |
@@ -37,7 +37,7 @@ before creating a new file in a subsystem, read its rule file first.
 | `.claude/rules/macro-indicators.md` | macro indicators and code-keyed CRUD universes |
 | `.claude/rules/chart-zoom.md` | drag-to-zoom charts |
 | `.claude/rules/ui-colors.md` | colours and styles |
-| `.claude/rules/github-actions-ci.md` | workflow files and Dependabot |
+| `.claude/rules/github-actions-ci.md` | workflow hardening rules, artifacts, Store publish, expected CI log noise |
 
 **Never hardcode a snapshot count** (test case count, function count, "N tests pass in Xs")
 in this file. These numbers drift the moment more code is added and nobody reliably comes
@@ -61,8 +61,7 @@ back to update them. Distinguish:
 - Pre-commit real-data scan: `cd scripts/git-hooks && python -m pytest test_real_data_scan.py --cov=real_data_scan --cov-branch`
 - Use `db_session.flush()` (never `commit()`) in test fixtures
 - Don't decorate backend tests with `@pytest.mark.asyncio`: `pytest.ini` sets
-  `asyncio_mode = auto`, which runs every `async def test_*` already. 934 redundant marks
-  were removed in one pass.
+  `asyncio_mode = auto`, which runs every `async def test_*` already.
 - For PgQueuer tasks (`app/tasks/pgq_app.py`): exercise the `@pgq.schedule`/`@pgq.entrypoint`
   handler directly via `PgQueuer.in_memory()` (see `test_pgq_app.py`) — real Postgres for
   `job_runs` writes, no reason to mock straightforward DB code
@@ -190,22 +189,10 @@ Beyond a read-only `SELECT`, use an isolated throwaway container instead (see
 user has explicitly confirmed the target value (e.g. fixing one wrong `account_cash_balances` row).
 Run throwaway containers with `--rm` or remove them with `podman rm -fv`: the `postgres` image's
 `VOLUME` gives each container an anonymous volume holding the whole data directory, which a plain
-`podman rm -f` leaves behind (114 of them had piled up by 2026-12-19).
+`podman rm -f` leaves behind.
 
-### Removing a single container fails with "has dependent containers"
-
-When swapping one container for a locally-built image (e.g. testing a fixed `backend`/`worker`
-image before publishing it), `podman rm` on that one container can fail:
-```
-Error: container ... has dependent containers which must be removed before it: ...
-```
-This happens because `frontend`/`haproxy` share `backend`'s network namespace under
-`podman-compose`'s default networking — removing `backend` alone is blocked by its dependents.
-
-**Fix:** remove all related containers together (dependents first: `frontend`, `haproxy`, then
-`backend`/`worker`), then recreate each individually with an explicit
-`--network pie-manager_default` (and `--network-alias <service-name>` for containers other
-services reach by name) instead of relying on `podman-compose`'s implicit shared-netns behavior.
+Replacing one container of a running stack ("has dependent containers"): see
+`.claude/rules/containers-and-backup.md`.
 
 **Image cleanup** — use targeted removal of old pie-manager versions only, never
 `podman image prune -af`, which would delete images from other projects on the machine.
@@ -219,18 +206,10 @@ non-interactive contexts.
 never bare `localhost`, or a healthy Vite dev server can look unreachable
 (`Connection reset by peer`).
 
-**Never `chown`/change ownership inside a container that has this repo (or any real working
-directory) bind-mounted, under rootless Podman.** Rootless Podman remaps container UIDs to a
-host subuid range (`/proc/self/uid_map`) — a `chown` run *inside* the container against a
-bind-mounted path is not container-local, it's a real host-side chown through that mapping.
-Confirmed live: mounting this repo into a throwaway `golang:1.23-alpine` container to test-run
-Go code (Go isn't installed on this machine) and running `chown -R tester /repo` inside it to
-drop root for a test re-owned all ~93k files on the host to an unrelated subuid, breaking `git`
-outright ("detected dubious ownership") until fixed with `podman unshare chown -R 0:0 <path>`
-(re-enters the same UID mapping, so `0:0` there resolves back to the host user). If a container
-run needs a non-root user against a bind-mounted real directory, either mount a scratch
-copy/tmpfs instead of the real path, or use `--userns=keep-id` so the container's non-root user
-already maps 1:1 to the host caller instead of chowning anything.
+**Never `chown` inside a rootless-Podman container that bind-mounts a real directory** (this
+repo included): container UIDs map to host subuids, so it re-owns the host files (it once broke
+`git` on the whole repo; undo with `podman unshare chown -R 0:0 <path>`). For a non-root user,
+use `--userns=keep-id` or mount a scratch copy.
 
 ## Key data model
 
@@ -364,12 +343,8 @@ raises `ApiError` for a business-rule refusal, never `HTTPException`, and never 
 
 ## Health check endpoint
 
-- `GET /api/admin/health` — returns `{"status": "healthy"}` (200) or 503 if DB unreachable
-- Used by HAProxy active health check (`option httpchk`, `http-check send meth GET uri /api/admin/health`)
-- HAProxy probes every 2s (`inter 2s rise 2 fall 3`) independently of incoming requests
-- HAProxy config: `parse-resolv-conf` reads DNS from `/etc/resolv.conf` (portable across Docker/Podman)
-  + `resolve-prefer ipv4` prevents dual-stack IPv6 issue in rootless Podman
-  + `init-addr libc,none` allows HAProxy to start before backend is up
+`GET /api/admin/health` returns 200 `{"status": "healthy"}`, or 503 when the database is
+unreachable. HAProxy's active check uses it (see `.claude/rules/containers-and-backup.md`).
 
 ## UX design decisions — do not revisit
 
@@ -445,9 +420,8 @@ CI (`ci.yml`'s `integration-tests` job, fully isolated) or a manually-named, dif
 throwaway `postgres:19-alpine` container.
 
 **Match CI's Python version (3.15) when testing locally in a container — mismatches
-silently under-report coverage, they don't fail.** Verified: running the exact same tests
-against the exact same DB under Python 3.12 (with 3.14 elsewhere identical — same
-`coverage`/`greenlet` versions) dropped `app/api/routers/transactions.py` from 100% to 47%,
+silently under-report coverage, they don't fail.** Verified when CI ran 3.14: the same tests
+against the same DB under Python 3.12, with the same `coverage`/`greenlet` versions, dropped `app/api/routers/transactions.py` from 100% to 47%,
 while pure-sync files were unaffected. The cause is greenlet-crossing async DB code (every
 `await db.execute(...)`) not registering with coverage.py's tracer consistently across
 Python minor versions.
@@ -461,12 +435,8 @@ cd frontend
 NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --reporter=dot
 ```
 
-**Expected noise: `Error: <message>` lines from the App.test.tsx ErrorBoundary tests.**
-jsdom reports an error thrown inside a React component through its own internal event-dispatch
-"virtual console", a separate channel from `console.error` — so it prints even though those
-tests already mock `console.error` to suppress React's own dev-mode logging. Not a real failure; the suite still exits 0 with every test green. Confirmed via
-`--reporter=verbose`: the trace points at `App.test.tsx`'s mocked `RebalancingPage` throw, not
-an unhandled error elsewhere.
+Expected `Error: <message>` lines from the `App.test.tsx` ErrorBoundary tests: see
+`.claude/rules/frontend-test-tooling.md`.
 
 ## Security / secrets and personal data
 
@@ -484,26 +454,16 @@ rounding at stake) and invent every date, quantity, price, rate and balance; nev
 the database, even rounded. Describe such changes neutrally in commits and PRs ("refresh fixture
 values"), never as a removal of real data.
 
-`.gitignore` blocks `.env`/`.env.local`/`*.dump`/`*.sql`/`*.csv` from ever being tracked, but that
-only covers files matching those patterns — it does nothing for a real name or figure typed
-directly into a test fixture, comment, or doc. That gap is exactly how a past commit leaked the
-real portfolio-owner names into `backend/tests/test_transactions.py` and this file itself; a
-later commit removed them from the tree, but the original commit stayed fully visible in this
-public repo's history for months (a plain removal commit never erases history — only a real
-rewrite does). **Fixed 2026-10-09** via `git filter-repo --replace-text` across every branch and
-all 42 affected release tags (every hash from that point forward changed; see `git log --grep
-'scrub remaining real'` for the rewritten commit). History was rewritten again on 2026-12-17
-(commit author email moved to the GitHub noreply address), so every hash changed once more.
+`.gitignore` blocks `.env`/`.env.local`/`*.dump`/`*.sql`/`*.csv` from ever being tracked, but
+does nothing for a real name or figure typed into a fixture, comment or doc: that is how real
+portfolio-owner names once leaked into a test and this file. A removal commit never erases
+history; only a rewrite (`git filter-repo`) does, and the history was rewritten for it (see `git
+log --grep 'scrub remaining real'`), which changed every hash.
 
-**A rewrite doesn't reach the pull request refs.** Every PR keeps a `refs/pull/<n>/head` that no
-one, the repo owner included, can move or delete, and it keeps that commit and all its ancestors
-reachable for as long as the PR exists, so garbage collection never removes them. After the
-2026-12-17 rewrite, the 203 PRs opened before it still exposed the old history (their "Files
-changed" tab, `git fetch origin 'refs/pull/*/head'`). Only GitHub Support can drop those refs and
-purge cached commit views (requested on 2026-12-17). Commits no PR references stay readable by SHA
-until GitHub's own garbage collection, with no guaranteed delay. Text in PR and issue bodies or
-comments is untouched by both, so check it separately (each edit revision too: only the repo owner
-can delete one, from the "edited" menu).
+**A rewrite doesn't reach the pull request refs.** Every PR keeps a `refs/pull/<n>/head` no one
+can move or delete, keeping the old commits reachable (the "Files changed" tab, `git fetch
+origin 'refs/pull/*/head'`); only GitHub Support can drop those refs. Text in PR and issue
+bodies, comments and their edit revisions is untouched by a rewrite: check it separately.
 
 **`scripts/git-hooks/pre-commit`** is a local safety net for this specific, already-confirmed
 gap: it blocks a commit whose staged diff contains a known real portfolio-owner name (checked
@@ -529,8 +489,7 @@ is just the map of where tests live and which CI job runs them.)
 
 - Backend: `backend/tests/` (pytest + pytest-asyncio) — run `pytest --collect-only -q` for the current count
   - `test_transactions_crud.py`, `test_transactions_fees.py`,
-    `test_transactions_fractional.py` (split by concern from a single former
-    `test_transactions.py`), `test_portfolios.py`, `test_accounts_crud.py` — CRUD
+    `test_transactions_fractional.py`, `test_portfolios.py`, `test_accounts_crud.py` — CRUD
   - `test_transactions_cash_balance_wallet.py` (which rows move the EUR wallet),
     `test_transactions_balance_eur_auto_calc.py`, `test_transactions_balance_eur_propagation.py`,
     `test_transactions_balance_currency_create.py`, `test_transactions_balance_update.py` —
@@ -550,27 +509,5 @@ is just the map of where tests live and which CI job runs them.)
 - CI/CD: `ci.yml` job `validate` runs TypeScript + vitest + coverage (no DB); `ci.yml` job
   `integration-tests` runs full pytest with ephemeral PostgreSQL.
 
-**Workflow hardening rules** (apply to any new step or workflow):
-- Pin every action to a full commit SHA with its tag as a comment (`@<sha> # v7.0.1`);
-  Dependabot's `github-actions` entry bumps both.
-- Each workflow sets `permissions: contents: read` at the top, since the repository default
-  token is read-write; only a job that publishes a release raises its own permissions.
-- `actions/checkout` uses `persist-credentials: false`, except in the release job that
-  pushes `CHANGELOG.md`.
-- The Go version lives only in the two installer `go.mod` files; `setup-go` reads it with
-  `go-version-file`. Keep both modules on the same supported Go release.
-
-**Expected noise in `integration-tests`' Postgres service container**: `WARNING: no usable
-system locales were found` (Alpine ships no locale data, Postgres falls back to `C`, harmless —
-no locale-sensitive collation in this app's schema/queries) and `initdb: warning: enabling
-"trust" authentication for local connections` (initdb's default for local Unix-socket
-connections when only `POSTGRES_PASSWORD` is set; the ephemeral, network-isolated CI container
-is torn down at job end, never exposed). Both come from `postgres:19-alpine`'s own `initdb`
-bootstrap, not this repo's config — not something to fix.
-
-Also expected: `ERROR: duplicate key value violates unique constraint
-"uq_fiscal_carry_forward_portfolio_year"`. Postgres always logs a constraint violation at
-`ERROR` level before SQLAlchemy raises `IntegrityError` to the caller — a test deliberately
-exercises the fiscal carry-forward create endpoint's duplicate-entry path, which
-`fiscal.py`'s `except IntegrityError` converts into a clean `400`. The database confirming a
-business rule (one carry-forward entry per portfolio per tax year) is enforced, not a bug.
+Workflow hardening rules (action pins, permissions, `persist-credentials`, Go version) and the
+expected log noise in `integration-tests`: see `.claude/rules/github-actions-ci.md`.

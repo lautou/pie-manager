@@ -152,6 +152,11 @@ labels and charts rebuild in the new language. Rules:
   under `apiErrors.<code>` with `params` filling its `{{placeholders}}`; `message` is the English
   fallback. Show them through `utils/errors.ts`'s `extractApiErrorMessage`, never by reading
   `detail` directly. `tests/test_api_error_codes.py` fails on a code missing from any locale file it finds.
+  A list of per-item messages (the bulk import's row errors) uses the same shape: build each item
+  with `error_detail`, show it with `translateCodedDetail`.
+- Percentages go through `formatPct1`/`formatPct2` (a space before `%` in French and Spanish, none
+  in English); a translation that writes the `%` itself gets the bare number from
+  `formatPctNumber1`, never `formatPct1(...).replace(' %', '')`.
 
 ## Key commands
 

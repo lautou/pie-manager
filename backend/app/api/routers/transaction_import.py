@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from io import BytesIO
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
@@ -56,13 +56,21 @@ class DuplicateOut(BaseModel):
     row_number: Optional[int] = None
 
 
+class RowMessageOut(BaseModel):
+    """One row error or warning, coded like an API error (app.core.errors.error_detail): the
+    frontend translates it under apiErrors.<code>, `message` is the English fallback."""
+    code: str
+    message: str
+    params: dict[str, Any] = {}
+
+
 class RowResultOut(BaseModel):
     row_number: int
     status: str
     sens: Optional[str]
     resolved: Optional[ResolvedOut] = None
-    errors: list[str]
-    warnings: list[str]
+    errors: list[RowMessageOut]
+    warnings: list[RowMessageOut]
     duplicate_of: Optional[DuplicateOut] = None
 
 

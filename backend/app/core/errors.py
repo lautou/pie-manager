@@ -7,7 +7,8 @@ Every user-facing error carries `detail = {"code", "message", "params"}`:
   locale files (`frontend/src/i18n/locales/{fr,en}.json`);
 - `message` is the English sentence, shown when the frontend has no translation;
 - `params` fill the `{{name}}` placeholders of the translation (raw technical text, e.g. a
-  pg_dump stderr, goes in a param, never in the code).
+  pg_dump stderr, goes in a param, never in the code). A param holding a list of details is
+  translated item by item and joined (`utils/errors.ts`).
 
 `message` is a template: `{name}` placeholders are filled from `params` (positional-only
 arguments, so a param may itself be called `code` or `message`). A guard test
@@ -22,9 +23,16 @@ from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
 
+def _is_detail_list(value: Any) -> bool:
+    return isinstance(value, list) and all(isinstance(v, dict) and "message" in v for v in value)
+
+
 def error_detail(code: str, message: str, /, **params: Any) -> dict[str, Any]:
-    """The `detail` payload of an error response."""
-    return {"code": code, "message": message.format(**params), "params": params}
+    """The `detail` payload of an error response. A param may itself be a list of details
+    (e.g. a rejected import row's own errors): its English messages fill the template, joined,
+    and the frontend translates each one."""
+    plain = {k: "; ".join(v["message"] for v in value) if _is_detail_list(value) else value for k, value in params.items()}
+    return {"code": code, "message": message.format(**plain), "params": params}
 
 
 def api_error(status_code: int, code: str, message: str, /, **params: Any) -> HTTPException:

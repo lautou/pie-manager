@@ -244,7 +244,7 @@ describe('HoldingsPage', () => {
     const manualPositions = [{ ...mockPositions[0], last_price_source: 'manual' }];
     mockUseHoldings.mockReturnValue(queryResult(manualPositions));
     render(<HoldingsPage />);
-    expect(screen.getByText('manual')).toBeInTheDocument();
+    expect(screen.getByText('manuel')).toBeInTheDocument();
   });
 
   it('shows positions without pool_name as "Non assigné"', () => {

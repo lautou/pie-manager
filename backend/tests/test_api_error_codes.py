@@ -61,6 +61,8 @@ def test_the_scan_finds_the_codes():
     codes = {code for code, _, _ in scan_codes()}
     assert len(codes) > 50
     assert {"broker.not_found", "broker.invalid_currency", "indicators.unknown_region"} <= codes
+    # Bulk import row errors and warnings (error_detail calls, not raised).
+    assert {"import.invalid_sens", "import.ttf_not_eligible", "import.linked_fee_orphan"} <= codes
 
 
 def test_the_locale_files_are_found():
@@ -97,6 +99,16 @@ def test_error_detail_fills_the_message_template():
     assert error_detail("x.y", "Fee {ticker} is wrong", ticker="T") == {
         "code": "x.y", "message": "Fee T is wrong", "params": {"ticker": "T"},
     }
+
+
+def test_error_detail_joins_a_list_of_details_into_the_message():
+    """A param holding coded details (an import row's errors) keeps them as-is for the frontend
+    and fills the English template with their messages; any other list stays untouched."""
+    items = [error_detail("a.b", "First"), error_detail("a.c", "Second")]
+    assert error_detail("x.y", "Row: {errors}", errors=items) == {
+        "code": "x.y", "message": "Row: First; Second", "params": {"errors": items},
+    }
+    assert error_detail("x.y", "{values}", values=[1, 2])["message"] == "[1, 2]"
 
 
 def test_api_error_is_an_http_exception():

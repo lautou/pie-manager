@@ -13,7 +13,7 @@ export function PriceSourceBadge({ source }: { source: string }) {
         <Tooltip content={t('positions.manualPriceTooltip')}>
           <ExclamationTriangleIcon className="cmn-pointer" />
         </Tooltip>
-        manual
+        {t('positions.manualBadge')}
       </Label>
     );
   }

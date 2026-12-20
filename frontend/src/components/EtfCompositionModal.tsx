@@ -11,7 +11,7 @@ import {
 } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { useEtfComposition } from '../api/queries';
-import { formatPct1, formatDate } from '../utils/format';
+import { formatPct1, formatPctNumber1, formatDate } from '../utils/format';
 import './common.css';
 
 interface EtfCompositionModalProps {
@@ -49,7 +49,7 @@ export default function EtfCompositionModal({ ticker, onClose }: EtfCompositionM
                   {t('etfComposition.topHoldings')} —{' '}
                   {t('etfComposition.coverageNote', {
                     count: data.top_holdings.length,
-                    pct: formatPct1(data.top_holdings_coverage_pct).replace(' %', ''),
+                    pct: formatPctNumber1(data.top_holdings_coverage_pct),
                   })}
                 </Content>
               </Content>

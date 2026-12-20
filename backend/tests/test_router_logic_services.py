@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from app.core.errors import ApiError
 from app.models import AssetPrice, Portfolio
 from app.core.errors import ApiError
 from app.services.backup_service import MIN_DUMP_BYTES, restore_dump
@@ -131,9 +132,9 @@ async def test_committing_no_row_creates_nothing(db_session):
 
 
 async def test_committing_an_unknown_row_is_rejected(db_session):
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApiError) as exc:
         await commit_import(db_session, [], {7})
-    assert exc.value.status_code == 422
+    assert (exc.value.status_code, exc.value.detail["code"]) == (422, "import.row_not_found")
 
 
 @pytest.mark.parametrize("filename, size", [

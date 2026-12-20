@@ -48,6 +48,10 @@ def base_ref():
     )
 
 
+def _codes(r: svc.RowResult) -> list[str]:
+    return [e["code"] for e in r.errors]
+
+
 def _row(**overrides) -> dict:
     base = {
         "Portefeuille": "Portfolio1", "Compte": "Degiro", "Sens": "Achat", "Ticker": "EXA3.DE",
@@ -168,13 +172,13 @@ def test_forex_position_depot_uses_ticker_prefix_currency(base_ref):
 def test_reject_unknown_sens(base_ref):
     r = svc.resolve_row(2, _row(Sens="Bourse"), base_ref)
     assert r.status == "error"
-    assert any("Sens" in e for e in r.errors)
+    assert "import.invalid_sens" in _codes(r)
 
 
 def test_reject_unknown_portfolio(base_ref):
     r = svc.resolve_row(2, _row(Portefeuille="Ghost"), base_ref)
     assert r.status == "error"
-    assert any("Portefeuille" in e for e in r.errors)
+    assert "import.portfolio_not_found" in _codes(r)
 
 
 def test_blank_portfolio_and_broker_render_as_placeholder_not_python_none(base_ref):
@@ -182,74 +186,76 @@ def test_blank_portfolio_and_broker_render_as_placeholder_not_python_none(base_r
     literal text "None" (found via live QA testing with a genuinely blank row)."""
     r = svc.resolve_row(2, _row(Portefeuille=None, Compte=None), base_ref)
     assert r.status == "error"
-    assert any("(vide)" in e for e in r.errors)
-    assert not any("None" in e for e in r.errors)
+    assert [e["params"] for e in r.errors if e["code"] in ("import.portfolio_not_found", "import.account_not_found")] == [
+        {"portfolio": "—"}, {"account": "—"},
+    ]
 
 
 def test_blank_devise_renders_as_placeholder_not_python_none(base_ref):
     r = svc.resolve_row(2, _row(Devise=None), base_ref)
     assert r.status == "error"
-    assert any("(vide)" in e for e in r.errors)
-    assert not any("'None'" in e for e in r.errors)
+    (error,) = [e for e in r.errors if e["code"] == "import.wrong_currency"]
+    assert error["params"]["currency"] == "—"
+    assert error["message"] == "Devise '—' is wrong for 'EXA3.DE': expected 'EUR'."
 
 
 def test_reject_unknown_broker(base_ref):
     r = svc.resolve_row(2, _row(Compte="Ghost Bank"), base_ref)
     assert r.status == "error"
-    assert any("Compte" in e for e in r.errors)
+    assert "import.account_not_found" in _codes(r)
 
 
 def test_reject_ambiguous_broker_name(base_ref):
     base_ref.brokers_by_name["Degiro"].append(Broker(id=2, name="Degiro", currency="EUR"))
     r = svc.resolve_row(2, _row(), base_ref)
     assert r.status == "error"
-    assert any("ambigu" in e for e in r.errors)
+    assert "import.account_ambiguous" in _codes(r)
 
 
 def test_reject_broker_not_linked_to_portfolio(base_ref):
     base_ref.portfolio_account_pairs.clear()
     r = svc.resolve_row(2, _row(), base_ref)
     assert r.status == "error"
-    assert any("rattaché" in e for e in r.errors)
+    assert "import.account_not_in_portfolio" in _codes(r)
 
 
 def test_reject_unknown_ticker(base_ref):
     r = svc.resolve_row(2, _row(Ticker="GHOST.PA"), base_ref)
     assert r.status == "error"
-    assert any("Ticker" in e for e in r.errors)
+    assert "import.ticker_not_found" in _codes(r)
 
 
 def test_reject_achat_on_cash_ticker(base_ref):
     row = _row(Sens="Achat", Ticker="LIQUIDITE.EURO", **{"Prix unitaire": 1.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("compatible" in e for e in r.errors)
+    assert "import.ticker_kind_mismatch" in _codes(r)
 
 
 def test_reject_depot_on_non_cash_ticker(base_ref):
     r = svc.resolve_row(2, _row(Sens="Dépôt"), base_ref)
     assert r.status == "error"
-    assert any("compatible" in e for e in r.errors)
+    assert "import.ticker_kind_mismatch" in _codes(r)
 
 
 def test_reject_achat_or_physique_on_etf_ticker(base_ref):
     row = _row(Sens="Achat Or physique", Quantité=1, **{"Prix unitaire": 100.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("compatible" in e for e in r.errors)
+    assert "import.ticker_kind_mismatch" in _codes(r)
 
 
 def test_reject_frais_sens_on_asset_ticker(base_ref):
     row = _row(Sens="Frais", Quantité=1, **{"Prix unitaire": 12.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("compatible" in e for e in r.errors)
+    assert "import.ticker_kind_mismatch" in _codes(r)
 
 
 def test_reject_devise_mismatch_normal_ticker(base_ref):
     r = svc.resolve_row(2, _row(Devise="USD"), base_ref)
     assert r.status == "error"
-    assert any("Devise" in e for e in r.errors)
+    assert "import.wrong_currency" in _codes(r)
 
 
 def test_reject_devise_mismatch_forex_ticker(base_ref):
@@ -257,27 +263,27 @@ def test_reject_devise_mismatch_forex_ticker(base_ref):
                Quantité=50000, **{"Prix unitaire": None})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("Devise" in e for e in r.errors)
+    assert "import.wrong_currency" in _codes(r)
 
 
 def test_reject_exchange_rate_zero(base_ref):
     row = _row(Ticker="AAPL", Devise="USD", **{"Taux de change": 0.0}, **{"Prix unitaire": 100.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("Taux de change" in e for e in r.errors)
+    assert "import.rate_not_positive" in _codes(r)
 
 
 def test_reject_exchange_rate_missing_for_non_eur(base_ref):
     row = _row(Ticker="AAPL", Devise="USD", **{"Taux de change": None}, **{"Prix unitaire": 100.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("Taux de change requis" in e for e in r.errors)
+    assert "import.rate_required" in _codes(r)
 
 
 def test_reject_exchange_rate_not_one_on_eur_row(base_ref):
     r = svc.resolve_row(2, _row(**{"Taux de change": 1.2}), base_ref)
     assert r.status == "error"
-    assert any("1.0" in e for e in r.errors)
+    assert "import.rate_must_be_one" in _codes(r)
 
 
 def test_blank_exchange_rate_defaults_to_one_on_eur_row(base_ref):
@@ -289,25 +295,25 @@ def test_blank_exchange_rate_defaults_to_one_on_eur_row(base_ref):
 def test_reject_unparseable_price(base_ref):
     r = svc.resolve_row(2, _row(**{"Prix unitaire": "abc"}), base_ref)
     assert r.status == "error"
-    assert any("Prix unitaire" in e for e in r.errors)
+    assert "import.invalid_number" in _codes(r)
 
 
 def test_reject_unparseable_exchange_rate(base_ref):
     r = svc.resolve_row(2, _row(**{"Taux de change": "abc"}), base_ref)
     assert r.status == "error"
-    assert any("Taux de change" in e for e in r.errors)
+    assert "import.invalid_number" in _codes(r)
 
 
 def test_reject_unparseable_courtage(base_ref):
     r = svc.resolve_row(2, _row(**{"Courtage (EUR)": "abc"}), base_ref)
     assert r.status == "error"
-    assert any("Courtage" in e for e in r.errors)
+    assert "import.invalid_number" in _codes(r)
 
 
 def test_reject_unparseable_ttf(base_ref):
     r = svc.resolve_row(2, _row(**{"TTF (EUR)": "abc"}), base_ref)
     assert r.status == "error"
-    assert any("TTF" in e for e in r.errors)
+    assert "import.invalid_number" in _codes(r)
 
 
 def test_attribution_blank_price_defaults_to_zero(base_ref):
@@ -321,73 +327,73 @@ def test_reject_attribution_negative_price(base_ref):
     row = _row(Sens="Attribution", **{"Prix unitaire": -5.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("négatif" in e for e in r.errors)
+    assert "import.price_negative" in _codes(r)
 
 
 def test_reject_ttf_negative(base_ref):
     r = svc.resolve_row(2, _row(**{"TTF (EUR)": -1.0}), base_ref)
     assert r.status == "error"
-    assert any("TTF" in e for e in r.errors)
+    assert "import.legacy_fee_negative" in _codes(r)
 
 
 def test_reject_quantity_zero_or_negative(base_ref):
     r = svc.resolve_row(2, _row(Quantité=0), base_ref)
     assert r.status == "error"
-    assert any("Quantité" in e for e in r.errors)
+    assert "import.quantity_not_positive" in _codes(r)
 
 
 def test_reject_or_physique_quantity_not_one(base_ref):
     row = _row(Sens="Achat Or physique", Ticker="OR.PHYSIQUE", Quantité=5, **{"Prix unitaire": 1850.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("Quantité doit valoir" in e for e in r.errors)
+    assert "import.quantity_must_be_fixed" in _codes(r)
 
 
 def test_reject_price_zero_or_negative_as_entered(base_ref):
     r = svc.resolve_row(2, _row(**{"Prix unitaire": 0}), base_ref)
     assert r.status == "error"
-    assert any("Prix unitaire" in e for e in r.errors)
+    assert "import.price_not_positive" in _codes(r)
 
 
 def test_reject_depot_price_not_one(base_ref):
     row = _row(Sens="Dépôt", Ticker="LIQUIDITE.EURO", Quantité=1000, **{"Prix unitaire": 2.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("1.0" in e for e in r.errors)
+    assert "import.price_must_be_one" in _codes(r)
 
 
 def test_reject_courtage_negative(base_ref):
     r = svc.resolve_row(2, _row(**{"Courtage (EUR)": -1}), base_ref)
     assert r.status == "error"
-    assert any("Courtage" in e for e in r.errors)
+    assert "import.legacy_fee_negative" in _codes(r)
 
 
 def test_reject_courtage_on_attribution(base_ref):
     row = _row(Sens="Attribution", **{"Prix unitaire": 0.0}, **{"Courtage (EUR)": 5.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("Courtage" in e for e in r.errors)
+    assert "import.legacy_fee_not_allowed" in _codes(r)
 
 
 def test_reject_ttf_on_vente(base_ref):
     row = _row(Sens="Vente", **{"TTF (EUR)": 1.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("TTF" in e for e in r.errors)
+    assert "import.legacy_fee_not_allowed" in _codes(r)
 
 
 def test_reject_ttf_on_depot(base_ref):
     row = _row(Sens="Dépôt", Ticker="LIQUIDITE.EURO", Quantité=1000, **{"Prix unitaire": None}, **{"TTF (EUR)": 1.0})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("TTF" in e for e in r.errors)
+    assert "import.legacy_fee_not_allowed" in _codes(r)
 
 
 def test_ttf_soft_warning_when_product_not_eligible(base_ref):
     row = _row(**{"TTF (EUR)": 1.5})
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "ok", r.errors
-    assert any("éligible TTF" in w for w in r.warnings)
+    assert [w["code"] for w in r.warnings] == ["import.ttf_not_eligible"]
 
 
 def test_ttf_no_warning_when_product_eligible(base_ref):
@@ -400,13 +406,13 @@ def test_ttf_no_warning_when_product_eligible(base_ref):
 def test_reject_invalid_date(base_ref):
     r = svc.resolve_row(2, _row(Date="not-a-date"), base_ref)
     assert r.status == "error"
-    assert any("Date" in e for e in r.errors)
+    assert "import.invalid_date" in _codes(r)
 
 
 def test_reject_missing_date(base_ref):
     r = svc.resolve_row(2, _row(Date=None), base_ref)
     assert r.status == "error"
-    assert any("Date manquante" in e for e in r.errors)
+    assert "import.missing_date" in _codes(r)
 
 
 def test_date_accepts_iso_string(base_ref):
@@ -425,15 +431,17 @@ def test_date_accepts_datetime(base_ref):
 def test_reject_non_numeric_quantity(base_ref):
     r = svc.resolve_row(2, _row(Quantité="abc"), base_ref)
     assert r.status == "error"
-    assert any("Quantité" in e for e in r.errors)
+    assert "import.invalid_number" in _codes(r)
 
 
 def test_multiple_errors_accumulate(base_ref):
     r = svc.resolve_row(2, _row(Portefeuille="Ghost", Ticker="GHOST.PA"), base_ref)
     assert r.status == "error"
     assert len(r.errors) == 2
-    assert "Ghost" in r.errors[0]
-    assert "GHOST.PA" in r.errors[1]
+    assert [(e["code"], e["params"]) for e in r.errors] == [
+        ("import.portfolio_not_found", {"portfolio": "Ghost"}),
+        ("import.ticker_not_found", {"ticker": "GHOST.PA"}),
+    ]
 
 
 def test_comma_decimal_separator_accepted(base_ref):
@@ -459,4 +467,5 @@ def test_whitespace_only_portfolio_is_treated_as_blank(base_ref):
     row = _row(Portefeuille="   ")
     r = svc.resolve_row(2, row, base_ref)
     assert r.status == "error"
-    assert any("(vide)" in e for e in r.errors)
+    assert {"code": "import.portfolio_not_found", "message": "Portfolio '—' not found: create it in the app first.",
+            "params": {"portfolio": "—"}} in r.errors

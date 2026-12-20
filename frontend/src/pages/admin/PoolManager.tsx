@@ -53,7 +53,7 @@ export default function PoolManager({ portfolioId }: { portfolioId: string }) {
 
       {/* Pool list */}
       <div className="adm-toolbar">
-        <span className="adm-count">{pools.length} pool(s)</span>
+        <span className="adm-count">{t('pools.count', { count: pools.length })}</span>
         <Button variant="primary" icon={<PlusCircleIcon />} size="sm" onClick={form.openNew}>{t('pools.newPool')}</Button>
       </div>
 

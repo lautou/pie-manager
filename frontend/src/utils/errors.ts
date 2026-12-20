@@ -6,7 +6,7 @@ interface AxiosErrorLike {
 }
 
 /** A backend error detail (`app/core/errors.py`): `code` keys `apiErrors.<code>` in the locales. */
-interface CodedDetail {
+export interface CodedDetail {
   code: string;
   message: string;
   params?: Record<string, unknown>;
@@ -22,6 +22,19 @@ interface ValidationItem {
 const isCodedDetail = (detail: unknown): detail is CodedDetail =>
   typeof detail === 'object' && detail !== null && !Array.isArray(detail)
   && typeof (detail as CodedDetail).code === 'string' && typeof (detail as CodedDetail).message === 'string';
+
+/**
+ * A coded detail in the UI language: its `apiErrors.<code>` translation, else its English
+ * `message`. A param holding a list of coded details (a rejected import row's own errors) is
+ * translated item by item and joined.
+ */
+export function translateCodedDetail(detail: CodedDetail): string {
+  const params = Object.fromEntries(Object.entries(detail.params ?? {}).map(([key, value]) => [
+    key,
+    Array.isArray(value) && value.every(isCodedDetail) ? value.map(translateCodedDetail).join(' ; ') : value,
+  ]));
+  return i18n.t(`apiErrors.${detail.code}`, { ...params, defaultValue: detail.message });
+}
 
 const translateValidationItem = (item: ValidationItem): string | undefined => {
   const key = `apiErrors.${String(item?.type)}`;
@@ -41,9 +54,7 @@ const translateValidationItem = (item: ValidationItem): string | undefined => {
  */
 export function extractApiErrorMessage(err: unknown, fallback: string): string {
   const detail = (err as AxiosErrorLike)?.response?.data?.detail;
-  if (isCodedDetail(detail)) {
-    return i18n.t(`apiErrors.${detail.code}`, { ...detail.params, defaultValue: detail.message });
-  }
+  if (isCodedDetail(detail)) return translateCodedDetail(detail);
   if (typeof detail === 'string' && detail) return detail;
   if (Array.isArray(detail)) {
     const messages = detail.map((d) => translateValidationItem(d as ValidationItem)).filter((m) => m !== undefined);

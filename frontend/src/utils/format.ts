@@ -20,8 +20,13 @@ const numberFormat = (options: Intl.NumberFormatOptions): Intl.NumberFormat => {
 
 const EUR = { style: 'currency', currency: 'EUR' } as const;
 
-/** French puts a space before %, English doesn't: "27,6 %" / "27.6%". */
-const percentSuffix = (): string => (appLocale().startsWith('fr') ? ' %' : '%');
+/** French and Spanish put a space before %, English doesn't: "27,6 %" / "27.6%". */
+const percentSuffix = (): string => (/^(fr|es)/.test(appLocale()) ? ' %' : '%');
+
+const ONE_DECIMAL = { minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+
+/** A percentage's bare number with 1 decimal, for a translation that places the % itself: 27,6 */
+export const formatPctNumber1 = (val: number): string => numberFormat(ONE_DECIMAL).format(val);
 
 /** A plain number in the UI locale ("1 234,5" / "1,234.5"), e.g. a quantity. */
 export const formatNumber = (val: number, options: Intl.NumberFormatOptions = {}): string =>

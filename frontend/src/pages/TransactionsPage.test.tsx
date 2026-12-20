@@ -331,4 +331,10 @@ describe('TransactionsPage', () => {
     await user.type(toolbarDateInputs()[0], '2024-01-01');
     expect(mockUseTransactions).toHaveBeenLastCalledWith('1', expect.objectContaining({ date_from: '2024-01-01' }));
   });
+
+  it('names the two date filters so "from" and "to" can be told apart', () => {
+    setup();
+    render(<TransactionsPage />);
+    expect(toolbarDateInputs().map((input) => input.getAttribute('aria-label'))).toEqual(['Du', 'Au']);
+  });
 });

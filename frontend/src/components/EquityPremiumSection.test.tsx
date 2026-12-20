@@ -84,7 +84,7 @@ describe('EquityPremiumSection', () => {
   it('maps entries into the generic chart datum shape with a rich tooltip label', () => {
     render(<EquityPremiumSection />);
     expect(capturedBarData).toEqual([
-      { x: 'États-Unis', y: 2.5, tooltipLabel: 'S&P 500 (SPY) (4.0%) vs Trésor US (IEF) (1.5%)' },
+      { x: 'États-Unis', y: 2.5, tooltipLabel: 'S&P 500 (SPY) (4,0 %) contre Trésor US (IEF) (1,5 %)' },
     ]);
   });
 

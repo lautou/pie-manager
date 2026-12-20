@@ -21,7 +21,8 @@ import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { DownloadIcon, UploadIcon } from '@patternfly/react-icons';
 import { useValidateImport, useCommitImport } from '../api/queries';
 import type { ImportRowResult } from '../api/queries';
-import { extractApiErrorMessage } from '../utils/errors';
+import { extractApiErrorMessage, translateCodedDetail } from '../utils/errors';
+import { formatDate, formatNumber } from '../utils/format';
 import './transactions/transactions.css';
 
 function StatusLabel({ status }: { status: ImportRowResult['status'] }) {
@@ -31,17 +32,24 @@ function StatusLabel({ status }: { status: ImportRowResult['status'] }) {
   return <Label color="red" isCompact>{t('import.status.error')}</Label>;
 }
 
+// Quantities, prices and fee amounts as entered: up to 6 decimals (a fractional share or a
+// JPY rate), no forced trailing zeros.
+const formatImported = (value: number): string => formatNumber(value, { maximumFractionDigits: 6 });
+
+// Row errors and warnings come coded from the backend, each translated under apiErrors.<code>.
+const translateAll = (details: ImportRowResult['errors']): string => details.map(translateCodedDetail).join(' ');
+
 function RowDetail({ row }: { row: ImportRowResult }) {
   const { t } = useTranslation();
   if (row.status === 'error') {
-    return <span className="tx-text-danger">{row.errors.join(' ')}</span>;
+    return <span className="tx-text-danger">{translateAll(row.errors)}</span>;
   }
   if (row.status === 'duplicate' && row.duplicate_of) {
     return row.duplicate_of.kind === 'db'
       ? <span>{t('import.duplicateOfDb', { id: row.duplicate_of.transaction_id })}</span>
       : <span>{t('import.duplicateOfFile', { row: row.duplicate_of.row_number })}</span>;
   }
-  return row.warnings.length > 0 ? <span>{row.warnings.join(' ')}</span> : null;
+  return row.warnings.length > 0 ? <span>{translateAll(row.warnings)}</span> : null;
 }
 
 // Fee lines of a transaction row, each in its own currency; a "Frais lié" row points at the
@@ -51,7 +59,7 @@ function FeesCell({ row }: { row: ImportRowResult }) {
   const resolved = row.resolved;
   if (resolved?.linked_to_row != null) return <span>{t('import.linkedTo', { row: resolved.linked_to_row })}</span>;
   if (!resolved || resolved.fees.length === 0) return <span>—</span>;
-  return <span>{resolved.fees.map((f) => `${f.ticker} ${f.amount} ${f.currency}`).join(', ')}</span>;
+  return <span>{resolved.fees.map((f) => `${f.ticker} ${formatImported(f.amount)} ${f.currency}`).join(', ')}</span>;
 }
 
 export default function TransactionImportPage() {
@@ -226,9 +234,9 @@ export default function TransactionImportPage() {
                       <Td dataLabel={t('import.columns.portfolio')}>{row.resolved?.portfolio_name ?? '—'}</Td>
                       <Td dataLabel={t('import.columns.account')}>{row.resolved?.account_name ?? '—'}</Td>
                       <Td dataLabel={t('import.columns.ticker')}>{row.resolved?.ticker ?? '—'}</Td>
-                      <Td dataLabel={t('import.columns.date')}>{row.resolved?.date ?? '—'}</Td>
-                      <Td dataLabel={t('import.columns.quantity')}>{row.resolved?.quantity ?? '—'}</Td>
-                      <Td dataLabel={t('import.columns.unitPrice')}>{row.resolved?.unit_price ?? '—'}</Td>
+                      <Td dataLabel={t('import.columns.date')}>{row.resolved ? formatDate(row.resolved.date) : '—'}</Td>
+                      <Td dataLabel={t('import.columns.quantity')}>{row.resolved ? formatImported(row.resolved.quantity) : '—'}</Td>
+                      <Td dataLabel={t('import.columns.unitPrice')}>{row.resolved ? formatImported(row.resolved.unit_price) : '—'}</Td>
                       <Td dataLabel={t('import.columns.currency')}>{row.resolved?.currency ?? '—'}</Td>
                       <Td dataLabel={t('import.columns.fees')}><FeesCell row={row} /></Td>
                       <Td dataLabel={t('import.columns.error')}><RowDetail row={row} /></Td>

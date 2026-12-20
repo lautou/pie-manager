@@ -8,6 +8,8 @@ interface FrDatePickerProps {
   onChange: (iso: string) => void;
   id?: string;
   placeholder?: string;
+  /** Accessible name of the date field, e.g. to tell a "from" filter from a "to" one. */
+  ariaLabel?: string;
   isDisabled?: boolean;
 }
 
@@ -16,6 +18,7 @@ export default function FrDatePicker({
   onChange,
   id,
   placeholder,
+  ariaLabel,
   isDisabled = false,
 }: FrDatePickerProps) {
   const { t } = useTranslation();
@@ -44,6 +47,8 @@ export default function FrDatePicker({
         dateFormat={dateFormat}
         dateParse={dateParse}
         placeholder={placeholder ?? t('common.datePlaceholder')}
+        aria-label={ariaLabel ?? t('common.date')}
+        buttonAriaLabel={t('common.datePickerToggle')}
         isDisabled={isDisabled}
         onChange={(_evt, _strVal, date) => {
           if (date && !isNaN(date.getTime())) {

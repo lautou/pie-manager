@@ -279,9 +279,15 @@ describe('ManualPricePage', () => {
       expect(screen.queryByTestId('alert-success')).toBeNull();
     });
 
-    it('shows the save error reported by the mutation', () => {
-      setup({ createPrice: { isError: true } });
+    it('shows a generic save error when the mutation failed without a backend message', () => {
+      setup({ createPrice: { isError: true, error: new Error('network down') } });
       expect(screen.getByTestId('alert-danger')).toHaveTextContent('Erreur');
+    });
+
+    it('shows the backend error the mutation failed with', () => {
+      const error = { response: { data: { detail: [{ type: 'float_parsing', msg: 'Input should be a valid number' }] } } };
+      setup({ createPrice: { isError: true, error } });
+      expect(screen.getByTestId('alert-danger')).toHaveTextContent('Input should be a valid number');
     });
 
     it('disables the button and shows "Enregistrement…" with a spinner while saving', () => {

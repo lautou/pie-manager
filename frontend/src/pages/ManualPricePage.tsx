@@ -27,6 +27,7 @@ import { localDateStr, formatDate, formatPrice } from '../utils/format';
 import { FRESH_DAYS, STALE_DAYS, daysSince, heldManualProducts } from '../utils/manualPrices';
 import { renderLoadingState } from '../components/QueryStateGuard';
 import FrDatePicker from '../components/FrDatePicker';
+import { extractApiErrorMessage } from '../utils/errors';
 import './transactions/transactions.css';
 
 const today = () => localDateStr();
@@ -200,7 +201,7 @@ function ProductCard({ product }: ProductCardProps) {
               <Alert
                 variant="danger"
                 isInline
-                title={t('error.saveFailed')}
+                title={extractApiErrorMessage(createPrice.error, t('error.saveFailed'))}
               />
             </GridItem>
           )}

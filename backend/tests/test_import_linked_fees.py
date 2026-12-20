@@ -78,19 +78,19 @@ def test_inheritance_does_not_modify_the_uploaded_rows(ref):
 
 
 @pytest.mark.parametrize("rows, fee_error", [
-    ([_fee()], "doit suivre directement"),
-    ([_tx(Sens="Revenu", Quantité=1, **{"Prix unitaire": 2.0}), _fee()], "doit suivre directement"),
-    ([_tx(), _fee("FRAIS.TAXE.GBP", 1.0, "GBP", **{"Taux de change": 1.1})], "EUR ou dans la devise"),
-    ([_tx(), _fee(**{"Taux de change": 0.85})], "laissez-le vide"),
-    ([_tx(), _fee(Date=date(2026, 3, 3))], "même date"),
-    ([_tx(), _fee(Compte="Degiro")], "même portefeuille et compte"),
-    ([_tx(**{"Courtage (EUR)": 2.0}), _fee()], "compté deux fois"),
+    ([_fee()], "import.linked_fee_orphan"),
+    ([_tx(Sens="Revenu", Quantité=1, **{"Prix unitaire": 2.0}), _fee()], "import.linked_fee_orphan"),
+    ([_tx(), _fee("FRAIS.TAXE.GBP", 1.0, "GBP", **{"Taux de change": 1.1})], "import.linked_fee_wrong_currency"),
+    ([_tx(), _fee(**{"Taux de change": 0.85})], "import.linked_fee_other_rate"),
+    ([_tx(), _fee(Date=date(2026, 3, 3))], "import.linked_fee_other_date"),
+    ([_tx(), _fee(Compte="Degiro")], "import.linked_fee_other_account"),
+    ([_tx(**{"Courtage (EUR)": 2.0}), _fee()], "import.linked_fee_with_legacy"),
 ])
 def test_invalid_fee_rows_are_rejected(ref, rows, fee_error):
     results = _run(ref, rows)
     fee = results[-1]
     assert fee.status == "error" and fee.resolved is None
-    assert any(fee_error in e for e in fee.errors), fee.errors
+    assert fee_error in [e["code"] for e in fee.errors], fee.errors
 
 
 def test_a_rejected_fee_also_rejects_its_transaction(ref):
@@ -98,13 +98,15 @@ def test_a_rejected_fee_also_rejects_its_transaction(ref):
     tx, fee = _run(ref, [_tx(), _fee("FRAIS.NOPE")])
     assert fee.status == "error"
     assert tx.status == "error" and tx.resolved is None
-    assert any("frais lié (ligne 3)" in e for e in tx.errors)
+    assert {"code": "import.linked_fee_in_error", "message": "Its linked fee (row 3) has errors.",
+            "params": {"row": 3}} in tx.errors
 
 
 def test_fees_under_a_rejected_transaction_are_rejected(ref):
     tx, f1, f2 = _run(ref, [_tx(Ticker="NOPE"), _fee(), _fee()])
     assert [r.status for r in (tx, f1, f2)] == ["error", "error", "error"]
-    assert any("ligne 2 est en erreur" in e for e in f1.errors)
+    assert {"code": "import.linked_fee_parent_error", "message": "The transaction on row 2 has errors.",
+            "params": {"row": 2}} in f1.errors
 
 
 def test_template_skips_linked_fee_examples_when_no_fee_product_exists(ref):

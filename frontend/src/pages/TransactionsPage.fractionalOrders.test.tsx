@@ -85,7 +85,7 @@ describe('TransactionsPage — fractional order executions', () => {
     expect(execRows()).toHaveLength(2);
     const [rate, quantity, price] = execRowInputs(1);
     expect([rate.value, quantity.value, price.value]).toEqual(['1.2', '0', '10']);
-    expect(within(execRows()[1]).getByRole('button', { name: '×' })).toBeInTheDocument();
+    expect(within(execRows()[1]).getByRole('button', { name: 'Supprimer' })).toBeInTheDocument();
   }, 10000);
 
   it('clicking × on an additional execution removes its row', async () => {
@@ -95,7 +95,7 @@ describe('TransactionsPage — fractional order executions', () => {
     await user.click(modal.getByRole('button', { name: '+ Ajouter une exécution' }));
     expect(execRows()).toHaveLength(2);
 
-    await user.click(within(execRows()[1]).getByRole('button', { name: '×' }));
+    await user.click(within(execRows()[1]).getByRole('button', { name: 'Supprimer' }));
     expect(execRows()).toHaveLength(1);
   }, 10000);
 

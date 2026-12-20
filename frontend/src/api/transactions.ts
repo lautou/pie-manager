@@ -4,6 +4,7 @@ import apiClient from './client';
 import { qk } from './queryKeys';
 import { invalidatePortfolioQueries } from './invalidation';
 import type { Transaction } from '../types';
+import type { CodedDetail } from '../utils/errors';
 
 export interface TransactionFilters {
   date_from?: string;
@@ -139,8 +140,9 @@ export interface ImportRowResult {
   status: 'ok' | 'error' | 'duplicate';
   sens: string | null;
   resolved: ImportRowResolved | null;
-  errors: string[];
-  warnings: string[];
+  /** Coded like an API error: translated under apiErrors.<code> (utils/errors.ts). */
+  errors: CodedDetail[];
+  warnings: CodedDetail[];
   duplicate_of: ImportDuplicateRef | null;
 }
 

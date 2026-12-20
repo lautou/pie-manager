@@ -50,6 +50,14 @@ startup job `fill_missing_snapshots` ends with `backfill_snapshot_cash`, idempot
 rolled-back balance means the recorded history misses movements (e.g. deposits never entered):
 fix the data, don't clamp.
 
+## The Performance page's "portfolio value" stays invested value only — user decision
+
+The value card, its change per period and the wealth chart (`PerformanceSummaryCards`,
+`performance.utils`'s `patrimoineRef`/`downsamplePatrimoine`) read `total_eur`, the invested
+value, without `cash_eur`. Investing a deposit then reads as growth and a sale to cash as a drop:
+that is accepted (decided 2026-12-20, after a review flagged it). Only the rates above (TWRR, IRR,
+monthly performance) use the cash-included boundary. Don't add `cash_eur` there.
+
 ## A pool or position emptied, then bought again (`compute_twrr`)
 
 RSU vests sold in full empty a position, and its pool, between entries. The series

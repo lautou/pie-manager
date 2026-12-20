@@ -752,7 +752,6 @@
     }
   },
   "portfolioSelect": {
-    "systemAdminLink": "Administration système (restaurer une sauvegarde)",
     "createdOn": "Créé le {{date}}",
     "title": "Sélection du portefeuille",
     "select": "Sélectionner",
@@ -775,7 +774,8 @@
     "deleteWarning": "Cette action est <strong>irréversible</strong>. Toutes les transactions, snapshots et données associées au portefeuille <strong>{{name}}</strong> seront définitivement supprimés.",
     "deleteTypeName": "Saisissez <strong>{{name}}</strong> pour confirmer :",
     "confirmNameAria": "Confirmer le nom du portefeuille",
-    "pasteDisabled": "Le copier-coller est désactivé dans ce champ."
+    "pasteDisabled": "Le copier-coller est désactivé dans ce champ.",
+    "globalPages": "Écrans communs à tous les portefeuilles"
   },
   "syncBadge": {
     "syncing": "Synchronisation en cours…",

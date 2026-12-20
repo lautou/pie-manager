@@ -234,6 +234,7 @@ export const pfTableStubs = {
 
 export const pfIconStubs = {
   BarsIcon: () => null,
+  ChartLineIcon: () => null,
   CheckCircleIcon: () => <span>✓</span>,
   CogIcon: () => <span>cog</span>,
   DatabaseIcon: () => <span>db</span>,
@@ -246,4 +247,5 @@ export const pfIconStubs = {
   SyncAltIcon: () => <span>sync</span>,
   TrashIcon: () => <span>trash</span>,
   UploadIcon: () => <span>ul</span>,
+  WrenchIcon: () => null,
 };

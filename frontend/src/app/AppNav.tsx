@@ -2,7 +2,8 @@
 import { useLocation, NavLink as RouterNavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Nav, NavItem, NavList } from '@patternfly/react-core';
-import { useGitHubUpdateStatus } from '../api/queries';
+import UpdateBadge from '../components/UpdateBadge';
+import { GLOBAL_PAGES } from './globalPages';
 import '../components/common.css';
 
 /** The portfolio-scoped pages, in sidebar order: route segment under /portfolio/:id and label key. */
@@ -25,8 +26,6 @@ const PORTFOLIO_NAV_ITEMS: { path: string; labelKey: string }[] = [
 export default function AppNav({ portfolioId }: { portfolioId: string }) {
   const { t } = useTranslation();
   const location = useLocation();
-  const { data: updateStatus } = useGitHubUpdateStatus();
-  const hasUpdate = updateStatus?.status === 'update_available';
   const isPath = (path: string) => location.pathname === path;
 
   return (
@@ -38,28 +37,19 @@ export default function AppNav({ portfolioId }: { portfolioId: string }) {
           </NavItem>
         ))}
 
-        {/* ── Séparateur : configuration globale & administration ── */}
+        {/* Separator: the app-wide pages */}
         <li aria-hidden="true" className="cmn-nav-separator">
           <span className="cmn-nav-separator-label">{t('nav.global')}</span>
         </li>
 
-        <NavItem isActive={isPath('/config')}>
-          <RouterNavLink to={`/config?from=${portfolioId}`}>{t('nav.globalConfig')}</RouterNavLink>
-        </NavItem>
-        <NavItem isActive={isPath('/indicators')}>
-          <RouterNavLink to={`/indicators?from=${portfolioId}`}>{t('nav.indicators')}</RouterNavLink>
-        </NavItem>
-        <NavItem isActive={isPath('/system')}>
-          <RouterNavLink to={`/system?from=${portfolioId}`}>
-            {t('nav.systemAdmin')}
-            {hasUpdate && (
-              <span
-                data-testid="update-badge"
-                className="cmn-update-badge"
-              />
-            )}
-          </RouterNavLink>
-        </NavItem>
+        {GLOBAL_PAGES.map(({ path, labelKey, updateBadge }) => (
+          <NavItem key={path} isActive={isPath(path)}>
+            <RouterNavLink to={`${path}?from=${portfolioId}`}>
+              {t(labelKey)}
+              {updateBadge && <UpdateBadge />}
+            </RouterNavLink>
+          </NavItem>
+        ))}
       </NavList>
     </Nav>
   );

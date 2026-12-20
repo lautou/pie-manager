@@ -62,6 +62,7 @@ vi.mock('../api/queries', () => ({
   useRenamePortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useDeletePortfolio: () => ({ mutateAsync: mockDeletePortfolio, isPending: false }),
   useCreateDemoPortfolio: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useGitHubUpdateStatus: () => ({ data: undefined }),
 }));
 
 const mockPortfolio = makePortfolio({ name: 'Portfolio 1', created_at: '2024-01-01T00:00:00Z' });

@@ -11,11 +11,28 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 )
 
 // githubAPIBase is the GitHub API base URL — overridable in tests to point
 // at an httptest.Server instead of the real GitHub API.
 var githubAPIBase = "https://api.github.com"
+
+// vendorResponseTimeout bounds how long a vendor server may take to start answering. There is
+// no overall timeout: the Podman package for macOS is large and a slow connection must still
+// finish, but a server that never responds no longer hangs the installer.
+const vendorResponseTimeout = 30 * time.Second
+
+// vendorHTTPClient serves every request in this file; tests swap it for a shorter timeout.
+var vendorHTTPClient = newVendorHTTPClient(vendorResponseTimeout)
+
+// newVendorHTTPClient keeps the default transport (proxy, dial and TLS timeouts) and adds a
+// limit on the wait for the response headers.
+func newVendorHTTPClient(responseTimeout time.Duration) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = responseTimeout
+	return &http.Client{Transport: transport}
+}
 
 type githubAsset struct {
 	Name               string `json:"name"`
@@ -36,17 +53,7 @@ func githubLatestAssetURL(repo, suffix string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("building request for %s: %w", repo, err)
 	}
-	// GitHub's API rate-limits unauthenticated requests to 60/hour per IP —
-	// shared GitHub Actions runner IPs can already be near that limit
-	// (confirmed live: a real 403 testing this installer in CI). A real end
-	// user's own installer run never has this env var set, so this is a
-	// no-op outside CI; inside CI it lifts the limit to 5000/hour.
-	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	} else if token := os.Getenv("GH_TOKEN"); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := vendorHTTPClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("fetching latest release for %s: %w", repo, err)
 	}
@@ -70,7 +77,7 @@ func githubLatestAssetURL(repo, suffix string) (string, error) {
 // file first and renames it into place on success, so a failed or
 // interrupted download never leaves a corrupt file at dest.
 func downloadFile(url, dest string) error {
-	resp, err := http.Get(url)
+	resp, err := vendorHTTPClient.Get(url)
 	if err != nil {
 		return fmt.Errorf("downloading %s: %w", url, err)
 	}

@@ -5,6 +5,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -37,12 +38,16 @@ func selfUpdateBinary(selfPath, destBinary string) error {
 	if selfResolved == destResolved {
 		return nil
 	}
-	os.Rename(destBinary, destBinary+".old")
+	// A first install has no binary to move aside yet.
+	if err := os.Rename(destBinary, destBinary+".old"); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("moving %s aside: %w", destBinary, err)
+	}
 	if err := copyFile(selfPath, destBinary, 0755); err != nil {
-		os.Rename(destBinary+".old", destBinary)
+		// Best effort: put the previous binary back (a first install has none).
+		os.Rename(destBinary+".old", destBinary) //nolint:errcheck
 		return err
 	}
-	os.Remove(destBinary + ".old")
+	os.Remove(destBinary + ".old") //nolint:errcheck // a leftover .old copy is harmless
 	return nil
 }
 

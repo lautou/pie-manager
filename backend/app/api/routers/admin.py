@@ -132,12 +132,15 @@ async def get_setting(key: str, db: AsyncSession = Depends(get_db)):
     return {"key": key, "value": setting.value if setting else None}
 
 
+class SettingValue(BaseModel):
+    value: str = ""
+
+
 @router.put("/settings/{key}")
-async def set_setting(key: str, body: dict, db: AsyncSession = Depends(get_db)):
-    value = body.get("value", "")
-    await settings_service.set_setting(db, key, value)
+async def set_setting(key: str, body: SettingValue, db: AsyncSession = Depends(get_db)):
+    await settings_service.set_setting(db, key, body.value)
     await db.commit()
-    return {"key": key, "value": value}
+    return {"key": key, "value": body.value}
 
 
 @router.delete("/settings/{key}", status_code=204)

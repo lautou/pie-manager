@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from '@patternfly/react-core';
 import { useSetSystemSetting, useSystemSetting } from '../api/queries';
 import { extractApiErrorMessage } from '../utils/errors';
+import { SAVED_FLASH_MS, useFlashFlag } from '../hooks/useFlashFlag';
 import '../pages/globalConfig/globalConfig.css';
 
 /** A single SystemSetting-backed labeled input + save button. Seeds its initial value from
@@ -16,7 +17,7 @@ export default function SettingField({ settingKey, label, defaultValue, type = '
   const { data: setting } = useSystemSetting(settingKey);
   const setSetting = useSetSystemSetting();
   const [value, setValue] = useState(defaultValue);
-  const [saved, setSaved] = useState(false);
+  const [saved, flashSaved] = useFlashFlag(SAVED_FLASH_MS);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -31,8 +32,7 @@ export default function SettingField({ settingKey, label, defaultValue, type = '
       setError(extractApiErrorMessage(e, t('error.saveError')));
       return;
     }
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    flashSaved();
   };
 
   return (

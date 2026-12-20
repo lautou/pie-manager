@@ -9,6 +9,8 @@ import { useSyncStatusInvalidation } from './useSyncStatusInvalidation';
 export { REFRESH_KEYS };
 
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
+/** Wait after the new day's snapshot fill before refreshing, so the snapshot is there. */
+const SNAPSHOT_SETTLE_MS = 10_000;
 
 export function useAutoRefresh(portfolioId: string | undefined) {
   const qc = useQueryClient();
@@ -24,6 +26,7 @@ export function useAutoRefresh(portfolioId: string | undefined) {
     const refreshId = setInterval(() => invalidateLiveData(qc), REFRESH_INTERVAL_MS);
 
     // Midnight check: every minute, detect day change → trigger snapshot fill
+    let afterSnapshotId: ReturnType<typeof setTimeout> | undefined;
     const midnightId = setInterval(() => {
       const today = new Date().getDate();
       if (today !== lastDayRef.current) {
@@ -31,13 +34,14 @@ export function useAutoRefresh(portfolioId: string | undefined) {
         // New day detected — generate yesterday's snapshot silently
         fillMissingSnapshots().catch(() => {});
         // Refresh data after a short delay (let snapshot compute)
-        setTimeout(() => invalidateLiveData(qc), 10000);
+        afterSnapshotId = setTimeout(() => invalidateLiveData(qc), SNAPSHOT_SETTLE_MS);
       }
     }, 60_000);
 
     return () => {
       clearInterval(refreshId);
       clearInterval(midnightId);
+      clearTimeout(afterSnapshotId);
     };
   }, [qc, portfolioId]);
 

@@ -62,6 +62,33 @@ func TestSelfUpdateBinary_RollsBackOnCopyError(t *testing.T) {
 	}
 }
 
+func TestSelfUpdateBinary_FirstInstallHasNothingToMoveAside(t *testing.T) {
+	dir := t.TempDir()
+	self := filepath.Join(dir, "self")
+	dest := filepath.Join(dir, "dest")
+	os.WriteFile(self, []byte("new binary"), 0755)
+
+	if err := selfUpdateBinary(self, dest); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if data, _ := os.ReadFile(dest); string(data) != "new binary" {
+		t.Errorf("expected dest to be created, got %q", string(data))
+	}
+}
+
+func TestSelfUpdateBinary_FailsWhenTheCurrentBinaryCannotBeMovedAside(t *testing.T) {
+	dir := t.TempDir()
+	self := filepath.Join(dir, "self")
+	os.WriteFile(self, []byte("new binary"), 0755)
+	notADir := filepath.Join(dir, "file")
+	os.WriteFile(notADir, []byte("x"), 0644)
+	dest := filepath.Join(notADir, "dest") // ENOTDIR, not "does not exist"
+
+	if err := selfUpdateBinary(self, dest); err == nil {
+		t.Fatal("expected an error when the current binary can't be moved aside")
+	}
+}
+
 // --- copyFile ---
 
 func TestCopyFile_CopiesContent(t *testing.T) {

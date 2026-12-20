@@ -176,7 +176,7 @@ son propre backend Python et sa propre base PostgreSQL : pas de virtualisation, 
 3. Application des migrations de base de données (Alembic)
 4. Démarrage du backend (uvicorn) et ouverture de la fenêtre native (WebView2)
 
-Pendant le démarrage, la fenêtre affiche l'étape en cours (« Step 3 of 8 ») avec une barre de
+Pendant le démarrage, la fenêtre affiche l'étape en cours sur le nombre total d'étapes (« Step N of M », le premier lancement en compte une de plus) avec une barre de
 progression, le temps écoulé dans l'étape et une ligne de détail : nombre de fichiers copiés,
 sortie des migrations, dernière ligne du journal du backend. Au premier lancement ou après une
 mise à jour, certaines étapes prennent une à deux minutes, le temps que Windows analyse les

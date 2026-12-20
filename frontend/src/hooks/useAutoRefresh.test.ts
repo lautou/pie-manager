@@ -126,6 +126,18 @@ describe('useAutoRefresh', () => {
     expect(apiClient.post).toHaveBeenCalledTimes(1);
   });
 
+  it('drops the pending post-snapshot refresh on unmount', () => {
+    vi.setSystemTime(new Date(2026, 4, 10, 23, 59, 30));
+    const { unmount } = renderHook(() => useAutoRefresh('1'), { wrapper: makeWrapper(qc) });
+
+    vi.setSystemTime(new Date(2026, 4, 11, 0, 0, 10));
+    vi.advanceTimersByTime(60_000); // the midnight check sees the new day
+    unmount();
+    vi.advanceTimersByTime(10_001);
+
+    expect(qc.invalidateQueries).not.toHaveBeenCalled();
+  });
+
   it('silently swallows a rejected fill-missing-snapshots request during the midnight check', async () => {
     const apiClient = (await import('../api/client')).default;
     // Make apiClient.post REJECT so the .catch(() => {}) callback fires

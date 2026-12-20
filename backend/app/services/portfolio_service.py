@@ -49,8 +49,9 @@ async def rename_portfolio(db: AsyncSession, portfolio: Portfolio, name: str) ->
 
 
 async def delete_portfolio(db: AsyncSession, portfolio: Portfolio) -> None:
-    """Delete `portfolio` and everything it owns, in foreign-key order (the portfolio_id FKs
-    have no DB-level CASCADE, except portfolio_accounts')."""
+    """Delete `portfolio` and everything it owns, in foreign-key order. Only portfolio_accounts
+    and fiscal_carry_forward cascade at the database level; every other portfolio_id FK is
+    deleted here explicitly."""
     params = {"uid": portfolio.id}
     await db.execute(text(
         "DELETE FROM daily_snapshots WHERE portfolio_id = :uid"
@@ -62,5 +63,5 @@ async def delete_portfolio(db: AsyncSession, portfolio: Portfolio) -> None:
         "DELETE FROM pool_products WHERE pool_id IN (SELECT id FROM pools WHERE portfolio_id = :uid)"
     ), params)
     await db.execute(text("DELETE FROM pools WHERE portfolio_id = :uid"), params)
-    # portfolio_accounts cascade is handled by ON DELETE CASCADE on the FK
+    # portfolio_accounts and fiscal_carry_forward go with it (ON DELETE CASCADE)
     await db.delete(portfolio)

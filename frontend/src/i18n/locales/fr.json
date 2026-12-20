@@ -303,7 +303,6 @@
   "brokers": {
     "title": "Brokers",
     "newBroker": "Nouveau broker",
-    "editBroker": "Modifier le broker",
     "deleteConfirm": "Supprimer le broker \"{{name}}\" ?",
     "fields": {
       "name": "Nom",
@@ -375,13 +374,14 @@
       "noneMeansAll": "Aucun — tous autorisés",
       "removeAll": "Tout retirer"
     },
-    "editHelp": "Modifier nom/couleur/portfolios",
+    "editHelp": "Modifier le broker et ses paramètres de trading",
+    "editTitle": "Modifier le broker — {{name}}",
+    "generalTab": "Général",
+    "unsavedChanges": "Modifications non enregistrées",
     "deleteHelp": "Supprimer le broker",
     "sectionDescription": "Gérer les brokers et leur configuration : nom, couleur, portfolios associés, grilles de commissions, produits autorisés et frais de change (FX).",
     "deleteError": "Impossible de supprimer",
     "tradingSettings": {
-      "button": "Paramètres de trading",
-      "title": "Paramètres de trading — {{name}}",
       "saleRate": "Commission de vente (%)",
       "saleRateHelp": "Vide ou 0 : la grille d'achat s'applique aussi aux ventes."
     }

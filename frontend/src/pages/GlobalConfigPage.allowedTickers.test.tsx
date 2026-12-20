@@ -59,14 +59,14 @@ const renderWithAllowed = (allowed: string[] | null) => {
   render(<GlobalConfigPage />);
   return user;
 };
-/** Opens the broker's trading settings popup (on its Commission tab), then its Produits tab. */
+/** Opens the broker's popup (on its General tab), then its Produits tab. */
 const openTickersTab = async (user: User) => {
-  await user.click(screen.getByRole('button', { name: 'Paramètres de trading' }));
+  await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
   await user.click(within(editorPanel()!).getByText('Produits'));
 };
 const saveEditor = (user: User) => user.click(within(editorPanel()!).getByRole('button', { name: 'Enregistrer' }));
 
-describe('GlobalConfigPage — trading settings popup: Produits tab', () => {
+describe('GlobalConfigPage — broker popup: Produits tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupBrokerMocks();

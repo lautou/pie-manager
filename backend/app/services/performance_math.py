@@ -10,6 +10,7 @@ performance_universe.compute_universe_performance; CRUD stays in each service mo
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Optional
@@ -20,7 +21,7 @@ TRAILING_WINDOW_DAYS = 365
 ASOF_TOLERANCE_DAYS = 10
 
 
-def asof(series: dict[date, float], target: date, tolerance_days: int) -> Optional[tuple[date, float]]:
+def asof(series: Mapping[date, float], target: date, tolerance_days: int) -> Optional[tuple[date, float]]:
     """Latest (date, value) at or before `target`, only if within `tolerance_days` of it."""
     candidates = [(d, v) for d, v in series.items() if d <= target and (target - d).days <= tolerance_days]
     return max(candidates, key=lambda dv: dv[0]) if candidates else None
@@ -34,8 +35,8 @@ class TrailingPerformanceResult:
 
 
 def compute_trailing_performance(
-    index_series: dict[date, float],
-    fx_series: Optional[dict[date, float]],
+    index_series: Mapping[date, float],
+    fx_series: Optional[Mapping[date, float]],
     today: date,
     anchor_target: date,
     tolerance_days: int,

@@ -102,15 +102,20 @@ async def start_run(task_name: str, trigger: str, pgq_job_id: int | None = None)
         await eng.dispose()
 
 
+async def get_latest_run(db: AsyncSession, task_name: str) -> JobRun | None:
+    """The task's most recent run, read on the caller's session: the sync-status routes use
+    their request's session rather than opening an engine per call."""
+    result = await db.execute(
+        select(JobRun).where(JobRun.task_name == task_name).order_by(JobRun.id.desc()).limit(1)
+    )
+    return result.scalars().first()
+
+
 async def get_latest(task_name: str) -> JobRun | None:
     Session, eng = _make_session()
     try:
         async with Session() as db:
-            result = await db.execute(
-                select(JobRun).where(JobRun.task_name == task_name)
-                .order_by(JobRun.id.desc()).limit(1)
-            )
-            return result.scalars().first()
+            return await get_latest_run(db, task_name)
     finally:
         await eng.dispose()
 
@@ -207,3 +212,8 @@ def run_tracked(coro: Coroutine[Any, Any, Any]) -> Any | None:
         return asyncio.run(coro)
     except Exception:
         return None
+
+
+async def latest_sync_status(db: AsyncSession, task_name: str) -> dict:
+    """A sync task's status for its sync-status route: its latest run, as to_sync_status_dict."""
+    return to_sync_status_dict(await get_latest_run(db, task_name))

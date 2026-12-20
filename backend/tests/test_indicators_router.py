@@ -144,7 +144,7 @@ async def test_refresh_dispatches_via_pgqueuer(client, db_session):
 
 
 async def test_sync_status_never_synced(client, db_session):
-    with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
+    with patch("app.tasks.job_runs.get_latest_run", new_callable=AsyncMock, return_value=None):
         r = await client.get("/api/indicators/sync-status")
     assert r.status_code == 200
     body = r.json()
@@ -163,7 +163,7 @@ async def test_sync_status_returns_last_sync(client, db_session):
     fake_run.succeeded_steps = 4
     fake_run.failed_items = []
 
-    with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=fake_run):
+    with patch("app.tasks.job_runs.get_latest_run", new_callable=AsyncMock, return_value=fake_run):
         r = await client.get("/api/indicators/sync-status")
     assert r.status_code == 200
     assert r.json()["status"] == "success"

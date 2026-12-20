@@ -120,7 +120,6 @@ async def refresh_country_performance_endpoint(queries: Queries = Depends(get_pg
 
 
 @router.get("/country-performance/sync-status", response_model=MacroSyncStatusOut)
-async def get_country_performance_sync_status():
+async def get_country_performance_sync_status(db: AsyncSession = Depends(get_db)):
     """Return the last country performance sync status from job_runs (populated by PgQueuer)."""
-    run = await job_runs.get_latest("refresh_country_performance")
-    return job_runs.to_sync_status_dict(run)
+    return await job_runs.latest_sync_status(db, "refresh_country_performance")

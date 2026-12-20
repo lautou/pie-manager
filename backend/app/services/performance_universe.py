@@ -86,17 +86,13 @@ async def compute_universe_performance(
     """
     today = date.today()
     anchor_target = today - timedelta(days=TRAILING_WINDOW_DAYS)
-    fx_cache: dict[str, dict[date, float]] = {}
     results: list[UniversePerformanceResult] = []
 
     for cfg in configs:
         index_series = await get_series(db, universe.series_key(cfg.code))
 
-        fx_series = None
-        if cfg.currency != "EUR":
-            if cfg.currency not in fx_cache:
-                fx_cache[cfg.currency] = await get_series(db, fx_series_key(cfg.currency))
-            fx_series = fx_cache[cfg.currency]
+        # get_series caches each series, so an FX series shared by several rows is read once.
+        fx_series = None if cfg.currency == "EUR" else await get_series(db, fx_series_key(cfg.currency))
 
         perf = compute_trailing_performance(index_series, fx_series, today, anchor_target, ASOF_TOLERANCE_DAYS)
         if perf is None:

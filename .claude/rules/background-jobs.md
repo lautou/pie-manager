@@ -29,7 +29,8 @@ and Redis are fully removed (`git log --grep '#66'` for the migration history).
 sync-status keys *and* Celery's `AsyncResult` for every task: one row per **execution attempt**
 (schedule/on-demand/startup-triggered), not per logical job — `pgq_job_id` is deliberately not
 unique (see below). Two mapping functions produce two different JSON shapes for two different
-consumers: `to_sync_status_dict()` (paired with `get_latest(task_name)`) reproduces what the
+consumers: `to_sync_status_dict()` (paired with `get_latest_run(db, task_name)`, on the route's own
+session through `latest_sync_status`; `get_latest` opens its own engine, for tasks and tests) reproduces what the
 old Redis-backed `/sync-status` endpoints already returned; `to_task_status_dict()` (paired with
 `get_by_id(run_id)`) reproduces Celery `AsyncResult`'s `PENDING`/`PROGRESS`/`SUCCESS`/`FAILURE`
 vocabulary for `recompute_snapshots_range`'s admin progress-bar polling

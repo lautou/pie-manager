@@ -217,7 +217,10 @@ def compute_confidence(ratio: list[float], moving_avg: list[float]) -> Optional[
     if len(ratio) < 30 or len(ratio) != len(moving_avg):
         return None
     deviations = [r - m for r, m in zip(ratio, moving_avg)]
-    stdev = statistics.pstdev(deviations)
+    # Population standard deviation in plain floats: statistics.pstdev computes it exactly,
+    # which took most of a quadrant request on a few thousand daily points.
+    mean = statistics.fmean(deviations)
+    stdev = math.sqrt(statistics.fmean([(d - mean) ** 2 for d in deviations]))
     if stdev == 0:
         return None
     z_score = deviations[-1] / stdev

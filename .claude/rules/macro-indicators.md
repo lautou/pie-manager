@@ -4,6 +4,8 @@ paths:
   - "frontend/src/pages/globalConfig/**"
   - "frontend/src/components/SettingField.tsx"
   - "backend/app/tasks/macro_indicators.py"
+  - "backend/app/services/macro_indicators_service.py"
+  - "backend/app/services/macro_series_price_service.py"
   - "backend/app/api/routers/products.py"
   - "frontend/src/components/ChartCrosshair.tsx"
   - "frontend/src/components/RatioIndicatorChart.tsx"
@@ -87,6 +89,21 @@ exactly the pattern that produced 4 generations of near-identical code before th
 existed. `ProductManager`/`CommissionManager` (`pages/globalConfig/`) are deliberately NOT
 on `CrudManager` — they have genuinely different shapes (column sorting, nested tier grids,
 conditional fields) that would cost more to force into this abstraction than they'd save.
+
+## Series cache: every macro read goes through `get_series`, every write through `replace_series_prices`
+
+`macro_series_price_service.get_series` keeps each series it reads in memory (`series_cache`),
+under a version token stored in `system_settings` (`macro.series_version`).
+`replace_series_prices` writes a new token in the same transaction as the prices, so the backend
+drops its cache on the first read after a sync, even though the sync runs in the worker process.
+Only raw series are cached: ratios, quadrants and trailing performance are computed on every
+request, since they also depend on settings, on the configured lists and on today's date. So:
+- never write `macro_series_prices` any other way, or the backend keeps serving the old values;
+- `get_series` returns a read-only mapping shared by every caller, never mutate it;
+- `tests/conftest.py` clears the cache before each test (tests seed series and roll them back).
+It halved the Contexte macro page's warm load (14 parallel requests, about 0.4 s to 0.2 s on a
+copy of real data). `compute_confidence` uses a plain float standard deviation for the same
+reason: `statistics.pstdev` is exact and took most of a quadrant request.
 
 ## Macro indicators — growth/inflation ratio page (portfolio-independent)
 

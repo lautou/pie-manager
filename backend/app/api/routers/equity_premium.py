@@ -127,7 +127,6 @@ async def refresh_equity_premium_endpoint(queries: Queries = Depends(get_pgq_que
 
 
 @router.get("/equity-premium/sync-status", response_model=MacroSyncStatusOut)
-async def get_equity_premium_sync_status():
+async def get_equity_premium_sync_status(db: AsyncSession = Depends(get_db)):
     """Return the last equity premium sync status from job_runs (populated by PgQueuer)."""
-    run = await job_runs.get_latest("refresh_equity_premium")
-    return job_runs.to_sync_status_dict(run)
+    return await job_runs.latest_sync_status(db, "refresh_equity_premium")

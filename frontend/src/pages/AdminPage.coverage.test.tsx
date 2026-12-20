@@ -3,7 +3,7 @@
  * AdminPage: adding a ticker to the edited pool from the search results, and removing one.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -42,7 +42,7 @@ import AdminPage from './AdminPage';
 
 const selectAsieAndSearch = async (user: ReturnType<typeof userEvent.setup>) => {
   const poolRow = screen.getByText('Asie').closest('tr')!;
-  await user.click(poolRow);
+  await user.click(within(poolRow).getByRole('button', { name: '✏️' }));
   await user.type(screen.getByPlaceholderText('Rechercher un actif'), 'AAPL');
   return screen.getByText('+ Ajouter').closest('.adm-result') as HTMLElement;
 };
@@ -72,7 +72,7 @@ describe('AdminPage — adding and removing pool tickers', () => {
     mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: mockRefetchProducts });
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
-    await user.click(screen.getByText('Asie').closest('tr')!);
+    await user.click(within(screen.getByText('Asie').closest('tr')!).getByRole('button', { name: '✏️' }));
     await user.click(screen.getByRole('button', { name: '×' }));
   }
 

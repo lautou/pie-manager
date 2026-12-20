@@ -78,6 +78,8 @@ const setup = () => {
 };
 
 const poolRow = (name: string) => screen.getByText(name).closest('tr')!;
+/** Opens a pool's edit popup the only way there is: its ✏️ button. */
+const editPool = (user: User, name: string) => user.click(within(poolRow(name)).getByRole('button', { name: '✏️' }));
 const poolRowNames = () =>
   Array.from(document.querySelectorAll('tbody tr td:first-child')).map(td => td.textContent);
 // The pool popup (the delete confirmation is another modal).
@@ -106,7 +108,7 @@ const openDeleteModal = async (user: User, name = 'Asie') => {
 };
 
 const searchTicker = async (user: User, text: string) => {
-  await user.click(poolRow('Asie'));
+  await editPool(user, 'Asie');
   await user.type(screen.getByPlaceholderText('Rechercher un actif'), text);
 };
 
@@ -184,7 +186,7 @@ describe('AdminPage — pool popup', () => {
 
   it('the edit button opens the popup filled with the pool and its products, and saving sends updatePool', async () => {
     const user = setup();
-    await user.click(within(poolRow('Asie')).getByRole('button', { name: '✏️' }));
+    await editPool(user, 'Asie');
     const form = poolForm();
     expect(within(form).getByText('Modifier le pool — Asie')).toBeInTheDocument();
     expect(within(form).getByDisplayValue('Asie')).toHaveClass('adm-input-w160');
@@ -302,19 +304,26 @@ describe('AdminPage — pool deletion', () => {
 });
 
 describe('AdminPage — pool tickers panel', () => {
-  it('clicking a row opens the same edit popup as the edit button, products included', async () => {
+  it('the ✏️ button opens the edit popup, products included', async () => {
     const user = setup();
-    await user.click(poolRow('Asie'));
+    await editPool(user, 'Asie');
     expect(within(poolForm()).getByText('Modifier le pool — Asie')).toBeInTheDocument();
     expect(within(tickersPanel()!).getByText('Actifs du pool Asie')).toBeInTheDocument();
     expect(within(tickersPanel()!).getByText('Chaque ajout ou retrait de produit est enregistré immédiatement.')).toBeInTheDocument();
-    expect(poolRow('Asie')).toHaveAttribute('title', 'Modifier le pool et ses produits');
+    expect(within(poolRow('Asie')).getByRole('button', { name: '✏️' })).toHaveAttribute('title', 'Modifier le pool et ses produits');
     expect(mockUsePoolProducts).toHaveBeenLastCalledWith(1);
+  });
+
+  it('clicking elsewhere on a row opens nothing', async () => {
+    const user = setup();
+    await user.click(poolRow('Asie'));
+    await user.click(screen.getByText('Asie'));
+    expect(poolForm()).toBeNull();
   });
 
   it('cancelling the popup closes the products panel too', async () => {
     const user = setup();
-    await user.click(poolRow('Asie'));
+    await editPool(user, 'Asie');
     await user.click(within(poolForm()).getByRole('button', { name: 'Annuler' }));
     expect(tickersPanel()).toBeNull();
     expect(poolForm()).toBeNull();
@@ -327,7 +336,7 @@ describe('AdminPage — pool tickers panel', () => {
     await user.click(screen.getByText('+ Ajouter'));
     expect(await within(tickersPanel()!).findByText('Ticker already assigned')).toBeInTheDocument();
     await user.click(within(poolForm()).getByRole('button', { name: 'Fermer' }));
-    await user.click(poolRow('Asie'));
+    await editPool(user, 'Asie');
     expect(screen.queryByText('Ticker already assigned')).toBeNull();
   });
 
@@ -335,21 +344,21 @@ describe('AdminPage — pool tickers panel', () => {
     mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
     const user = setup();
     await searchTicker(user, 'apple');
-    await user.click(poolRow('Or'));
+    await editPool(user, 'Or');
     expect(within(tickersPanel()!).getByText('Actifs du pool Or')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Rechercher un actif')).toHaveValue('');
   });
 
   it('says when the pool has no ticker', async () => {
     const user = setup();
-    await user.click(poolRow('Asie'));
+    await editPool(user, 'Asie');
     expect(within(tickersPanel()!).getByText('Aucune position dans ce pool.')).toBeInTheDocument();
   });
 
   it('lists the pool\'s tickers', async () => {
     mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: refetchProducts });
     const user = setup();
-    await user.click(poolRow('Asie'));
+    await editPool(user, 'Asie');
     const chip = within(tickersPanel()!).getByText('AAPL');
     expect(chip).toHaveClass('adm-chip');
     expect(within(tickersPanel()!).queryByText('Aucune position dans ce pool.')).toBeNull();

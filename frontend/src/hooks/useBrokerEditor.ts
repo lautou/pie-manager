@@ -3,11 +3,8 @@
 // broker, its General tab and its trading settings tabs (commission, allowed products, FX).
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  useCreateBroker, useUpdateAllowedTickers, useUpdateBroker, useUpdateBrokerDefaultFees,
-  useUpdateBrokerPortfolios, useUpdateCommissionSaleRate, useUpdateCommissionSchedule,
-  useUpdateFXCommission, useUpdateIncludeFeesInCump,
-} from '../api/queries';
+import { useCreateBroker, useUpdateBroker } from '../api/queries';
+import type { BrokerSaveBody } from '../api/brokers';
 import type { Broker, Product, User } from '../types';
 import { extractApiErrorMessage } from '../utils/errors';
 import { compareText } from '../utils/compare';
@@ -26,14 +23,11 @@ const TAB_FIELDS: Record<BrokerTab, Field[]> = {
   fx: ['fxMonthlyFree', 'fxAboveRatePct', 'fxWeekendRatePct'],
 };
 const TABS = Object.keys(TAB_FIELDS) as BrokerTab[];
+const ALL_FIELDS = TABS.flatMap(tb => TAB_FIELDS[tb]);
 
-/** Whether any of `keys` differs between the two forms. */
-const differs = (a: BrokerEditorForm, b: BrokerEditorForm, keys: Field[]) =>
-  keys.some(k => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
-
-/** `into`, with `keys` copied from `from`. */
-const withFields = (into: BrokerEditorForm, from: BrokerEditorForm, keys: Field[]): BrokerEditorForm =>
-  ({ ...into, ...Object.fromEntries(keys.map(k => [k, from[k]])) });
+/** Whether `key` differs between the two forms. */
+const differs = (a: BrokerEditorForm, b: BrokerEditorForm, key: Field) =>
+  JSON.stringify(a[key]) !== JSON.stringify(b[key]);
 
 /** The products matching a filter (ticker or name, any case), sorted by ticker. */
 const matching = (products: Product[], filter: string) =>
@@ -47,37 +41,53 @@ const pctToFraction = (field: string) => {
   return pct === null ? null : pct / 100;
 };
 
-/** One request of a save: the tab and fields it saves, how, and the message shown when the API
- *  gives none. */
-interface SaveStep {
-  tab: BrokerTab;
-  keys: Field[];
-  fallbackKey: string;
-  send: (id: number, f: BrokerEditorForm) => Promise<unknown>;
-}
+/** Each field's entry in the saved body (api/brokers.ts's BrokerSaveBody). */
+const TO_API: Record<Field, [keyof BrokerSaveBody, (f: BrokerEditorForm) => unknown]> = {
+  name: ['name', f => f.name.trim()],
+  currency: ['currency', f => f.currency],
+  cash_currencies: ['cash_currencies', f => parseCurrencyList(f.cash_currencies)],
+  color: ['color', f => f.color],
+  is_cto: ['is_cto', f => f.is_cto],
+  default_fee_tickers: ['default_fee_tickers', f => f.default_fee_tickers],
+  portfolio_ids: ['portfolio_ids', f => f.portfolio_ids],
+  tiers: ['commission_schedule', f => tiersToSchedule(f.tiers)],
+  saleRatePct: ['commission_sale_rate', f => pctToFraction(f.saleRatePct) ?? 0],
+  includeFeesInCump: ['include_fees_in_cump', f => f.includeFeesInCump],
+  // An empty list lifts the restriction (null), like a broker that never had one.
+  allowedTickers: ['allowed_tickers', f => f.allowedTickers.length ? f.allowedTickers : null],
+  fxMonthlyFree: ['monthly_free_eur', f => optionalNumber(f.fxMonthlyFree)],
+  fxAboveRatePct: ['above_monthly_rate', f => pctToFraction(f.fxAboveRatePct) ?? 0],
+  fxWeekendRatePct: ['weekend_rate', f => pctToFraction(f.fxWeekendRatePct)],
+};
 
-/** The General tab's fields creating a broker saves; the default fees have their own endpoint. */
-const CREATE_FIELDS: Field[] = ['name', 'currency', 'cash_currencies', 'color', 'is_cto', 'portfolio_ids'];
+/** The saved body of `fields`. */
+const toApi = (f: BrokerEditorForm, fields: Field[]): Partial<BrokerSaveBody> =>
+  Object.fromEntries(fields.map(k => [TO_API[k][0], TO_API[k][1](f)]));
+
+/** The tab showing each saved body field. */
+const API_FIELD_TAB: Record<string, BrokerTab> = Object.fromEntries(
+  TABS.flatMap(tb => TAB_FIELDS[tb].map(k => [TO_API[k][0], tb])));
+
+/** The tab of the field the API refused. A validation error (422) names it (`loc`: ['body',
+ *  field, ...]); every coded refusal (400: a wallet still in use, an unknown fee product, an
+ *  account still holding transactions...) concerns the General tab. */
+function failingTab(err: unknown): BrokerTab {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  const loc = Array.isArray(detail) ? (detail[0] as { loc?: unknown[] } | undefined)?.loc : undefined;
+  return API_FIELD_TAB[String(loc?.[1])] ?? 'general';
+}
 
 /**
  * A broker's popup, new or existing. Every tab is loaded when it opens, so switching tabs keeps
- * what was typed. Save sends only what changed, one request per endpoint in tab order (a new
- * broker is created first), and closes the popup once all succeeded. A failure keeps it open on
- * the failing tab with the API's message; what was saved before it counts as saved, so saving
- * again only retries the rest and never creates the broker twice.
+ * what was typed. Save sends one request: a new broker with all its fields, or only the fields
+ * an existing one changed, saved all or none by the API. It closes the popup once saved; a
+ * refusal keeps it open on the failing field's tab with the API's message, nothing saved.
  */
 export function useBrokerEditor(allProducts: Product[], portfolios: User[]) {
   const { t } = useTranslation();
   // Each request refreshes what it affects (see api/brokers.ts).
   const createBroker = useCreateBroker();
   const updateBroker = useUpdateBroker();
-  const updatePortfolios = useUpdateBrokerPortfolios();
-  const updateDefaultFees = useUpdateBrokerDefaultFees();
-  const putCommissionSchedule = useUpdateCommissionSchedule();
-  const putCommissionSaleRate = useUpdateCommissionSaleRate();
-  const putIncludeFeesInCump = useUpdateIncludeFeesInCump();
-  const putAllowedTickers = useUpdateAllowedTickers();
-  const putFXCommission = useUpdateFXCommission();
 
   const [brokerId, setBrokerId] = useState<number | null>(null);
   const [initial, setInitial] = useState<BrokerEditorForm | null>(null);
@@ -104,68 +114,23 @@ export function useBrokerEditor(allProducts: Product[], portfolios: User[]) {
   const tickersUnknown = allowed.filter(tk => !allProducts.some(p => p.ticker === tk));
   const setAllowedTickers = (allowedTickers: string[]) => update({ allowedTickers });
   /** The tabs holding a change not saved yet. */
-  const changedTabs = form ? TABS.filter(tb => differs(form, initial!, TAB_FIELDS[tb])) : [];
-
-  const steps: SaveStep[] = [
-    // Changing the currencies is refused (400) while a removed wallet still holds cash or
-    // transactions use it.
-    { tab: 'general', keys: ['name', 'currency', 'cash_currencies', 'color', 'is_cto'], fallbackKey: 'error.saveFailed',
-      send: (id, f) => updateBroker(id, {
-        name: f.name.trim(), currency: f.currency, cash_currencies: parseCurrencyList(f.cash_currencies),
-        color: f.color, is_cto: f.is_cto,
-      }) },
-    { tab: 'general', keys: ['default_fee_tickers'], fallbackKey: 'error.saveFailed',
-      send: (id, f) => updateDefaultFees(id, f.default_fee_tickers) },
-    { tab: 'general', keys: ['portfolio_ids'], fallbackKey: 'error.saveFailed',
-      send: (id, f) => updatePortfolios(id, f.portfolio_ids) },
-    { tab: 'commission', keys: ['tiers'], fallbackKey: 'brokers.commission.invalidValue',
-      send: (id, f) => putCommissionSchedule(id, tiersToSchedule(f.tiers)) },
-    { tab: 'commission', keys: ['saleRatePct'], fallbackKey: 'brokers.commission.saleRateError',
-      send: (id, f) => putCommissionSaleRate(id, pctToFraction(f.saleRatePct) ?? 0) },
-    { tab: 'commission', keys: ['includeFeesInCump'], fallbackKey: 'brokers.commission.cumpError',
-      send: (id, f) => putIncludeFeesInCump(id, f.includeFeesInCump) },
-    { tab: 'tickers', keys: ['allowedTickers'], fallbackKey: 'brokers.commission.invalidValue',
-      send: (id, f) => putAllowedTickers(id, f.allowedTickers.length ? f.allowedTickers : null) },
-    { tab: 'fx', keys: ['fxMonthlyFree', 'fxAboveRatePct', 'fxWeekendRatePct'], fallbackKey: 'brokers.commission.invalidValue',
-      send: (id, f) => putFXCommission(id, {
-        monthly_free_eur: optionalNumber(f.fxMonthlyFree),
-        above_monthly_rate: pctToFraction(f.fxAboveRatePct) ?? 0,
-        weekend_rate: pctToFraction(f.fxWeekendRatePct),
-      }) },
-  ];
+  const changedTabs = form ? TABS.filter(tb => TAB_FIELDS[tb].some(k => differs(form, initial!, k))) : [];
 
   const save = async () => {
     // The Save button only renders while the popup is open.
     const f = form!;
     if (!f.name.trim()) { setError(t('pools.nameRequired')); setTab('general'); return; }
-    let saved = initial!;
-    let id = brokerId;
-    /** Runs one request; on success its fields count as saved, on failure its tab shows why. */
-    const run = async ({ tab: stepTab, keys, fallbackKey }: Omit<SaveStep, 'send'>, send: () => Promise<unknown>) => {
-      try {
-        await send();
-      } catch (e) {
-        setError(extractApiErrorMessage(e, t(fallbackKey))); setTab(stepTab);
-        return false;
-      }
-      saved = withFields(saved, f, keys); setInitial(saved);
-      return true;
-    };
+    const changed = ALL_FIELDS.filter(k => differs(f, initial!, k));
     setError(''); setSaving(true);
-    const createStep = { tab: 'general' as const, keys: CREATE_FIELDS, fallbackKey: 'error.saveFailed' };
-    let ok = id !== null || await run(createStep, async () => {
-      const created = await createBroker({
-        name: f.name.trim(), currency: f.currency, cash_currencies: parseCurrencyList(f.cash_currencies),
-        color: f.color, is_cto: f.is_cto, portfolio_ids: f.portfolio_ids,
-      });
-      id = created.id; setBrokerId(id);
-    });
-    for (const step of steps) {
-      if (!ok) break;
-      if (differs(f, saved, step.keys)) ok = await run(step, () => step.send(id!, f));
+    try {
+      if (brokerId === null) await createBroker(toApi(f, ALL_FIELDS) as BrokerSaveBody);
+      else if (changed.length) await updateBroker(brokerId, toApi(f, changed));
+      close();
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('error.saveFailed'))); setTab(failingTab(e));
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
-    if (ok) close();
   };
 
   return {

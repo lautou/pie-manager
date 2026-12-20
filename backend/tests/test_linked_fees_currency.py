@@ -373,7 +373,7 @@ async def test_dashboard_matches_forex_fees_and_residues_per_broker(client, db_s
 async def test_broker_default_fee_lines_setting(client, db_session):
     s = id(db_session)
     _, (b,), share = await _setup(db_session, s)
-    url = f"/api/brokers/{b.id}/default-fees"
+    url = f"/api/brokers/{b.id}"
     r = await client.put(url, json={"default_fee_tickers": [_fee("COURTAGE.USD", s), _fee("BOURSE.USD", s)]})
     assert r.status_code == 200
     assert r.json()["default_fee_tickers"] == [_fee("COURTAGE.USD", s), _fee("BOURSE.USD", s)]

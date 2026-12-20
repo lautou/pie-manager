@@ -17,7 +17,6 @@ two leaderboards (which still show a working, if empty, chart shell).
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import date
 from typing import Optional
@@ -25,14 +24,12 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.equity_premium import EquityPremiumConfig
-from app.services.code_keyed_crud import make_code_keyed_crud
+from app.services.code_keyed_crud import (
+    COUNTRY_CODE_RE, country_exists, invalid_country_code, make_code_keyed_crud,
+)
 from app.core.errors import ApiError
 from app.services.macro_series_price_service import get_series
 from app.services.performance_math import ASOF_TOLERANCE_DAYS, asof
-
-# Matches CountryPerfConfig's code shape (2-3 lowercase letters) — country parity with the
-# "Performance des actions" leaderboard, not MacroRegion's wider [a-z0-9_]{2,20}.
-_PREMIUM_CODE_RE = re.compile(r"^[a-z]{2,3}$")
 
 
 # ---------------------------------------------------------------------------
@@ -41,13 +38,9 @@ _PREMIUM_CODE_RE = re.compile(r"^[a-z]{2,3}$")
 
 _premium_crud = make_code_keyed_crud(
     model_cls=EquityPremiumConfig,
-    code_re=_PREMIUM_CODE_RE,
-    invalid_code_message=lambda code: ApiError(
-        400, "indicators.invalid_country_code", "Invalid country code: '{code}' (lowercase letters, 2-3 chars)", code=code,
-    ),
-    duplicate_message=lambda code: ApiError(
-        400, "indicators.country_exists", "Country '{code}' already exists", code=code,
-    ),
+    code_re=COUNTRY_CODE_RE,
+    invalid_code_message=invalid_country_code,
+    duplicate_message=country_exists,
     last_row_guard_message=lambda: ApiError(
         400, "indicators.last_premium_country", "Cannot delete the last remaining equity premium country",
     ),

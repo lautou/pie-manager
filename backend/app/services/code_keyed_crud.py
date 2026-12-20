@@ -4,9 +4,10 @@ Shared CRUD core for every "code-keyed universe" table in this app — MacroRegi
 CountryPerfConfig, SectorPerfConfig, EquityPremiumConfig all hand-copied the identical
 list/create/update/delete shape (validate code via regex + optional extra per-field
 validators on create/update, reject a duplicate code, optionally reject deleting the last
-remaining row) before being collapsed into this one factory. Each service module keeps its
-own thin, positionally-typed wrapper functions on top (so router call sites never change) and
-only owns the one instantiation call plus its own regexes/messages.
+remaining row) before being collapsed into this one factory. Each service module exposes
+positionally-typed functions on top (the performance universes through
+performance_universe.make_universe_config_crud) and only owns the one instantiation call plus
+its own regexes/messages; the country-keyed ones share COUNTRY_CODE_RE and its messages below.
 """
 from __future__ import annotations
 
@@ -117,3 +118,18 @@ def make_code_keyed_crud(
     )
     return CodeKeyedCrud(list=ops.list_all, create=ops.create, update=ops.update, delete=ops.delete)
 
+
+
+# The country-keyed universes (country and bond performance, equity premium) share their code
+# shape and messages.
+COUNTRY_CODE_RE = re.compile(r"^[a-z]{2,3}$")
+
+
+def invalid_country_code(code: str) -> ApiError:
+    return ApiError(
+        400, "indicators.invalid_country_code", "Invalid country code: '{code}' (lowercase letters, 2-3 chars)", code=code,
+    )
+
+
+def country_exists(code: str) -> ApiError:
+    return ApiError(400, "indicators.country_exists", "Country '{code}' already exists", code=code)

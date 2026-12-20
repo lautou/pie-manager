@@ -242,7 +242,9 @@ already maps 1:1 to the host caller instead of chowning anything.
     it) and feeds the Tax page disclaimer's broker list — set from the broker create/edit modal
     in Configuration générale, never by hand in the DB (issue #172)
   - One record per real broker (e.g. a single "Degiro" row for both Portfolio 1 AND Portfolio 2)
-  - API: `GET/POST/PUT/DELETE /api/brokers/`
+  - API: `GET/POST/PUT/DELETE /api/brokers/`. The broker popup (`hooks/useBrokerEditor.ts`) saves in
+    one request, all or nothing: POST with every field, or PUT `/{id}` with only the changed
+    ones (trading settings and `portfolio_ids` included, one transaction)
   - Python model: `app.models.broker.Broker`
 
 - **`portfolio_accounts`** — join table Broker × Portfolio = the "Account", key

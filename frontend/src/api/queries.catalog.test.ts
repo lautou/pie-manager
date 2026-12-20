@@ -13,7 +13,7 @@ import {
   updateProduct, deleteProduct, usePortfolios, useCreatePortfolio,
   useRenamePortfolio, useDeletePortfolio, useCreateDemoPortfolio, useBrokers, useAccountsSummary,
   useProducts, invalidatePoolDependents, usePools, usePoolProducts, useAllBrokers, createBrokerAPI,
-  updateBrokerPortfoliosAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerDefaultFeesAPI,
+  updateBrokerPortfoliosAPI, updateBrokerAPI, deleteBrokerAPI,
   fetchEcbRate, usePoolAllocation,
 } from './queries';
 
@@ -365,18 +365,6 @@ describe('api/queries — useAllBrokers and broker CRUD', () => {
       const result = await updateBrokerPortfoliosAPI(1, [1, 2]);
 
       expect(mockPut).toHaveBeenCalledWith('/api/brokers/1/portfolios', { portfolio_ids: [1, 2] });
-      expect(result).toEqual(broker);
-    });
-  });
-
-  describe('updateBrokerDefaultFeesAPI', () => {
-    it('PUTs the default fee tickers to /api/brokers/:id/default-fees', async () => {
-      const broker = { id: 1, name: 'Morgan Stanley', default_fee_tickers: ['FRAIS.BOURSE.USD'] };
-      mockPut.mockResolvedValueOnce({ data: broker } as any);
-
-      const result = await updateBrokerDefaultFeesAPI(1, ['FRAIS.BOURSE.USD']);
-
-      expect(mockPut).toHaveBeenCalledWith('/api/brokers/1/default-fees', { default_fee_tickers: ['FRAIS.BOURSE.USD'] });
       expect(result).toEqual(broker);
     });
   });

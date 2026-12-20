@@ -11,22 +11,17 @@ row that has valid data is returned, sorted ascending for the chart's left-to-ri
 """
 from __future__ import annotations
 
-import re
-from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.bond_performance import BondPerfConfig
-from app.services.code_keyed_crud import make_code_keyed_crud
-from app.core.errors import ApiError
+from app.services.code_keyed_crud import COUNTRY_CODE_RE, country_exists, invalid_country_code
 from app.services.performance_universe import (
     PerformanceUniverse,
     UniversePerformanceResult,
     compute_universe_performance,
+    make_universe_config_crud,
 )
-
-_BOND_CODE_RE = re.compile(r"^[a-z]{2,3}$")
-_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
 # ---------------------------------------------------------------------------
@@ -35,46 +30,17 @@ _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 # empty chart, a valid (if degenerate) state.
 # ---------------------------------------------------------------------------
 
-_bond_crud = make_code_keyed_crud(
+_bond_crud = make_universe_config_crud(
     model_cls=BondPerfConfig,
-    code_re=_BOND_CODE_RE,
-    invalid_code_message=lambda code: ApiError(
-        400, "indicators.invalid_country_code", "Invalid country code: '{code}' (lowercase letters, 2-3 chars)", code=code,
-    ),
-    duplicate_message=lambda code: ApiError(
-        400, "indicators.country_exists", "Country '{code}' already exists", code=code,
-    ),
-    field_validators={
-        "currency": (_CURRENCY_RE, lambda v: ApiError(
-            400, "indicators.invalid_currency", "Invalid currency: '{value}' (uppercase ISO 4217, 3 letters)", value=v,
-        )),
-    },
+    code_re=COUNTRY_CODE_RE,
+    invalid_code_message=invalid_country_code,
+    duplicate_message=country_exists,
 )
 
-
-async def list_bond_configs(db: AsyncSession) -> list[BondPerfConfig]:
-    return await _bond_crud.list(db)
-
-
-async def create_bond_config(
-    db: AsyncSession, code: str, label: str, index_ticker: str, currency: str, index_label: str,
-) -> BondPerfConfig:
-    return await _bond_crud.create(
-        db, code, label=label, index_ticker=index_ticker, currency=currency, index_label=index_label,
-    )
-
-
-async def update_bond_config(
-    db: AsyncSession, code: str, label: str, index_ticker: str, currency: str, index_label: str,
-) -> Optional[BondPerfConfig]:
-    """`code` is immutable — it's the macro_series_prices series-key suffix."""
-    return await _bond_crud.update(
-        db, code, label=label, index_ticker=index_ticker, currency=currency, index_label=index_label,
-    )
-
-
-async def delete_bond_config(db: AsyncSession, code: str) -> Optional[bool]:
-    return await _bond_crud.delete(db, code)
+list_bond_configs = _bond_crud.list
+create_bond_config = _bond_crud.create
+update_bond_config = _bond_crud.update
+delete_bond_config = _bond_crud.delete
 
 
 # ---------------------------------------------------------------------------

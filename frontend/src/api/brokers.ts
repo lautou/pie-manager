@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
-import { invalidateBrokerDependents, invalidateBrokers, invalidateCumpDependents } from './invalidation';
+import { invalidateBrokerDependents, invalidateBrokerSaveDependents } from './invalidation';
 import { useInvalidatingMutation } from './mutation';
 import type { AccountSummary, Broker, CommissionTier } from '../types';
 
@@ -32,7 +32,26 @@ export function useAccountsSummary(userId: number | string | undefined) {
   });
 }
 
-export async function createBrokerAPI(body: { name: string; currency: string; cash_currencies?: string[]; color?: string | null; is_cto?: boolean; portfolio_ids?: number[] }): Promise<Broker> {
+/** Everything a broker's popup saves (PUT /api/brokers/{id} and POST /api/brokers/). */
+export interface BrokerSaveBody {
+  name: string;
+  currency: string;
+  cash_currencies: string[];
+  color: string | null;
+  is_cto: boolean;
+  portfolio_ids: number[];
+  default_fee_tickers: string[];
+  commission_schedule: CommissionTier[];
+  commission_sale_rate: number;
+  include_fees_in_cump: boolean;
+  allowed_tickers: string[] | null;
+  monthly_free_eur: number | null;
+  above_monthly_rate: number;
+  weekend_rate: number | null;
+}
+
+/** Creates a broker; the settings left out take their defaults. */
+export async function createBrokerAPI(body: Pick<BrokerSaveBody, 'name'> & Partial<BrokerSaveBody>): Promise<Broker> {
   return (await apiClient.post<Broker>('/api/brokers/', body)).data;
 }
 
@@ -40,48 +59,19 @@ export async function updateBrokerPortfoliosAPI(brokerId: number, portfolioIds: 
   return (await apiClient.put<Broker>(`/api/brokers/${brokerId}/portfolios`, { portfolio_ids: portfolioIds })).data;
 }
 
-export async function updateBrokerAPI(brokerId: number, body: { name?: string; currency?: string; cash_currencies?: string[]; color?: string | null; is_cto?: boolean }): Promise<Broker> {
+/** Saves the fields sent, all or none (one transaction); the others stay as they are. */
+export async function updateBrokerAPI(brokerId: number, body: Partial<BrokerSaveBody>): Promise<Broker> {
   return (await apiClient.put<Broker>(`/api/brokers/${brokerId}`, body)).data;
-}
-
-export async function updateBrokerDefaultFeesAPI(brokerId: number, tickers: string[]): Promise<Broker> {
-  return (await apiClient.put<Broker>(`/api/brokers/${brokerId}/default-fees`, { default_fee_tickers: tickers })).data;
 }
 
 export async function deleteBrokerAPI(brokerId: number): Promise<void> {
   await apiClient.delete(`/api/brokers/${brokerId}`);
 }
 
-export async function putFXCommission(brokerId: number, params: { monthly_free_eur: number | null; above_monthly_rate: number; weekend_rate: number | null }): Promise<void> {
-  await apiClient.put(`/api/brokers/${brokerId}/fx-commission`, params);
-}
-
-export async function putCommissionSaleRate(brokerId: number, rate: number): Promise<void> {
-  await apiClient.put(`/api/brokers/${brokerId}/sale-rate`, { commission_sale_rate: rate });
-}
-
-export async function putIncludeFeesInCump(brokerId: number, includeFees: boolean): Promise<void> {
-  await apiClient.put(`/api/brokers/${brokerId}/include-fees`, { include_fees_in_cump: includeFees });
-}
-
-export async function putCommissionSchedule(brokerId: number, schedule: CommissionTier[]): Promise<void> {
-  await apiClient.put(`/api/brokers/${brokerId}/commission`, { commission_schedule: schedule });
-}
-
-export async function putAllowedTickers(brokerId: number, tickers: string[] | null): Promise<void> {
-  await apiClient.put(`/api/brokers/${brokerId}/allowed-tickers`, { allowed_tickers: tickers });
-}
-
-// Creating a broker or changing its currencies or CTO flag reaches beyond the broker list.
-export const useCreateBroker = () => useInvalidatingMutation(createBrokerAPI, invalidateBrokerDependents);
-export const useUpdateBroker = () => useInvalidatingMutation(updateBrokerAPI, invalidateBrokerDependents);
+// A broker's popup saves its currencies, CTO flag and fees-in-CUMP setting at once: each reaches
+// beyond the broker list.
+export const useCreateBroker = () => useInvalidatingMutation(createBrokerAPI, invalidateBrokerSaveDependents);
+export const useUpdateBroker = () => useInvalidatingMutation(updateBrokerAPI, invalidateBrokerSaveDependents);
 // (Un)linking a portfolio creates or deletes its account and wallets.
 export const useUpdateBrokerPortfolios = () => useInvalidatingMutation(updateBrokerPortfoliosAPI, invalidateBrokerDependents);
-// The broker list is cached under ['brokers', pid] and ['brokers', 'all'].
-export const useUpdateBrokerDefaultFees = () => useInvalidatingMutation(updateBrokerDefaultFeesAPI, invalidateBrokers);
 export const useDeleteBroker = () => useInvalidatingMutation(deleteBrokerAPI, invalidateBrokerDependents);
-export const useUpdateFXCommission = () => useInvalidatingMutation(putFXCommission, invalidateBrokers);
-export const useUpdateCommissionSaleRate = () => useInvalidatingMutation(putCommissionSaleRate, invalidateBrokers);
-export const useUpdateIncludeFeesInCump = () => useInvalidatingMutation(putIncludeFeesInCump, invalidateCumpDependents);
-export const useUpdateCommissionSchedule = () => useInvalidatingMutation(putCommissionSchedule, invalidateBrokers);
-export const useUpdateAllowedTickers = () => useInvalidatingMutation(putAllowedTickers, invalidateBrokers);

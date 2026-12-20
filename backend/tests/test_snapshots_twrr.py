@@ -6,9 +6,9 @@ section is in test_snapshots_twrr_positions.py), plus compute_twrr itself.
 
 import pytest
 from datetime import date
-from unittest.mock import MagicMock, patch
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.models.product import Product
 from app.models.pool import Pool, PoolProduct
@@ -271,63 +271,15 @@ async def test_twrr_no_active_pools(client, db_session):
     assert body["pools"] == {}
 
 
-async def test_twrr_endpoint_dedup_keeps_higher_id_snapshot(client, db_session):
-    """
-    `if s.date not in seen_dates or s.id > seen_dates[s.date].id`
-    The FALSE branch fires when a date already has a higher-id snapshot stored
-    and the new snapshot has a lower id — it is skipped.
-
-    We return [snap1b, snap1a, snap2]: snap1b (id=2002) is stored first for snap_date1,
-    then snap1a (id=2001) arrives with same date but lower id → False branch → skipped.
-    snap2 (date2) arrives normally.
-    """
-    uid, _, _, pool_id = await snapshot_setup(db_session)
-
-    snap_date1 = date(2025, 11, 17)
-    snap_date2 = date(2025, 11, 18)
-
-    snap1a = DailySnapshot(portfolio_id=uid, date=snap_date1, total_eur=5_000,
-                offensive_eur=5_000, defensive_eur=0)
-    snap1a.id = 2001  # lower id → should be skipped (False branch)
-
-    snap1b = DailySnapshot(portfolio_id=uid, date=snap_date1, total_eur=10_000,
-                offensive_eur=10_000, defensive_eur=0)
-    snap1b.id = 2002  # higher id → stored first, then snap1a skipped
-
-    snap2 = DailySnapshot(portfolio_id=uid, date=snap_date2, total_eur=11_000,
-               offensive_eur=11_000, defensive_eur=0)
-    snap2.id = 2003
-
-    # Add a real snapshot to the DB so the pool fetching etc. works
-    db_session.add(DailySnapshot(portfolio_id=uid, date=date(2025, 11, 19), total_eur=11_500,
-                                 offensive_eur=11_500, defensive_eur=0))
-    await db_session.flush()
-
-    # Patch only the first query (snapshots) to return snap1b first, then snap1a
-    original_execute = db_session.execute
-    call_count = 0
-
-    async def patched_execute(stmt, *args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 1:
-            # First call = snapshots query → snap1b first, then snap1a (lower id → skipped)
-            mock_result = MagicMock()
-            mock_result.scalars.return_value.all.return_value = [snap1b, snap1a, snap2]
-            return mock_result
-        return await original_execute(stmt, *args, **kwargs)
-
-    with patch.object(db_session, "execute", side_effect=patched_execute):
-        r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
-
-    assert r.status_code == 200
-    body = r.json()
-    total = body["total"]
-    # After dedup: day1 uses snap1b (id=2002, total=10000), snap1a skipped, day2=snap2 (11000)
-    # TWRR: 10000→11000 = 10%
-    assert len(total) == 2
-    assert total[0]["index"] == pytest.approx(100.0)
-    assert total[1]["index"] == pytest.approx(110.0, rel=0.05)
+async def test_one_daily_snapshot_per_portfolio_and_date(db_session):
+    """uq_daily_snapshot makes a second snapshot of the same portfolio and date impossible,
+    which is why the TWRR reads the snapshots without deduplicating them by date."""
+    uid, _, _, _ = await snapshot_setup(db_session)
+    for total in (5_000, 6_000):
+        db_session.add(DailySnapshot(portfolio_id=uid, date=date(2025, 11, 17), total_eur=total,
+                                     offensive_eur=total, defensive_eur=0))
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
 
 
 async def test_twrr_endpoint_pool_with_all_zero_values_excluded(client, db_session):

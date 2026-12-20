@@ -1,30 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Equity risk premium — implied Fed Model/Damodaran premium bar chart shown on the "Premium
-action" tab of the Indicateurs page. Mounted at the same /api/indicators prefix as
-indicators.py/country_performance.py/sector_performance.py."""
+"""Equity risk premium: the implied Fed Model/Damodaran premium bar chart of the "Premium
+action" tab of the Indicateurs page, mounted at /api/indicators like indicators.py. Built by
+`make_universe_router` like the performance universes; only its models differ."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
-from pgqueuer import Queries
+from datetime import date
+
 from pydantic import BaseModel
 
-from app.core.database import get_db
-from app.core.pgq import get_pgq_queries
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.api.routers.indicators import MacroSyncStatusOut
-from app.tasks import job_runs
-from app.services.equity_premium_service import (
-    compute_equity_premiums,
-    create_premium_config,
-    delete_premium_config,
-    list_premium_configs,
-    update_premium_config,
-)
-from app.api.code_keyed_routes import commit_crud
-from app.core.errors import error_detail
-
-router = APIRouter(tags=["equity-premium"])
+from app.api.universe_routes import UniverseRoutes, make_universe_router, unknown_country
+from app.services import equity_premium_service as premium
 
 
 class EquityPremiumOut(BaseModel):
@@ -35,27 +20,7 @@ class EquityPremiumOut(BaseModel):
     bond_yield_pct: float
     equity_label: str
     bond_label: str
-    asof_date: str
-
-
-class EquityPremiumConfigOut(BaseModel):
-    code: str
-    label: str
-    equity_ticker: str
-    bond_ticker: str
-    equity_label: str
-    bond_label: str
-
-    model_config = {"from_attributes": True}
-
-
-class EquityPremiumConfigCreate(BaseModel):
-    code: str
-    label: str
-    equity_ticker: str
-    bond_ticker: str
-    equity_label: str
-    bond_label: str
+    asof_date: date
 
 
 class EquityPremiumConfigUpdate(BaseModel):
@@ -66,67 +31,22 @@ class EquityPremiumConfigUpdate(BaseModel):
     bond_label: str
 
 
-@router.get("/equity-premium", response_model=list[EquityPremiumOut])
-async def get_equity_premium(db: AsyncSession = Depends(get_db)):
-    results = await compute_equity_premiums(db)
-    return [
-        {
-            "code": r.code, "label": r.label, "premium_pct": r.premium_pct,
-            "equity_yield_pct": r.equity_yield_pct, "bond_yield_pct": r.bond_yield_pct,
-            "equity_label": r.equity_label, "bond_label": r.bond_label,
-            "asof_date": r.asof_date.isoformat(),
-        }
-        for r in results
-    ]
+class EquityPremiumConfigCreate(EquityPremiumConfigUpdate):
+    code: str
 
 
-# ---------------------------------------------------------------------------
-# Country CRUD
-# ---------------------------------------------------------------------------
-
-@router.get("/equity-premium/countries", response_model=list[EquityPremiumConfigOut])
-async def get_premium_countries(db: AsyncSession = Depends(get_db)):
-    return await list_premium_configs(db)
+class EquityPremiumConfigOut(EquityPremiumConfigCreate):
+    model_config = {"from_attributes": True}
 
 
-@router.post("/equity-premium/countries", response_model=EquityPremiumConfigOut, status_code=201)
-async def post_premium_country(body: EquityPremiumConfigCreate, db: AsyncSession = Depends(get_db)):
-    return await commit_crud(db, create_premium_config(
-        db, body.code, body.label, body.equity_ticker, body.bond_ticker,
-        body.equity_label, body.bond_label,
-    ))
-
-
-@router.put("/equity-premium/countries/{code}", response_model=EquityPremiumConfigOut)
-async def put_premium_country(code: str, body: EquityPremiumConfigUpdate, db: AsyncSession = Depends(get_db)):
-    """Unlike sector-performance's PUT, update_premium_config has no field left to
-    revalidate (code is immutable, there's no currency column) — it can only return None for
-    an unknown code, never raise an ApiError."""
-    return await commit_crud(db, update_premium_config(
-        db, code, body.label, body.equity_ticker, body.bond_ticker,
-        body.equity_label, body.bond_label,
-    ), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code))
-
-
-@router.delete("/equity-premium/countries/{code}", status_code=204)
-async def delete_premium_country_endpoint(code: str, db: AsyncSession = Depends(get_db)):
-    await commit_crud(db,
-        delete_premium_config(db, code), error_detail("indicators.unknown_country", "Unknown country: {code}", code=code),
-    )
-
-
-# ---------------------------------------------------------------------------
-# Refresh trigger + sync status
-# ---------------------------------------------------------------------------
-
-@router.post("/equity-premium/refresh", response_model=dict)
-async def refresh_equity_premium_endpoint(queries: Queries = Depends(get_pgq_queries)):
-    """Trigger manual equity risk premium refresh via PgQueuer (admin use)."""
-    job_ids = await queries.enqueue("refresh_equity_premium", payload=b"on_demand")
-    return {"job_id": job_ids[0], "status": "queued"}
-
-
-@router.get("/equity-premium/sync-status", response_model=MacroSyncStatusOut)
-async def get_equity_premium_sync_status(db: AsyncSession = Depends(get_db)):
-    """Return the last equity premium sync status from job_runs (populated by PgQueuer)."""
-    return await job_runs.latest_sync_status(db, "refresh_equity_premium")
+router = make_universe_router(UniverseRoutes(
+    segment="equity-premium", collection="countries", job="refresh_equity_premium",
+    not_found=unknown_country,
+    out_model=EquityPremiumOut, config_out=EquityPremiumConfigOut,
+    config_create=EquityPremiumConfigCreate, config_update=EquityPremiumConfigUpdate,
+    compute=premium.compute_equity_premiums,
+    list_configs=premium.list_premium_configs,
+    create_config=premium.create_premium_config,
+    update_config=premium.update_premium_config,
+    delete_config=premium.delete_premium_config,
+))

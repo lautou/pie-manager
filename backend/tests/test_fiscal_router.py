@@ -604,7 +604,7 @@ async def test_current_year_pv_includes_acquisition_fee_in_cump(client, db_sessi
     await db_session.execute(
         text("UPDATE brokers SET is_cto = TRUE WHERE id = :id"), {"id": acc_id}
     )
-    r = await client.put(f"/api/brokers/{acc_id}/include-fees",
+    r = await client.put(f"/api/brokers/{acc_id}",
                           json={"include_fees_in_cump": False})
     assert r.status_code == 200, r.text
 
@@ -660,7 +660,7 @@ async def test_loss_harvesting_candidate_cump_includes_acquisition_fee(client, d
     await db_session.execute(
         text("UPDATE brokers SET is_cto = TRUE WHERE id = :id"), {"id": acc_id}
     )
-    r = await client.put(f"/api/brokers/{acc_id}/include-fees",
+    r = await client.put(f"/api/brokers/{acc_id}",
                           json={"include_fees_in_cump": False})
     assert r.status_code == 200, r.text
 

@@ -9,7 +9,6 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfIconStubs } from '../../tests/utils/patternfly-mocks';
-import apiClient from '../api/client';
 import { queryResult } from '../../tests/utils/queries-mock';
 import {
   apiError,
@@ -163,18 +162,17 @@ describe('GlobalConfigPage — broker popup: Produits tab', () => {
     ['the allowed tickers', false, ['AAPL', 'OR']],
     ['null once every product was removed', true, null],
   ])('saving sends %s and closes the popup', async (_case, removeAll, expected) => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = renderWithAllowed(['AAPL']);
     await openTickersTab(user);
     if (removeAll) await user.click(within(column(1)).getByText(/← Tout retirer/));
     else await user.click(item(0, 'OR'));
     await saveEditor(user);
-    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/allowed-tickers', { allowed_tickers: expected });
+    expect(queriesMock.updateBrokerAPI).toHaveBeenCalledWith(1, { allowed_tickers: expected });
     await waitFor(() => expect(editorPanel()).toBeNull());
   }, 10000);
 
   it('a failed save shows the API error and keeps the popup open', async () => {
-    vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Tickers error'));
+    queriesMock.updateBrokerAPI.mockRejectedValueOnce(apiError('Tickers error'));
     const user = renderWithAllowed(['AAPL']);
     await openTickersTab(user);
     await user.click(item(0, 'OR'));

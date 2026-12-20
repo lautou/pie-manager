@@ -332,11 +332,9 @@
       "feesInCumpHelp": "Si coché : le courtage payé est inclus dans le coût de revient (CUMP/PRU). Si décoché : le CUMP est calculé sur le prix d'exécution seul, sans frais.",
       "feesInCump": "Frais dans CUMP",
       "allowedProducts": "Produits autorisés",
-      "saleRateError": "Erreur lors de la mise à jour du taux de vente",
       "sameAsBuyHelp": "Même tarif qu'à l'achat",
       "sameAsBuy": "= achat",
       "feesIncluded": "Courtage inclus dans le CUMP",
-      "cumpError": "Erreur lors de la mise à jour du CUMP",
       "productCount_one": "{{count}} produit",
       "productCount_other": "{{count}} produits",
       "tab": "Commission",
@@ -349,7 +347,6 @@
       "percent": "% du montant",
       "addTier": "Ajouter une tranche",
       "emptyGrid": "Grille vide → commission = 0€ pour tous les montants.",
-      "invalidValue": "Valeur invalide",
       "tiersSummary_one": "{{count}} tranche — ex. {{base}} → {{example}}",
       "tiersSummary_other": "{{count}} tranches — ex. {{base}} → {{example}}"
     },
@@ -1025,9 +1022,9 @@
       "currency_required": "La devise ne peut pas être vide",
       "has_transactions": "Suppression impossible : {{count}} transaction(s) sont liées à ce courtier.",
       "invalid_currency": "« {{value}} » n'est pas un code devise à 3 lettres",
-      "is_cto_required": "L'indicateur CTO ne peut pas être vide",
       "not_found": "Courtier introuvable",
-      "unknown_fee_products": "Produit(s) de frais inconnu(s) : {{tickers}}"
+      "unknown_fee_products": "Produit(s) de frais inconnu(s) : {{tickers}}",
+      "value_required": "Ce réglage ne peut pas être vide ({{field}})"
     },
     "cash": {
       "forex_position_conflict": "{{broker}} détient des liquidités en {{currency}} : une position {{ticker}} ne peut pas être détenue sur le même compte",

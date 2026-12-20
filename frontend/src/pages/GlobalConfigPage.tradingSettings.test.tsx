@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * Tests for GlobalConfigPage — the broker popup's trading settings: its Commission tab (tier
- * grid, sale rate, fees in the average cost), its Change FX tab, and saving only what changed.
+ * grid, sale rate, fees in the average cost), its Change FX tab, and saving only what changed,
+ * in one request.
  * The General tab and creating a broker live in GlobalConfigPage.brokerCrud.test.tsx, the
  * Produits tab in GlobalConfigPage.allowedTickers.test.tsx.
  * Shared setup: tests/utils/global-config-broker-mocks.tsx.
@@ -11,7 +12,6 @@ import { render, screen, within, waitFor, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfIconStubs } from '../../tests/utils/patternfly-mocks';
-import apiClient from '../api/client';
 import { queryResult } from '../../tests/utils/queries-mock';
 import {
   apiError,
@@ -68,7 +68,8 @@ const openPopup = async (overrides: Record<string, unknown> = {}) => {
   return user;
 };
 const save = (user: User) => user.click(within(popup()!).getByRole('button', { name: 'Enregistrer' }));
-const mockPut = () => vi.spyOn(apiClient, 'put').mockResolvedValue({ data: {} } as any);
+// The one request a popup save sends (a vi.fn resolving with {}: tests/utils/queries-mock.ts).
+const updateBroker = () => queriesMock.updateBrokerAPI as ReturnType<typeof vi.fn>;
 const typeInto = async (user: User, input: HTMLInputElement, value: string) => {
   await user.clear(input);
   if (value) await user.type(input, value);
@@ -91,15 +92,13 @@ describe('GlobalConfigPage — broker popup trading settings: tabs, closing, sav
   }, 10000);
 
   it('saving with nothing changed sends no request and closes the popup', async () => {
-    const putSpy = mockPut();
     const user = await openPopup();
     await save(user);
     await waitFor(() => expect(popup()).toBeNull());
-    expect(putSpy).not.toHaveBeenCalled();
+    expect(updateBroker()).not.toHaveBeenCalled();
   }, 10000);
 
-  it('switching tabs keeps what was typed, and Save sends each changed setting once', async () => {
-    const putSpy = mockPut();
+  it('switching tabs keeps what was typed, and Save sends the changed settings in one request', async () => {
     const user = await openPopup();
     await user.click(cumpCheckbox());
     await user.click(tab('Change FX'));
@@ -108,20 +107,16 @@ describe('GlobalConfigPage — broker popup trading settings: tabs, closing, sav
     expect(cumpCheckbox().checked).toBe(false);
     await save(user);
     await waitFor(() => expect(popup()).toBeNull());
-    expect(putSpy.mock.calls).toEqual([
-      ['/api/brokers/1/include-fees', { include_fees_in_cump: false }],
-      ['/api/brokers/1/fx-commission', { monthly_free_eur: 2000, above_monthly_rate: 0.01, weekend_rate: 0.015 }],
-    ]);
+    expect(updateBroker().mock.calls).toEqual([[1, { include_fees_in_cump: false, monthly_free_eur: 2000 }]]);
   }, 10000);
 
   it.each(['Annuler', 'Close modal'])('"%s" closes the popup without saving, and it reopens on General with the broker\'s values', async (button) => {
-    const putSpy = vi.spyOn(apiClient, 'put');
     const user = await openPopup();
     await user.click(cumpCheckbox());
     await user.click(tab('Change FX'));
     await user.click(within(popup()!).getByRole('button', { name: button }));
     expect(popup()).toBeNull();
-    expect(putSpy).not.toHaveBeenCalled();
+    expect(updateBroker()).not.toHaveBeenCalled();
     await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
     expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'general');
     await user.click(tab('Commission'));
@@ -130,26 +125,26 @@ describe('GlobalConfigPage — broker popup trading settings: tabs, closing, sav
 
   it.each([
     ['the API error', apiError('Bad data'), 'Bad data'],
-    ['"Valeur invalide" for a rejection with no detail', { code: 42 }, 'Valeur invalide'],
-  ])('a failed save shows %s, keeps the popup open and stops there', async (_case, rejection, expected) => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(rejection);
+    ['"Erreur" for a rejection with no detail', { code: 42 }, 'Erreur'],
+  ])('a failed save shows %s and keeps the popup open', async (_case, rejection, expected) => {
+    updateBroker().mockRejectedValueOnce(rejection);
     const user = await openPopup();
     await user.click(within(tierRows()[0]).getByText('×'));
     await user.click(cumpCheckbox());
     await save(user);
     expect(await within(popup()!).findByRole('alert')).toHaveTextContent(expected);
-    expect(putSpy).toHaveBeenCalledTimes(1);
+    expect(updateBroker()).toHaveBeenCalledTimes(1);
   }, 10000);
 
-  it('saving again after a failure sends the settings again, then closes the popup', async () => {
-    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Busy')).mockResolvedValue({ data: {} } as any);
+  it('saving again after a failure sends the same settings again, then closes the popup', async () => {
+    updateBroker().mockRejectedValueOnce(apiError('Busy'));
     const user = await openPopup();
     await user.click(cumpCheckbox());
     await save(user);
     await within(popup()!).findByText('Busy');
     await save(user);
     await waitFor(() => expect(popup()).toBeNull());
-    expect(putSpy).toHaveBeenCalledTimes(2);
+    expect(updateBroker().mock.calls).toEqual([[1, { include_fees_in_cump: false }], [1, { include_fees_in_cump: false }]]);
   }, 10000);
 });
 
@@ -179,7 +174,6 @@ describe('GlobalConfigPage — broker popup: Commission tab', () => {
   }, 10000);
 
   it('editing a tier\'s threshold, type and amount sends them, a percent as a fraction', async () => {
-    const putSpy = mockPut();
     const user = await openPopup();
     const [upTo, type, value] = Array.from(tierInputs(tierRows()[0]));
     fireEvent.change(upTo, { target: { value: '500' } });
@@ -187,7 +181,7 @@ describe('GlobalConfigPage — broker popup: Commission tab', () => {
     fireEvent.change(value, { target: { value: '0.2' } });
     expect(tierRows()[0].querySelector('.gc-tier-unit')).toHaveTextContent('%');
     await save(user);
-    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/commission', {
+    expect(updateBroker()).toHaveBeenCalledWith(1, {
       commission_schedule: [{ up_to: 500, type: 'percent', value: 0.002 }, { up_to: null, type: 'percent', value: 0.001 }],
     });
   }, 10000);
@@ -204,30 +198,17 @@ describe('GlobalConfigPage — broker popup: Commission tab', () => {
     ['the typed % as a fraction', '0.6', 0.006],
     ['0 for a cleared field', '', 0],
   ])('saving the sale rate sends %s', async (_case, typed, sent) => {
-    const putSpy = mockPut();
     const user = await openPopup();
     await typeInto(user, saleRateInput(), typed);
     await save(user);
-    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/sale-rate', { commission_sale_rate: sent });
+    expect(updateBroker()).toHaveBeenCalledWith(1, { commission_sale_rate: sent });
   }, 10000);
 
   it('a sale rate can be set on a broker that had none', async () => {
-    const putSpy = mockPut();
     const user = await openPopup({ commission_sale_rate: 0 });
     await user.type(saleRateInput(), '0.25');
     await save(user);
-    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/sale-rate', { commission_sale_rate: 0.0025 });
-  }, 10000);
-
-  it.each([
-    ['sale rate', (user: User) => typeInto(user, saleRateInput(), '1'), 'Erreur lors de la mise à jour du taux de vente'],
-    ['fees-in-cost', (user: User) => user.click(cumpCheckbox()), 'Erreur lors de la mise à jour du CUMP'],
-  ])('a failed %s save with no API detail shows its own message', async (_case, change, expected) => {
-    vi.spyOn(apiClient, 'put').mockRejectedValueOnce('network down');
-    const user = await openPopup();
-    await change(user);
-    await save(user);
-    expect(await within(popup()!).findByRole('alert')).toHaveTextContent(expected);
+    expect(updateBroker()).toHaveBeenCalledWith(1, { commission_sale_rate: 0.0025 });
   }, 10000);
 
   it('focusing a tier, sale rate or FX input selects its text', async () => {
@@ -262,22 +243,20 @@ describe('GlobalConfigPage — broker popup: Change FX tab', () => {
   }, 10000);
 
   it('saving sends the amount as typed and the rates as fractions', async () => {
-    const putSpy = mockPut();
     const user = await openPopup();
     await user.click(tab('Change FX'));
     const values = ['2000', '0.5', '0.8'];
     for (const [i, input] of fxInputs().entries()) await typeInto(user, input, values[i]);
     await save(user);
-    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/fx-commission', { monthly_free_eur: 2000, above_monthly_rate: 0.005, weekend_rate: 0.008 });
+    expect(updateBroker()).toHaveBeenCalledWith(1, { monthly_free_eur: 2000, above_monthly_rate: 0.005, weekend_rate: 0.008 });
   }, 10000);
 
   it('saving with every FX field cleared sends null/0/null', async () => {
-    const putSpy = mockPut();
     const user = await openPopup();
     await user.click(tab('Change FX'));
     for (const input of fxInputs()) await user.clear(input);
     await save(user);
-    expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/fx-commission', { monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null });
+    expect(updateBroker()).toHaveBeenCalledWith(1, { monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null });
   }, 10000);
 });
 
@@ -301,36 +280,59 @@ describe('GlobalConfigPage — broker popup: one popup for a new broker and its 
     expect(fxInputs().map(el => el.value)).toEqual(['', '', '']);
   }, 10000);
 
-  it('creates the broker, then sends the settings typed in its other tabs to the new id', async () => {
+  it('creates the broker with the settings typed in its other tabs, in one request', async () => {
     const { createBrokerAPI } = await import('../api/queries');
-    const putSpy = mockPut();
     const user = await openNew();
     await user.click(tab('Commission'));
     await user.type(saleRateInput(), '0.3');
     await save(user);
     await waitFor(() => expect(popup()).toBeNull());
-    expect(createBrokerAPI).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fresh' }));
-    // createBrokerAPI's mock resolves with id 99.
-    expect(putSpy.mock.calls).toEqual([['/api/brokers/99/sale-rate', { commission_sale_rate: 0.003 }]]);
+    expect(createBrokerAPI).toHaveBeenCalledTimes(1);
+    expect(createBrokerAPI).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fresh', commission_sale_rate: 0.003 }));
+    expect(updateBroker()).not.toHaveBeenCalled();
   }, 10000);
 
-  it('a setting refused after the creation shows on its tab, and saving again only retries it', async () => {
+  it('a refused creation saves nothing: it shows on the General tab and saving again creates it once', async () => {
     const { createBrokerAPI } = await import('../api/queries');
-    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Bad rate')).mockResolvedValue({ data: {} } as any);
+    vi.mocked(createBrokerAPI).mockRejectedValueOnce(apiError('Unknown fee product(s): FRAIS.X'));
     const user = await openNew();
     await user.click(tab('Change FX'));
-    await typeInto(user, fxInputs()[1], '2');
-    await user.click(tab('Général'));
     await save(user);
-    expect(await within(popup()!).findByRole('alert')).toHaveTextContent('Bad rate');
-    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'fx');
-    // The broker exists now: the popup edits it.
-    expect(within(popup()!).getByText('Modifier le broker — Fresh')).toBeInTheDocument();
+    expect(await within(popup()!).findByRole('alert')).toHaveTextContent('Unknown fee product(s): FRAIS.X');
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'general');
+    expect(within(popup()!).getByText('Nouveau broker')).toBeInTheDocument();
     await save(user);
     await waitFor(() => expect(popup()).toBeNull());
-    expect(createBrokerAPI).toHaveBeenCalledTimes(1);
-    expect(putSpy).toHaveBeenCalledTimes(2);
-    expect(putSpy).toHaveBeenLastCalledWith('/api/brokers/99/fx-commission', { monthly_free_eur: null, above_monthly_rate: 0.02, weekend_rate: null });
+    expect(createBrokerAPI).toHaveBeenCalledTimes(2);
+    expect(updateBroker()).not.toHaveBeenCalled();
+  }, 10000);
+
+  it.each([
+    ['commission_sale_rate', 'commission'],
+    ['commission_schedule', 'commission'],
+    ['allowed_tickers', 'tickers'],
+    ['weekend_rate', 'fx'],
+    ['portfolio_ids', 'general'],
+    ['an unknown field', 'general'],
+  ])('a validation error on %s opens its tab', async (field, expectedTab) => {
+    updateBroker().mockRejectedValueOnce({ response: { data: { detail: [
+      { type: 'broker.value_required', loc: ['body', field], msg: `${field} cannot be null`, ctx: { field } },
+    ] } } });
+    const user = await openPopup();
+    await user.click(cumpCheckbox());
+    await user.click(tab('Général'));
+    await save(user);
+    expect(await within(popup()!).findByRole('alert')).toHaveTextContent(`Ce réglage ne peut pas être vide (${field})`);
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', expectedTab);
+  }, 10000);
+
+  it('a validation error with no location opens the General tab', async () => {
+    updateBroker().mockRejectedValueOnce({ response: { data: { detail: [{ msg: 'Invalid body' }] } } });
+    const user = await openPopup();
+    await user.click(cumpCheckbox());
+    await save(user);
+    expect(await within(popup()!).findByRole('alert')).toHaveTextContent('Invalid body');
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'general');
   }, 10000);
 
   it('an empty name sends the popup back to its General tab with the error', async () => {

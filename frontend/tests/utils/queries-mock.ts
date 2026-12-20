@@ -12,13 +12,7 @@ export const MUTATION_HOOKS: Record<string, string> = {
   useCreateBroker: 'createBrokerAPI',
   useUpdateBroker: 'updateBrokerAPI',
   useUpdateBrokerPortfolios: 'updateBrokerPortfoliosAPI',
-  useUpdateBrokerDefaultFees: 'updateBrokerDefaultFeesAPI',
   useDeleteBroker: 'deleteBrokerAPI',
-  useUpdateFXCommission: 'putFXCommission',
-  useUpdateCommissionSaleRate: 'putCommissionSaleRate',
-  useUpdateIncludeFeesInCump: 'putIncludeFeesInCump',
-  useUpdateCommissionSchedule: 'putCommissionSchedule',
-  useUpdateAllowedTickers: 'putAllowedTickers',
   useCreateProduct: 'createProduct',
   useUpdateProduct: 'updateProduct',
   useDeleteProduct: 'deleteProduct',
@@ -65,11 +59,11 @@ export function withMutationHooks<T extends Record<string, any>>(mod: T): T {
 
 /**
  * The '../api/queries' mock shared by the GlobalConfigPage tests: every hook the page reads is
- * a vi.fn the test configures, every write a resolved vi.fn, except the commission writes,
- * kept real so the tests can spy on apiClient.put.
+ * a vi.fn the test configures, every write a resolved vi.fn. `_actual` (the real module) is
+ * accepted for the call sites' `importOriginal()`, nothing is kept real any more.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function createGlobalConfigQueriesMock(actual: Record<string, any>) {
+export function createGlobalConfigQueriesMock(_actual: Record<string, any>) {
   return withMutationHooks({
     useSystemSetting: vi.fn(),
     useSetSystemSetting: vi.fn(),
@@ -86,12 +80,6 @@ export function createGlobalConfigQueriesMock(actual: Record<string, any>) {
     updateBrokerAPI: vi.fn().mockResolvedValue({}),
     deleteBrokerAPI: vi.fn().mockResolvedValue(undefined),
     updateBrokerPortfoliosAPI: vi.fn().mockResolvedValue({}),
-    updateBrokerDefaultFeesAPI: vi.fn().mockResolvedValue({}),
-    putFXCommission: actual.putFXCommission,
-    putCommissionSaleRate: actual.putCommissionSaleRate,
-    putIncludeFeesInCump: actual.putIncludeFeesInCump,
-    putCommissionSchedule: actual.putCommissionSchedule,
-    putAllowedTickers: actual.putAllowedTickers,
     createProduct: vi.fn().mockResolvedValue({}),
     updateProduct: vi.fn().mockResolvedValue({}),
     deleteProduct: vi.fn().mockResolvedValue(undefined),

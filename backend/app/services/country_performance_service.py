@@ -17,23 +17,20 @@ chart with a moving average); this one only needs two point-in-time snapshots pe
 """
 from __future__ import annotations
 
-import re
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.country_performance import CountryPerfConfig
-from app.services.code_keyed_crud import make_code_keyed_crud
-from app.core.errors import ApiError
+from app.services.code_keyed_crud import COUNTRY_CODE_RE, country_exists, invalid_country_code
 from app.services.settings_service import get_int_setting
 from app.services.performance_universe import (
     PerformanceUniverse,
     UniversePerformanceResult,
     compute_universe_performance,
+    make_universe_config_crud,
 )
 
-_COUNTRY_CODE_RE = re.compile(r"^[a-z]{2,3}$")
-_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 DEFAULT_TOP_N = 15
 TOP_N_SETTING_KEY = "country_perf.top_n"
@@ -44,46 +41,17 @@ TOP_N_SETTING_KEY = "country_perf.top_n"
 # (if degenerate) state, not a broken page.
 # ---------------------------------------------------------------------------
 
-_country_crud = make_code_keyed_crud(
+_country_crud = make_universe_config_crud(
     model_cls=CountryPerfConfig,
-    code_re=_COUNTRY_CODE_RE,
-    invalid_code_message=lambda code: ApiError(
-        400, "indicators.invalid_country_code", "Invalid country code: '{code}' (lowercase letters, 2-3 chars)", code=code,
-    ),
-    duplicate_message=lambda code: ApiError(
-        400, "indicators.country_exists", "Country '{code}' already exists", code=code,
-    ),
-    field_validators={
-        "currency": (_CURRENCY_RE, lambda v: ApiError(
-            400, "indicators.invalid_currency", "Invalid currency: '{value}' (uppercase ISO 4217, 3 letters)", value=v,
-        )),
-    },
+    code_re=COUNTRY_CODE_RE,
+    invalid_code_message=invalid_country_code,
+    duplicate_message=country_exists,
 )
 
-
-async def list_country_configs(db: AsyncSession) -> list[CountryPerfConfig]:
-    return await _country_crud.list(db)
-
-
-async def create_country_config(
-    db: AsyncSession, code: str, label: str, index_ticker: str, currency: str, index_label: str,
-) -> CountryPerfConfig:
-    return await _country_crud.create(
-        db, code, label=label, index_ticker=index_ticker, currency=currency, index_label=index_label,
-    )
-
-
-async def update_country_config(
-    db: AsyncSession, code: str, label: str, index_ticker: str, currency: str, index_label: str,
-) -> Optional[CountryPerfConfig]:
-    """`code` is immutable — it's the macro_series_prices series-key suffix."""
-    return await _country_crud.update(
-        db, code, label=label, index_ticker=index_ticker, currency=currency, index_label=index_label,
-    )
-
-
-async def delete_country_config(db: AsyncSession, code: str) -> Optional[bool]:
-    return await _country_crud.delete(db, code)
+list_country_configs = _country_crud.list
+create_country_config = _country_crud.create
+update_country_config = _country_crud.update
+delete_country_config = _country_crud.delete
 
 
 # ---------------------------------------------------------------------------

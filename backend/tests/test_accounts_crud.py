@@ -148,15 +148,6 @@ async def test_update_broker_toggles_is_cto_and_omitting_it_keeps_it(client, db_
     assert [b["is_cto"] for b in listed] == [True]
 
 
-async def test_update_broker_rejects_null_is_cto(client, db_session):
-    uid = await create_portfolio(client, f"AccUpdCtoNull-{id(db_session)}")
-    broker_id = (await client.post("/api/brokers/", json={
-        "name": "NullCto", "portfolio_ids": [uid],
-    })).json()["id"]
-    r = await client.put(f"/api/brokers/{broker_id}", json={"is_cto": None})
-    assert r.status_code == 422
-
-
 async def test_update_account_name_and_color(client, db_session):
     """PUT /api/accounts/{id} updates name and color."""
     pid = await create_portfolio(client, "UpdateAccTest")

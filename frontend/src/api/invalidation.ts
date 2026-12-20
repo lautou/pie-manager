@@ -40,13 +40,12 @@ export function invalidateBrokerDependents(qc: QueryClient) {
   ]);
 }
 
-export function invalidateBrokers(qc: QueryClient) {
-  invalidateKeys(qc, [qk.brokers()]);
-}
-
-// Including fees in the CUMP changes every realized gain of that broker's sales.
-export function invalidateCumpDependents(qc: QueryClient) {
-  invalidateKeys(qc, [qk.brokers(), qk.capitalGainsRoot(), qk.fiscalCurrentYearPvRoot()]);
+// A broker's popup also saves whether its fees go into the CUMP, which changes every realized
+// gain of that broker's sales.
+export function invalidateBrokerSaveDependents(qc: QueryClient) {
+  invalidateKeys(qc, [
+    qk.brokers(), qk.accountsSummaryRoot(), qk.dashboardRoot(), qk.fiscalCurrentYearPvRoot(), qk.capitalGainsRoot(),
+  ]);
 }
 
 // Live portfolio data (prices, balances, positions): everything a price sync changes,

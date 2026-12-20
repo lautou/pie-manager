@@ -6,10 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routers import portfolios, products, brokers, transactions, pools, prices, snapshots, dashboard, admin
 from app.api.routers import holdings, rebalancing, analytics, pv, fiscal, indicators, transaction_import
-from app.api.routers import country_performance
-from app.api.routers import sector_performance
-from app.api.routers import equity_premium
-from app.api.routers import bond_performance
+from app.api.routers import equity_premium, performance_universes
 from app.core.config import settings
 from app.core.errors import ApiError, api_error_handler
 from app.frontend import mount_frontend
@@ -80,10 +77,10 @@ app.include_router(admin.router, prefix="/api/admin")
 app.include_router(pv.router, prefix="/api/pv")
 app.include_router(fiscal.router, prefix="/api/fiscal")
 app.include_router(indicators.router, prefix="/api/indicators")
-app.include_router(country_performance.router, prefix="/api/indicators")
-app.include_router(sector_performance.router, prefix="/api/indicators")
+app.include_router(performance_universes.country_router, prefix="/api/indicators")
+app.include_router(performance_universes.sector_router, prefix="/api/indicators")
 app.include_router(equity_premium.router, prefix="/api/indicators")
-app.include_router(bond_performance.router, prefix="/api/indicators")
+app.include_router(performance_universes.bond_router, prefix="/api/indicators")
 app.include_router(transaction_import.router, prefix="/api/transactions/import")
 
 

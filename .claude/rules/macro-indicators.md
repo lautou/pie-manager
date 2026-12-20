@@ -26,7 +26,8 @@ paths:
   - "backend/app/tasks/bond_performance.py"
   - "backend/app/services/bond_performance_service.py"
   - "backend/app/tasks/sector_performance.py"
-  - "backend/app/api/routers/sector_performance.py"
+  - "backend/app/api/routers/performance_universes.py"
+  - "backend/app/api/universe_routes.py"
   - "frontend/src/components/SectorPerformanceSection.tsx"
   - "frontend/src/components/PerformanceBarChart.tsx"
   - "frontend/src/components/PerformanceSection.tsx"
@@ -54,14 +55,27 @@ impossible to ignore:
 - **Backend**: `app/services/code_keyed_crud.py`'s `make_code_keyed_crud(model_cls, code_re,
   invalid_code_message, duplicate_message, field_validators=None, last_row_guard_message=None)`
   returns a `CodeKeyedCrud` with `.list`/`.create`/`.update`/`.delete`. Each service module
-  keeps its own thin, positionally-typed wrapper functions on top (e.g.
-  `create_country_config(db, code, label, index_ticker, currency, index_label)` just forwards
-  to `_country_crud.create(db, code, label=..., ...)`) — this is deliberate: it means the
-  factory extraction required **zero** router changes, since every router still calls the
-  exact same function names/signatures as before. The CRUD operations only flush: each router
-  wraps the call in `app/api/code_keyed_routes.py`'s `commit_crud(db, call, not_found_detail)`,
-  which turns a `None` result into the 404, commits and refreshes the returned row (the
-  "routers commit, services flush" boundary of the root `CLAUDE.md`).
+  exposes positionally-typed CRUD functions under its own names (`create_country_config(db,
+  code, label, index_ticker, currency, index_label)`...), which tasks and tests call. The three
+  performance universes share their columns and currency rule, so
+  `performance_universe.py`'s `make_universe_config_crud(model_cls, code_re,
+  invalid_code_message, duplicate_message)` builds their CRUD (currency checked against
+  `CURRENCY_RE`, `indicators.invalid_currency`) and each service just aliases its bound
+  methods (`create_country_config = _country_crud.create`). The country-keyed universes
+  (country and bond performance, equity premium) share `code_keyed_crud.py`'s
+  `COUNTRY_CODE_RE`, `invalid_country_code` and `country_exists`. The CRUD operations only
+  flush: the router wraps each call in `app/api/code_keyed_routes.py`'s `commit_crud(db, call,
+  not_found_detail)`, which turns a `None` result into the 404, commits and refreshes the
+  returned row (the "routers commit, services flush" boundary of the root `CLAUDE.md`).
+- **Backend, routers**: country, sector and bond performance and equity premium expose the
+  same surface under `/api/indicators` (`GET /{segment}`, CRUD on `/{segment}/{collection}`,
+  `POST /{segment}/refresh`, `GET /{segment}/sync-status`), so `app/api/universe_routes.py`'s
+  `make_universe_router(UniverseRoutes(...))` builds each router from its URL segments, PgQueuer
+  job, 404 detail (`not_found`, a literal `error_detail` call so the locale guard test sees its
+  code), Pydantic models and service functions. The three performance universes share one set
+  of models in `app/api/routers/performance_universes.py`; `equity_premium.py` has its own.
+  `universe_routes.py` has no `from __future__ import annotations`: FastAPI must resolve the endpoints'
+  body models from the closure. A 5th universe is one more `UniverseRoutes`.
 - **Frontend**: `frontend/src/components/CrudManager.tsx`'s generic `<CrudManager<T>>`
   component renders the table + add/edit modal + delete-confirm shell shared by
   `RegionManager`/`MarketCountryManager`/`SectorManager`/`EquityPremiumManager` in
@@ -84,8 +98,9 @@ impossible to ignore:
   `compute_*_performance` keep their names and signatures, so `pgq_app.py` and routers didn't
   change. Each task wrapper passes its own module's `list_*_configs` at call time (tests patch
   it there); `fetch_yahoo_history`/`replace_series_prices`/`httpx` and the service-side
-  `get_series`/`date` are patched on the generic modules. A next universe needs a model, CRUD
-  wrappers, a `PerformanceUniverse`, and two one-line wrappers.
+  `get_series`/`date` are patched on the generic modules. A next universe needs a model, a
+  `make_universe_config_crud` call, a `PerformanceUniverse`, two one-line wrappers and a
+  `UniverseRoutes`.
 
 **When adding a 5th code-keyed universe** (another `{code, label, ...}` CRUD table + admin
 manager), use both of these instead of copying an existing service/manager file — that's

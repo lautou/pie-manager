@@ -11,7 +11,7 @@ from app.models.snapshot import DailySnapshot, DailyPoolSnapshot
 from app.models.transaction import Transaction
 from app.models.product import Product
 from app.services.cash_service import cash_ticker_clause
-from app.services.price_service import to_eur, held_quantity, position_value_eur, get_spot_rates
+from app.services.price_service import to_eur, held_quantity, position_value_eur, get_spot_rates_by_date
 from app.services.snapshot_service import dedupe_snapshots_by_date, portfolio_value
 from app.services.flow_service import load_external_flows
 
@@ -30,8 +30,13 @@ def compute_twrr(
 
     r_t = V_t / (V_{t-1} + F_t)  [days with flow]
     r_t = V_t / V_{t-1}           [days without flow]
+    r_t = -F_t / V_{t-1}          [full exit: V_t = 0, the outflow is the sale proceeds]
 
-    Index starts at 100 on the first day with a positive value.
+    Index starts at 100 on the first day with a positive value. A pool or a position can be
+    emptied, then bought again (e.g. RSU vests sold in full): days at zero add no point, and the
+    index carries on from where it stopped at the next entry. The exit day's value must be in
+    `value_series` (as 0), or its sale is lost and the next entry is measured against the value
+    held before it.
     """
     result: list[dict] = []
     index = 100.0
@@ -43,9 +48,13 @@ def compute_twrr(
                 prev_v = v
             continue
         f = flows.get(dt, 0.0)
-        denom = prev_v + f
-        if denom > 0 and v >= 0:
-            index *= v / denom
+        if v > 0:
+            denom = prev_v + f
+            if denom > 0:
+                index *= v / denom
+        elif v == 0 and f < 0:
+            # V_t / (V_{t-1} + F_t) would read 0 here and zero the index for good.
+            index *= -f / prev_v
         result.append({"date": dt.isoformat(), "index": round(index, 2)})
         prev_v = v
     return result
@@ -227,9 +236,12 @@ def _position_value_series(
     prices: list,
     instrument_type,
     all_dates: list[date],
-    spot_rates: dict[str, float],
+    rates_by_date: dict[date, dict[str, float]],
 ) -> list[tuple[date, float]]:
-    """One position's positive EUR value on each date, walking its transactions and prices.
+    """One position's EUR value on each priced date, walking its transactions and prices.
+    Days at zero stay in: compute_twrr needs a full exit's day to count its sale. A foreign
+    price is converted at that day's rate: the trades (the flows) carry their own day's rate, so
+    today's rate would read every buy as a gain and every sale as a loss when the rate moved.
     `prices` is never empty: the caller skips a ticker with no price."""
     value_series: list[tuple[date, float]] = []
     cum_raw_qty = 0.0
@@ -246,13 +258,10 @@ def _position_value_series(
             continue
         raw_price = prices[price_idx][1]
         currency = prices[price_idx][2]
-        price = to_eur(raw_price, currency, spot_rates)
+        price = to_eur(raw_price, currency, rates_by_date[snap_dt])
 
         held = held_quantity(cum_raw_qty, instrument_type)
-        value = position_value_eur(held, price, instrument_type)
-
-        if value > 0:
-            value_series.append((snap_dt, value))
+        value_series.append((snap_dt, position_value_eur(held, price, instrument_type)))
     return value_series
 
 
@@ -273,7 +282,7 @@ async def fetch_position_twrr_data(
 
     tx_by_ticker, pos_raw_flows = await _load_position_transactions(db, portfolio_id)
     prices_by_ticker = await _load_price_history(db, [t for t, _, _ in pos_tickers])
-    spot_rates = await get_spot_rates(db)
+    rates_by_date = await get_spot_rates_by_date(db, all_dates)
 
     twrr_positions: dict[str, list[dict]] = {}
     for ticker, instrument_type, product_name in pos_tickers:
@@ -282,13 +291,10 @@ async def fetch_position_twrr_data(
         if not txs or not prices:
             continue
 
-        value_series = _position_value_series(txs, prices, instrument_type, all_dates, spot_rates)
-        if not value_series:
-            continue
-
-        remapped = remap_flows(pos_raw_flows.get(ticker, {}))
-        label = product_name or ticker
-        twrr_positions[label] = compute_twrr(value_series, remapped)
+        value_series = _position_value_series(txs, prices, instrument_type, all_dates, rates_by_date)
+        twrr = compute_twrr(value_series, remap_flows(pos_raw_flows.get(ticker, {})))
+        if twrr:
+            twrr_positions[product_name or ticker] = twrr
 
     return twrr_positions
 
@@ -327,7 +333,8 @@ async def compute_twrr_report(db: AsyncSession, portfolio_id: int) -> dict:
     """Daily TWRR index series (base 100) for the whole portfolio, the offensive/defensive
     strategies, each pool and each position.
 
-    r_t = V_t / (V_{t-1} + F_t) on a day with external flow F_t, V_t / V_{t-1} otherwise.
+    r_t = V_t / (V_{t-1} + F_t) on a day with external flow F_t, V_t / V_{t-1} otherwise, and
+    the sale proceeds over V_{t-1} on a full exit (see compute_twrr).
     - whole portfolio: portfolio_twrr (pools + cash, deposits and withdrawals);
     - a pool or a strategy: its own value, a buy into it is an inflow (fetch_pool_twrr_data);
     - a position: its value, its own trades as flows (fetch_position_twrr_data).
@@ -349,19 +356,17 @@ async def compute_twrr_report(db: AsyncSession, portfolio_id: int) -> dict:
     pool_daily = pool_data["pool_daily"]
     pool_flows = pool_data["pool_flows"]
 
-    off_series = [(s.date, s.offensive_eur or 0.0) for s in daily_list if (s.offensive_eur or 0) > 0]
-    def_series = [(s.date, s.defensive_eur or 0.0) for s in daily_list if (s.defensive_eur or 0) > 0]
+    off_series = [(s.date, s.offensive_eur or 0.0) for s in daily_list]
+    def_series = [(s.date, s.defensive_eur or 0.0) for s in daily_list]
     twrr_off = compute_twrr(off_series, pool_data["strat_flows_off"])
     twrr_def = compute_twrr(def_series, pool_data["strat_flows_def"])
 
     twrr_pools: dict[str, list[dict]] = {}
     for pool_id, pool in pools.items():
         series = [(dt, pool_daily.get(dt, {}).get(pool_id, 0.0)) for dt in all_dates]
-        series = [(dt, v) for dt, v in series if v > 0 or any(
-            pool_daily.get(d2, {}).get(pool_id, 0) > 0 for d2 in all_dates if d2 >= dt
-        )]
-        if series:
-            twrr_pools[pool.name] = compute_twrr(series, pool_flows.get(pool_id, {}))
+        twrr = compute_twrr(series, pool_flows.get(pool_id, {}))
+        if twrr:
+            twrr_pools[pool.name] = twrr
 
     twrr_positions = await fetch_position_twrr_data(db, portfolio_id, all_dates, remap)
 

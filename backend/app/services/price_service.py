@@ -306,6 +306,34 @@ def to_eur(price: float, currency: str, spot_rates: dict[str, float]) -> float:
     return price
 
 
+def spot_rates_by_date(fx_rows, dates: list[date]) -> dict[date, dict[str, float]]:
+    """Pure: {date: {ticker: rate}} for each of `dates` (sorted), from forex rows (ticker, date,
+    price) sorted by date: the latest rate at or before the date, else the ticker's earliest rate
+    (better than to_eur leaving an amount unconverted before the history starts)."""
+    current: dict[str, float] = {}
+    for row in fx_rows:
+        current.setdefault(row.ticker, row.price)
+    by_date: dict[date, dict[str, float]] = {}
+    i = 0
+    for d in dates:
+        while i < len(fx_rows) and fx_rows[i].date <= d:
+            current[fx_rows[i].ticker] = fx_rows[i].price
+            i += 1
+        by_date[d] = dict(current)
+    return by_date
+
+
+async def get_spot_rates_by_date(db: AsyncSession, dates: list[date]) -> dict[date, dict[str, float]]:
+    """get_spot_rates for each of `dates` at once (see spot_rates_by_date), for a series that
+    values every day at that day's rates."""
+    result = await db.execute(
+        select(AssetPrice.ticker, AssetPrice.date, AssetPrice.price)
+        .where(AssetPrice.ticker.like("%EUR=X"))
+        .order_by(AssetPrice.date)
+    )
+    return spot_rates_by_date(result.all(), dates)
+
+
 async def _latest_rows(db: AsyncSession, ticker_filter, as_of: Optional[date]) -> list[AssetPrice]:
     """The latest AssetPrice row of every ticker matching `ticker_filter` (a SQL condition on
     AssetPrice.ticker), or the latest at or before `as_of` when given. The one query behind

@@ -13,6 +13,7 @@ from app.models.product import Product
 from app.models.pool import PoolProduct
 from app.models.price import AssetPrice
 from app.models.transaction import Transaction
+from tests.factories import ensure_product
 from tests.snapshots_setup import add_daily, snapshot_setup
 
 
@@ -389,3 +390,77 @@ async def test_twrr_remap_flows_no_future_snapshot_drops_flow(client, db_session
     assert "Post Snapshot ETF" in body["positions"]
     pos_series = body["positions"]["Post Snapshot ETF"]
     assert pos_series[0]["index"] == pytest.approx(100.0)
+
+
+async def test_twrr_position_and_pool_sold_in_full_then_bought_again(client, db_session):
+    """
+    Regression: a position sold in full and bought again later (RSU vests) had its index cut
+    at each new entry, and its pool's index fell to 0 on the exit day. Both now read the sale
+    at its price and carry on from there.
+    Buy 10 at 50, +10 % (55), sell all at 55, hold nothing, buy 4 at 100, +10 % (110).
+    """
+    uid, aid, ticker, pool_id = await snapshot_setup(db_session)
+    await _name_position(db_session, ticker, "Vested shares")
+    days = [date(2025, 3, d) for d in (3, 4, 5, 6)] + [date(2025, 9, d) for d in (1, 2)]
+    trades = {days[0]: (-10.0, -500.0), days[2]: (10.0, 550.0), days[4]: (-4.0, -400.0)}
+    for day, (qty, amount) in trades.items():
+        db_session.add(Transaction(
+            portfolio_id=uid, account_id=aid, date=day, type="Actif", ticker=ticker,
+            currency="EUR", exchange_rate=1.0, quantity=qty, unit_price=abs(amount / qty),
+            unit_price_eur=abs(amount / qty), total_amount=amount, total_amount_eur=amount,
+        ))
+    prices = [50.0, 55.0, 55.0, 55.0, 100.0, 110.0]
+    pool_values = [500.0, 550.0, 0.0, 0.0, 400.0, 440.0]
+    for day, price, pool_val in zip(days, prices, pool_values):
+        db_session.add(AssetPrice(ticker=ticker, date=day, price=price, currency="EUR", source="test"))
+        # The sale proceeds sit in cash, so the portfolio stays positive while the pool is empty.
+        await add_daily(db_session, uid, pool_id, day, 1_000.0, off=pool_val, pool_val=pool_val)
+    await db_session.flush()
+
+    r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
+    assert r.status_code == 200
+    body = r.json()
+    expected = [
+        {"date": "2025-03-03", "index": 100.0},
+        {"date": "2025-03-04", "index": 110.0},
+        {"date": "2025-03-05", "index": 110.0},  # sold at 55: proceeds 550 / previous value 550
+        {"date": "2025-09-01", "index": 110.0},  # bought again: no return on the entry day
+        {"date": "2025-09-02", "index": 121.0},
+    ]
+    assert body["positions"]["Vested shares"] == expected
+    assert body["pools"]["Asie"] == expected
+
+
+async def test_twrr_position_in_usd_is_valued_at_each_days_rate(client, db_session):
+    """
+    Regression: a USD position was valued at today's rate on every day, while its trades carry
+    their own day's rate, so a rate move read as a gain on each buy and a loss on each sale.
+    Bought 10 at 100 USD when 1 USD = 0.90 EUR (900 EUR); the price stays at 100 USD but the
+    dollar rises to 1.00 EUR: +11.1 % in EUR; sold in full at that value (1000 EUR).
+    Today's rate (0.80) must not be used for those days.
+    """
+    uid, aid, ticker, pool_id = await snapshot_setup(db_session)
+    await _name_position(db_session, ticker, "US shares")
+    await ensure_product(db_session, "USDEUR=X", instrument_type="Cash")
+    days = [date(2025, 5, d) for d in (5, 6, 7)]
+    trades = {days[0]: (-10.0, -1_000.0, -900.0), days[2]: (10.0, 1_000.0, 1_000.0)}
+    for day, (qty, amount, amount_eur) in trades.items():
+        db_session.add(Transaction(
+            portfolio_id=uid, account_id=aid, date=day, type="Actif", ticker=ticker,
+            currency="USD", exchange_rate=amount_eur / amount, quantity=qty, unit_price=100.0,
+            unit_price_eur=abs(amount_eur / qty), total_amount=amount, total_amount_eur=amount_eur,
+        ))
+    for day, rate in zip(days, (0.90, 1.00, 1.00)):
+        db_session.add(AssetPrice(ticker=ticker, date=day, price=100.0, currency="USD", source="test"))
+        db_session.add(AssetPrice(ticker="USDEUR=X", date=day, price=rate, currency="EUR", source="test"))
+        await add_daily(db_session, uid, pool_id, day, 1_000.0)
+    db_session.add(AssetPrice(ticker="USDEUR=X", date=date(2025, 12, 1), price=0.80, currency="EUR", source="test"))
+    await db_session.flush()
+
+    r = await client.get("/api/snapshots/twrr", params={"portfolio_id": uid})
+    assert r.status_code == 200
+    assert r.json()["positions"]["US shares"] == [
+        {"date": "2025-05-05", "index": 100.0},
+        {"date": "2025-05-06", "index": 111.11},
+        {"date": "2025-05-07", "index": 111.11},  # sold at 1000 EUR: proceeds / previous value
+    ]

@@ -54,6 +54,16 @@ startup job `fill_missing_snapshots` ends with `backfill_snapshot_cash`, idempot
 rolled-back balance means the recorded history misses movements (e.g. deposits never entered):
 fix the data, don't clamp.
 
+## A pool or position emptied, then bought again (`compute_twrr`)
+
+RSU vests sold in full empty a position, and its pool, between entries. The series
+passed to `compute_twrr` keeps the days at zero, and a full exit's return is the sale proceeds
+over the previous value; the next entry carries the index on. Dropping the zero days lost the
+sale and measured each new vest against the value held before it (a position's index fell to 0);
+keeping them with `V_t / (V_{t-1} + F_t)` read 0 on the exit day (a pool's did). A position's
+foreign price is valued at each day's rate (`get_spot_rates_by_date`), like its trades: today's
+rate read every buy as a gain and every sale as a loss.
+
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule
 
 `GET /api/dashboard/` (`dashboard_summary_service.build_dashboard`) returns both `total_eur` (pools + liquidity) and

@@ -11,6 +11,8 @@ Key invariants:
   6. Empty or all-zero series returns [].
   7. TWRR is multiplicatively chained across sub-periods.
   8. Identical sub-period returns compound correctly.
+  9. A full exit (V=0) reads the sale proceeds over the previous value, and the index carries on
+     from there when the position or pool is bought again.
 """
 
 import pytest
@@ -201,8 +203,44 @@ def test_full_liquidation_last_point_zero():
     ]
     flows = {d("2026-03-05"): -30_000.0}
     result = compute_twrr(series, flows)
-    # V=0, denom=0 → division skipped, index unchanged
+    # Sold at the previous value: proceeds / previous value = 1
     assert result[1]["index"] == pytest.approx(100.0, abs=0.1)
+
+
+# ---------------------------------------------------------------------------
+# Full exit, then a new entry (e.g. RSU vests sold in full between vests)
+# ---------------------------------------------------------------------------
+
+def test_full_exit_reads_the_sale_proceeds():
+    """Regression: V_t / (V_{t-1} + F_t) read 0 on a full exit below the previous value,
+    zeroing the index for good. The exit day's return is the proceeds over the previous value."""
+    series = [(d("2024-03-01"), 10_000.0), (d("2024-03-04"), 0.0)]
+    result = compute_twrr(series, {d("2024-03-04"): -9_000.0})
+    assert result[1] == {"date": "2024-03-04", "index": 90.0}
+
+
+def test_full_exit_without_outflow_keeps_the_index():
+    series = [(d("2024-03-01"), 10_000.0), (d("2024-03-04"), 0.0)]
+    result = compute_twrr(series, {})
+    assert result[1]["index"] == 100.0
+
+
+def test_new_entry_after_a_full_exit_carries_the_index_on():
+    """Regression: the empty period added no point, but the next entry was measured against the
+    value held before the exit (new value / (old value + new buy)), crushing the index at each
+    new entry. Now the empty days add nothing and the next entry restarts from the exit's index."""
+    series = [
+        (d("2024-03-01"), 10_000.0),
+        (d("2024-03-04"), 11_000.0),  # +10 %
+        (d("2024-03-05"), 0.0),       # sold in full at that value
+        (d("2024-03-06"), 0.0),       # nothing held
+        (d("2024-09-02"), 4_000.0),   # bought again: no return on the entry day
+        (d("2024-09-03"), 4_400.0),   # +10 %
+    ]
+    flows = {d("2024-03-05"): -11_000.0, d("2024-09-02"): 4_000.0}
+    result = compute_twrr(series, flows)
+    assert [p["date"] for p in result] == ["2024-03-01", "2024-03-04", "2024-03-05", "2024-09-02", "2024-09-03"]
+    assert [p["index"] for p in result] == pytest.approx([100.0, 110.0, 110.0, 110.0, 121.0])
 
 
 

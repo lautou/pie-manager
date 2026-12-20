@@ -2,6 +2,40 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.12.0] - 2026-12-20
+
+### Added
+
+- Edit a pool in a popup instead of an inline panel (#334)
+- Edit a broker's trading settings in a popup (#335)
+- Reach the app-wide pages from the home screen (#338)
+- Edit a broker and its trading settings in one popup (#339)
+- Explain the rebalancing bar colours in a legend (#340)
+- Add Spanish as a UI language (#343)
+
+### Changed
+
+- Cache macro series reads and stop opening an engine per sync status (#341)
+- Drop the Performance page's unused requests and speed up its TWRR response (#342)
+- **frontend:** Format figures and dates in the UI locale and share display helpers (#350)
+- Save the broker popup in one request and share the universe routers (#352)
+- Share one masthead, language switcher included, across every layout (#353)
+
+### Fixed
+
+- Use the stored pool colour in the treemap and the TWRR chart (#331)
+- Let the sidebar toggle work on wide windows (#332)
+- Keep a position's TWRR right through full exits and FX moves (#333)
+- Open a pool's edit popup from its edit button only (#336)
+- Stop logging 404s for unset settings and add a favicon (#344)
+- **installer:** Harden start, update and native launcher startup (#345)
+- Recompute snapshots up to today after a transaction change and harden the ledger (#346)
+- Frontend page review fixes for transactions, portfolios, rebalancing, performance and tax (#347)
+- Refresh every screen a change affects and fix native values, pool targets and admin errors (#348)
+- Harden backend services found in the code review (batch B) (#349)
+- **i18n:** Translate import row errors, percentages and remaining hardcoded UI strings (#351)
+- Address the confirmed findings of an external code review (#359)
+
 ## [1.11.0] - 2026-12-19
 
 ### Added

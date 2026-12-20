@@ -7,6 +7,7 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -250,27 +251,27 @@ func TestPgMigrationDumpName(t *testing.T) {
 
 // --- compareFingerprints ---
 
+// fingerprintCase is one entry of testdata/fingerprint_cases.json, which the Windows launcher's
+// copy of compareFingerprints (launcher-native/pg_migrate.go) runs too.
+type fingerprintCase struct {
+	Name, Old, New string
+	Want           []string
+}
+
 func TestCompareFingerprints(t *testing.T) {
-	old := "alembic_version|1|aa\nportfolios|2|bb\n"
-	cases := []struct {
-		name     string
-		old, new string
-		want     []string
-	}{
-		{"identical", old, "alembic_version|1|aa\nportfolios|2|bb", nil},
-		{"empty old fingerprint", "", old, []string{"the old database returned no tables"}},
-		{"content differs", old, "alembic_version|1|aa\nportfolios|2|cc\n",
-			[]string{"portfolios: rows or content differ"}},
-		{"table missing after restore", old, "alembic_version|1|aa\n",
-			[]string{"portfolios: missing after restore"}},
-		{"extra table after restore", old, old + "extra|0|dd\n",
-			[]string{"extra: not in the old database"}},
+	data, err := os.ReadFile(filepath.Join("testdata", "fingerprint_cases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []fingerprintCase
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := compareFingerprints(c.old, c.new)
-			if strings.Join(got, ";") != strings.Join(c.want, ";") {
-				t.Errorf("got %q, want %q", got, c.want)
+		t.Run(c.Name, func(t *testing.T) {
+			got := compareFingerprints(c.Old, c.New)
+			if strings.Join(got, ";") != strings.Join(c.Want, ";") {
+				t.Errorf("got %q, want %q", got, c.Want)
 			}
 		})
 	}
@@ -290,7 +291,8 @@ func TestPrintManualMigration_NamesTheReasonAndTheVolume(t *testing.T) {
 	w.Close()
 	out, _ := io.ReadAll(r)
 
-	for _, want := range []string{"invalid argument", "Nothing has been changed", "podman volume rm pie-manager_postgres_data"} {
+	for _, want := range []string{"invalid argument", "Nothing has been changed", "podman volume rm pie-manager_postgres_data",
+		"System Administration [Administration système]", "Restore a backup [Restaurer une sauvegarde]"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

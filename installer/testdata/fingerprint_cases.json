@@ -1,0 +1,9 @@
+[
+  {"name": "identical", "old": "alembic_version|1|aa\nportfolios|2|bb\n", "new": "alembic_version|1|aa\nportfolios|2|bb", "want": []},
+  {"name": "empty old fingerprint", "old": "", "new": "alembic_version|1|aa\n", "want": ["the old database returned no tables"]},
+  {"name": "blank old fingerprint", "old": "  \n", "new": "a|1|x", "want": ["the old database returned no tables"]},
+  {"name": "content differs", "old": "alembic_version|1|aa\nportfolios|2|bb\n", "new": "alembic_version|1|aa\nportfolios|2|cc\n", "want": ["portfolios: rows or content differ"]},
+  {"name": "table missing after restore", "old": "alembic_version|1|aa\nportfolios|2|bb\n", "new": "alembic_version|1|aa\n", "want": ["portfolios: missing after restore"]},
+  {"name": "extra table after restore", "old": "alembic_version|1|aa\nportfolios|2|bb\n", "new": "alembic_version|1|aa\nportfolios|2|bb\nextra|0|dd\n", "want": ["extra: not in the old database"]},
+  {"name": "every kind of difference, in order", "old": "a|1|x\nb|2|y", "new": "a|1|z\nc|0|w", "want": ["a: rows or content differ", "b: missing after restore", "c: not in the old database"]}
+]

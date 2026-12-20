@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -129,21 +130,70 @@ func TestPlanPgData(t *testing.T) {
 	}
 }
 
+// TestCompareFingerprints runs the container installer's shared cases
+// (installer/testdata/fingerprint_cases.json) against this module's copy of the function.
 func TestCompareFingerprints(t *testing.T) {
-	cases := []struct {
-		name, oldFP, newFP string
-		want               []string
-	}{
-		{"identical", "a|1|x\nb|2|y\n", "a|1|x\nb|2|y", nil},
-		{"empty old", "  \n", "a|1|x", []string{"the old database returned no tables"}},
-		{"differences", "a|1|x\nb|2|y", "a|1|z\nc|0|w", []string{
-			"a: rows or content differ", "b: missing after restore", "c: not in the old database"}},
+	data, err := os.ReadFile(filepath.Join("..", "testdata", "fingerprint_cases.json"))
+	if err != nil {
+		t.Skipf("installer test data not available: %v", err)
+	}
+	var cases []struct {
+		Name, Old, New string
+		Want           []string
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("no shared fingerprint cases")
 	}
 	for _, c := range cases {
-		got := compareFingerprints(c.oldFP, c.newFP)
-		if strings.Join(got, ";") != strings.Join(c.want, ";") {
-			t.Errorf("%s: compareFingerprints() = %v, want %v", c.name, got, c.want)
+		if got := compareFingerprints(c.Old, c.New); strings.Join(got, ";") != strings.Join(c.Want, ";") {
+			t.Errorf("%s: compareFingerprints() = %v, want %v", c.Name, got, c.Want)
 		}
+	}
+}
+
+// funcBody returns the source of the top-level function name in src, from its signature to its
+// closing brace, or "".
+func funcBody(src, name string) string {
+	start := strings.Index(src, "\nfunc "+name+"(")
+	if start < 0 {
+		return ""
+	}
+	end := strings.Index(src[start:], "\n}\n")
+	if end < 0 {
+		return ""
+	}
+	return src[start : start+end+3]
+}
+
+func TestFuncBody(t *testing.T) {
+	src := "package x\n\nfunc a() {\n\treturn\n}\n\nfunc b() {}\n"
+	if got := funcBody(src, "a"); got != "\nfunc a() {\n\treturn\n}\n" {
+		t.Errorf("funcBody(a) = %q", got)
+	}
+	for _, name := range []string{"missing", "b"} {
+		if got := funcBody(src, name); got != "" {
+			t.Errorf("funcBody(%s) = %q, want empty", name, got)
+		}
+	}
+}
+
+// TestCompareFingerprintsMatchesInstaller keeps this module's copy of compareFingerprints
+// identical to the container installer's, line for line.
+func TestCompareFingerprintsMatchesInstaller(t *testing.T) {
+	installer, err := os.ReadFile(filepath.Join("..", "pg_migrate.go"))
+	if err != nil {
+		t.Skipf("installer source not available: %v", err)
+	}
+	launcher, err := os.ReadFile("pg_migrate.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := funcBody(string(installer), "compareFingerprints")
+	if want == "" || funcBody(string(launcher), "compareFingerprints") != want {
+		t.Error("compareFingerprints differs from installer/pg_migrate.go's")
 	}
 }
 

@@ -15,23 +15,14 @@ import (
 
 func TestPgExePathBuilders(t *testing.T) {
 	home := `C:\Users\pie`
-	cases := []struct {
-		name string
-		fn   func(string) string
-		want string
-	}{
-		{"initdbExePath", initdbExePath, filepath.Join(home, "PieManager", "pgsql", "bin", "initdb.exe")},
-		{"pgCtlExePath", pgCtlExePath, filepath.Join(home, "PieManager", "pgsql", "bin", "pg_ctl.exe")},
-		{"postgresExePath", postgresExePath, filepath.Join(home, "PieManager", "pgsql", "bin", "postgres.exe")},
-		{"createdbExePath", createdbExePath, filepath.Join(home, "PieManager", "pgsql", "bin", "createdb.exe")},
-		{"pgIsReadyExePath", pgIsReadyExePath, filepath.Join(home, "PieManager", "pgsql", "bin", "pg_isready.exe")},
+	bin := filepath.Join(home, "PieManager", "pgsql", "bin")
+	for _, tool := range []string{"initdb", "pg_ctl", "postgres", "createdb", "pg_isready", "psql"} {
+		if got, want := appCluster(home).exe(tool), filepath.Join(bin, tool+".exe"); got != want {
+			t.Errorf("appCluster(%q).exe(%q) = %q, want %q", home, tool, got, want)
+		}
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := c.fn(home); got != c.want {
-				t.Errorf("%s(%q) = %q, want %q", c.name, home, got, c.want)
-			}
-		})
+	if got, want := postgresExePath(home), filepath.Join(bin, "postgres.exe"); got != want {
+		t.Errorf("postgresExePath(%q) = %q, want %q", home, got, want)
 	}
 }
 
@@ -318,7 +309,7 @@ func TestClusterStart_Success(t *testing.T) {
 	if cmd.Process == nil {
 		t.Fatal("expected a started process")
 	}
-	if _, err := os.Stat(postgresLogPath(home)); err != nil {
+	if _, err := os.Stat(appCluster(home).logPath("postgres.log")); err != nil {
 		t.Errorf("expected the postgres log file to exist: %v", err)
 	}
 }
@@ -345,7 +336,7 @@ func TestClusterStart_ErrorWhenLogDirBlockedByFile(t *testing.T) {
 
 func TestClusterStart_ErrorWhenLogPathIsDirectory(t *testing.T) {
 	home := t.TempDir()
-	if err := os.MkdirAll(postgresLogPath(home), 0o755); err != nil {
+	if err := os.MkdirAll(appCluster(home).logPath("postgres.log"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := appCluster(home).start(15432); err == nil {
@@ -369,7 +360,7 @@ func TestBuildPgIsReadyArgs(t *testing.T) {
 
 func TestClusterAcceptingConnections_True(t *testing.T) {
 	home := t.TempDir()
-	writeFakeExecutable(t, pgIsReadyExePath(home), "exit 0")
+	writeFakeExecutable(t, appCluster(home).exe("pg_isready"), "exit 0")
 	if !appCluster(home).acceptingConnections(15432) {
 		t.Error("expected true when pg_isready exits 0")
 	}
@@ -377,7 +368,7 @@ func TestClusterAcceptingConnections_True(t *testing.T) {
 
 func TestClusterAcceptingConnections_False(t *testing.T) {
 	home := t.TempDir()
-	writeFakeExecutable(t, pgIsReadyExePath(home), "exit 1")
+	writeFakeExecutable(t, appCluster(home).exe("pg_isready"), "exit 1")
 	if appCluster(home).acceptingConnections(15432) {
 		t.Error("expected false when pg_isready exits non-zero")
 	}
@@ -394,7 +385,7 @@ func TestClusterWaitReady_SucceedsWhenPgIsReadyReportsReady(t *testing.T) {
 		t.Skip("/bin/sleep not available on this platform")
 	}
 	home := t.TempDir()
-	writeFakeExecutable(t, pgIsReadyExePath(home), "exit 0")
+	writeFakeExecutable(t, appCluster(home).exe("pg_isready"), "exit 0")
 
 	cmd := exec.Command(sleepExe, "30")
 	if err := cmd.Start(); err != nil {
@@ -418,7 +409,7 @@ func TestClusterWaitReady_TimesOutWhenNeverReady(t *testing.T) {
 		t.Skip("/bin/sleep not available on this platform")
 	}
 	home := t.TempDir()
-	writeFakeExecutable(t, pgIsReadyExePath(home), "exit 1")
+	writeFakeExecutable(t, appCluster(home).exe("pg_isready"), "exit 1")
 
 	cmd := exec.Command(sleepExe, "30")
 	if err := cmd.Start(); err != nil {
@@ -445,10 +436,10 @@ func TestClusterWaitReady_ReturnsErrorWhenProcessExitsEarly(t *testing.T) {
 		t.Skip("/bin/sh not available on this platform")
 	}
 	home := t.TempDir()
-	if err := os.MkdirAll(filepath.Dir(postgresLogPath(home)), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(appCluster(home).logPath("postgres.log")), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(postgresLogPath(home), []byte("boom-diagnostic-marker"), 0o644); err != nil {
+	if err := os.WriteFile(appCluster(home).logPath("postgres.log"), []byte("boom-diagnostic-marker"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -526,5 +517,57 @@ func TestClusterStartAndWait(t *testing.T) {
 	_ = c.stop()
 	if err := fakeCluster(t, nil).startAndWait(15432); err == nil {
 		t.Error("expected an error when postgres.exe is missing")
+	}
+}
+
+// TestClusterEnsureAppDatabase: the application database is created whenever it is missing, not
+// only on the launch that ran initdb, so a first launch interrupted between initdb and createdb
+// recovers on the next one.
+func TestClusterEnsureAppDatabase(t *testing.T) {
+	// The fake psql writes its -o argument's file with $PSQL_OUT, the fake createdb leaves a mark.
+	psql := `out=""; while [ $# -gt 0 ]; do [ "$1" = "-o" ] && out="$2"; shift; done
+printf '%s' "$PSQL_OUT" > "$out"`
+	createdb := `touch "$(dirname "$0")/created"`
+	cases := []struct {
+		name, psqlOut string
+		wantCreated   bool
+	}{
+		{"missing database is created", "", true},
+		{"existing database is kept", "1\n", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("PSQL_OUT", c.psqlOut)
+			cl := fakeCluster(t, map[string]string{"psql": psql, "createdb": createdb})
+			if err := cl.ensureAppDatabase(15432); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			_, err := os.Stat(filepath.Join(cl.binDir, "created"))
+			if created := err == nil; created != c.wantCreated {
+				t.Errorf("createdb ran = %v, want %v", created, c.wantCreated)
+			}
+		})
+	}
+	t.Run("psql fails", func(t *testing.T) {
+		cl := fakeCluster(t, map[string]string{"psql": "exit 1", "createdb": createdb})
+		if err := cl.ensureAppDatabase(15432); err == nil || !strings.Contains(err.Error(), "checking for the application database") {
+			t.Errorf("expected a wrapped psql error, got %v", err)
+		}
+	})
+	t.Run("createdb fails", func(t *testing.T) {
+		t.Setenv("PSQL_OUT", "")
+		cl := fakeCluster(t, map[string]string{"psql": psql, "createdb": "exit 1"})
+		if err := cl.ensureAppDatabase(15432); err == nil {
+			t.Error("expected an error when createdb fails")
+		}
+	})
+}
+
+func TestBuildAppDatabaseExistsArgs(t *testing.T) {
+	got := strings.Join(buildAppDatabaseExistsArgs(15432, "out.txt"), " ")
+	want := "-h 127.0.0.1 -p 15432 -U pie -d postgres -X -At -v ON_ERROR_STOP=1 " +
+		"-c SELECT 1 FROM pg_database WHERE datname = 'pie_db' -o out.txt"
+	if got != want {
+		t.Errorf("buildAppDatabaseExistsArgs() = %q, want %q", got, want)
 	}
 }

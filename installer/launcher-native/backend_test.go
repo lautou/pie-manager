@@ -216,3 +216,76 @@ func TestBackendLogPath(t *testing.T) {
 		t.Errorf("backendLogPath = %q, want %q", got, want)
 	}
 }
+
+// startTestProcess starts a shell script as a stand-in backend process, killed at the end of the
+// test.
+func startTestProcess(t *testing.T, script string) *exec.Cmd {
+	t.Helper()
+	if _, err := os.Stat("/bin/sh"); err != nil {
+		t.Skip("/bin/sh not available on this platform")
+	}
+	cmd := exec.Command("/bin/sh", "-c", script)
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("starting the test process: %v", err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	return cmd
+}
+
+// testBackendLog writes a backend.log holding a recognisable line and returns its path.
+func testBackendLog(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "backend.log")
+	writeTestFile(t, path, "Traceback: boom-diagnostic-marker\n")
+	return path
+}
+
+// TestWaitForProcessHealth_ReturnsEarlyWhenTheBackendExits: a backend that dies at import time
+// used to keep the loading screen up for the whole healthTimeout, then show a bare "context
+// deadline exceeded".
+func TestWaitForProcessHealth_ReturnsEarlyWhenTheBackendExits(t *testing.T) {
+	cmd := startTestProcess(t, "exit 1")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	start := time.Now()
+	err := waitForProcessHealth(ctx, cmd, 1, testBackendLog(t))
+	if err == nil {
+		t.Fatal("expected an error when the backend exits")
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Errorf("took %v: the exit was not noticed", time.Since(start))
+	}
+	for _, want := range []string{"exited", "boom-diagnostic-marker"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+}
+
+func TestWaitForProcessHealth_DeadlineIncludesTheLogTail(t *testing.T) {
+	cmd := startTestProcess(t, "sleep 30")
+	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+	defer cancel()
+	err := waitForProcessHealth(ctx, cmd, 1, testBackendLog(t))
+	if err == nil {
+		t.Fatal("expected a deadline error")
+	}
+	for _, want := range []string{"deadline", "boom-diagnostic-marker"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+}
+
+func TestWaitForProcessHealth_SucceedsWhileTheBackendRuns(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	cmd := startTestProcess(t, "sleep 30")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := waitForProcessHealth(ctx, cmd, serverPort(t, srv), testBackendLog(t)); err != nil {
+		t.Errorf("expected success, got %v", err)
+	}
+}

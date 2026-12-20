@@ -134,7 +134,9 @@ func planPgData(existing, bundled int, previousBundled bool) pgDataAction {
 
 // compareFingerprints lists every difference between the old and new servers' fingerprints
 // (pgFingerprintSQL output). An empty old fingerprint is itself an error: the query must at least
-// return the app's own tables. Same logic as installer/pg_migrate.go's.
+// return the app's own tables. A copy of installer/pg_migrate.go's (a separate module):
+// TestCompareFingerprintsMatchesInstaller keeps the two identical, and both run the shared cases
+// in installer/testdata/fingerprint_cases.json.
 func compareFingerprints(oldFP, newFP string) []string {
 	oldFP, newFP = strings.TrimSpace(oldFP), strings.TrimSpace(newFP)
 	if oldFP == "" {

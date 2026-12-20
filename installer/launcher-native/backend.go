@@ -246,3 +246,39 @@ func waitForHealth(ctx context.Context, backendPort int) error {
 		time.Sleep(time.Second)
 	}
 }
+
+// waitForProcessHealth waits for the backend process cmd to answer on backendPort (see
+// waitForHealth), and fails as soon as that process exits instead of polling a dead server until
+// ctx's deadline. Both failures carry the tail of logPath (backend.log), the same way
+// pgCluster.waitReady shows postgres.log: the on-screen error is often the only diagnostic a user
+// or a Store reviewer can send.
+//
+// It owns cmd.Wait(): nothing else may wait on cmd (stopChildProcess only kills it).
+func waitForProcessHealth(ctx context.Context, cmd *exec.Cmd, backendPort int, logPath string) error {
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-exited:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+
+	err := waitForHealth(ctx, backendPort)
+	if err == nil {
+		return nil
+	}
+	tail := tailLogFile(logPath, maxErrorLogTail)
+	select {
+	case <-exited:
+		return fmt.Errorf("backend exited before answering\n\n%s", tail)
+	default:
+		return fmt.Errorf("%w\n\n%s", err, tail)
+	}
+}

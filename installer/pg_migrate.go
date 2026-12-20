@@ -6,7 +6,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -254,12 +253,12 @@ func migratePostgresIfNeeded(composeCmd, target string, canMigrate bool) error {
 func printManualMigration(reason error, volume string) {
 	fmt.Printf("\n✗ PostgreSQL can't be migrated automatically: %v.\n", reason)
 	fmt.Println("  Nothing has been changed. Manual migration:")
-	fmt.Println("    1. In the installed PIE Manager, go to Administration système →")
-	fmt.Println("       Télécharger une sauvegarde, and keep the file.")
+	fmt.Println("    1. In the installed PIE Manager, go to " + menuSystemAdmin + " →")
+	fmt.Println("       " + menuDownloadBackup + ", and keep the file.")
 	fmt.Println("    2. Stop PIE Manager, then remove the old database:")
 	fmt.Printf("         podman volume rm %s\n", volume)
 	fmt.Println("    3. Re-run this installer, then restore the backup from")
-	fmt.Println("       Administration système → Restaurer une sauvegarde.")
+	fmt.Println("       " + menuSystemAdmin + " → " + menuRestoreBackup + ".")
 }
 
 // runPostgresMigration performs plan. The old volume is only ever read: on any failure the
@@ -352,16 +351,6 @@ func runPostgresMigration(plan *pgMigrationPlan, creds pgCredentials, composeCmd
 	fmt.Printf("  Database migrated. The old volume %s is kept; remove it once you're satisfied:\n", plan.OldVolume)
 	fmt.Printf("    podman volume rm %s\n\n", plan.OldVolume)
 	return nil
-}
-
-// composeDown stops a compose stack, keeping its volumes.
-func composeDown(composeCmd, composePath string) {
-	parts := strings.Fields(composeCmd)
-	down := exec.Command(parts[0], append(parts[1:], "-f", composePath, "down")...)
-	down.Dir = filepath.Dir(composePath)
-	down.Stdout = io.Discard
-	down.Stderr = io.Discard
-	down.Run() //nolint:errcheck
 }
 
 // cleanupPgMigration removes the migration's temporary containers and network. --volumes only

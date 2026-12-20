@@ -58,6 +58,14 @@ func postgresMajorMismatch(existing, target string) bool {
 	return existing != "" && target != "" && existing != target
 }
 
+// The app's menu labels the installer's English text points to, each with its French label in
+// brackets, since French is the app's default language.
+const (
+	menuSystemAdmin    = "System Administration [Administration système]"
+	menuDownloadBackup = "Download a backup [Télécharger une sauvegarde]"
+	menuRestoreBackup  = "Restore a backup [Restaurer une sauvegarde]"
+)
+
 // confirmUpgrade announces an upgrade and waits for the user to confirm they took a backup. A
 // fresh install or a re-install of the same version needs no confirmation.
 func confirmUpgrade(existingVersion string) {
@@ -66,7 +74,7 @@ func confirmUpgrade(existingVersion string) {
 	}
 	fmt.Printf("Updating: %s → %s\n\n", existingVersion, Version)
 	fmt.Println("⚠  Backup recommended before upgrading.")
-	fmt.Println("   Open PIE Manager → Administration système → Télécharger une sauvegarde")
+	fmt.Println("   Open PIE Manager → " + menuSystemAdmin + " → " + menuDownloadBackup)
 	fmt.Print("   Press Enter when done (or Ctrl+C to cancel)...")
 	fmt.Scanln()
 }

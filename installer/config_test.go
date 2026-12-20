@@ -40,7 +40,7 @@ func TestWriteInstallConfig_WritesAllFiles(t *testing.T) {
 
 	dir := t.TempDir()
 	target := filepath.Join(dir, "install-target") // also exercises the MkdirAll branch
-	if err := writeInstallConfig(target, "1.2.3"); err != nil {
+	if err := writeInstallConfig(target, Version); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
@@ -57,8 +57,8 @@ func TestWriteInstallConfig_WritesAllFiles(t *testing.T) {
 		t.Errorf("VERSION not written correctly, got %q", string(version))
 	}
 	env, _ := os.ReadFile(filepath.Join(target, ".env"))
-	if !strings.Contains(string(env), "APP_VERSION=1.2.3") {
-		t.Errorf("expected .env to contain APP_VERSION=1.2.3, got %q", string(env))
+	if !strings.Contains(string(env), "APP_VERSION="+Version) {
+		t.Errorf("expected .env to contain APP_VERSION=%s, got %q", Version, string(env))
 	}
 	if !strings.Contains(string(env), "APP_PORT=") {
 		t.Error("expected .env to contain an APP_PORT")
@@ -71,7 +71,7 @@ func TestWriteInstallConfig_PicksFallbackPortWhenDefaultIsBusy(t *testing.T) {
 	holdDefaultPort(t)
 
 	dir := t.TempDir()
-	if err := writeInstallConfig(dir, "1.2.3"); err != nil {
+	if err := writeInstallConfig(dir, Version); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	env, _ := os.ReadFile(filepath.Join(dir, ".env"))
@@ -92,7 +92,7 @@ func TestWriteInstallConfig_UpgradeKeepsItsPortWhileHoldingIt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(existing), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeInstallConfig(dir, "1.2.3"); err != nil {
+	if err := writeInstallConfig(dir, Version); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if p := readAppPort(dir); p != defaultPort {
@@ -106,7 +106,7 @@ func TestWriteInstallConfig_MkdirError(t *testing.T) {
 	os.WriteFile(blocker, []byte("x"), 0644)
 	target := filepath.Join(blocker, "subdir") // MkdirAll under a file, not a dir -> error
 
-	if err := writeInstallConfig(target, "1.2.3"); err == nil {
+	if err := writeInstallConfig(target, Version); err == nil {
 		t.Error("expected error when target's parent path is a file")
 	}
 }
@@ -116,7 +116,7 @@ func TestWriteInstallConfig_ComposeWriteError(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "compose-prod.yaml"), 0755)
 
-	if err := writeInstallConfig(dir, "1.2.3"); err == nil {
+	if err := writeInstallConfig(dir, Version); err == nil {
 		t.Error("expected error when compose-prod.yaml path is a directory")
 	}
 }
@@ -126,7 +126,7 @@ func TestWriteInstallConfig_VersionWriteError(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "VERSION"), 0755)
 
-	if err := writeInstallConfig(dir, "1.2.3"); err == nil {
+	if err := writeInstallConfig(dir, Version); err == nil {
 		t.Error("expected error when VERSION path is a directory")
 	}
 }
@@ -136,7 +136,7 @@ func TestWriteInstallConfig_EnvWriteError(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, ".env"), 0755)
 
-	err := writeInstallConfig(dir, "1.2.3")
+	err := writeInstallConfig(dir, Version)
 	if err == nil || !strings.Contains(err.Error(), "writing .env") {
 		t.Errorf("expected a wrapped .env write error, got %v", err)
 	}
@@ -147,7 +147,7 @@ func TestWriteInstallConfig_HaproxyWriteError(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "haproxy.cfg"), 0755)
 
-	err := writeInstallConfig(dir, "1.2.3")
+	err := writeInstallConfig(dir, Version)
 	if err == nil || !strings.Contains(err.Error(), "writing haproxy.cfg") {
 		t.Errorf("expected a wrapped haproxy.cfg write error, got %v", err)
 	}
@@ -269,5 +269,101 @@ func TestFindAvailablePort_FallbackWhenBusy(t *testing.T) {
 	p := findAvailablePort(65534)
 	if p != 65534 {
 		t.Errorf("expected fallback to start=65534, got %d", p)
+	}
+}
+
+// TestWriteInstallConfig_UpdateKeepsUnmanagedEnvKeys: an update rewrites only the keys the
+// installer owns; APP_BIND (docs/INSTALLATION.md) and custom POSTGRES_* survive it.
+func TestWriteInstallConfig_UpdateKeepsUnmanagedEnvKeys(t *testing.T) {
+	withTestAssets(t, []byte("compose"), []byte("haproxy"))
+	dir := t.TempDir()
+	existing := "APP_VERSION=1.0.0\nINSTALLER_VERSION=1.0.0\nAPP_PORT=15123\n" +
+		"APP_BIND=0.0.0.0\nPOSTGRES_PASSWORD=invented-secret\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(existing), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeInstallConfig(dir, Version); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, ".env"))
+	env := string(data)
+	for key, want := range map[string]string{
+		"APP_VERSION":       Version,
+		"INSTALLER_VERSION": Version,
+		"APP_PORT":          "15123",
+		"APP_BIND":          "0.0.0.0",
+		"POSTGRES_PASSWORD": "invented-secret",
+	} {
+		if got := envValue(env, key, ""); got != want {
+			t.Errorf("%s = %q, want %q (.env: %q)", key, got, want, env)
+		}
+	}
+	if n := strings.Count(env, "APP_VERSION="); n != 1 {
+		t.Errorf("expected one APP_VERSION line, got %d in %q", n, env)
+	}
+}
+
+// TestWriteInstallConfig_PullFallbackKeepsTheInstalledStack: when the new images couldn't be
+// pulled (containerVersion is the installed one), the new compose file and HAProxy config would
+// reference images that were never pulled, so the installed files and VERSION stay as they are.
+func TestWriteInstallConfig_PullFallbackKeepsTheInstalledStack(t *testing.T) {
+	withTestAssets(t, []byte("new compose"), []byte("new haproxy"))
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"compose-prod.yaml": "old compose",
+		"haproxy.cfg":       "old haproxy",
+		"VERSION":           "1.0.0\n",
+		".env":              "APP_VERSION=1.0.0\nAPP_PORT=15124\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeInstallConfig(dir, "1.0.0"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for name, want := range map[string]string{
+		"compose-prod.yaml": "old compose",
+		"haproxy.cfg":       "old haproxy",
+		"VERSION":           "1.0.0\n",
+	} {
+		if got, _ := os.ReadFile(filepath.Join(dir, name)); string(got) != want {
+			t.Errorf("%s = %q, want the installed %q", name, got, want)
+		}
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, ".env"))
+	if got := envValue(string(data), "APP_VERSION", ""); got != "1.0.0" {
+		t.Errorf("APP_VERSION = %q, want the installed 1.0.0", got)
+	}
+}
+
+func TestSetEnvValues(t *testing.T) {
+	cases := []struct {
+		name, content, want string
+		values              []envEntry
+	}{
+		{"empty file", "", "A=1\nB=2\n", []envEntry{{"A", "1"}, {"B", "2"}}},
+		{"replaces in place and keeps the rest", "X=keep\nA=old\n# comment\n", "X=keep\nA=1\n# comment\n", []envEntry{{"A", "1"}}},
+		{"appends a missing key after content with no final newline", "X=keep", "X=keep\nA=1\n", []envEntry{{"A", "1"}}},
+		{"replaces duplicates once", "A=old\nA=older\n", "A=1\n", []envEntry{{"A", "1"}}},
+		{"does not match a key prefix", "APP_PORT_X=9\n", "APP_PORT_X=9\nAPP_PORT=1\n", []envEntry{{"APP_PORT", "1"}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := setEnvValues(c.content, c.values...); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestInstalledAppVersion(t *testing.T) {
+	dir := t.TempDir()
+	if got := installedAppVersion(dir); got != Version {
+		t.Errorf("without .env: got %q, want %q", got, Version)
+	}
+	os.WriteFile(filepath.Join(dir, ".env"), []byte("APP_VERSION=0.9.0\nAPP_PORT=1\n"), 0644)
+	if got := installedAppVersion(dir); got != "0.9.0" {
+		t.Errorf("got %q, want the .env's 0.9.0", got)
 	}
 }

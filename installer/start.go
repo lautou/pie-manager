@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 )
 
 // notify sends a desktop notification (best-effort, silent if notify-send is absent).
@@ -41,14 +40,17 @@ func runStartWithCompose(composeCmd, target string) {
 	)
 }
 
-// focusExistingWindow tries to bring the PIE Manager window to the foreground.
+// focusExistingWindow tries to bring the PIE Manager window to the foreground: wmctrl, then
+// xdotool on the first matching window (search prints one id per line), then, when neither
+// could raise it, whether wrapper.py is running at all.
 func focusExistingWindow() bool {
 	if exec.Command("wmctrl", "-a", "PIE Manager").Run() == nil {
 		return true
 	}
-	if out, err := exec.Command("xdotool", "search", "--name", "PIE Manager").Output(); err == nil && len(out) > 0 {
-		pid := strings.TrimSpace(string(out))
-		return exec.Command("xdotool", "windowactivate", pid).Run() == nil
+	if out, err := exec.Command("xdotool", "search", "--name", "PIE Manager").Output(); err == nil {
+		if id := firstNonBlankLine(string(out)); id != "" && exec.Command("xdotool", "windowactivate", id).Run() == nil {
+			return true
+		}
 	}
 	return exec.Command("pgrep", "-f", "wrapper.py").Run() == nil
 }

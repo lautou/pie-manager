@@ -339,6 +339,12 @@ Déroulement :
 4. Télécharge les nouvelles images
 5. Redémarre les containers avec les nouvelles images
 
+Si les nouvelles images ne peuvent pas être téléchargées (pas de connexion, par exemple), la
+version installée reste en place avec ses fichiers et continue de fonctionner : relancer
+l'installateur plus tard pour finir la mise à jour. Une mise à jour ne réécrit dans `.env` que
+`APP_VERSION`, `INSTALLER_VERSION` et `APP_PORT` : les autres réglages (`APP_BIND`, identifiants
+`POSTGRES_*`) sont conservés.
+
 **Toujours faire une sauvegarde avant une mise à jour** :
 `Administration système → Télécharger une sauvegarde`
 

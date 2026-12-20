@@ -31,7 +31,7 @@ func newTestProgress(plan []stepKey) (*startupProgress, *fakeClock, *[]string) {
 
 func TestPlannedSteps(t *testing.T) {
 	regular := []stepKey{stepDataDirs, stepPreviousSession, stepStageFiles, stepPgCompat,
-		stepStartDB, stepMigrations, stepBackend, stepWorker}
+		stepStartDB, stepCreateDB, stepMigrations, stepBackend, stepWorker}
 	if got := plannedSteps(false); !reflect.DeepEqual(got, regular) {
 		t.Errorf("plannedSteps(false) = %v, want %v", got, regular)
 	}
@@ -52,7 +52,7 @@ func TestStartupProgress_BeginShowsStepPositionLabelAndStart(t *testing.T) {
 
 	p.begin(stepStageFiles)
 
-	want := `window.pieProgress && window.pieProgress.step(3, 8, "Preparing application files…", ` +
+	want := `window.pieProgress && window.pieProgress.step(3, 9, "Preparing application files…", ` +
 		strconv.FormatInt(clock.t.UnixMilli(), 10) + `)`
 	if len(*scripts) != 1 || (*scripts)[0] != want {
 		t.Errorf("scripts = %q, want [%q]", *scripts, want)

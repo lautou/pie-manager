@@ -29,6 +29,7 @@ paths:
   - "backend/app/api/routers/sector_performance.py"
   - "frontend/src/components/SectorPerformanceSection.tsx"
   - "frontend/src/components/PerformanceBarChart.tsx"
+  - "frontend/src/components/PerformanceSection.tsx"
   - "backend/app/models/equity_premium.py"
   - "backend/app/services/equity_premium_service.py"
   - "backend/app/tasks/equity_premium.py"
@@ -353,7 +354,10 @@ already-populated live table/route for a purely cosmetic change.
 `PerformanceBarChart.tsx`** (renamed from `CountryPerformanceChart.tsx` when this tab was
 added — the component's own internals were always fully generic, only its name implied
 country-specific data). `types/indicators.ts`'s `PerformanceEntry` is the single shared shape both
-`CountryPerformanceEntry` and `SectorPerformanceEntry` alias.
+`CountryPerformanceEntry` and `SectorPerformanceEntry` alias. Every bar-chart tab (country,
+sector, bond, equity premium) is a thin wrapper around `PerformanceSection.tsx`, which takes the
+tab's data hook, sync-status hook and query key (refetched when that sync finishes), a row →
+datum mapping and an optional footer.
 
 **Original migration seed (`ww66xx77yy88`) — deliberately 4 commodity-ish rows, chosen to be
 mutually non-overlapping.** Superseded since via live CRUD edits (see "Live-edited universe"

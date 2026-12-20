@@ -6,6 +6,7 @@ import {
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { useQuadrant, useHoldings } from '../api/queries';
 import { computeAllocationByCategory } from '../utils/portfolioAllocation';
+import { formatNumber, formatPct1 } from '../utils/format';
 import { QUADRANT_FAVORABILITY, QUADRANT_ORDER, CATEGORY_ORDER } from '../utils/quadrantContent';
 import type { MacroQuadrant } from '../types';
 import type { AllocationCategory } from '../utils/portfolioAllocation';
@@ -58,7 +59,7 @@ export default function QuadrantCard({ region, regionLabel, portfolioId }: {
               </Label>
               {quadrant?.overall_confidence != null && (
                 <span className="ind-hint">
-                  {t('indicators.quadrantConfidence', { value: quadrant.overall_confidence.toFixed(2) })}
+                  {t('indicators.quadrantConfidence', { value: formatNumber(quadrant.overall_confidence, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}
                 </span>
               )}
             </div>
@@ -83,7 +84,7 @@ export default function QuadrantCard({ region, regionLabel, portfolioId }: {
                         </Label>
                       </Td>
                       {portfolioId && (
-                        <Td>{allocation ? `${allocation[category].toFixed(1)} %` : '—'}</Td>
+                        <Td>{allocation ? formatPct1(allocation[category]) : '—'}</Td>
                       )}
                     </Tr>
                   );

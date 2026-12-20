@@ -4,7 +4,7 @@ import { Card, CardBody, CardTitle } from '@patternfly/react-core';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { formatEUR, formatPct1 } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
-import { gapColor, isActivePool, signPrefix } from './dashboard.utils';
+import { gapColor, isActivePool } from './dashboard.utils';
 import { getPoolColor } from '../../utils/poolColors';
 import './dashboard.css';
 
@@ -55,7 +55,7 @@ export default function PoolTable({
                     color: gapColor(pool.gap_pct),
                     fontWeight: Math.abs(pool.gap_pct) > 5 ? 'bold' : 'normal',
                   }}>
-                    {signPrefix(pool.gap_pct)}{formatPct1(pool.gap_pct)}
+                    {formatPct1(pool.gap_pct, true)}
                   </Td>
                 </Tr>
               ))}

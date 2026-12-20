@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import i18n from '../i18n';
 import {
-  formatEUR, formatEUR3, formatLocaleDate, formatLocaleTime, formatNumber, formatPct1, formatPct2,
+  formatCompactEUR, formatEUR, formatEUR3, formatLocaleDate, formatLocaleTime, formatNumber, formatPct1, formatPct2, formatSignedEUR,
 } from './format';
 
 afterEach(async () => { await i18n.changeLanguage('fr'); });
@@ -29,6 +29,8 @@ describe('format follows the UI language', () => {
     expect(formatNumber(1234.5678, { maximumFractionDigits: 2 })).toBe('1,234.57');
     expect(formatPct1(27.6, true)).toBe('+27.6%');
     expect(formatPct2(-8.444)).toBe('-8.44%');
+    expect(formatSignedEUR(1234.5)).toBe('+€1,234.50');
+    expect(formatCompactEUR(10000)).toBe('€10k');
     expect(formatLocaleDate(DATE, { day: '2-digit', month: 'long', year: 'numeric' })).toBe('16 December 2026');
     // en-GB keeps day/month/year, the order the date inputs parse.
     expect(formatLocaleDate(DATE)).toBe('16/12/2026');

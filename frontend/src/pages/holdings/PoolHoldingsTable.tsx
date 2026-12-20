@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { useColumnSort } from '../../hooks/useColumnSort';
-import { formatEUR, formatPct2 } from '../../utils/format';
-import { pvColor } from '../../utils/pv';
+import { formatPct2 } from '../../utils/format';
+import { gainPct } from '../../utils/pv';
+import PvCell from '../../components/PvCell';
 import type { Holding, TickerCapitalGains } from '../../types';
 import EtfCompositionModal from '../../components/EtfCompositionModal';
 import HoldingRow from './HoldingRow';
@@ -13,6 +14,7 @@ import { POS_COL, makeHoldingsCompare, poolPvSubtotals, sumValueEur } from './po
 /** Pool PV subtotal row, under the positions of a pool. */
 function PoolSubtotalRow({ pvTotal, costTotal }: { pvTotal: number; costTotal: number }) {
   const { t } = useTranslation();
+  const pvPct = gainPct(pvTotal, costTotal);
   return (
     <Tr className="pt-subtotal-row">
       <Td colSpan={8}>
@@ -21,15 +23,11 @@ function PoolSubtotalRow({ pvTotal, costTotal }: { pvTotal: number; costTotal: n
         </span>
       </Td>
       <Td>
-        <span className="pt-fw-600" style={{ color: pvColor(pvTotal) }}>
-          {pvTotal > 0 ? '+' : ''}{formatEUR(pvTotal)}
-        </span>
+        <PvCell val={pvTotal} className="pt-fw-600" />
       </Td>
       <Td>
-        {costTotal !== 0
-          ? <span style={{ color: pvColor(pvTotal) }}>
-              {formatPct2((pvTotal / costTotal) * 100, true)}
-            </span>
+        {pvPct !== null
+          ? <PvCell val={pvPct} format={(v) => formatPct2(v, true)} />
           : '—'}
       </Td>
     </Tr>

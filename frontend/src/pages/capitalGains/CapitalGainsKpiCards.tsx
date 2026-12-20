@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { Card, CardBody, CardTitle, Gallery, GalleryItem } from '@patternfly/react-core';
-import { formatEUR, formatPct1, formatDate } from '../../utils/format';
-import { pvColor } from '../../utils/pv';
+import { formatPct1, formatDate } from '../../utils/format';
+import { gainPct } from '../../utils/pv';
+import PvCell from '../../components/PvCell';
 
 /** Section B — total unrealized gain (on cost basis) and total realized gain (since when). */
 export default function CapitalGainsKpiCards({ totalUnrealized, totalRealized, totalCost, earliestEventDate }: {
@@ -12,20 +13,21 @@ export default function CapitalGainsKpiCards({ totalUnrealized, totalRealized, t
   earliestEventDate: string | null;
 }) {
   const { t } = useTranslation();
-  const pct = totalCost !== 0 ? (totalUnrealized / totalCost) * 100 : undefined;
+  const pct = gainPct(totalUnrealized, totalCost);
   return (
     <Gallery hasGutter minWidths={{ default: '220px' }} className="pt-kpis">
       <GalleryItem>
         <Card className="pt-cg-card--unrealized">
           <CardTitle>{t('capitalGains.totalUnrealizedPV')}</CardTitle>
           <CardBody>
-            <div className="pt-kpi-large" style={{ color: pvColor(totalUnrealized) }}>
-              {totalUnrealized > 0 ? '+' : ''}{formatEUR(totalUnrealized)}
-            </div>
-            {pct !== undefined && (
-              <div className="pt-cg-kpi-sub" style={{ color: pvColor(pct) }}>
-                {formatPct1(pct, true)} {t('capitalGains.onCostBasis')}
-              </div>
+            <PvCell val={totalUnrealized} as="div" className="pt-kpi-large" />
+            {pct !== null && (
+              <PvCell
+                val={pct}
+                as="div"
+                className="pt-cg-kpi-sub"
+                format={(v) => `${formatPct1(v, true)} ${t('capitalGains.onCostBasis')}`}
+              />
             )}
           </CardBody>
         </Card>
@@ -34,9 +36,7 @@ export default function CapitalGainsKpiCards({ totalUnrealized, totalRealized, t
         <Card className="pt-cg-card--realized">
           <CardTitle>{t('capitalGains.totalRealizedPV')}</CardTitle>
           <CardBody>
-            <div className="pt-kpi-large" style={{ color: pvColor(totalRealized) }}>
-              {totalRealized > 0 ? '+' : ''}{formatEUR(totalRealized)}
-            </div>
+            <PvCell val={totalRealized} as="div" className="pt-kpi-large" />
             {earliestEventDate && (
               <div className="pt-cg-since">
                 {t('capitalGains.sinceDate', { date: formatDate(earliestEventDate) })}

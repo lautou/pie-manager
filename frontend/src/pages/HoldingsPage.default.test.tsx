@@ -36,6 +36,7 @@ vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
+  formatSignedEUR: (val: number) => `${val > 0 ? '+' : ''}${val.toFixed(2)} €`,
   formatPct2: (val: number, withSign?: boolean) =>
     `${withSign && val > 0 ? '+' : ''}${val.toFixed(2)} %`,
   formatPct1: (val: number, withSign?: boolean) =>
@@ -134,8 +135,8 @@ describe('HoldingsPage — edge cases', () => {
     mockUseSyncStatus.mockReturnValue({ data: { failed_tickers: ['AAPL'] } });
     mockUseHoldings.mockReturnValue(queryResult([posA, posB]));
     render(<HoldingsPage />);
-    expect(rowCells('Apple')[3]).toBe('150 €!2024-01-01'); // '!' is the stubbed warning icon
-    expect(screen.getByTitle(STALE_TOOLTIP)).toHaveTextContent('2024-01-01');
+    expect(rowCells('Apple')[3]).toBe('150 €!01/01/2024'); // '!' is the stubbed warning icon
+    expect(screen.getByTitle(STALE_TOOLTIP)).toHaveTextContent('01/01/2024');
     // TSLA synced fine: price only
     expect(rowCells('Tesla')[3]).toBe('200 €');
   });

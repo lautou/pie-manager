@@ -250,8 +250,8 @@
     "fractionalParentNote": "⚠️ Ejecución fraccionada — las comisiones de corretaje se gestionan solo en la orden principal y no se modificarán aquí.",
     "totalCost": "Coste total:",
     "brokerageAutoNote": "Introduce cada comisión en su propia divisa, tal como la muestra el bróker. La comisión de corretaje en EUR se estima automáticamente cuando el bróker tiene un baremo de comisiones.",
-    "weekendFXNote": "⚠️ Fin de semana en NY — se aplica comisión de cambio ({{rate}}%)",
-    "fxVolumeNote": "{{volume}}€ cambiados este mes / {{limit}}€ gratis",
+    "weekendFXNote": "⚠️ Fin de semana en NY — se aplica comisión de cambio ({{rate}})",
+    "fxVolumeNote": "{{volume}} cambiados este mes / {{limit}} gratis",
     "feeLines": {
       "title": "Comisiones vinculadas",
       "add": "+ Añadir una comisión",
@@ -324,7 +324,7 @@
     "cashBalance": "Saldo de liquidez (EUR)",
     "updateCashBalance": "Actualizar saldo",
     "commission": {
-      "flatSummary": "Fija {{amount}} €",
+      "flatSummary": "Fija {{amount}}",
       "buy": "Comisión de compra",
       "salePct": "Com. venta %",
       "feesInCumpHelp": "Si está marcada, la comisión pagada se incluye en la base de coste (coste medio). Si no, el coste medio usa solo el precio de ejecución, sin comisiones.",
@@ -348,15 +348,15 @@
       "addTier": "Añadir un tramo",
       "emptyGrid": "Tabla vacía → comisión de 0 € para cualquier importe.",
       "invalidValue": "Valor no válido",
-      "tiersSummary_one": "{{count}} tramo — p. ej. 700 € → {{example}} €",
-      "tiersSummary_other": "{{count}} tramos — p. ej. 700 € → {{example}} €"
+      "tiersSummary_one": "{{count}} tramo — p. ej. {{base}} → {{example}}",
+      "tiersSummary_other": "{{count}} tramos — p. ej. {{base}} → {{example}}"
     },
     "fx": {
       "help": "Comisiones de cambio de divisa con una franquicia mensual gratuita",
       "title": "Cambio de divisas",
-      "freeMonthly": "{{amount}} €/mes gratis",
-      "above": "por encima: {{rate}}%",
-      "weekend": "fin de semana: {{rate}}%",
+      "freeMonthly": "{{amount}}/mes gratis",
+      "above": "por encima: {{rate}}",
+      "weekend": "fin de semana: {{rate}}",
       "emptyToDisable": "Déjalo vacío para desactivarlo. Las tasas están en %.",
       "monthlyFree": "Franquicia mensual gratuita (€)",
       "aboveRate": "Tasa por encima de la franquicia (%)",

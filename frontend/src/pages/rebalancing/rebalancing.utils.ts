@@ -46,14 +46,6 @@ export interface SimulationSummary {
  *  find_untargeted_pools_with_value. */
 const HELD_VALUE_EUR = 0.01;
 
-/** A gap in percentage points as displayed: one decimal, signed, and "0.0" (never "+0.0" or
- *  "-0.0") when it rounds to zero. */
-export function formatGapPct(gap: number): string {
-  const rounded = gap.toFixed(1);
-  if (Number(rounded) === 0) return '0.0';
-  return gap > 0 ? `+${rounded}` : rounded;
-}
-
 export function summarizeSimulation(sim: RebalancingResult): SimulationSummary {
   const pools = (sim.pools ?? []).filter((p) => p.target_pct > 0 || p.current_value > HELD_VALUE_EUR);
   const budget = (sim.total_apport ?? 0);

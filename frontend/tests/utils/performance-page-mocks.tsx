@@ -113,6 +113,7 @@ export function formatMock(original: Record<string, unknown>) {
     dateToLocalStr: (d?: Date) => d ? `${d.getFullYear()}-01-01` : '2026-01-01',
     localDateStr: (_offset?: number) => '2026-01-01',
     formatEUR: (val: number) => `${val.toFixed(2)} €`,
+    formatSignedEUR: (val: number) => `${val > 0 ? '+' : ''}${val.toFixed(2)} €`,
     formatPct1: (val: number) => `${val.toFixed(1)} %`,
   };
 }

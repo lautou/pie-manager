@@ -34,7 +34,7 @@ vi.mock('../components/SyncBadge', () => ({
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
-  formatPct1: (val: number) => `${val.toFixed(1)} %`,
+  formatPct1: (val: number, withSign?: boolean) => `${withSign && val > 0 ? '+' : ''}${val.toFixed(1)} %`,
 }));
 
 // Mock API client: each test's simulation result is set in beforeEach / givenSimulation
@@ -229,9 +229,9 @@ describe('RebalancingPage', () => {
   });
 
   it.each([
-    ['+1k€', 1000],
-    ['+5k€', 5000],
-    ['+50k€', 50000],
+    [/^\+1\sk\s€$/, 1000],
+    [/^\+5\sk\s€$/, 5000],
+    [/^\+50\sk\s€$/, 50000],
   ])('clicking the %s preset selects it and re-simulates with that injection', async (label, amount) => {
     const { user } = renderPage();
     await user.click(screen.getByText(label));
@@ -339,7 +339,7 @@ describe('RebalancingPage', () => {
     const { user, unmount } = renderPage();
 
     // Arms the 600ms debounce timer via handleInjectionChange.
-    await user.click(screen.getByText('+1k€'));
+    await user.click(screen.getByText(/^\+1\sk\s€$/));
 
     const postCallCountAtUnmount = post.mock.calls.length;
     unmount();
@@ -366,14 +366,14 @@ describe('RebalancingPage', () => {
     const action = within(asie).getByText(/🟢 Acheter/);
     expect(action).toHaveTextContent('🟢 Acheter 2500.00 €');
     expect(action.style.color).toBe(ui.text.success);
-    expect(within(asie).getByText('Cible : 25.0%')).toBeInTheDocument();
+    expect(within(asie).getByText('Cible : 25.0 %')).toBeInTheDocument();
     // after = (25000 + 2500) / 110000 = 25.0 %
     expect(within(asie).getByText('25000.00 € → 27500.00 €')).toBeInTheDocument();
 
     const or = await findPoolCard('Or');
     expect(within(or).getByText(/🟢 Acheter/)).toHaveTextContent('🟢 Acheter 7500.00 €');
-    expect(within(or).getByText('20.0%')).toBeInTheDocument();
-    expect(within(or).getByText('25.0%')).toBeInTheDocument();
+    expect(within(or).getByText('20.0 %')).toBeInTheDocument();
+    expect(within(or).getByText('25.0 %')).toBeInTheDocument();
   });
 
   it('shows the fees and net amount of a trade once a commission is set', async () => {
@@ -435,8 +435,8 @@ describe('RebalancingPage', () => {
     await user.click(screen.getByTestId('toggle-Rééquilibrage complet'));
 
     const asie = await findPoolCard('Asie');
-    expect(within(asie).getByText('25.0%')).toBeInTheDocument();
-    expect(within(asie).queryByText('20.8%')).toBeNull();
+    expect(within(asie).getByText('25.0 %')).toBeInTheDocument();
+    expect(within(asie).queryByText('20.8 %')).toBeNull();
   });
 
   it('hard mode with totalCurrent=0 falls back to 0% instead of dividing by zero', async () => {
@@ -448,7 +448,7 @@ describe('RebalancingPage', () => {
     await findPoolCard('Asie');
     await user.click(screen.getByTestId('toggle-Rééquilibrage complet'));
 
-    expect(within(await findPoolCard('Asie')).getByText('0.0%')).toBeInTheDocument();
+    expect(within(await findPoolCard('Asie')).getByText('0.0 %')).toBeInTheDocument();
   });
 
   it('shows no banner and no pool when the response omits pools, total_apport and total_current', async () => {

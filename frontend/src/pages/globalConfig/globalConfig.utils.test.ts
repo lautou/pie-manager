@@ -8,6 +8,9 @@ import {
 import { DEFAULT_ENTITY_COLOR } from '../../theme/chartPalette';
 import type { Broker } from '../../types';
 
+// Intl separates French figures with no-break spaces: compare on plain spaces.
+const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
+
 const t = ((key: string, opts?: Record<string, unknown>) => `${key}:${JSON.stringify(opts ?? {})}`) as unknown as TFunction;
 
 describe('formatScheduleSummary', () => {
@@ -17,8 +20,8 @@ describe('formatScheduleSummary', () => {
   });
 
   it('summarises a single flat tier by its amount', () => {
-    expect(formatScheduleSummary([{ up_to: null, type: 'flat', value: 2 }], t))
-      .toBe('brokers.commission.flatSummary:{"amount":"2.00"}');
+    expect(plain(formatScheduleSummary([{ up_to: null, type: 'flat', value: 2 }], t)))
+      .toBe('brokers.commission.flatSummary:{"amount":"2,00 €"}');
   });
 
   it('summarises a tiered schedule with the commission on a 700 EUR example', () => {
@@ -26,13 +29,13 @@ describe('formatScheduleSummary', () => {
       { up_to: 500, type: 'flat' as const, value: 1 },
       { up_to: null, type: 'percent' as const, value: 0.001 },
     ];
-    expect(formatScheduleSummary(schedule, t))
-      .toBe('brokers.commission.tiersSummary:{"count":2,"example":"0.70"}');
+    expect(plain(formatScheduleSummary(schedule, t)))
+      .toBe('brokers.commission.tiersSummary:{"count":2,"base":"700 €","example":"0,70 €"}');
   });
 
   it('treats a single percent tier as a tiered schedule', () => {
-    expect(formatScheduleSummary([{ up_to: null, type: 'percent', value: 0.01 }], t))
-      .toBe('brokers.commission.tiersSummary:{"count":1,"example":"7.00"}');
+    expect(plain(formatScheduleSummary([{ up_to: null, type: 'percent', value: 0.01 }], t)))
+      .toBe('brokers.commission.tiersSummary:{"count":1,"base":"700 €","example":"7,00 €"}');
   });
 });
 

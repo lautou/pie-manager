@@ -23,6 +23,7 @@ vi.mock('@patternfly/react-table', () => pfTableStubs);
 vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
+  formatSignedEUR: (val: number) => `${val > 0 ? '+' : ''}${val.toFixed(2)} €`,
   formatPct1: (val: number, withSign?: boolean) => `${withSign && val > 0 ? '+' : ''}${val.toFixed(1)} %`,
   formatDate: (iso: string) => {
     if (!iso || iso.length < 10) return iso;

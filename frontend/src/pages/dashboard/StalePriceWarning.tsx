@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert } from '@patternfly/react-core';
 import { usePrices } from '../../api/queries';
 import type { Product } from '../../types';
-import { STALE_DAYS, isPriceStale } from './dashboard.utils';
+import { STALE_DAYS, isPriceStale } from '../../utils/manualPrices';
 import './dashboard.css';
 
 /**

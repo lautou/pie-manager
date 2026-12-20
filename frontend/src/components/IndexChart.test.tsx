@@ -438,24 +438,24 @@ describe('IndexChart', () => {
   // ── Crosshair ─────────────────────────────────────────────────────────────
 
   it.each([
-    ['total, left edge', 'total', {}, 60, JAN, ['Total: 100.00'], [TOTAL_SERIES_COLOR]],
-    ['total, middle', 'total', {}, 300, JUN, ['Total: 115.00'], [TOTAL_SERIES_COLOR]],
-    ['strategies', 'strategie', {}, 300, JUN, ['Offensif: 120.00', 'Défensif: 110.00'],
+    ['total, left edge', 'total', {}, 60, JAN, ['Total: 100,00'], [TOTAL_SERIES_COLOR]],
+    ['total, middle', 'total', {}, 300, JUN, ['Total: 115,00'], [TOTAL_SERIES_COLOR]],
+    ['strategies', 'strategie', {}, 300, JUN, ['Offensif: 120,00', 'Défensif: 110,00'],
       [STRATEGY_COLORS.offensive, STRATEGY_COLORS.defensive]],
     ['strategies, Défensif hidden', 'strategie', { visibleStrats: new Set(['Offensif']) }, 300, JUN,
-      ['Offensif: 120.00'], [STRATEGY_COLORS.offensive]],
+      ['Offensif: 120,00'], [STRATEGY_COLORS.offensive]],
     ['strategies, no offensive data', 'strategie', { offIndexData: [] }, 300, JUN,
-      ['Défensif: 110.00'], [STRATEGY_COLORS.defensive]],
-    ['pools', 'pools', {}, 300, JUN, ['Asie: 110.00', 'Energie: 105.00'], [poolColorMap.Asie, poolColorMap.Energie]],
-    ['pools, Energie hidden', 'pools', { visiblePools: new Set(['Asie']) }, 300, JUN, ['Asie: 110.00'], [poolColorMap.Asie]],
+      ['Défensif: 110,00'], [STRATEGY_COLORS.defensive]],
+    ['pools', 'pools', {}, 300, JUN, ['Asie: 110,00', 'Energie: 105,00'], [poolColorMap.Asie, poolColorMap.Energie]],
+    ['pools, Energie hidden', 'pools', { visiblePools: new Set(['Asie']) }, 300, JUN, ['Asie: 110,00'], [poolColorMap.Asie]],
     ['pools, unknown pool colour', 'pools', {
       activePools: ['CustomPool'],
       poolSeriesData: { CustomPool: [{ x: JAN, y: 100, name: 'CustomPool' }, { x: JUN, y: 110, name: 'CustomPool' }] },
-    }, 300, JUN, ['CustomPool: 110.00'], [DEFAULT_SERIES_COLOR]],
-    ['positions', 'positions', {}, 300, JUN, ['CW8.PA: 125.00'], ['#0066CC']],
-    ['positions, unmapped colour', 'positions', { holdingColorMap: {} }, 300, JUN, ['CW8.PA: 125.00'], [DEFAULT_SERIES_COLOR]],
+    }, 300, JUN, ['CustomPool: 110,00'], [DEFAULT_SERIES_COLOR]],
+    ['positions', 'positions', {}, 300, JUN, ['CW8.PA: 125,00'], ['#0066CC']],
+    ['positions, unmapped colour', 'positions', { holdingColorMap: {} }, 300, JUN, ['CW8.PA: 125,00'], [DEFAULT_SERIES_COLOR]],
     ['a zoomed total', 'total', { zoomIndex: { x: [makeDate('2024-11-20'), DEC] as [Date, Date] } }, 60, DEC,
-      ['Total: 130.00'], [TOTAL_SERIES_COLOR]],
+      ['Total: 130,00'], [TOTAL_SERIES_COLOR]],
   ] as const)('crosshair over %s shows the nearest date and series values', (_label, indexView, props, clientX, date, rows, colors) => {
     renderChart({ indexView, ...(props as Props) });
     hover(clientX);

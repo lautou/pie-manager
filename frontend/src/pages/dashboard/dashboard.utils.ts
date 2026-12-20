@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { formatPct1, localDateStr } from '../../utils/format';
-import type { Dashboard, Holding, PoolDashboard } from '../../types';
+import { formatPct1 } from '../../utils/format';
+import type { Holding, PoolDashboard } from '../../types';
 import { getPoolColor } from '../../utils/poolColors';
 import { ui } from '../../theme/uiColors';
-
-/** A manually priced product is flagged stale once its latest price is older than this. */
-export const STALE_DAYS = 30;
 
 /** A gap within this many points of the target is shown in the neutral color. */
 const GAP_NEUTRAL_THRESHOLD = 2;
@@ -24,20 +21,6 @@ export interface TreemapNode {
   placeholder?: boolean;
   children?: TreemapNode[];
   [key: string]: unknown;
-}
-
-/** Returns how many calendar days ago `dateStr` (YYYY-MM-DD) is, relative to today. */
-export function daysSince(dateStr: string): number {
-  const todayStr = localDateStr();
-  const todayMs = new Date(todayStr).getTime();
-  const priceMs = new Date(dateStr).getTime();
-  return Math.floor((todayMs - priceMs) / (1000 * 60 * 60 * 24));
-}
-
-/** True when a price history (newest first) has no price, or its latest is older than STALE_DAYS. */
-export function isPriceStale(prices: { date: string }[]): boolean {
-  const latestDate = prices.length > 0 ? prices[0].date : null;
-  return !latestDate || daysSince(latestDate) > STALE_DAYS;
 }
 
 /** The Legacy pool is hidden once it is empty; every other pool is always shown. */
@@ -92,14 +75,6 @@ export function buildTreemapData(
     });
 }
 
-/**
- * Offensive/Defensive share, relative to invested assets only — uninvested cash
- * (liquidity_eur) sits outside both strategy sleeves, see CLAUDE.md.
- */
-export function strategySharePct(dashboard: Dashboard, strategyEur: number): string {
-  return formatPct1(dashboard.invested_eur > 0 ? strategyEur / dashboard.invested_eur * 100 : 0);
-}
-
 /** A pool's positive positions, largest first. */
 export function poolPositionsSorted(holdings: Holding[], poolName: string): Holding[] {
   return holdings
@@ -113,19 +88,3 @@ export function gapColor(gapPct: number): string {
   return gapPct > 0 ? ui.text.success : ui.text.danger;
 }
 
-/** Color of a gain/loss amount: green when positive, red when negative, default when zero. */
-export function signColor(value: number): string | undefined {
-  if (value > 0) return ui.text.success;
-  if (value < 0) return ui.text.danger;
-  return undefined;
-}
-
-/** '+' before a positive figure (a negative one already carries its '-'). */
-export function signPrefix(value: number): string {
-  return value > 0 ? '+' : '';
-}
-
-/** Unrealized gain as a % of cost basis, or null when the cost basis is zero. */
-export function unrealizedPvPct(unrealizedPv: number, costBasisEur: number): number | null {
-  return costBasisEur !== 0 ? (unrealizedPv / costBasisEur) * 100 : null;
-}

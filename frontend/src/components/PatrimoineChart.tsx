@@ -18,7 +18,7 @@ import {
   nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange,
 } from '../hooks/useChartZoom';
 import { clampZoom, makeAxisStyle, type ZoomDomain } from '../utils/chartZoom';
-import { formatEUR, formatLocaleDate } from '../utils/format';
+import { formatCompactEUR, formatEUR, formatLocaleDate } from '../utils/format';
 import { scaleToDateRange, type Period } from '../utils/periods';
 import { CHART_GRID_STROKE } from '../theme/chartPalette';
 import './charts.css';
@@ -156,7 +156,7 @@ export default function PatrimoineChart({
               containerComponent={xZoomContainer(zoomPatrimoine, onZoomDomainChange)}
             >
               <ChartAxis {...makeAxisStyle(zoomPatrimoine)} />
-              <ChartAxis dependentAxis tickFormat={(y: number) => y >= 1000 ? `${(y / 1000).toFixed(0)}k€` : `${y}€`} style={depAxisStyle} />
+              <ChartAxis dependentAxis tickFormat={formatCompactEUR} style={depAxisStyle} />
               <ChartGroup>
                 <ChartArea data={patrimoineData} interpolation="monotoneX" />
               </ChartGroup>

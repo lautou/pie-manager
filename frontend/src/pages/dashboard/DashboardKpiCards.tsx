@@ -3,14 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { Card, CardBody, CardTitle, Grid, GridItem, Spinner } from '@patternfly/react-core';
 import { formatEUR, formatCashBreakdown } from '../../utils/format';
 import type { Dashboard, PortfolioCapitalGains } from '../../types';
-import { signColor, signPrefix, strategySharePct } from './dashboard.utils';
+import PvCell from '../../components/PvCell';
+import { investedSharePct } from '../../utils/portfolioAllocation';
 import './dashboard.css';
 
 /** Row 1: total portfolio, Offensive/Defensive sleeves (share of invested assets) and cash. */
 export function DashboardKpiCards({ dashboard }: { dashboard: Dashboard }) {
   const { t } = useTranslation();
-  const offPct = strategySharePct(dashboard, dashboard.offensive_eur);
-  const defPct = strategySharePct(dashboard, dashboard.defensive_eur);
+  const offPct = investedSharePct(dashboard.offensive_eur, dashboard.invested_eur);
+  const defPct = investedSharePct(dashboard.defensive_eur, dashboard.invested_eur);
   return (
     <Grid hasGutter className="dash-row">
       {[
@@ -42,10 +43,7 @@ function CapitalGainCard({ title, amount }: { title: string; amount: number | nu
           <CardBody><Spinner size="sm" /></CardBody>
         ) : (
           <CardBody>
-            <span className="dash-kpi-value" style={{ color: signColor(amount) }}>
-              {signPrefix(amount)}
-              {formatEUR(amount)}
-            </span>
+            <PvCell val={amount} className="dash-kpi-value" />
           </CardBody>
         )}
       </Card>

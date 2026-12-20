@@ -16,6 +16,7 @@ import {
 } from '@patternfly/react-charts/victory';
 import type { StringOrNumberOrCallback } from 'victory-core';
 import { BAR_COLORS, BAR_GRID_STROKE } from '../theme/chartPalette';
+import { formatPct, formatPct1 } from '../utils/format';
 import './charts.css';
 
 const GRID_STYLE = { stroke: BAR_GRID_STROKE, strokeWidth: 1 };
@@ -120,7 +121,7 @@ export default function PerformanceBarChart({ title, data, isLoading, colorBySig
                 <ChartVoronoiContainer
                   voronoiDimension="x"
                   labels={({ datum }: { datum: { x: string; y: number; tooltipLabel: string } }) =>
-                    `${datum.x} — ${datum.tooltipLabel}: ${datum.y.toFixed(1)}%`}
+                    `${datum.x} — ${datum.tooltipLabel}: ${formatPct1(datum.y)}`}
                   labelComponent={<ChartTooltip />}
                   constrainToVisibleArea
                 />
@@ -129,7 +130,7 @@ export default function PerformanceBarChart({ title, data, isLoading, colorBySig
               <ChartAxis style={{ tickLabels: { angle: -45, fontSize: 10, textAnchor: 'end' } }} />
               <ChartAxis
                 dependentAxis
-                tickFormat={(y: number) => `${y.toFixed(0)}%`}
+                tickFormat={(y: number) => formatPct(y, 0)}
                 style={{ grid: GRID_STYLE }}
               />
               <ChartBar data={series} style={{ data: { fill: barFill } }} />

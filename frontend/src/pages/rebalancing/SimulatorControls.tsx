@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
-import { formatEUR } from '../../utils/format';
+import { formatCompactEUR, formatEUR } from '../../utils/format';
 import { parseNumericInput } from '../../utils/numericInput';
 import type { RebalMode } from './rebalancing.utils';
 
@@ -58,7 +58,7 @@ export default function SimulatorControls({
           {INJECTION_PRESETS.map(v => (
             <button key={v} onClick={() => onInjectionChange(v)}
               className={injection === v ? 'pt-rb-preset pt-rb-preset--selected' : 'pt-rb-preset'}>
-              {v === 0 ? t('rebalancing.cashOnly') : `+${v / 1000}k€`}
+              {v === 0 ? t('rebalancing.cashOnly') : `+${formatCompactEUR(v)}`}
             </button>
           ))}
         </div>

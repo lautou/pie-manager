@@ -61,7 +61,7 @@ describe('QuadrantCard', () => {
   it('shows the overall confidence value when present', () => {
     mockUseQuadrant.mockReturnValue(queryResult({ quadrant: 'goldilocks', growth_confidence: 0.4, inflation_confidence: 0.6, overall_confidence: 0.5, growth_status: 'above', inflation_status: 'above', latest_date: '2026-08-01' }));
     render(<QuadrantCard region="us" regionLabel="États-Unis" />);
-    expect(screen.getByText(/Confiance/)).toHaveTextContent('0.50');
+    expect(screen.getByText(/Confiance/)).toHaveTextContent('0,50');
   });
 
   it('does not show a confidence value when overall_confidence is null', () => {
@@ -83,8 +83,8 @@ describe('QuadrantCard', () => {
     render(<QuadrantCard region="us" regionLabel="États-Unis" portfolioId="3" />);
     expect(mockUseHoldings).toHaveBeenCalledWith('3');
     expect(screen.getByText('Ton allocation')).toBeInTheDocument();
-    expect(screen.getByText('70.0 %')).toBeInTheDocument();
-    expect(screen.getByText('30.0 %')).toBeInTheDocument();
+    expect(screen.getByText('70,0 %')).toBeInTheDocument();
+    expect(screen.getByText('30,0 %')).toBeInTheDocument();
   });
 
   it('shows a placeholder in the allocation column while holdings have not loaded yet', () => {

@@ -20,13 +20,9 @@ function PoolCardTitle({ displayName, pool, poolTotal }: {
       <span>{displayName}</span>
       {pool && (
         <Badge
-          style={{
-            backgroundColor:
-              pool.strategy === 'Offensive'
-                ? 'var(--pf-t--global--color--nonstatus--blue--200)'
-                : 'var(--pf-t--global--color--nonstatus--green--200)',
-            color: 'var(--pf-t--global--text--color--regular)',
-          }}
+          className={pool.strategy === 'Offensive'
+            ? 'pt-strategy-badge pt-strategy-badge--offensive'
+            : 'pt-strategy-badge pt-strategy-badge--defensive'}
         >
           {pool.strategy}
         </Badge>

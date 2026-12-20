@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
-import { computeAllocationByCategory } from './portfolioAllocation';
+import { computeAllocationByCategory, investedSharePct } from './portfolioAllocation';
 import type { Holding } from '../types';
 
 function makeHolding(overrides: Partial<Holding>): Holding {
@@ -69,5 +69,15 @@ describe('computeAllocationByCategory', () => {
       makeHolding({ instrument_type: 'ETF', value_eur: 0 }),
     ];
     expect(computeAllocationByCategory(holdings)).toEqual({ actions: 0, obligations: 0, or: 0, cash: 0 });
+  });
+});
+
+describe('investedSharePct', () => {
+  it('divides by invested assets, never by the total portfolio', () => {
+    expect(investedSharePct(600, 1000)).toBe('60,0 %');
+  });
+
+  it('is a dash when nothing is invested', () => {
+    expect(investedSharePct(600, 0)).toBe('–');
   });
 });

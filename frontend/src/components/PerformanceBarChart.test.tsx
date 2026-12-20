@@ -100,7 +100,7 @@ describe('PerformanceBarChart', () => {
 
   it('labels the value axis in whole percents with horizontal gridlines', () => {
     render(<PerformanceBarChart title="Top 15" data={ENTRIES} isLoading={false} />);
-    expect(screen.getByTestId('y-ticks').textContent).toBe('20%|-4%');
+    expect(screen.getByTestId('y-ticks').textContent).toBe('20 %|-4 %');
     expect(capturedDependentAxisStyle?.grid).toEqual({ stroke: '#d2d2d2', strokeWidth: 1 });
   });
 
@@ -110,7 +110,7 @@ describe('PerformanceBarChart', () => {
     const label = capturedContainerComponent.props.labels({
       datum: { x: 'Corée du Sud', y: 102.876, tooltipLabel: 'KOSPI Composite' },
     });
-    expect(label).toBe('Corée du Sud — KOSPI Composite: 102.9%');
+    expect(label).toBe('Corée du Sud — KOSPI Composite: 102,9 %');
   });
 
   it('uses a uniform bar color by default (colorBySign off)', () => {

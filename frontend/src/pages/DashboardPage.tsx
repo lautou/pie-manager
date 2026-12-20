@@ -11,7 +11,8 @@ import {
 	ContentVariants,
 	Title
 } from '@patternfly/react-core';
-import { INSTRUMENT_TYPE_GOLD } from '../utils/productConstants';
+import { heldManualProducts } from '../utils/manualPrices';
+import { formatDate } from '../utils/format';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
 import { useCapitalGains, useDashboard, useHoldings, useProducts } from '../api/queries';
 import SyncBadge from '../components/SyncBadge';
@@ -37,13 +38,7 @@ export default function DashboardPage() {
   const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
   const [compositionTicker, setCompositionTicker] = useState<string | null>(null);
 
-  // Scope to this portfolio's actual holdings (issue #75) — the global product catalog has
-  // exactly one OR.PHYSIQUE row shared across every portfolio, so filtering it alone showed
-  // the stale-price banner for every portfolio regardless of whether it ever held physical gold.
-  const heldTickers = new Set((holdings ?? []).map((h) => h.ticker));
-  const manuelProducts = (products ?? []).filter(
-    (p) => p.instrument_type === INSTRUMENT_TYPE_GOLD && heldTickers.has(p.ticker),
-  );
+  const manuelProducts = heldManualProducts(products, holdings);
 
   if (isLoading) return renderLoadingState(t('common.loading'));
 
@@ -66,7 +61,7 @@ export default function DashboardPage() {
       {dashboard.last_updated && (
         <Content className="dash-mb-1">
           <Content component={ContentVariants.small}>
-            {t('dashboard.snapshotDate', { date: dashboard.last_updated })}
+            {t('dashboard.snapshotDate', { date: formatDate(dashboard.last_updated) })}
           </Content>
         </Content>
       )}

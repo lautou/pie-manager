@@ -250,8 +250,8 @@
     "fractionalParentNote": "⚠️ Fractional execution — brokerage fees are managed on the parent order only and will not be modified here.",
     "totalCost": "Total cost:",
     "brokerageAutoNote": "Enter each fee in its own currency, exactly as the broker shows it. EUR brokerage is estimated automatically when the broker has a commission schedule.",
-    "weekendFXNote": "⚠️ NY weekend — FX fee applies ({{rate}}%)",
-    "fxVolumeNote": "{{volume}}€ exchanged this month / {{limit}}€ free",
+    "weekendFXNote": "⚠️ NY weekend — FX fee applies ({{rate}})",
+    "fxVolumeNote": "{{volume}} exchanged this month / {{limit}} free",
     "feeLines": {
       "title": "Linked fees",
       "add": "+ Add a fee",
@@ -324,7 +324,7 @@
     "cashBalance": "Cash balance (EUR)",
     "updateCashBalance": "Update balance",
     "commission": {
-      "flatSummary": "Flat {{amount}} €",
+      "flatSummary": "Flat {{amount}}",
       "buy": "Buy commission",
       "salePct": "Sell comm. %",
       "feesInCumpHelp": "If checked, the commission paid is included in the cost basis (average cost). If unchecked, the average cost uses the execution price alone, without fees.",
@@ -348,15 +348,15 @@
       "addTier": "Add a tier",
       "emptyGrid": "Empty grid → €0 commission for every amount.",
       "invalidValue": "Invalid value",
-      "tiersSummary_one": "{{count}} tier — e.g. €700 → {{example}} €",
-      "tiersSummary_other": "{{count}} tiers — e.g. €700 → {{example}} €"
+      "tiersSummary_one": "{{count}} tier — e.g. {{base}} → {{example}}",
+      "tiersSummary_other": "{{count}} tiers — e.g. {{base}} → {{example}}"
     },
     "fx": {
       "help": "Currency exchange fees with a free monthly allowance",
       "title": "FX exchange",
-      "freeMonthly": "€{{amount}}/month free",
-      "above": "above: {{rate}}%",
-      "weekend": "weekend: {{rate}}%",
+      "freeMonthly": "{{amount}}/month free",
+      "above": "above: {{rate}}",
+      "weekend": "weekend: {{rate}}",
       "emptyToDisable": "Leave empty to disable. Rates are in %.",
       "monthlyFree": "Free monthly allowance (€)",
       "aboveRate": "Rate above the allowance (%)",

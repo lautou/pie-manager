@@ -476,6 +476,19 @@ svg.pt-stale-icon {
   gap: 0.75rem;
 }
 
+/* A pool's strategy badge, compounded with PatternFly's Badge class to outrank its colours. */
+.pf-v6-c-badge.pt-strategy-badge {
+  color: var(--pf-t--global--text--color--regular);
+}
+
+.pf-v6-c-badge.pt-strategy-badge--offensive {
+  background-color: var(--pf-t--global--color--nonstatus--blue--200);
+}
+
+.pf-v6-c-badge.pt-strategy-badge--defensive {
+  background-color: var(--pf-t--global--color--nonstatus--green--200);
+}
+
 .pt-pool-total {
   margin-left: auto;
   font-weight: normal;

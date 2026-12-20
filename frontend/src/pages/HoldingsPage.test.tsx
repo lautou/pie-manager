@@ -51,6 +51,7 @@ vi.mock('../utils/format', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../utils/format')>()),
   formatUnitPrice: (v: number, _c?: string) => `${v} €`,
   formatEUR: (val: number) => `${val.toFixed(2)} €`,
+  formatSignedEUR: (val: number) => `${val > 0 ? '+' : ''}${val.toFixed(2)} €`,
   formatPct1: (val: number) => `${val.toFixed(1)} %`,
   formatPct2: (val: number, withSign?: boolean) =>
     `${withSign && val > 0 ? '+' : ''}${val.toFixed(2)} %`,
@@ -264,7 +265,7 @@ describe('HoldingsPage', () => {
     render(<HoldingsPage />);
     // Quantity and last price show '—', the price date sits under the EUR value
     expect(rowCells('Or Physique (auCoffre)').slice(1, 6)).toEqual([
-      'Or Physique (auCoffre)', '—', '—', '25480.50 €2026-03-02', '—',
+      'Or Physique (auCoffre)', '—', '—', '25480.50 €02/03/2026', '—',
     ]);
   });
 

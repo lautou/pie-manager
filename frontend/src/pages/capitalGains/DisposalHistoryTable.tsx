@@ -4,8 +4,8 @@ import { Table, Thead, Tbody, Tr, Th, Td } from '@patternfly/react-table';
 import { formatEUR, formatDate, formatNumber } from '../../utils/format';
 import { useColumnSort } from '../../hooks/useColumnSort';
 import type { CapitalGainsEvent } from '../../types';
-import { ui } from '../../theme/uiColors';
-import PvCell from './PvCell';
+import { zebraRowStyle } from '../../theme/uiColors';
+import PvCell from '../../components/PvCell';
 import { EVENT_COLS, compareEvents, type EventSortCol } from './capitalGains.utils';
 
 /** Section C — every disposal, newest first by default. */
@@ -53,7 +53,7 @@ export default function DisposalHistoryTable({ events }: { events: CapitalGainsE
       </Thead>
       <Tbody>
         {sorted.map((ev, idx) => (
-          <Tr key={`${ev.date}-${ev.ticker}-${idx}`} style={{ backgroundColor: idx % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
+          <Tr key={`${ev.date}-${ev.ticker}-${idx}`} style={zebraRowStyle(idx)}>
             <Td>{formatDate(ev.date)}</Td>
             <Td><strong>{ev.ticker}</strong></Td>
             <Td>{ev.product_name}</Td>
@@ -62,7 +62,7 @@ export default function DisposalHistoryTable({ events }: { events: CapitalGainsE
             </Td>
             <Td className="pt-cell-subtle">{formatEUR(ev.cump_at_sell)}</Td>
             <Td>{formatEUR(ev.sell_price_eur)}</Td>
-            <Td><PvCell val={ev.realized_pv} /></Td>
+            <Td><PvCell val={ev.realized_pv} className="pt-fw-500" /></Td>
           </Tr>
         ))}
       </Tbody>

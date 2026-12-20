@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { PortfolioCapitalGains, TickerCapitalGains, CapitalGainsEvent } from '../../types';
 import { compareText } from '../../utils/compare';
+import { gainPct } from '../../utils/pv';
 
 // ── Summary table ─────────────────────────────────────────────────────────────
 
@@ -24,9 +25,9 @@ export function summaryColKey(index: number): SummarySortCol {
   return SUMMARY_COLS[index].key;
 }
 
-/** Unrealized gain as a ratio of the cost basis, 0 when there is no cost basis. */
-function unrealizedRatio(t: TickerCapitalGains): number {
-  return t.cost_basis_eur !== 0 ? t.unrealized_pv / t.cost_basis_eur : 0;
+/** Unrealized gain as a % of the cost basis, 0 when there is no cost basis. */
+function unrealizedPct(t: TickerCapitalGains): number {
+  return gainPct(t.unrealized_pv, t.cost_basis_eur) ?? 0;
 }
 
 export function compareTickers(a: TickerCapitalGains, b: TickerCapitalGains, col: SummarySortCol): number {
@@ -36,7 +37,7 @@ export function compareTickers(a: TickerCapitalGains, b: TickerCapitalGains, col
     case 'current_value_eur': return a.current_value_eur - b.current_value_eur;
     case 'cost_basis_eur':    return a.cost_basis_eur - b.cost_basis_eur;
     case 'unrealized_pv':     return a.unrealized_pv - b.unrealized_pv;
-    case 'unrealized_pv_pct': return unrealizedRatio(a) - unrealizedRatio(b);
+    case 'unrealized_pv_pct': return unrealizedPct(a) - unrealizedPct(b);
     case 'realized_pv_total': return a.realized_pv_total - b.realized_pv_total;
     case 'net_pv':            return (a.unrealized_pv + a.realized_pv_total) - (b.unrealized_pv + b.realized_pv_total);
   }

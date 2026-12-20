@@ -126,8 +126,8 @@ describe('DashboardPage — pool popup', () => {
     ]);
     const modal = await openPoolPopup(user, 'Asie');
     const dates = Array.from(modal.querySelectorAll('.dash-price-date')).map((d) => d.textContent);
-    expect(dates).toEqual(['2024-03-01']);
-    expect(within(within(modal).getByText('ETH').closest('tr') as HTMLElement).getByText('2024-03-01')).toBeInTheDocument();
+    expect(dates).toEqual(['01/03/2024']);
+    expect(within(within(modal).getByText('ETH').closest('tr') as HTMLElement).getByText('01/03/2024')).toBeInTheDocument();
   });
 
   it('lists the positions by value, largest first', async () => {

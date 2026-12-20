@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from 'react-i18next';
 import { Card, CardBody, CardTitle, Gallery, GalleryItem } from '@patternfly/react-core';
-import { formatEUR, formatPct1 } from '../../utils/format';
+import { formatEUR } from '../../utils/format';
+import { investedSharePct } from '../../utils/portfolioAllocation';
 import type { Dashboard } from '../../types';
-
-/** Share of the invested value, as shown under a strategy KPI ('–' when nothing is invested). */
-function investedShare(amount: number, investedEur: number): string {
-  return investedEur > 0 ? formatPct1(amount / investedEur * 100) : '–';
-}
 
 /** Uninvested cash, shown above the pool groups. */
 export function HoldingsCashCard({ liquidityEur }: { liquidityEur: number }) {
@@ -55,7 +51,7 @@ export default function HoldingsKpiCards({ dashboard, investedTotal }: {
               {formatEUR(dashboard.offensive_eur)}
             </span>
             <div className="pt-kpi-sub">
-              {investedShare(dashboard.offensive_eur, dashboard.invested_eur)}
+              {investedSharePct(dashboard.offensive_eur, dashboard.invested_eur)}
             </div>
           </CardBody>
         </Card>
@@ -68,7 +64,7 @@ export default function HoldingsKpiCards({ dashboard, investedTotal }: {
               {formatEUR(dashboard.defensive_eur)}
             </span>
             <div className="pt-kpi-sub">
-              {investedShare(dashboard.defensive_eur, dashboard.invested_eur)}
+              {investedSharePct(dashboard.defensive_eur, dashboard.invested_eur)}
             </div>
           </CardBody>
         </Card>

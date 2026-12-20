@@ -618,6 +618,14 @@
     "onTargetLabel": "✅ En cible (écart < {{ok}}% — aucune action requise)",
     "warningLabel": "🟡 Déséquilibre léger (écart entre {{ok}}% et {{warning}}% — à surveiller)",
     "dangerLabel": "🔴 Déséquilibre significatif (écart ≥ {{warning}}% — à rectifier rapidement)",
+    "legend": {
+      "title": "Légende des barres",
+      "ok": "En cible : écart < {{ok}}%",
+      "warning": "Déséquilibre léger : écart entre {{ok}}% et {{warning}}%",
+      "danger": "Déséquilibre significatif : écart ≥ {{warning}}%",
+      "target": "Cible du pool",
+      "thresholdsHint": "Seuils réglables dans Configuration générale."
+    },
     "after": "Après",
     "fees": "Frais :",
     "net": "Net :",

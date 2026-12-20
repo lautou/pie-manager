@@ -44,13 +44,15 @@ vi.mock('../api/client', () => ({
 
 // Mock API queries
 const mockUseDashboard = vi.fn();
+/** The saved system settings, by key; none by default. */
+const mockSettings = new Map<string, string>();
 
 vi.mock('../api/queries', async (importOriginal) => ({
   // Real API functions (simulateRebalancing, refreshPrices, restoreBackup...) on the mocked apiClient.
   ...(await importOriginal<object>()),
   useDashboard: (...args: any[]) => mockUseDashboard(...args),
   // No rebalancing.tolerance_* rows saved → components fall back to their defaults (1% / 2%).
-  useSystemSetting: () => ({ data: undefined }),
+  useSystemSetting: (key: string) => ({ data: mockSettings.has(key) ? { value: mockSettings.get(key) } : undefined }),
 }));
 
 const mockDashboard = {
@@ -136,6 +138,7 @@ const injectionInput = () => document.querySelector('.pt-rb-injection-input') as
 describe('RebalancingPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSettings.clear();
     givenSimulation(DEFAULT_SIMULATION);
   });
 
@@ -427,6 +430,24 @@ describe('RebalancingPage', () => {
     expect(severity.textContent?.startsWith(labelStart)).toBe(true);
     expect(severity.style.color).toBe(colour);
     expect(within(card).queryByTitle(/sous-pondéré/i) !== null).toBe(hasTooltip);
+  });
+
+  it.each([
+    ['the default thresholds', {}, ['En cible : écart < 1%', 'Déséquilibre léger : écart entre 1% et 2%', 'Déséquilibre significatif : écart ≥ 2%']],
+    ['the configured thresholds', { 'rebalancing.tolerance_ok_pct': '1.5', 'rebalancing.tolerance_warning_pct': '4' },
+      ['En cible : écart < 1.5%', 'Déséquilibre léger : écart entre 1.5% et 4%', 'Déséquilibre significatif : écart ≥ 4%']],
+  ])('explains the bar colours above the pools with %s, and the target marker', async (_case, settings, expected) => {
+    Object.entries(settings).forEach(([key, value]) => mockSettings.set(key, value));
+    renderPage();
+    await findPoolCard('Asie');
+    const legend = screen.getByRole('note', { name: 'Légende des barres' });
+    const items = Array.from(legend.querySelectorAll('.pt-rb-legend-item'));
+    expect(items.map(el => el.textContent)).toEqual([...expected, 'Cible du pool']);
+    expect(items.slice(0, 3).map(el => (el.querySelector('.pt-rb-legend-swatch') as HTMLElement).style.background))
+      .toEqual([ui.status.success, ui.status.warning, ui.status.danger]);
+    expect(within(legend).getByText('Seuils réglables dans Configuration générale.')).toBeInTheDocument();
+    // Above the cards, not inside one.
+    expect(legend.compareDocumentPosition(document.querySelector('.pt-rb-grid')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   // ── Banners ───────────────────────────────────────────────────────────────

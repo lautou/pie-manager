@@ -391,6 +391,39 @@ div.pt-rb-card {
   background: var(--pf-t--global--text--color--subtle);
 }
 
+.pt-rb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.25rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.75rem;
+  color: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-rb-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pt-rb-legend-swatch {
+  width: 22px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* Same look as the bars' target marker (.pt-rb-marker). */
+.pt-rb-legend-marker {
+  width: 2px;
+  height: 14px;
+  background: var(--pf-t--global--text--color--subtle);
+}
+
+.pt-rb-legend-hint {
+  font-style: italic;
+}
+
 .pt-rb-gap {
   font-size: 0.7rem;
 }

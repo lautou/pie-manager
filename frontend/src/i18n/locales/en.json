@@ -330,11 +330,9 @@
       "feesInCump": "Fees in average cost",
       "allowedProducts": "Allowed products",
       "saleRateError": "Failed to update the sell rate",
-      "saleRateTitle": "{{rate}}% on sales",
       "sameAsBuyHelp": "Same rate as for buying",
       "sameAsBuy": "= buy",
       "feesIncluded": "Commission included in the average cost",
-      "feesExcluded": "Commission excluded from the average cost",
       "cumpError": "Failed to update the average cost setting",
       "productCount_one": "{{count}} product",
       "productCount_other": "{{count}} products",
@@ -380,7 +378,13 @@
     "editHelp": "Edit name/colour/portfolios",
     "deleteHelp": "Delete the broker",
     "sectionDescription": "Manage brokers and their settings: name, colour, linked portfolios, commission grids, allowed products and currency exchange (FX) fees.",
-    "deleteError": "Could not delete"
+    "deleteError": "Could not delete",
+    "tradingSettings": {
+      "button": "Trading settings",
+      "title": "Trading settings — {{name}}",
+      "saleRate": "Sell commission (%)",
+      "saleRateHelp": "Empty or 0: the buy schedule applies to sales too."
+    }
   },
   "pools": {
     "title": "Pools",

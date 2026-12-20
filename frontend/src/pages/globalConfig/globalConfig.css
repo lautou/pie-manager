@@ -203,22 +203,10 @@
 .gc-broker-td-muted { color: var(--pf-t--global--text--color--subtle); font-size: 0.85rem; }
 .gc-broker-td-small { font-size: 0.85rem; }
 .gc-broker-td-fx { font-size: 0.82rem; }
-.gc-sale-input {
-  width: 70px;
-  padding: 2px 6px;
-  border: 1px solid var(--pf-t--global--border--color--default);
-  border-radius: 4px;
-  font-size: 0.85rem;
-}
 .gc-same-as-buy {
   color: var(--pf-t--global--text--color--subtle);
   font-size: 0.82rem;
   font-style: italic;
-}
-.gc-sale-pct {
-  margin-left: 4px;
-  font-size: 0.78rem;
-  color: var(--pf-t--global--text--color--subtle);
 }
 .gc-fx-summary { display: flex; flex-direction: column; gap: 2px; }
 .gc-broker-actions { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
@@ -231,10 +219,11 @@
   background: var(--pf-t--global--background--color--secondary--default);
 }
 
-/* ── Broker row editor (CommissionRowEditor) ── */
-.gc-row-editor { min-width: 260px; }
-.gc-row-editor-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
-.gc-row-editor-actions { display: flex; gap: 6px; }
+/* ── Broker trading settings popup (TradingSettingsModal) ── */
+.gc-settings-tab { padding-top: 0.75rem; }
+.gc-settings-fields { display: flex; flex-direction: column; gap: 6px; margin-top: 0.75rem; font-size: 0.85rem; }
+.gc-settings-field { display: flex; flex-direction: column; gap: 2px; }
+.gc-settings-tab .gc-fx-input { max-width: 14rem; }
 .gc-tier-grid { margin-bottom: 6px; }
 .gc-tier-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-bottom: 4px; }
 .gc-tier-th {

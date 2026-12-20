@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for GlobalConfigPage — the CommissionManager edit panel's Produits tab: a broker's
+ * Tests for GlobalConfigPage — the broker trading settings popup's Produits tab: a broker's
  * allowed tickers (filtering, adding, removing, unknown tickers, saving).
  * Shared setup: tests/utils/global-config-broker-mocks.tsx.
  */
@@ -42,7 +42,8 @@ import GlobalConfigPage from './GlobalConfigPage';
 
 type User = ReturnType<typeof userEvent.setup>;
 
-const editorPanel = () => document.querySelector('.gc-row-editor') as HTMLElement | null;
+const editorPanel = () =>
+  (document.querySelector('[data-testid="tabs"]')?.closest('[data-testid="modal"]') ?? null) as HTMLElement | null;
 const column = (i: number) => editorPanel()!.querySelectorAll('.gc-tickers-col')[i] as HTMLElement;
 const listedTickers = (i: number) =>
   Array.from(column(i).querySelectorAll('.gc-tickers-item')).map(el => el.firstChild!.textContent!.trim());
@@ -58,14 +59,14 @@ const renderWithAllowed = (allowed: string[] | null) => {
   render(<GlobalConfigPage />);
   return user;
 };
-/** Opens the row editor on its Commission tab, then switches to its Produits tab. */
+/** Opens the broker's trading settings popup (on its Commission tab), then its Produits tab. */
 const openTickersTab = async (user: User) => {
-  await user.click(screen.getByText('Commission'));
+  await user.click(screen.getByRole('button', { name: 'Paramètres de trading' }));
   await user.click(within(editorPanel()!).getByText('Produits'));
 };
 const saveEditor = (user: User) => user.click(within(editorPanel()!).getByRole('button', { name: 'Enregistrer' }));
 
-describe('GlobalConfigPage — CommissionManager edit panel: Produits tab', () => {
+describe('GlobalConfigPage — trading settings popup: Produits tab', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupBrokerMocks();
@@ -73,7 +74,7 @@ describe('GlobalConfigPage — CommissionManager edit panel: Produits tab', () =
 
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('the editor\'s Produits tab lists the available products left and the allowed ones right', async () => {
+  it('the popup\'s Produits tab lists the available products left and the allowed ones right', async () => {
     const user = renderWithAllowed(['AAPL']);
     await openTickersTab(user);
     expect(availableTickers()).toEqual(['OR']);
@@ -81,16 +82,9 @@ describe('GlobalConfigPage — CommissionManager edit panel: Produits tab', () =
     expect(allowedHeading()).toBe('Autorisés (1)');
   }, 10000);
 
-  it('the row-level Produits button opens the editor directly in tickers mode', async () => {
-    const user = renderWithAllowed(['AAPL']);
-    await user.click(screen.getByText('Produits'));
-    expect(availableTickers()).toEqual(['OR']);
-    expect(allowedTickers()).toEqual(['AAPL']);
-  }, 10000);
-
   it('a broker with no allowed_tickers starts with nothing allowed ("Aucun — tous autorisés")', async () => {
     const user = renderWithAllowed(null);
-    await user.click(screen.getByText('Produits'));
+    await openTickersTab(user);
     expect(allowedTickers()).toEqual([]);
     expect(availableTickers()).toEqual(['AAPL', 'OR']);
     expect(within(column(1)).getByText('Aucun — tous autorisés')).toBeInTheDocument();
@@ -166,22 +160,24 @@ describe('GlobalConfigPage — CommissionManager edit panel: Produits tab', () =
   }, 10000);
 
   it.each([
-    ['the allowed tickers', false, ['AAPL']],
+    ['the allowed tickers', false, ['AAPL', 'OR']],
     ['null once every product was removed', true, null],
-  ])('saving sends %s and closes the editor', async (_case, removeAll, expected) => {
+  ])('saving sends %s and closes the popup', async (_case, removeAll, expected) => {
     const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValueOnce({ data: {} } as any);
     const user = renderWithAllowed(['AAPL']);
     await openTickersTab(user);
     if (removeAll) await user.click(within(column(1)).getByText(/← Tout retirer/));
+    else await user.click(item(0, 'OR'));
     await saveEditor(user);
     expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/allowed-tickers', { allowed_tickers: expected });
     await waitFor(() => expect(editorPanel()).toBeNull());
   }, 10000);
 
-  it('a failed save shows the API error and keeps the editor open', async () => {
+  it('a failed save shows the API error and keeps the popup open', async () => {
     vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Tickers error'));
     const user = renderWithAllowed(['AAPL']);
     await openTickersTab(user);
+    await user.click(item(0, 'OR'));
     await saveEditor(user);
     expect(await screen.findByText('Tickers error')).toBeInTheDocument();
     expect(editorPanel()).not.toBeNull();

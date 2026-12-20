@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Extracted from CommissionManager (pages/globalConfig/CommissionManager.tsx), once a ~408-line
-// function mixing broker CRUD, commission-tier editing, FX editing, and a ticker allow-list
-// widget. This hook owns just the "new/edit/delete broker" modal state and handlers. See useCommissionEditor.ts for
-// the sibling per-row commission/tickers/FX editing state. Zero JSX changes: the component
-// still renders the exact same markup, driven by this hook's return value (mirrors
-// useTransactionForm.ts's own extraction of TransactionModal's form logic).
+// The "new/edit/delete broker" popup state and handlers of CommissionManager
+// (pages/globalConfig/CommissionManager.tsx). A broker's trading settings (commission, allowed
+// products, FX) have their own popup and hook: useTradingSettingsEditor.ts.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {

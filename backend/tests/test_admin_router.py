@@ -519,7 +519,7 @@ async def test_recompute_snapshots_enqueue_failure_marks_run_failed_and_503():
 # ---------------------------------------------------------------------------
 
 async def test_sync_status_never_synced():
-    with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=None):
+    with patch("app.tasks.job_runs.get_latest_run", new_callable=AsyncMock, return_value=None):
         async with _client() as client:
             r = await client.get("/api/admin/sync-status")
     assert r.status_code == 200
@@ -538,7 +538,7 @@ async def test_sync_status_returns_last_sync():
     fake_run.succeeded_steps = 3
     fake_run.failed_items = ["X.PA", "Y.DE"]
 
-    with patch("app.tasks.job_runs.get_latest", new_callable=AsyncMock, return_value=fake_run):
+    with patch("app.tasks.job_runs.get_latest_run", new_callable=AsyncMock, return_value=fake_run):
         async with _client() as client:
             r = await client.get("/api/admin/sync-status")
     assert r.status_code == 200

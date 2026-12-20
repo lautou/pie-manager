@@ -6,7 +6,6 @@ wrapper over the generic app/services/performance_universe.py (no Top-N truncati
 itself is tested with a synthetic universe in test_performance_universe.py, and the exhaustive
 as-of/FX-edge-case matrix lives in test_performance_math.py.
 """
-from unittest.mock import patch
 
 import pytest
 
@@ -17,7 +16,6 @@ from app.services.sector_performance_service import (
     list_sector_configs,
     update_sector_config,
 )
-from app.services.macro_series_price_service import get_series as real_get_series
 from tests.helpers import FIXED_TODAY, ANCHOR_TARGET, make_fixed_today_fixture, seed_series_points as _seed
 from tests.helpers import raises_api_error
 
@@ -123,26 +121,6 @@ async def test_compute_sector_performance_non_eur_sector_applies_fx(db_session):
     assert results[0].perf_pct == pytest.approx(expected)
 
 
-async def test_compute_sector_performance_shares_fx_series_across_same_currency(db_session):
-    """Two sectors sharing a currency must fetch the shared fx_{currency} series only once
-    (fx_cache), not once per sector."""
-    await create_sector_config(db_session, "or", "Or", "GC=F", "USD", "Or (COMEX)")
-    await create_sector_config(db_session, "petrole", "Pétrole", "CL=F", "USD", "Pétrole (WTI)")
-    await _seed(db_session, "sector_or_equity", [(ANCHOR_TARGET, 100.0), (FIXED_TODAY, 110.0)])
-    await _seed(db_session, "sector_petrole_equity", [(ANCHOR_TARGET, 50.0), (FIXED_TODAY, 55.0)])
-    await _seed(db_session, "fx_usd", [(ANCHOR_TARGET, 0.9), (FIXED_TODAY, 0.95)])
-
-    call_log: list[str] = []
-
-    async def _counting_get_series(db, series):
-        call_log.append(series)
-        return await real_get_series(db, series)
-
-    with patch("app.services.performance_universe.get_series", side_effect=_counting_get_series):
-        results = await compute_sector_performance(db_session)
-
-    assert call_log.count("fx_usd") == 1
-    assert len(results) == 2
 
 
 async def test_compute_sector_performance_excludes_missing_index_latest(db_session):

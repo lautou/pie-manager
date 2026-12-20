@@ -14,6 +14,7 @@ from sqlalchemy.pool import NullPool
 from app.main import app as fastapi_app
 from app.core.database import get_db, Base  # Base imported from database so all models are registered
 from app.core.pgq import get_pgq_queries
+from app.services.macro_series_price_service import series_cache
 import app.models  # noqa: F401 — side-effect import to ensure all ORM classes are in Base.metadata
 
 TEST_DB_URL = os.environ.get(
@@ -36,6 +37,13 @@ async def engine():
     async with eng.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
     await eng.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _clear_series_cache():
+    """Every test starts with an empty macro series cache: tests seed series directly and roll
+    their writes back, so a series cached by one test would outlive its data."""
+    series_cache.clear()
 
 
 @pytest.fixture

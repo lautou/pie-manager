@@ -9,10 +9,14 @@ of its own instead of only being exercised indirectly via compute_ratio_indicato
 """
 from datetime import date
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import event, select
 
 from app.models.macro_indicator import MacroSeriesPrice
-from app.services.macro_series_price_service import get_series, replace_series_prices
+from app.models.system_setting import SystemSetting
+from app.services.macro_series_price_service import (
+    SERIES_VERSION_KEY, get_series, replace_series_prices, series_cache,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -54,3 +58,69 @@ async def test_get_series_returns_date_value_dict_ordered_by_date(db_session):
     await db_session.flush()
     result = await get_series(db_session, "oil")
     assert result == {date(2020, 1, 1): 48.0, date(2020, 1, 2): 50.0}
+
+
+# ---------------------------------------------------------------------------
+# get_series cache
+# ---------------------------------------------------------------------------
+
+async def _count_series_reads(db_session, calls):
+    """How many times `calls` makes get_series read macro_series_prices from the database."""
+    reads = 0
+
+    def _count(conn, cursor, statement, *args):
+        nonlocal reads
+        reads += "FROM macro_series_prices" in statement
+
+    sync_engine = db_session.bind.sync_engine
+    event.listen(sync_engine, "before_cursor_execute", _count)
+    try:
+        await calls()
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", _count)
+    return reads
+
+
+async def test_get_series_reads_a_series_once_until_it_changes(db_session):
+    await replace_series_prices(db_session, "oil", [(date(2020, 1, 1), 48.0)])
+    await db_session.flush()
+
+    async def read_twice():
+        assert await get_series(db_session, "oil") == {date(2020, 1, 1): 48.0}
+        assert await get_series(db_session, "oil") == {date(2020, 1, 1): 48.0}
+    assert await _count_series_reads(db_session, read_twice) == 1
+
+    # Any write stores a new version token, so the next read sees the new value.
+    await replace_series_prices(db_session, "gold", [(date(2020, 1, 1), 1500.0)])
+    await replace_series_prices(db_session, "oil", [(date(2020, 1, 1), 50.0)])
+    await db_session.flush()
+
+    async def read_again():
+        assert await get_series(db_session, "oil") == {date(2020, 1, 1): 50.0}
+    assert await _count_series_reads(db_session, read_again) == 1
+
+
+async def test_get_series_returns_a_read_only_mapping(db_session):
+    await replace_series_prices(db_session, "oil", [(date(2020, 1, 1), 48.0)])
+    await db_session.flush()
+    series = await get_series(db_session, "oil")
+    with pytest.raises(TypeError):
+        series[date(2020, 1, 2)] = 49.0  # type: ignore[index]
+
+
+async def test_replace_series_prices_stores_a_new_version_token_each_time(db_session):
+    async def token():
+        return await db_session.scalar(select(SystemSetting.value).where(SystemSetting.key == SERIES_VERSION_KEY))
+
+    assert await token() is None
+    await replace_series_prices(db_session, "oil", [(date(2020, 1, 1), 48.0)])
+    first = await token()
+    await replace_series_prices(db_session, "oil", [(date(2020, 1, 1), 48.0)])
+    assert first is not None and await token() not in (None, first)
+
+
+def test_series_cache_clear_forgets_everything():
+    series_cache.get("v1", "oil")
+    series_cache.put("oil", {date(2020, 1, 1): 48.0})
+    series_cache.clear()
+    assert series_cache.get("v1", "oil") is None

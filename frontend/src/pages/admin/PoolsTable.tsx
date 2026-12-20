@@ -7,11 +7,10 @@ import { poolSortValue, type PoolSortCol } from './admin.utils';
 
 /**
  * Sortable pools table with each pool's product count (an empty pool is flagged). Clicking a row
- * does the same as its ✏️ button: it opens the pool's edit form, products included.
+ * does the same as its ✏️ button: it opens the pool's edit popup, products included.
  */
-export default function PoolsTable({ pools, selectedPoolId, onEdit, onDelete }: {
+export default function PoolsTable({ pools, onEdit, onDelete }: {
   pools: PoolListItem[];
-  selectedPoolId: number | undefined;
   onEdit: (p: Pool) => void;
   onDelete: (p: Pool) => void;
 }) {
@@ -33,8 +32,7 @@ export default function PoolsTable({ pools, selectedPoolId, onEdit, onDelete }: 
       </thead>
       <tbody>
         {sortedPools.map((p) => (
-          <tr key={p.id} onClick={() => onEdit(p)} title={t('pools.editHint')}
-            className={selectedPoolId === p.id ? 'adm-pool-row adm-pool-row-selected' : 'adm-pool-row'}>
+          <tr key={p.id} onClick={() => onEdit(p)} title={t('pools.editHint')} className="adm-pool-row">
             <td className="adm-td adm-td-name">
               <span className="adm-dot adm-dot-pool" style={{ backgroundColor: p.color ?? DEFAULT_SERIES_COLOR }} />
               {p.name}

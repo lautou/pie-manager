@@ -3,40 +3,35 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button } from '@patternfly/react-core';
 import { PlusCircleIcon } from '@patternfly/react-icons';
-import {
-  usePools, usePoolProducts, useProducts,
-  useDeletePool, useAddTickerToPool, useRemoveTickerFromPool,
-} from '../../api/queries';
+import { usePools, useProducts, useDeletePool } from '../../api/queries';
 import type { Pool } from '../../types';
 import ConfirmModal from '../../components/ConfirmModal';
 import { extractApiErrorMessage } from '../../utils/errors';
 import { usePoolForm } from './usePoolForm';
+import { usePoolTickers } from './usePoolTickers';
 import PoolsTable from './PoolsTable';
-import PoolForm from './PoolForm';
+import PoolModal from './PoolModal';
 import PoolTickersPanel from './PoolTickersPanel';
 
 /**
- * The portfolio's pools: list, create/delete, and an edit form (✏️ or a click on the row) holding
+ * The portfolio's pools: list, create/delete, and an edit popup (✏️ or a click on the row) holding
  * both the pool's settings and its products.
  */
 export default function PoolManager({ portfolioId }: { portfolioId: string }) {
   const { t } = useTranslation();
-  // Each change refreshes every screen showing pool figures (dashboard, holdings, allocation),
-  // the pools list's product counts included.
+  // Deleting a pool refreshes every screen showing pool figures (dashboard, holdings, allocation).
   const deletePool = useDeletePool();
-  const addTickerToPool = useAddTickerToPool();
-  const removeTickerFromPool = useRemoveTickerFromPool();
   const { data: pools = [], refetch: refetchPools } = usePools(portfolioId);
   const { data: products = [] } = useProducts();
 
   const form = usePoolForm(portfolioId, refetchPools);
   // The products of the pool being edited; none while creating one (id 0, not saved yet).
   const editedPoolId = form.editingPool && form.editingPool.id !== 0 ? form.editingPool.id : null;
-  const { data: poolProducts = [], refetch: refetchProducts } = usePoolProducts(editedPoolId);
+  const tickers = usePoolTickers(editedPoolId);
 
   const [poolDeleteTarget, setPoolDeleteTarget] = useState<Pool | null>(null);
   const [isDeletingPool, setIsDeletingPool] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleConfirmDeletePool = async () => {
     // The confirm modal is only open (and its button only clickable) while poolDeleteTarget is set.
@@ -44,38 +39,17 @@ export default function PoolManager({ portfolioId }: { portfolioId: string }) {
     setIsDeletingPool(true);
     try {
       await deletePool(target.id);
-      if (editedPoolId === target.id) form.cancel();
       refetchPools();
       setPoolDeleteTarget(null);
-      setActionError(null);
-    } catch (e) { setActionError(extractApiErrorMessage(e, t('error.deleteFailed'))); }
+      setDeleteError(null);
+    } catch (e) { setDeleteError(extractApiErrorMessage(e, t('error.deleteFailed'))); }
     finally { setIsDeletingPool(false); }
-  };
-
-  // The add/remove ticker controls only render inside the panel shown while editedPoolId is set.
-  const handleAddTicker = async (ticker: string) => {
-    try {
-      await addTickerToPool(editedPoolId!, ticker);
-      refetchProducts();
-      setActionError(null);
-      return true;
-    }
-    catch (e) { setActionError(extractApiErrorMessage(e, t('error.saveFailed'))); return false; }
-  };
-
-  const handleRemoveTicker = async (ticker: string) => {
-    try {
-      await removeTickerFromPool(editedPoolId!, ticker);
-      refetchProducts();
-      setActionError(null);
-    }
-    catch (e) { setActionError(extractApiErrorMessage(e, t('error.saveFailed'))); }
   };
 
   return (
     <div>
-      {actionError && (
-        <Alert variant="danger" isInline title={actionError} className="adm-alert-below" />
+      {deleteError && (
+        <Alert variant="danger" isInline title={deleteError} className="adm-alert-below" />
       )}
 
       {/* Pool list */}
@@ -84,26 +58,21 @@ export default function PoolManager({ portfolioId }: { portfolioId: string }) {
         <Button variant="primary" icon={<PlusCircleIcon />} size="sm" onClick={form.openNew}>{t('pools.newPool')}</Button>
       </div>
 
-      <PoolsTable
-        pools={pools}
-        selectedPoolId={editedPoolId ?? undefined}
-        onEdit={form.openEdit}
-        onDelete={setPoolDeleteTarget}
-      />
+      <PoolsTable pools={pools} onEdit={form.openEdit} onDelete={setPoolDeleteTarget} />
 
-      {/* Inline pool form, with the products of a saved pool */}
-      {form.editingPool && (
-        <PoolForm editingPool={form.editingPool} form={form}>
+      {/* Pool popup, with the products of a saved pool */}
+      <PoolModal form={form}>
+        {form.editingPool && (
           <PoolTickersPanel
             key={form.editingPool.id}
             pool={form.editingPool}
-            poolProducts={poolProducts}
+            poolProducts={tickers.poolProducts}
             products={products}
-            onAdd={handleAddTicker}
-            onRemove={handleRemoveTicker}
+            onAdd={tickers.add}
+            onRemove={tickers.remove}
           />
-        </PoolForm>
-      )}
+        )}
+      </PoolModal>
 
       <ConfirmModal
         isOpen={!!poolDeleteTarget}

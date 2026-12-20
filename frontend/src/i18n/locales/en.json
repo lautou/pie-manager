@@ -698,7 +698,7 @@
     "syncFailedTickers": "Failed: {{tickers}}",
     "backupDescription": "The backup produces a full copy of the database (a .dump file in pg_dump's custom format). A restore <strong>empties the current database entirely</strong> before rebuilding it from the backup file: keep that file at hand until the restore has succeeded.",
     "restoreConfirm": "Restore the database from \"{{file}}\"?",
-    "restoreWarning": "WARNING: all current data is deleted before the restore even starts. If the restore fails halfway, the database can be left partly empty.",
+    "restoreWarning": "WARNING: all current data is replaced by the backup's. The restore runs as one transaction: if it fails, the database stays as it was.",
     "recomputeDescription": "Recomputes the performance snapshots of every portfolio over the selected dates, from the prices in the database (yfinance + manual prices). Manually entered gold prices are kept.",
     "goldNoteTitle": "Physical gold (auCoffre)",
     "goldNote": "Gold prices Yahoo Finance doesn't provide are skipped on dates with no manual price. The last known price is used.",

@@ -698,7 +698,7 @@
     "syncFailedTickers": "Fallidos: {{tickers}}",
     "backupDescription": "La copia de seguridad genera una copia completa de la base de datos (un archivo .dump en el formato personalizado de pg_dump). Una restauración <strong>vacía por completo la base de datos actual</strong> antes de reconstruirla desde el archivo de copia: conserva ese archivo a mano hasta que la restauración haya terminado bien.",
     "restoreConfirm": "¿Restaurar la base de datos desde \"{{file}}\"?",
-    "restoreWarning": "ATENCIÓN: todos los datos actuales se eliminan antes incluso de que empiece la restauración. Si la restauración falla a mitad, la base de datos puede quedar parcialmente vacía.",
+    "restoreWarning": "ATENCIÓN: todos los datos actuales se sustituyen por los de la copia. La restauración se hace en una sola transacción: si falla, la base de datos queda como estaba.",
     "recomputeDescription": "Recalcula las instantáneas de rentabilidad de todas las carteras en las fechas seleccionadas, a partir de los precios de la base de datos (yfinance + precios manuales). Los precios del oro introducidos manualmente se conservan.",
     "goldNoteTitle": "Oro físico (auCoffre)",
     "goldNote": "Los precios del oro que Yahoo Finance no proporciona se omiten en las fechas sin precio manual. Se usa el último precio conocido.",

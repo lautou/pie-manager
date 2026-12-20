@@ -21,7 +21,7 @@ before creating a new file in a subsystem, read its rule file first.
 | `.claude/rules/cash-and-transactions.md` | cash wallets per currency, transaction ledger layout, linked fee lines, forex position adjustment, `balance_eur`/`balance_currency` running balances |
 | `.claude/rules/performance-and-allocation.md` | the IRR/TWRR/monthly performance boundary (cash included), allocation % on invested value |
 | `.claude/rules/frontend-architecture.md` | frontend dependency pins, the narrow-viewport sidebar, React and React Query patterns |
-| `.claude/rules/frontend-test-tooling.md` | vitest performance and tooling |
+| `.claude/rules/frontend-test-tooling.md` | Vitest config, coverage tooling, expected test noise |
 | `.claude/rules/distribution.md` | the installer as a whole, Linux install, desktop window, startup progress, installer test coverage policy and running the Go tests in a container; links to the four files below |
 | `.claude/rules/windows-launcher.md` | native Windows launcher, Store submission, bundled PostgreSQL, staging |
 | `.claude/rules/macos-installer.md` | macOS install |

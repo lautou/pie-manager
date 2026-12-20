@@ -111,12 +111,9 @@ jobs:
           GOOS=darwin GOARCH=arm64 go vet ./...
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -o /dev/null ./...
 
-      # installer/launcher-native (issue #82's native Windows port) is a separate Go module
-      # with its own extensive test suite (see CLAUDE.md's "launcher-native/" coverage policy)
-      # that, until issue #114, never ran in CI at all — only build-installer.yml's release-time
-      # MSIX packaging job touched it, and that job only ever ran `go build`, never `go vet`/
-      # `go test`. Added here (not build-installer.yml) so a regression is caught on every
-      # push/PR, not just at release time (build-installer.yml only triggers on tag pushes).
+      # installer/launcher-native (the native Windows launcher) is a separate Go module with its
+      # own test suite (coverage policy in .claude/rules/windows-launcher.md). It runs here, on
+      # every push/PR, because build-installer.yml only triggers on tag pushes (issue #114).
       - name: Go launcher-native — vet, test
         run: |
           cd installer/launcher-native

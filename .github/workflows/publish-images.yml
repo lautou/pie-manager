@@ -92,12 +92,11 @@ jobs:
   # multi-stage build hand-copies pg_dump/pg_restore's shared-library closure instead of
   # apt-installing postgresql-client, and the Containerfile's own build-time check only
   # proves the binaries *start* (`--version`), not that a full round-trip against a real
-  # database still works. continue-on-error until proven reliable across a few releases,
-  # mirroring test-linux-install's continue-on-error pattern in build-installer.yml (see #45).
+  # database still works (#45). A failure turns the run red but can't retract the images
+  # already pushed (see .claude/rules/release-pipeline.md).
   smoke-test-backend:
     needs: publish
     runs-on: ubuntu-latest
-    continue-on-error: true
     services:
       postgres:
         image: postgres:19-alpine

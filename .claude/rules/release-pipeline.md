@@ -39,9 +39,9 @@ and rejected too — `compose-prod.yaml`/the installer always pin the exact vers
 
 ### Backend backup/restore smoke test (`smoke-test-backend`, #45)
 
-`publish-images.yml`'s `smoke-test-backend` job (`needs: publish`, `continue-on-error: true`, see
-below) runs a real
-`pg_dump`/`pg_restore` round-trip against the just-published backend image: starts a real
+`publish-images.yml`'s `smoke-test-backend` job (`needs: publish`, blocking, see "What a failed
+release test does" below) runs a real `pg_dump`/`pg_restore` round-trip against the
+just-published backend image: starts a real
 `postgres:19-alpine` GitHub Actions service (no volume mount at all — a GitHub Actions service
 container uses its own ephemeral storage, so the PGDATA/mount-layout fix documented in
 `.claude/rules/containers-and-backup.md`'s "PostgreSQL major-version bumps" section doesn't apply here), runs the image via
@@ -68,9 +68,9 @@ expensive relative to a routine backend/frontend-only release where the installe
 provably didn't move. That job diffs `installer/`, `packaging/`, `compose-prod.yaml`,
 `build-installer.yml` and `ci.yml` against the *previous* release tag (`git describe --tags
 --abbrev=0 "${GITHUB_REF_NAME}~1"`); no previous tag (first-ever release) defaults to "changed"
-rather than silently skipping. If that path didn't move, the gated `test-linux-install` job is
-skipped — `test-macos` is **not** gated by this (it always runs, but only ever does a
-`version` smoke test, never a full install, see below) — and the cheap cross-compile checks
+rather than silently skipping. If that path didn't move, the gated `test-linux-install` and
+`test-linux-upgrade` jobs are skipped — `test-macos` is **not** gated by this (it always runs,
+but only ever does a `version` smoke test, never a full install, see below) — and the cheap cross-compile checks
 (`ci.yml`) and the Linux/macOS `version` smoke tests still always run regardless.
 
 **Linux runs on `ubuntu-latest`, deliberately not a Fedora-flavored environment**, even though
@@ -99,15 +99,28 @@ make it pass; `continue-on-error` would only hide a test that can never succeed.
 smoke test is the full extent of macOS CI coverage; a genuine full-install validation needs
 the user's own Apple Silicon Mac.
 
-**`test-linux-install`, `test-linux-upgrade` and `publish-images.yml`'s `smoke-test-backend` are
-still `continue-on-error: true`**, added as informational until proven reliable. Several releases
-have passed since: whether to make them real release gates is a decision for the maintainer to
-revisit, not something to leave soft forever by default. `test-linux-install` installs `podman-compose`
-explicitly (`pip install podman-compose`, matching `ci.yml`'s own compose-syntax step) —
+**`test-linux-install` installs `podman-compose` explicitly** (`pip install podman-compose`, matching `ci.yml`'s own compose-syntax step) —
 without it, `detectComposeCmd()` falls back to the `podman compose` subcommand, which on this
 runner image auto-delegates to Docker's pre-installed compose CLI plugin instead of using
 Podman's own compose implementation, and that plugin can't reach a Docker daemon (confirmed
 live). A real end-user machine without Docker installed alongside Podman wouldn't hit this.
+
+### What a failed release test does
+
+`test-linux-install`, `test-linux-upgrade` and `smoke-test-backend` are blocking: no
+`continue-on-error`, so a failure turns the release run red. They started as `continue-on-error`
+(#45) until proven reliable, and were made blocking once they had passed on every release from
+v1.9.0 (smoke test) and v1.10.0 (Linux tests) to v1.11.0. Keep them blocking: the restore bug of
+v1.8.1 to v1.8.4 (#163, `containers-and-backup.md`) stayed unnoticed for months because
+`smoke-test-backend` could only fail softly. If a runner or registry hiccup fails one, re-run the
+job; never add `continue-on-error` back to get a green run.
+
+**Red doesn't mean unpublished.** All three run after the release is out: `build` creates the
+GitHub release, `publish` pushes the images, and no job `needs` the tests (`publish-store` only
+needs `package-native-launcher-msix`). A failure is an alert to fix the release with a new tag,
+not a gate that stopped it. A real gate would need the GitHub release created as a draft and
+published only once the tests pass; the images would stay public on Quay.io regardless, since the
+install test pulls them from there.
 
 **`test-linux-install` polls Quay.io before pulling — `publish-images.yml` fires off the same
 tag push with no ordering guarantee** (`git log --grep 'wait for Quay.io'`, issue #16). A "Wait

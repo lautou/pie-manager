@@ -18,6 +18,11 @@ export const STRATEGY_KEYS = ['Offensif', 'Défensif'] as const;
 
 export const timeOfPoint = (d: { x: Date }) => d.x.getTime();
 
+/** Plot padding, shared by the drawing (IndexChartPlot) and the pointer math (IndexChart). */
+export const INDEX_CHART_PADDING = { top: 10, right: 10, bottom: 70, left: 50 } as const;
+/** The narrowest range a drag can zoom the index chart to. */
+export const MIN_ZOOM_INDEX_MS = 60 * 86_400_000;
+
 /** A null visibility set means "everything shown". */
 export const isShown = (visible: Set<string> | null, name: string) => visible === null || visible.has(name);
 

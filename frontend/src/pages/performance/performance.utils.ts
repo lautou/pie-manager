@@ -1,45 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Pure computations behind the Performance page: period returns, the time-scale presets, the
-// TWRR index series rebased to the zoom window, the downsampled wealth series and the
+// Pure computations behind the Performance page: period returns (the presets themselves are in
+// utils/periods.ts), the TWRR index series rebased to the zoom window, the downsampled wealth series and the
 // historical holdings grouped by pool. No React, no I/O.
 import type { TWRRData, TWRRPoint } from '../../api/queries';
 import type { DailySnapshot, Holding } from '../../types';
-import { clampZoomRange, timeAxisStyle } from '../../utils/chartZoom';
+import type { ZoomDomain } from '../../utils/chartZoom';
 import { dateToLocalStr } from '../../utils/format';
+import { parseLocalDate, periodStart, type Period } from '../../utils/periods';
 import { HOLDING_COLORS } from '../../theme/chartPalette';
-
-export const PERIODS = ['1M', '3M', '1Y', 'YTD', '5Y', '10Y', 'MAX'] as const;
-export type Period = typeof PERIODS[number];
-
-export type ZoomDomain = { x?: [Date, Date]; y?: [number, number] };
-
-export const MIN_ZOOM_INDEX_MS = 60 * 86_400_000;
-export const MIN_ZOOM_PATRIMOINE_MS = 7 * 86_400_000;
-export const CHART_PADDING_LEFT = 50;
-
-/** The initial zoom of both charts: the last year, computed once when the page module loads. */
-export const defaultScale = (() => { const e = new Date(); const s = new Date(e); s.setFullYear(s.getFullYear()-1); return { x: [s, e] as [Date,Date] }; })();
-
-/** Start of `period` counted back from `refDate`, or null for MAX (the whole history). */
-export function periodStart(period: Period, refDate: Date): Date | null {
-  const d = new Date(refDate);
-  switch (period) {
-    case '1M': d.setMonth(d.getMonth() - 1); return d;
-    case '3M': d.setMonth(d.getMonth() - 3); return d;
-    case '1Y': d.setFullYear(d.getFullYear() - 1); return d;
-    case 'YTD': return new Date(refDate.getFullYear(), 0, 1);
-    case '5Y': d.setFullYear(d.getFullYear() - 5); return d;
-    case '10Y': d.setFullYear(d.getFullYear() - 10); return d;
-    case 'MAX': return null;
-  }
-}
 
 /** TWRR over `period`, in %, or null when the history doesn't cover it. */
 export function twrrPct(total: TWRRPoint[], period: Period): number | null {
   if (total.length < 2) return null;
   const end = total[total.length - 1];
-  const endDate = new Date(end.date);
-  const start = periodStart(period, endDate);
+  const start = periodStart(period, parseLocalDate(end.date));
   let startPt: TWRRPoint;
   if (!start) {
     startPt = total[0];
@@ -58,9 +32,9 @@ export function twrrPct(total: TWRRPoint[], period: Period): number | null {
 function patrimoineRef(sorted: DailySnapshot[], period: Period): number | null {
   if (sorted.length < 2) return null;
   const last = sorted[sorted.length - 1];
-  const start = periodStart(period, new Date(last.date));
+  const start = periodStart(period, parseLocalDate(last.date));
   if (!start) return sorted[0].total_eur;
-  const startStr = start.toISOString().slice(0, 10);
+  const startStr = dateToLocalStr(start);
   const found = [...sorted].reverse().find((s) => s.date <= startStr);
   return found && found.total_eur !== 0 ? found.total_eur : null;
 }
@@ -79,34 +53,6 @@ export function patrimoineAbsChange(sorted: DailySnapshot[], period: Period): nu
   return sorted[sorted.length - 1].total_eur - ref;
 }
 
-/** The date range a time-scale preset zooms both charts to, ending today; undefined for MAX. */
-export function scaleToDateRange(scale: string): { x: [Date, Date] } | undefined {
-  const now = new Date();
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let start: Date;
-  switch (scale) {
-    case '1M':  start = new Date(end); start.setMonth(start.getMonth() - 1); break;
-    case '3M':  start = new Date(end); start.setMonth(start.getMonth() - 3); break;
-    case 'YTD': start = new Date(end.getFullYear(), 0, 1); break;
-    case '5Y':  start = new Date(end); start.setFullYear(start.getFullYear() - 5); break;
-    case '10Y': start = new Date(end); start.setFullYear(start.getFullYear() - 10); break;
-    case 'MAX': return undefined;
-    default:    start = new Date(end); start.setFullYear(start.getFullYear() - 1); // '1Y' + any unknown
-  }
-  return { x: [start, end] };
-}
-
-// Adaptive date format: full date (YYYY-MM-DD) when zoomed < 90 days, month otherwise
-export const makeAxisStyle = (zoomDom?: { x?: [Date, Date] }) => ({
-  scale: 'time' as const,
-  ...timeAxisStyle(zoomDom?.x),
-});
-
-export const clampZoom = (domain: ZoomDomain, minMs: number) => {
-  if (!domain.x) return domain;
-  return { ...domain, x: clampZoomRange(domain.x, minMs) };
-};
-
 type Point = { x: Date; y: number };
 
 /** Rebases a series to 100 at the first point inside the zoom window (or its first point). */
@@ -122,7 +68,7 @@ export function rebaseToZoom(raw: Point[], zoomStart: Date | undefined): Point[]
 }
 
 const twrrToSeries = (pts: TWRRPoint[], zoomStart: Date | undefined) =>
-  rebaseToZoom(pts.map((p) => ({ x: new Date(p.date), y: p.index })), zoomStart);
+  rebaseToZoom(pts.map((p) => ({ x: parseLocalDate(p.date), y: p.index })), zoomStart);
 
 /** Names whose series has at least one point, inside the zoom window when there is one. */
 function namesWithDataInZoom(
@@ -188,7 +134,7 @@ export function downsamplePatrimoine(sortedDaily: DailySnapshot[]): Point[] {
   const step = Math.max(1, Math.floor(sortedDaily.length / 150));
   return sortedDaily
     .filter((_, i) => i % step === 0 || i === sortedDaily.length - 1)
-    .map((s) => ({ x: new Date(s.date), y: Math.round(s.total_eur) }));
+    .map((s) => ({ x: parseLocalDate(s.date), y: Math.round(s.total_eur) }));
 }
 
 /**

@@ -113,14 +113,14 @@ describe('TransactionsPage — pagination and date filter', () => {
   });
 
   it('the per-page selector changes the page size and goes back to page 1', async () => {
-    const rows = Array.from({ length: 25 }, (_, i) => ({ ...mockTransaction, id: 100 - i, ticker: `T${i}` }));
+    const rows = Array.from({ length: 60 }, (_, i) => ({ ...mockTransaction, id: 100 - i, ticker: `T${i}` }));
     setup(rows);
     const user = userEvent.setup({ delay: null });
     render(<TransactionsPage />);
-    expect(screen.getAllByRole('button', { name: 'edit' })).toHaveLength(25);
+    expect(screen.getAllByRole('button', { name: 'edit' })).toHaveLength(50);
 
     await user.click(screen.getByRole('button', { name: 'Page 2' }));
-    expect(screen.queryAllByRole('button', { name: 'edit' })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: 'edit' })).toHaveLength(10);
 
     await user.click(screen.getByRole('button', { name: 'Per Page 20' }));
     expect(screen.getAllByRole('button', { name: 'edit' })).toHaveLength(20);
@@ -166,5 +166,47 @@ describe('TransactionsPage — deleting a transaction', () => {
     await user.click(screen.getByRole('button', { name: 'Supprimer' }));
     expect(remove).toHaveBeenCalledWith({ id: mockTransaction.id, portfolio_id: 1 });
     expect(screen.queryByText('Supprimer cette transaction ?')).not.toBeInTheDocument();
+  }, 10000);
+
+  it.each([
+    ['the API error message', { response: { data: { detail: { code: 'x.y', message: 'Boom' } } } }, 'Boom'],
+    ['"Erreur suppression" when the error has no detail', new Error('Network error'), 'Erreur suppression'],
+  ])('a failed delete shows %s in the still-open modal', async (_label, error, message) => {
+    const { remove } = setup([mockTransaction]);
+    remove.mockRejectedValueOnce(error);
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+
+    await clickTrash(user);
+    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByText('Supprimer cette transaction ?')).toBeInTheDocument();
+  }, 10000);
+
+  it('reopening the modal after a failed delete shows no stale error', async () => {
+    const { remove } = setup([mockTransaction]);
+    remove.mockRejectedValueOnce(new Error('Network error'));
+    const user = userEvent.setup({ delay: null });
+    render(<TransactionsPage />);
+
+    await clickTrash(user);
+    await user.click(screen.getByRole('button', { name: 'Supprimer' }));
+    await screen.findByText('Erreur suppression');
+    await user.click(screen.getByRole('button', { name: 'Annuler' }));
+    await clickTrash(user);
+    expect(screen.queryByText('Erreur suppression')).not.toBeInTheDocument();
+  }, 10000);
+
+  it('deleting the only row of the last page goes back to the previous page', async () => {
+    const rows = Array.from({ length: 51 }, (_, i) => ({ ...mockTransaction, id: 100 - i, ticker: `T${i}` }));
+    setup(rows);
+    const user = userEvent.setup({ delay: null });
+    const { rerender } = render(<TransactionsPage />);
+    await user.click(screen.getByRole('button', { name: 'Page 2' }));
+    expect(screen.getAllByRole('button', { name: 'edit' })).toHaveLength(1);
+
+    setup(rows.slice(0, 50));
+    rerender(<TransactionsPage />);
+    expect(screen.getAllByRole('button', { name: 'edit' })).toHaveLength(50);
   }, 10000);
 });

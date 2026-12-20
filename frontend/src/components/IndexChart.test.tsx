@@ -49,6 +49,7 @@ vi.mock('victory-zoom-container', () => ({
   },
 }));
 
+import { scaleToDateRange } from '../utils/periods';
 import IndexChart from './IndexChart';
 import type { BrushState } from './IndexChart';
 import { formatLocaleDate } from '../utils/format';
@@ -82,11 +83,9 @@ const positionSeriesData = {
 const positionColorMap = { 'CW8.PA': '#0066CC' };
 /** Colours the user picked, deliberately unlike the built-in POOL_COLORS fallbacks. */
 const poolColorMap = { Asie: '#FF8000', Energie: '#00AA00' };
-const SCALE_RANGE = { x: [makeDate('2023-12-01'), DEC] as [Date, Date] };
 
-const clampZoom = (domain: any, _minMs: number) => domain;
-const makeAxisStyle = () => ({});
-const scaleToDateRange = vi.fn((_s: string) => SCALE_RANGE);
+/** The range the 1Y time scale (the default props') zooms back to: the real preset, ending today. */
+const SCALE_RANGE = scaleToDateRange('1Y');
 
 const defaultProps: ComponentProps<typeof IndexChart> = {
   indexView: 'total',
@@ -100,7 +99,6 @@ const defaultProps: ComponentProps<typeof IndexChart> = {
   chartWidth: 800,
   chartContainerRef: { current: null } as any,
   timeScale: '1Y',
-  scaleToDateRange,
   totalIndexData,
   offIndexData,
   defIndexData,
@@ -116,10 +114,6 @@ const defaultProps: ComponentProps<typeof IndexChart> = {
   setVisibleStrats: vi.fn() as any,
   visibleHoldings: null,
   setVisibleHoldings: vi.fn() as any,
-  makeAxisStyle,
-  clampZoom,
-  MIN_ZOOM_INDEX_MS: 60 * 86_400_000,
-  CHART_PADDING_LEFT: 50,
 };
 
 type Props = Partial<ComponentProps<typeof IndexChart>>;
@@ -213,7 +207,6 @@ describe('IndexChart', () => {
   it('reset zoom goes back to the selected time scale range and clears the manual flag', () => {
     const { setZoomIndex, setIsManuallyZoomed } = renderChart({ isManuallyZoomed: true });
     fireEvent.click(screen.getByText(/↺ Réinitialiser zoom/));
-    expect(scaleToDateRange).toHaveBeenCalledWith('1Y');
     expect(setZoomIndex).toHaveBeenCalledWith(SCALE_RANGE);
     expect(setIsManuallyZoomed).toHaveBeenCalledWith(false);
   });

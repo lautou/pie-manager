@@ -12,7 +12,10 @@ import IndexChartPlot from './IndexChartPlot';
 import {
   nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange,
 } from '../hooks/useChartZoom';
+import { clampZoom, makeAxisStyle, type ZoomDomain } from '../utils/chartZoom';
+import { scaleToDateRange, type Period } from '../utils/periods';
 import {
+  INDEX_CHART_PADDING, MIN_ZOOM_INDEX_MS,
   crosshairPrimaryData, crosshairSeries, pointerBaseData, timeOfPoint,
   type IndexChartData, type IndexPoint, type IndexView,
 } from './indexChart.utils';
@@ -20,7 +23,7 @@ import './charts.css';
 
 export type { IndexView } from './indexChart.utils';
 
-const CHART_PADDING_RIGHT = 10;
+const { left: CHART_PADDING_LEFT, right: CHART_PADDING_RIGHT } = INDEX_CHART_PADDING;
 
 /** The view toggle's buttons, in display order, with their label key. */
 const VIEW_TOGGLES: { view: IndexView; labelKey: string }[] = [
@@ -40,16 +43,15 @@ export type BrushState = {
 interface IndexChartProps {
   indexView: IndexView;
   setIndexView: (v: IndexView) => void;
-  zoomIndex: { x?: [Date, Date]; y?: [number, number] } | undefined;
-  setZoomIndex: (z: { x?: [Date, Date]; y?: [number, number] } | undefined) => void;
+  zoomIndex: ZoomDomain | undefined;
+  setZoomIndex: (z: ZoomDomain | undefined) => void;
   isManuallyZoomed: boolean;
   setIsManuallyZoomed: (v: boolean) => void;
   brush: BrushState;
   setBrush: React.Dispatch<React.SetStateAction<BrushState>>;
   chartWidth: number;
   chartContainerRef: React.RefObject<HTMLDivElement | null>;
-  timeScale: string;
-  scaleToDateRange: (scale: string) => { x: [Date, Date] } | undefined;
+  timeScale: Period;
   totalIndexData: { x: Date; y: number }[];
   offIndexData: { x: Date; y: number }[];
   defIndexData: { x: Date; y: number }[];
@@ -65,13 +67,6 @@ interface IndexChartProps {
   setVisibleStrats: React.Dispatch<React.SetStateAction<Set<string> | null>>;
   visibleHoldings: Set<string> | null;
   setVisibleHoldings: React.Dispatch<React.SetStateAction<Set<string> | null>>;
-  makeAxisStyle: (zoomDom?: { x?: [Date, Date] }) => object;
-  clampZoom: (
-    domain: { x?: [Date, Date]; y?: [number, number] },
-    minMs: number
-  ) => { x?: [Date, Date]; y?: [number, number] };
-  MIN_ZOOM_INDEX_MS: number;
-  CHART_PADDING_LEFT: number;
 }
 
 export default function IndexChart({
@@ -80,15 +75,13 @@ export default function IndexChart({
   isManuallyZoomed, setIsManuallyZoomed,
   brush, setBrush,
   chartWidth, chartContainerRef,
-  timeScale, scaleToDateRange,
+  timeScale,
   totalIndexData, offIndexData, defIndexData,
   poolSeriesData, holdingSeriesData, holdingColorMap, poolColorMap,
   activePools, activeHoldingTickers,
   visiblePools, setVisiblePools,
   visibleStrats, setVisibleStrats,
   visibleHoldings, setVisibleHoldings,
-  makeAxisStyle, clampZoom,
-  MIN_ZOOM_INDEX_MS, CHART_PADDING_LEFT,
 }: IndexChartProps) {
   const { t } = useTranslation();
   const indexChartRef = useRef<HTMLDivElement>(null);
@@ -101,7 +94,7 @@ export default function IndexChart({
     visiblePools, visibleStrats, visibleHoldings,
   };
 
-  const applyZoom = (domain: { x?: [Date, Date]; y?: [number, number] }) => {
+  const applyZoom = (domain: ZoomDomain) => {
     setZoomIndex(clampZoom(domain, MIN_ZOOM_INDEX_MS));
     setIsManuallyZoomed(true);
   };

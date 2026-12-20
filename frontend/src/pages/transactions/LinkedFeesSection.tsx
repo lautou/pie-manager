@@ -4,6 +4,7 @@ import FeeLinesEditor from '../../components/FeeLinesEditor';
 import { formatEUR } from '../../utils/format';
 import { isWeekendNewYork } from '../../utils/commission';
 import { totalFeesEur } from '../../utils/feeLines';
+import { fractionalOrderTotals } from '../../utils/fractionalExecutions';
 import type { Transaction } from '../../types';
 import type { TransactionFormApi } from './types';
 import './transactions.css';
@@ -20,6 +21,8 @@ export default function LinkedFeesSection({
   form, setFees, feeProducts, products, selectedAccount, isRevolutFX, monthFXTxs, editingTx,
 }: LinkedFeesSectionProps) {
   const { t } = useTranslation();
+  // A fractional order's trade amount is all its executions, not just the first one.
+  const tradeEur = fractionalOrderTotals(form, form.fractional_order ? form.additional_executions : []).eur;
   return (
     <div className="tx-fees-panel">
       <div className="tx-fees-row">
@@ -29,7 +32,7 @@ export default function LinkedFeesSection({
         <div className="tx-fees-total">
           {t('transactions.totalCost')}{' '}
           <strong>
-            {formatEUR(Math.abs(form.quantity * form.unit_price * form.exchange_rate) + totalFeesEur(form.fees, products, form.exchange_rate))}
+            {formatEUR(tradeEur + totalFeesEur(form.fees, products, form.exchange_rate))}
           </strong>
         </div>
       </div>

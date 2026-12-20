@@ -7,15 +7,24 @@ import { balanceCurrencyCell, balanceEurCell, directionLabel, endOfDayCurrencyId
 const t = ((key: string) => key) as unknown as TFunction;
 
 describe('endOfDayCurrencyIds', () => {
-  it('keeps the first (highest id) row of each (date, currency) group', () => {
+  it('keeps the first (highest id) row of each (account, date, currency) group', () => {
     const ids = endOfDayCurrencyIds([
-      { id: 5, date: '2026-01-02', currency: 'EUR' },
-      { id: 4, date: '2026-01-02', currency: 'USD' },
-      { id: 3, date: '2026-01-02', currency: 'EUR' },
-      { id: 2, date: '2026-01-01', currency: 'EUR' },
-      { id: 1, date: '2026-01-01', currency: 'USD' },
+      { id: 5, account_id: 1, date: '2026-01-02', currency: 'EUR' },
+      { id: 4, account_id: 1, date: '2026-01-02', currency: 'USD' },
+      { id: 3, account_id: 1, date: '2026-01-02', currency: 'EUR' },
+      { id: 2, account_id: 1, date: '2026-01-01', currency: 'EUR' },
+      { id: 1, account_id: 1, date: '2026-01-01', currency: 'USD' },
     ]);
     expect([...ids]).toEqual([5, 4, 2, 1]);
+  });
+
+  it('keeps one closing row per account when two accounts share a day and currency', () => {
+    const ids = endOfDayCurrencyIds([
+      { id: 3, account_id: 2, date: '2026-01-02', currency: 'EUR' },
+      { id: 2, account_id: 1, date: '2026-01-02', currency: 'EUR' },
+      { id: 1, account_id: 2, date: '2026-01-02', currency: 'EUR' },
+    ]);
+    expect([...ids]).toEqual([3, 2]);
   });
 
   it('returns an empty set for no transactions', () => {

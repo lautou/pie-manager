@@ -577,6 +577,7 @@
   },
   "rebalancing": {
     "title": "Rebalancing",
+    "simulationError": "The simulation failed",
     "currentAllocation": "Current allocation",
     "targetAllocation": "Target allocation",
     "delta": "Delta",

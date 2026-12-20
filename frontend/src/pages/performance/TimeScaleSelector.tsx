@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { PERIODS, type Period } from './performance.utils';
+import { PERIODS, type Period } from '../../utils/periods';
 
 /** The preset row (1M … MAX) shared by both charts, the active preset highlighted. */
 export default function TimeScaleSelector({ timeScale, onSelect }: {

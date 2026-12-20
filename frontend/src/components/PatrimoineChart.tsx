@@ -17,31 +17,29 @@ import { ResetZoomButton, ZoomBrushOverlay, xZoomContainer } from './ChartZoomPa
 import {
   nearestIndex, pointerTime, seriesTimeRange, useChartZoom, visibleTimeRange,
 } from '../hooks/useChartZoom';
+import { clampZoom, makeAxisStyle, type ZoomDomain } from '../utils/chartZoom';
 import { formatEUR, formatLocaleDate } from '../utils/format';
+import { scaleToDateRange, type Period } from '../utils/periods';
 import { CHART_GRID_STROKE } from '../theme/chartPalette';
 import './charts.css';
 
 interface PatrimoineChartProps {
   patrimoineData: { x: Date; y: number }[];
-  zoomPatrimoine: { x?: [Date, Date]; y?: [number, number] } | undefined;
-  setZoomPatrimoine: (z: { x?: [Date, Date]; y?: [number, number] } | undefined) => void;
+  zoomPatrimoine: ZoomDomain | undefined;
+  setZoomPatrimoine: (z: ZoomDomain | undefined) => void;
   isManuallyZoomed: boolean;
   setIsManuallyZoomed: (v: boolean) => void;
   brush: BrushState;
   setBrush: React.Dispatch<React.SetStateAction<BrushState>>;
   chartWidth: number;
-  timeScale: string;
-  scaleToDateRange: (scale: string) => { x: [Date, Date] } | undefined;
-  makeAxisStyle: (zoomDom?: { x?: [Date, Date] }) => object;
-  clampZoom: (
-    domain: { x?: [Date, Date]; y?: [number, number] },
-    minMs: number
-  ) => { x?: [Date, Date]; y?: [number, number] };
-  MIN_ZOOM_PATRIMOINE_MS: number;
-  CHART_PADDING_LEFT: number;
+  timeScale: Period;
 }
 
-const CHART_PADDING_RIGHT = 10;
+/** Plot padding, shared by the drawing and the pointer math. */
+const CHART_PADDING = { top: 10, right: 10, bottom: 70, left: 50 } as const;
+const { left: CHART_PADDING_LEFT, right: CHART_PADDING_RIGHT } = CHART_PADDING;
+/** The narrowest range a drag can zoom the wealth chart to. */
+const MIN_ZOOM_PATRIMOINE_MS = 7 * 86_400_000;
 const timeOfPoint = (d: { x: Date }) => d.x.getTime();
 
 type CrosshairState = {
@@ -57,9 +55,7 @@ export default function PatrimoineChart({
   isManuallyZoomed, setIsManuallyZoomed,
   brush, setBrush,
   chartWidth,
-  timeScale, scaleToDateRange,
-  makeAxisStyle, clampZoom,
-  MIN_ZOOM_PATRIMOINE_MS, CHART_PADDING_LEFT,
+  timeScale,
 }: PatrimoineChartProps) {
   const { t } = useTranslation();
   const patrimoineChartRef = useRef<HTMLDivElement>(null);
@@ -70,7 +66,7 @@ export default function PatrimoineChart({
 
   const depAxisStyle = { tickLabels: { fontSize: 10 }, grid: { stroke: CHART_GRID_STROKE, strokeWidth: 0.5 } };
 
-  const applyZoom = (domain: { x?: [Date, Date]; y?: [number, number] }) => {
+  const applyZoom = (domain: ZoomDomain) => {
     setZoomPatrimoine(clampZoom(domain, MIN_ZOOM_PATRIMOINE_MS));
     setIsManuallyZoomed(true);
   };
@@ -154,7 +150,7 @@ export default function PatrimoineChart({
               ariaDesc={t('performance.wealthChart.aria')}
               ariaTitle={t('performance.patrimoine')}
               height={340} width={chartWidth}
-              padding={{ bottom: 70, left: 55, right: 10, top: 10 }}
+              padding={CHART_PADDING}
               domain={{ y: [minVal * 0.95, maxVal * 1.02] }}
               themeColor={ChartThemeColor.blue}
               containerComponent={xZoomContainer(zoomPatrimoine, onZoomDomainChange)}

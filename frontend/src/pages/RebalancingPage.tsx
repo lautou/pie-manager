@@ -2,6 +2,7 @@
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  Alert,
   Card, CardBody, CardTitle,
   PageSection, PageSectionVariants,
   Title,
@@ -9,6 +10,7 @@ import {
 } from '@patternfly/react-core';
 import { useState, useRef, useEffect, useEffectEvent } from 'react';
 import { formatEUR } from '../utils/format';
+import { extractApiErrorMessage } from '../utils/errors';
 import { useDashboard, useSystemSetting, simulateRebalancing } from '../api/queries';
 import SyncBadge from '../components/SyncBadge';
 import { renderLoadingState, renderErrorState } from '../components/QueryStateGuard';
@@ -36,7 +38,10 @@ export default function RebalancingPage() {
   const [commissionMin, setCommissionMin] = useState(0);
   const [rebalData, setRebalData] = useState<RebalancingResult | null>(null);
   const [rebalLoading, setRebalLoading] = useState(false);
+  const [rebalError, setRebalError] = useState<string | null>(null);
   const rebalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Id of the latest simulation request: an older one answering late is ignored.
+  const latestRequestRef = useRef(0);
 
   const {
     data: dashboard,
@@ -50,15 +55,25 @@ export default function RebalancingPage() {
   const toleranceWarningPct = parseFloat(toleranceWarningSetting?.value ?? '') || DEFAULT_TOLERANCE_WARNING_PCT;
 
   const fetchRebalancing = async (inj: number, commPct: number, commMin: number) => {
+    const requestId = ++latestRequestRef.current;
+    const isLatest = () => requestId === latestRequestRef.current;
     setRebalLoading(true);
     try {
-      setRebalData(await simulateRebalancing({
+      const result = await simulateRebalancing({
         portfolio_id: Number(portfolioId),
         external_injection: inj,
         commission_pct: commPct,
         commission_min: commMin,
-      }));
-    } catch { /* ignore */ } finally { setRebalLoading(false); }
+      });
+      if (isLatest()) {
+        setRebalData(result);
+        setRebalError(null);
+      }
+    } catch (e) {
+      if (isLatest()) setRebalError(extractApiErrorMessage(e, t('rebalancing.simulationError')));
+    } finally {
+      if (isLatest()) setRebalLoading(false);
+    }
   };
 
   const handleInjectionChange = (val: number) => {
@@ -162,6 +177,10 @@ export default function RebalancingPage() {
             onInjectionChange={handleInjectionChange}
             onCommissionChange={handleCommissionChange}
           />
+
+          {rebalError && (
+            <Alert variant="danger" isInline title={rebalError} className="pt-rb-error" />
+          )}
 
           {rebalData && renderSimulation(rebalData)}
 

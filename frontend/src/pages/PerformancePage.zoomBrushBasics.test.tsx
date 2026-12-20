@@ -27,7 +27,7 @@ vi.mock('../utils/format', async (importOriginal) =>
 vi.mock('../api/queries', async () => (await import('../../tests/utils/performance-page-mocks')).queriesMock());
 
 import PerformancePage from './PerformancePage';
-import { scaleToDateRange } from './performance/performance.utils';
+import { scaleToDateRange } from '../utils/periods';
 
 const render_ = (daily: unknown = [], twrrData?: unknown) => renderPerformance(PerformancePage, daily, twrrData);
 const ms = (iso: string) => new Date(iso).getTime();

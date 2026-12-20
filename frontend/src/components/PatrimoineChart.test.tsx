@@ -21,8 +21,9 @@ vi.mock('@patternfly/react-core', () => ({
 }));
 
 vi.mock('@patternfly/react-charts/victory', () => ({
-  Chart: ({ children, containerComponent, domain }: any) => (
-    <div data-testid="chart" data-domain-y={JSON.stringify(domain?.y)}>
+  Chart: ({ children, containerComponent, domain, padding }: any) => (
+    <div data-testid="chart" data-domain-y={JSON.stringify(domain?.y)} data-padding-left={padding?.left}
+      data-padding-right={padding?.right}>
       {containerComponent ?? null}
       {children}
     </div>
@@ -51,15 +52,14 @@ vi.mock('../utils/format', async (importOriginal) => ({
 }));
 
 import PatrimoineChart from './PatrimoineChart';
+import { scaleToDateRange } from '../utils/periods';
 import type { BrushState } from './IndexChart';
 import { formatLocaleDate } from '../utils/format';
 
 const JAN = new Date('2024-01-01');
 const JUN = new Date('2024-06-01');
-const SCALE_RANGE = { x: [new Date('2023-06-01'), JUN] as [Date, Date] };
-const clampZoom = (domain: any, _minMs: number) => domain;
-const makeAxisStyle = () => ({});
-const scaleToDateRange = vi.fn((_s: string) => SCALE_RANGE);
+/** The range the 1Y time scale (the default props') zooms back to: the real preset, ending today. */
+const SCALE_RANGE = scaleToDateRange('1Y');
 
 const patrimoineData = [
   { x: JAN, y: 10000 },
@@ -76,11 +76,6 @@ const defaultProps: ComponentProps<typeof PatrimoineChart> = {
   setBrush: vi.fn() as any,
   chartWidth: 800,
   timeScale: '1Y',
-  scaleToDateRange,
-  makeAxisStyle,
-  clampZoom,
-  MIN_ZOOM_PATRIMOINE_MS: 7 * 86_400_000,
-  CHART_PADDING_LEFT: 50,
 };
 
 /** Plot geometry under the default 800px-wide container: 50px left and 10px right padding. */
@@ -143,10 +138,16 @@ describe('PatrimoineChart', () => {
     expect(screen.queryByText(/↺ Réinitialiser zoom/) !== null).toBe(shown);
   });
 
+  it('draws the plot with the padding its pointer math uses (50px left, 10px right)', () => {
+    renderChart();
+    const chart = screen.getByTestId('chart');
+    expect(chart).toHaveAttribute('data-padding-left', '50');
+    expect(chart).toHaveAttribute('data-padding-right', '10');
+  });
+
   it('reset zoom goes back to the selected time scale range and clears the manual flag', () => {
     const { setZoomPatrimoine, setIsManuallyZoomed } = renderChart({ isManuallyZoomed: true });
     fireEvent.click(screen.getByText(/↺ Réinitialiser zoom/));
-    expect(scaleToDateRange).toHaveBeenCalledWith('1Y');
     expect(setZoomPatrimoine).toHaveBeenCalledWith(SCALE_RANGE);
     expect(setIsManuallyZoomed).toHaveBeenCalledWith(false);
   });

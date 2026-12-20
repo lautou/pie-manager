@@ -113,6 +113,16 @@ reject the row with a validation error rather than silently dropping the fee.
 "Devise must equal Product.currency" rule would reject every legitimate Dépôt/Retrait row on
 a forex position.
 
+**Row errors and warnings are coded, never sentences.** `resolve_row` and
+`import_service._attach_linked_fees` append `error_detail("import.<snake_case>", "<English
+fallback>", **params)` dicts (`app/core/errors.py`), never a French string: the preview
+(`TransactionImportPage.tsx`) translates each one under `apiErrors.import.*` through
+`utils/errors.ts`'s `translateCodedDetail`, and `test_api_error_codes.py` checks every such code
+is in each locale file. Column names (`Quantité`, `Courtage (EUR)`...) and Sens values stay as
+they are in the template, as params. When commit refuses a row in error, `import.row_invalid`
+carries that row's coded errors as its `errors` param; `error_detail` joins their English
+messages into its own fallback and the frontend translates them one by one.
+
 **Duplicate detection key** (both in-DB and in-file):
 `(portfolio_id, account_id, date, ticker, operation, quantity, unit_price, currency)`
 with a `0.005` float tolerance, deliberately excluding fees and
@@ -158,7 +168,8 @@ the validation rules in `resolve_row`.
   "import.unreadable_file")` with a clean message.
 - A blank Portefeuille/Compte/Devise cell reads as Python `None`; interpolating it directly
   into an error message produced the literal text `Portefeuille 'None' introuvable`. Fixed
-  with a `_display()` helper rendering `(vide)` instead.
+  with a `_display()` helper rendering `—` instead (a dash, so it reads the same in every UI
+  language).
 - Text cells (Portefeuille, Compte, Ticker, Devise, Sens, **and the header row itself**) were
   never `.strip()`'d — a trailing space from copy-pasting a broker statement into Excel
   (`"Portfolio 1 "`) or from manually retyping a column header (`"Portefeuille "`) silently failed

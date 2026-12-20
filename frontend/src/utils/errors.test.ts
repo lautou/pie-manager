@@ -39,6 +39,29 @@ describe('extractApiErrorMessage', () => {
       .toBe('Pool introuvable');
   });
 
+  it.each([
+    ['fr', 'Ligne 4 : Date manquante. ; La quantité doit être un nombre strictement positif.'],
+    ['es', 'Fila 4: Falta la fecha. ; La cantidad debe ser un número mayor que cero.'],
+  ])('translates each coded error a rejected import row carries, in %s', async (lang, expected) => {
+    await i18n.changeLanguage(lang);
+    const detail = {
+      code: 'import.row_invalid', message: 'Row 4: Missing date.; Quantity must be a number above zero.',
+      params: {
+        row: 4,
+        errors: [
+          { code: 'import.missing_date', message: 'Missing date.', params: {} },
+          { code: 'import.quantity_not_positive', message: 'Quantity must be a number above zero.', params: {} },
+        ],
+      },
+    };
+    expect(extractApiErrorMessage(axiosError(detail), 'fallback')).toBe(expected);
+  });
+
+  it('leaves a list param that is not made of coded details as it is', () => {
+    const detail = { code: 'nowhere.unknown_code', message: 'Rows 2, 3', params: { rows: [2, 3] } };
+    expect(extractApiErrorMessage(axiosError(detail), 'fallback')).toBe('Rows 2, 3');
+  });
+
   it('returns a plain string detail as is', () => {
     expect(extractApiErrorMessage(axiosError('No EUR wallet'), 'fallback')).toBe('No EUR wallet');
   });

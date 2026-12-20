@@ -27,7 +27,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import api_error
+from app.core.errors import ApiError, error_detail
 from app.models import Broker, Portfolio, PortfolioAccount, Product, Transaction
 from app.services.import_rows import (
     DuplicateRef, ImportSummary, ReferenceData, ResolvedFee, ResolvedTransaction, RowResult,
@@ -112,10 +112,10 @@ def _attach_linked_fees(results: list[RowResult]) -> None:
     closest preceding non-"Frais lié" row), as one of its linked fee lines. A fee row that
     cannot be attached is an error, and so is its transaction: importing the transaction
     without one of its fees would silently drop that fee."""
-    def fail(row: RowResult, message: str) -> None:
+    def fail(row: RowResult, error: dict) -> None:
         if row.status != "error":
             row.status, row.resolved, row.duplicate_of = "error", None, None
-        row.errors.append(message)
+        row.errors.append(error)
 
     parent: Optional[RowResult] = None
     for r in results:
@@ -123,34 +123,52 @@ def _attach_linked_fees(results: list[RowResult]) -> None:
             parent = r
             continue
         if parent is None or parent.sens not in FEE_PARENT_SENS:
-            fail(r, "Une ligne 'Frais lié' doit suivre directement une transaction qui accepte des frais "
-                    f"({', '.join(sorted(FEE_PARENT_SENS))}).")
+            fail(r, error_detail(
+                "import.linked_fee_orphan",
+                "A 'Frais lié' row must directly follow a transaction that takes fees ({allowed}).",
+                allowed=", ".join(sorted(FEE_PARENT_SENS)),
+            ))
             continue
         errors = []
         if parent.status == "error":
-            errors.append(f"La transaction de la ligne {parent.row_number} est en erreur.")
+            errors.append(error_detail(
+                "import.linked_fee_parent_error", "The transaction on row {row} has errors.", row=parent.row_number,
+            ))
         elif r.status != "error":
             fee, tx = r.resolved, parent.resolved
             if (fee.portfolio_id, fee.account_id) != (tx.portfolio_id, tx.account_id):
-                errors.append(f"Le frais lié doit être sur le même portefeuille et compte que la ligne {parent.row_number}.")
+                errors.append(error_detail(
+                    "import.linked_fee_other_account",
+                    "A linked fee must be on the same portfolio and account as row {row}.", row=parent.row_number,
+                ))
             if fee.date != tx.date:
-                errors.append(f"Le frais lié doit avoir la même date que la ligne {parent.row_number} (ou une date vide).")
+                errors.append(error_detail(
+                    "import.linked_fee_other_date",
+                    "A linked fee must have the same date as row {row} (or a blank date).", row=parent.row_number,
+                ))
             if fee.currency not in ("EUR", tx.currency):
-                errors.append(f"Un frais lié doit être en EUR ou dans la devise de sa transaction ({tx.currency}).")
+                errors.append(error_detail(
+                    "import.linked_fee_wrong_currency",
+                    "A linked fee must be in EUR or in its transaction's currency ({currency}).", currency=tx.currency,
+                ))
             elif fee.currency != "EUR" and abs(fee.exchange_rate - tx.exchange_rate) > 1e-9:
-                errors.append(
-                    f"Taux de change du frais lié différent de celui de la ligne {parent.row_number} : "
-                    "laissez-le vide, le frais est converti au taux de sa transaction."
-                )
+                errors.append(error_detail(
+                    "import.linked_fee_other_rate",
+                    "The linked fee's Taux de change differs from row {row}'s: leave it blank, the fee is "
+                    "converted at its transaction's rate.", row=parent.row_number,
+                ))
             if tx.has_legacy_fees:
-                errors.append(
-                    f"La ligne {parent.row_number} utilise déjà les colonnes Courtage (EUR)/TTF (EUR) : "
-                    "n'ajoutez pas aussi de lignes 'Frais lié', le frais serait compté deux fois."
-                )
-        for message in errors:
-            fail(r, message)
+                errors.append(error_detail(
+                    "import.linked_fee_with_legacy",
+                    "Row {row} already uses the Courtage (EUR)/TTF (EUR) columns: don't add 'Frais lié' rows "
+                    "too, the fee would be counted twice.", row=parent.row_number,
+                ))
+        for error in errors:
+            fail(r, error)
         if r.status == "error":
-            fail(parent, f"Son frais lié (ligne {r.row_number}) est en erreur.")
+            fail(parent, error_detail(
+                "import.linked_fee_in_error", "Its linked fee (row {row}) has errors.", row=r.row_number,
+            ))
             continue
         r.resolved.linked_to_row = parent.row_number
         parent.resolved.fees.append(ResolvedFee(ticker=r.resolved.ticker, amount=r.resolved.unit_price, currency=r.resolved.currency))
@@ -229,10 +247,11 @@ def _rows_to_import(rows: list[RowResult], include_row_numbers: set[int]) -> lis
     included: list[RowResult] = []
     for row_number in include_row_numbers:
         row = by_row.get(row_number)
-        if row is None or row.status == "error":
-            if row is None:
-                raise api_error(422, "import.row_not_found", "Row {row}: not found in the file.", row=row_number)
-            raise api_error(422, "import.row_invalid", "Row {row}: {errors}", row=row_number, errors="; ".join(row.errors))
+        if row is None:
+            raise ApiError(422, "import.row_not_found", "Row {row}: not found in the file.", row=row_number)
+        if row.status == "error":
+            # `errors` is the row's own coded errors: the frontend translates each of them.
+            raise ApiError(422, "import.row_invalid", "Row {row}: {errors}", row=row_number, errors=row.errors)
         if row.sens != LINKED_FEE_SENS:
             included.append(row)
 

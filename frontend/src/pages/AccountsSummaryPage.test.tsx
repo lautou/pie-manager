@@ -269,7 +269,7 @@ describe('AccountsSummaryPage', () => {
 
   it('shows the manual price badge for a manually priced position', () => {
     renderAccounts([mockAccountSummaryManualSource]);
-    expect(rowCells('Positions auCoffre.com', 'Or physique')[8]).toHaveTextContent('manual');
+    expect(rowCells('Positions auCoffre.com', 'Or physique')[8]).toHaveTextContent('manuel');
   });
 
   it('says the account holds cash only, with no positions table, when it has no position', () => {

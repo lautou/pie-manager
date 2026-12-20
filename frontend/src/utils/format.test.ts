@@ -11,6 +11,7 @@ import {
   formatEUR,
   formatEUR3,
   formatPct1,
+  formatPctNumber1,
   formatPct2,
   formatPct,
   formatRatePct,
@@ -286,6 +287,20 @@ describe('formatUnitPrice', () => {
   ])('in %s, %s %s reads "%s" (euro sign placed by the locale, 2 to 4 decimals)', async (lang, val, cur, expected) => {
     await i18n.changeLanguage(lang);
     expect(plain(formatUnitPrice(val, cur))).toBe(expected);
+  });
+})
+
+describe('percentages in each UI language', () => {
+  afterEach(async () => { await i18n.changeLanguage('fr'); });
+
+  it.each([
+    ['fr', '27,6 %', '27,6'],
+    ['es', '27,6 %', '27,6'],
+    ['en', '27.6%', '27.6'],
+  ])('in %s, formatPct1 reads "%s" and formatPctNumber1 "%s"', async (lang, pct, bare) => {
+    await i18n.changeLanguage(lang);
+    expect(formatPct1(27.6)).toBe(pct);
+    expect(formatPctNumber1(27.6)).toBe(bare);
   });
 })
 

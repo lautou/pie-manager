@@ -77,9 +77,10 @@ export const transactionsPfCoreMock = {
 
 /** FrDatePicker as a plain date input. */
 export const frDatePickerMock = {
-  default: ({ value, onChange, id }: any) => (
+  default: ({ value, onChange, id, ariaLabel }: any) => (
     <input
       id={id}
+      aria-label={ariaLabel}
       type="date"
       value={value}
       onChange={(e) => onChange?.(e.target.value)}

@@ -76,6 +76,14 @@ describe('FrDatePicker', () => {
     expect(capturedProps!.placeholder).toBe('DD/MM/YYYY');
   });
 
+  it('names the field with the given aria label, else a translated default, and translates the calendar button', () => {
+    const { rerender } = render(<FrDatePicker value="" onChange={() => {}} ariaLabel="Du" />);
+    expect(capturedProps!['aria-label']).toBe('Du');
+    expect((capturedProps as DatePickerProps & { buttonAriaLabel?: string }).buttonAriaLabel).toBe('Ouvrir le calendrier');
+    rerender(<FrDatePicker value="" onChange={() => {}} />);
+    expect(capturedProps!['aria-label']).toBe('Date');
+  });
+
   it.each([['fr', 'jj/mm/aaaa'], ['en', 'dd/mm/yyyy']])(
     'in %s, the default placeholder is "%s"', async (lang, expected) => {
       await i18n.changeLanguage(lang);

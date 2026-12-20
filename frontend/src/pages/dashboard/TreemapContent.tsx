@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { formatEUR, formatPct1 } from '../../utils/format';
+import { formatEUR, formatPctNumber1 } from '../../utils/format';
 import { getPoolColor, poolShades } from '../../utils/poolColors';
 import type { TreemapNode } from './dashboard.utils';
 import './dashboard.css';
@@ -42,7 +42,7 @@ export default function TreemapContent(props: {
               textAnchor="middle" dominantBaseline="middle"
               className={labelClass} fontSize={Math.max(8, fontSize - 1)}
             >
-              {pct !== undefined ? `${formatPct1(pct).replace(" %","")}` : formatEUR(value)}
+              {pct !== undefined ? formatPctNumber1(pct) : formatEUR(value)}
             </text>
           )}
         </>

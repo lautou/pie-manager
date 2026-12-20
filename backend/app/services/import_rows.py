@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from datetime import date as Date, datetime
 from typing import Optional
 
+from app.core.errors import error_detail
 from app.models import Broker, Portfolio, Product
 from app.services.import_rules import (
     ASSET_INSTRUMENT_TYPES, CASH_INSTRUMENT_TYPE, FLOAT_TOL, FOREX_TICKER_RE, LEGACY_FEE_COLUMNS,
@@ -61,8 +62,10 @@ class RowResult:
     status: str           # "ok" | "error" | "duplicate"
     sens: Optional[str]
     resolved: Optional[ResolvedTransaction] = None
-    errors: list[str] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
+    # Coded details ({code, message, params}, app.core.errors.error_detail): the frontend
+    # translates each one under apiErrors.<code>.
+    errors: list[dict] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)
     duplicate_of: Optional[DuplicateRef] = None
 
 
@@ -117,8 +120,9 @@ def _expected_currency(ticker: str, product: Product) -> str:
 
 def _display(value: object) -> str:
     """Renders a raw cell value for an error message — a blank cell reads as Python None,
-    which must never surface as the literal text "None" in a user-facing error."""
-    return "(vide)" if value is None or value == "" else str(value)
+    which must never surface as the literal text "None" in a user-facing error. A dash, not a
+    word, so it reads the same in every UI language."""
+    return "—" if value is None or value == "" else str(value)
 
 
 def clean_str(value: object) -> object:
@@ -129,7 +133,7 @@ def clean_str(value: object) -> object:
     return value.strip() if isinstance(value, str) else value
 
 
-def _parse_numeric_field(raw: dict, field: str, errors: list[str]) -> Optional[float]:
+def _parse_numeric_field(raw: dict, field: str, errors: list[dict]) -> Optional[float]:
     """Parses one numeric cell, appending a user-facing error (and returning None) on failure
     instead of raising — shared by every numeric column (Quantité, Prix unitaire, Taux de
     change, Courtage, TTF) so the same accept/reject wording and comma-decimal handling
@@ -137,61 +141,71 @@ def _parse_numeric_field(raw: dict, field: str, errors: list[str]) -> Optional[f
     try:
         return _parse_float(raw.get(field))
     except ValueError:
-        errors.append(f"{field} '{raw.get(field)}' invalide.")
+        errors.append(error_detail(
+            "import.invalid_number", "{field} '{value}' is not a number.", field=field, value=_display(raw.get(field)),
+        ))
         return None
 
 
-def _resolve_sens(raw: dict, errors: list[str]) -> tuple[object, Optional[SensRule]]:
+def _resolve_sens(raw: dict, errors: list[dict]) -> tuple[object, Optional[SensRule]]:
     """Looks up the row's Sens in SENS_RULES (None and an error when unknown)."""
     sens = clean_str(raw.get("Sens"))
     rule = SENS_RULES.get(sens) if isinstance(sens, str) else None
     if rule is None:
-        errors.append(
-            f"Sens '{_display(sens)}' invalide — valeurs autorisées : {', '.join(SENS_RULES)}."
-        )
+        errors.append(error_detail(
+            "import.invalid_sens", "Invalid Sens '{sens}', allowed values: {allowed}.",
+            sens=_display(sens), allowed=", ".join(SENS_RULES),
+        ))
     return sens, rule
 
 
 def _resolve_portfolio_and_broker(
-    raw: dict, ref: ReferenceData, errors: list[str]
+    raw: dict, ref: ReferenceData, errors: list[dict]
 ) -> tuple[Optional[Portfolio], Optional[Broker]]:
     """Resolves Portefeuille and Compte by name; the broker must be attached to the portfolio."""
     portfolio_name = clean_str(raw.get("Portefeuille"))
     portfolio = ref.portfolios_by_name.get(portfolio_name) if portfolio_name else None
     if portfolio is None:
-        errors.append(
-            f"Portefeuille '{_display(portfolio_name)}' introuvable — créez-le d'abord dans l'application."
-        )
+        errors.append(error_detail(
+            "import.portfolio_not_found", "Portfolio '{portfolio}' not found: create it in the app first.",
+            portfolio=_display(portfolio_name),
+        ))
 
     broker_name = clean_str(raw.get("Compte"))
     brokers = ref.brokers_by_name.get(broker_name, []) if broker_name else []
     broker: Optional[Broker] = None
     if not brokers:
-        errors.append(
-            f"Compte '{_display(broker_name)}' introuvable — créez-le d'abord dans l'application."
-        )
+        errors.append(error_detail(
+            "import.account_not_found", "Account '{account}' not found: create it in the app first.",
+            account=_display(broker_name),
+        ))
     elif len(brokers) > 1:
-        errors.append(f"Compte '{_display(broker_name)}' ambigu — plusieurs comptes portent ce nom.")
+        errors.append(error_detail(
+            "import.account_ambiguous", "Account '{account}' is ambiguous: several accounts have this name.",
+            account=broker_name,
+        ))
     else:
         broker = brokers[0]
         if portfolio is not None and (portfolio.id, broker.id) not in ref.portfolio_account_pairs:
-            errors.append(
-                f"Le compte '{_display(broker_name)}' n'est pas rattaché au portefeuille '{_display(portfolio_name)}'."
-            )
+            errors.append(error_detail(
+                "import.account_not_in_portfolio", "Account '{account}' is not attached to portfolio '{portfolio}'.",
+                account=broker_name, portfolio=portfolio_name,
+            ))
             broker = None
     return portfolio, broker
 
 
 def _resolve_product(
-    raw: dict, ref: ReferenceData, sens: object, rule: Optional[SensRule], errors: list[str]
+    raw: dict, ref: ReferenceData, sens: object, rule: Optional[SensRule], errors: list[dict]
 ) -> tuple[object, Optional[Product]]:
     """Resolves the Ticker and checks its product kind matches what the Sens expects."""
     ticker = clean_str(raw.get("Ticker"))
     product = ref.products_by_ticker.get(ticker) if ticker else None
     if product is None:
-        errors.append(
-            f"Ticker '{_display(ticker)}' introuvable — créez-le d'abord dans Produits et frais."
-        )
+        errors.append(error_detail(
+            "import.ticker_not_found", "Ticker '{ticker}' not found: create it in Products and fees first.",
+            ticker=_display(ticker),
+        ))
 
     if rule is not None and product is not None:
         kind = rule.ticker_kind
@@ -202,21 +216,21 @@ def _resolve_product(
             or (kind == "frais" and product.category == "Frais")
         )
         if not compatible:
-            errors.append(
-                f"Le Sens '{_display(sens)}' n'est pas compatible avec le ticker '{_display(ticker)}' "
-                f"(attendu : {TICKER_KIND_LABELS[kind]})."
-            )
+            errors.append(error_detail(
+                "import.ticker_kind_mismatch", "Sens '{sens}' does not fit ticker '{ticker}' (expected: {expected}).",
+                sens=sens, ticker=ticker, expected=TICKER_KIND_LABELS[kind],
+            ))
     return ticker, product
 
 
-def _parse_row_date(raw: dict, errors: list[str]) -> Optional[Date]:
+def _parse_row_date(raw: dict, errors: list[dict]) -> Optional[Date]:
     """Parses the Date cell, appending an error (and returning None) when missing or invalid."""
     try:
         tx_date = _parse_date(raw.get("Date"))
         if tx_date is None:
-            errors.append("Date manquante.")
+            errors.append(error_detail("import.missing_date", "Missing date."))
     except ValueError:
-        errors.append(f"Date '{raw.get('Date')}' invalide.")
+        errors.append(error_detail("import.invalid_date", "Invalid date '{value}'.", value=_display(raw.get("Date"))))
         tx_date = None
     return tx_date
 
@@ -226,29 +240,34 @@ def _apply_quantity_and_price_rule(
     sens: object,
     quantity_input: Optional[float],
     price_input: Optional[float],
-    errors: list[str],
+    errors: list[dict],
 ) -> tuple[Optional[float], Optional[float]]:
     """Checks Quantité and Prix unitaire against the Sens rule, returning them with the rule's
     fixed/default values applied."""
     if rule.qty_fixed is not None:
         if quantity_input is not None and abs(quantity_input - rule.qty_fixed) > FLOAT_TOL:
-            errors.append(f"Quantité doit valoir {rule.qty_fixed} (ou être vide) pour le Sens '{sens}'.")
+            errors.append(error_detail(
+                "import.quantity_must_be_fixed", "Quantité must be {expected} (or blank) for Sens '{sens}'.",
+                expected=rule.qty_fixed, sens=sens,
+            ))
         quantity_input = rule.qty_fixed
     elif quantity_input is None or quantity_input <= 0:
-        errors.append("Quantité doit être un nombre strictement positif.")
+        errors.append(error_detail("import.quantity_not_positive", "Quantité must be a number above zero."))
 
     if rule.price_mode == "forced_one":
         if price_input is not None and abs(price_input - 1.0) > FLOAT_TOL:
-            errors.append(f"Prix unitaire doit valoir 1.0 (ou être vide) pour le Sens '{sens}'.")
+            errors.append(error_detail(
+                "import.price_must_be_one", "Prix unitaire must be 1.0 (or blank) for Sens '{sens}'.", sens=sens,
+            ))
         price_input = 1.0
     elif rule.price_mode == "optional_zero":
         if price_input is None:
             price_input = 0.0
         elif price_input < 0:
-            errors.append("Prix unitaire ne peut pas être négatif.")
+            errors.append(error_detail("import.price_negative", "Prix unitaire cannot be negative."))
     else:  # as_entered
         if price_input is None or price_input <= 0:
-            errors.append("Prix unitaire doit être un nombre strictement positif.")
+            errors.append(error_detail("import.price_not_positive", "Prix unitaire must be a number above zero."))
     return quantity_input, price_input
 
 
@@ -259,44 +278,46 @@ def _check_legacy_fee_amounts(
     ttf_input: float,
     product: Optional[Product],
     ticker: object,
-    errors: list[str],
-    warnings: list[str],
+    errors: list[dict],
+    warnings: list[dict],
 ) -> None:
     """Checks the legacy Courtage (EUR)/TTF (EUR) columns against the Sens rule."""
-    if courtage_input < 0:
-        errors.append("Courtage (EUR) ne peut pas être négatif.")
-    elif courtage_input > 0 and not rule.courtage_allowed:
-        errors.append(f"Courtage (EUR) doit être nul pour le Sens '{sens}'.")
-
-    if ttf_input < 0:
-        errors.append("TTF (EUR) ne peut pas être négatif.")
-    elif ttf_input > 0 and not rule.ttf_allowed:
-        errors.append(f"TTF (EUR) doit être nul pour le Sens '{sens}'.")
-    elif ttf_input > 0 and product is not None and not product.is_ttf_eligible:
-        warnings.append(
-            f"TTF (EUR) renseignée mais le produit '{ticker}' n'est pas marqué éligible TTF."
-        )
+    for (column, _), amount, allowed in zip(
+        LEGACY_FEE_COLUMNS, (courtage_input, ttf_input), (rule.courtage_allowed, rule.ttf_allowed)
+    ):
+        if amount < 0:
+            errors.append(error_detail("import.legacy_fee_negative", "{field} cannot be negative.", field=column))
+        elif amount > 0 and not allowed:
+            errors.append(error_detail(
+                "import.legacy_fee_not_allowed", "{field} must be zero for Sens '{sens}'.", field=column, sens=sens,
+            ))
+    if ttf_input > 0 and rule.ttf_allowed and product is not None and not product.is_ttf_eligible:
+        warnings.append(error_detail(
+            "import.ttf_not_eligible", "TTF (EUR) is filled in but product '{ticker}' is not marked TTF-eligible.",
+            ticker=ticker,
+        ))
 
 
 def _check_currency_and_rate(
-    ticker: str, product: Product, devise: object, rate_input: Optional[float], errors: list[str]
+    ticker: str, product: Product, devise: object, rate_input: Optional[float], errors: list[dict]
 ) -> Optional[float]:
     """Checks Devise against the product's expected currency and the exchange rate against it,
     returning the rate (1.0 when left blank on a EUR row)."""
     expected_currency = _expected_currency(ticker, product)
     if devise != expected_currency:
-        errors.append(
-            f"Devise '{_display(devise)}' incorrecte pour '{ticker}' — attendu '{expected_currency}'."
-        )
+        errors.append(error_detail(
+            "import.wrong_currency", "Devise '{currency}' is wrong for '{ticker}': expected '{expected}'.",
+            currency=_display(devise), ticker=ticker, expected=expected_currency,
+        ))
     if rate_input is None:
         if expected_currency == "EUR":
             rate_input = 1.0
         else:
-            errors.append("Taux de change requis pour une devise non-EUR.")
+            errors.append(error_detail("import.rate_required", "Taux de change is required for a non-EUR currency."))
     elif rate_input <= 0:
-        errors.append("Taux de change doit être strictement positif.")
+        errors.append(error_detail("import.rate_not_positive", "Taux de change must be above zero."))
     elif expected_currency == "EUR" and abs(rate_input - 1.0) > FLOAT_TOL:
-        errors.append("Taux de change doit valoir 1.0 pour une transaction en EUR.")
+        errors.append(error_detail("import.rate_must_be_one", "Taux de change must be 1.0 for a EUR transaction."))
     return rate_input
 
 
@@ -304,8 +325,8 @@ def resolve_row(row_number: int, raw: dict, ref: ReferenceData) -> RowResult:
     """Pure function: maps one raw spreadsheet row to a resolved transaction or errors.
     Never touches the database — duplicate detection happens separately, after every row
     has been independently resolved."""
-    errors: list[str] = []
-    warnings: list[str] = []
+    errors: list[dict] = []
+    warnings: list[dict] = []
 
     sens, rule = _resolve_sens(raw, errors)
     portfolio, broker = _resolve_portfolio_and_broker(raw, ref, errors)

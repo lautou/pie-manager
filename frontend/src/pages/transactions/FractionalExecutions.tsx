@@ -139,6 +139,7 @@ export default function FractionalExecutions({ form, setField, isEurCurrency }: 
                     setField('additional_executions', updated);
                   }}
                   className="tx-exec-remove"
+                  aria-label={t('common.delete')}
                 >×</button>
               </div>
             </div>

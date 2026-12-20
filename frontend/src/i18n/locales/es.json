@@ -98,7 +98,8 @@
     "sector": "Sector",
     "company": "Empresa",
     "resetZoom": "Restablecer zoom",
-    "example": "p. ej. {{value}}"
+    "example": "p. ej. {{value}}",
+    "datePickerToggle": "Abrir el calendario"
   },
   "dashboard": {
     "title": "Panel",
@@ -140,7 +141,8 @@
     "unrealizedPVPct": "Plusvalía latente %",
     "priceUnknown": "Precio desconocido",
     "priceDaysOld": "Precio: hace {{days}} d",
-    "manualPriceTooltip": "Precio introducido manualmente"
+    "manualPriceTooltip": "Precio introducido manualmente",
+    "manualBadge": "manual"
   },
   "holdings": {
     "allocationTitle": "Composición del pool",
@@ -163,7 +165,7 @@
   "etfComposition": {
     "modalTitle": "Composición — {{ticker}}",
     "topHoldings": "Principales participaciones",
-    "coverageNote": "Top {{count}} = {{pct}}% de los activos",
+    "coverageNote": "Top {{count}} = {{pct}} % de los activos",
     "sectorWeightings": "Ponderación sectorial",
     "bondDuration": "Duración",
     "bondMaturity": "Vencimiento medio",
@@ -410,11 +412,12 @@
     "removeTicker": "Quitar",
     "searchTicker": "Buscar un activo",
     "nameRequired": "El nombre es obligatorio",
-    "invalidTarget": "Objetivo no válido (0–100%)",
+    "invalidTarget": "Objetivo no válido (0–100 %)",
     "editHint": "Editar el pool y sus productos",
     "noProducts": "No hay productos en este pool",
     "productsAfterSave": "Podrás añadir productos a este pool una vez guardado.",
-    "productsSavedImmediately": "Cada producto que añades o quitas se guarda inmediatamente."
+    "productsSavedImmediately": "Cada producto que añades o quitas se guarda inmediatamente.",
+    "count": "{{count}} pool(s)"
   },
   "capitalGains": {
     "title": "Plusvalías",
@@ -619,14 +622,14 @@
     "hybridPartial": "Reequilibrio parcial — queda una desviación de {{gap}}.",
     "hybridPartialHint": "Aumenta la aportación o acepta un reequilibrio parcial.",
     "underweightTooltip": "Este pool está infraponderado respecto a su objetivo, pero el capital disponible en esta simulación es insuficiente (o su parte proporcional es demasiado pequeña) para generar una acción.",
-    "onTargetLabel": "✅ En objetivo (desviación < {{ok}}% — no requiere acción)",
-    "warningLabel": "🟡 Desequilibrio leve (desviación entre {{ok}}% y {{warning}}% — a vigilar)",
-    "dangerLabel": "🔴 Desequilibrio importante (desviación ≥ {{warning}}% — corregir pronto)",
+    "onTargetLabel": "✅ En objetivo (desviación < {{ok}} % — no requiere acción)",
+    "warningLabel": "🟡 Desequilibrio leve (desviación entre {{ok}} % y {{warning}} % — a vigilar)",
+    "dangerLabel": "🔴 Desequilibrio importante (desviación ≥ {{warning}} % — corregir pronto)",
     "legend": {
       "title": "Leyenda de las barras",
-      "ok": "En objetivo: desviación < {{ok}}%",
-      "warning": "Desequilibrio leve: desviación entre {{ok}}% y {{warning}}%",
-      "danger": "Desequilibrio importante: desviación ≥ {{warning}}%",
+      "ok": "En objetivo: desviación < {{ok}} %",
+      "warning": "Desequilibrio leve: desviación entre {{ok}} % y {{warning}} %",
+      "danger": "Desequilibrio importante: desviación ≥ {{warning}} %",
       "target": "Objetivo del pool",
       "thresholdsHint": "Los umbrales se pueden cambiar en Configuración general."
     },
@@ -730,7 +733,7 @@
       "isin": "ISIN"
     },
     "productCount": "{{count}} producto(s)",
-    "ttfHelp": "Impuesto francés sobre transacciones financieras: 0.4% en las compras de grandes empresas francesas.",
+    "ttfHelp": "Impuesto francés sobre transacciones financieras: 0,4 % en las compras de grandes empresas francesas.",
     "ttf": "TTF",
     "ttfEligible": "Sujeto a TTF {{ticker}}",
     "noProducts": "No hay productos",
@@ -755,7 +758,7 @@
     "ttfCard": {
       "title": "Tipo de la TTF (impuesto francés sobre transacciones financieras)",
       "description": "Tipo aplicado automáticamente al comprar acciones francesas sujetas (capitalización > 1.000 M€). Editable si cambia la ley.",
-      "current": "Tipo actual desde marzo de 2025: 0.4% (antes 0.3%)",
+      "current": "Tipo actual desde marzo de 2025: 0,4 % (antes 0,3 %)",
       "invalidRate": "Introduce un tipo igual o mayor que cero."
     },
     "productsCard": {
@@ -795,7 +798,8 @@
     "failed": "Error de sincronización",
     "lastSync": "Última sincronización: {{time}}",
     "backgroundNote": "la sincronización solo se ejecuta mientras la aplicación está abierta",
-    "never": "Nunca sincronizado"
+    "never": "Nunca sincronizado",
+    "failedTickers": "Error de sincronización: {{tickers}}"
   },
   "refreshBanner": {
     "newDataAvailable": "Actualización de datos en curso",
@@ -942,7 +946,8 @@
       "equityTickerRequired": "El ticker de renta variable es obligatorio",
       "bondLabelRequired": "El nombre del bono es obligatorio",
       "bondTickerRequired": "El ticker del bono es obligatorio"
-    }
+    },
+    "tooltip": "{{equity}} ({{equityYield}}) frente a {{bond}} ({{bondYield}})"
   },
   "bondPerformance": {
     "chartTitle": "Rentabilidad de la deuda soberana (1 año, EUR)",
@@ -1042,12 +1047,42 @@
       "entry_not_found": "Entrada no encontrada."
     },
     "import": {
+      "account_ambiguous": "La cuenta '{{account}}' es ambigua: varias cuentas tienen este nombre.",
+      "account_not_found": "No se encuentra la cuenta '{{account}}': créala primero en la aplicación.",
+      "account_not_in_portfolio": "La cuenta '{{account}}' no está vinculada a la cartera '{{portfolio}}'.",
       "failed": "Error de importación: {{error}}",
+      "invalid_date": "Fecha '{{value}}' no válida.",
       "invalid_include_rows": "include_rows debe ser una lista JSON de números de fila.",
+      "invalid_number": "{{field}} '{{value}}' no es un número.",
+      "invalid_sens": "Sens '{{sens}}' no válido, valores permitidos: {{allowed}}.",
+      "legacy_fee_negative": "{{field}} no puede ser negativo.",
+      "legacy_fee_not_allowed": "{{field}} debe ser cero para el Sens '{{sens}}'.",
+      "linked_fee_in_error": "Su comisión vinculada (fila {{row}}) tiene errores.",
+      "linked_fee_orphan": "Una fila 'Frais lié' debe seguir directamente a una transacción que admita comisiones ({{allowed}}).",
+      "linked_fee_other_account": "La comisión vinculada debe estar en la misma cartera y cuenta que la fila {{row}}.",
+      "linked_fee_other_date": "La comisión vinculada debe tener la misma fecha que la fila {{row}} (o una fecha vacía).",
+      "linked_fee_other_rate": "El tipo de cambio de la comisión vinculada difiere del de la fila {{row}}: déjalo vacío, la comisión se convierte al tipo de su transacción.",
+      "linked_fee_parent_error": "La transacción de la fila {{row}} tiene errores.",
+      "linked_fee_with_legacy": "La fila {{row}} ya usa las columnas Courtage (EUR)/TTF (EUR): no añadas también filas 'Frais lié', la comisión se contaría dos veces.",
+      "linked_fee_wrong_currency": "Una comisión vinculada debe estar en EUR o en la divisa de su transacción ({{currency}}).",
+      "missing_date": "Falta la fecha.",
       "missing_sheet": "El archivo no tiene una hoja 'Transactions'.",
+      "portfolio_not_found": "No se encuentra la cartera '{{portfolio}}': créala primero en la aplicación.",
+      "price_must_be_one": "El precio unitario debe ser 1.0 (o quedar vacío) para el Sens '{{sens}}'.",
+      "price_negative": "El precio unitario no puede ser negativo.",
+      "price_not_positive": "El precio unitario debe ser un número mayor que cero.",
+      "quantity_must_be_fixed": "La cantidad debe ser {{expected}} (o quedar vacía) para el Sens '{{sens}}'.",
+      "quantity_not_positive": "La cantidad debe ser un número mayor que cero.",
+      "rate_must_be_one": "El tipo de cambio debe ser 1.0 para una transacción en EUR.",
+      "rate_not_positive": "El tipo de cambio debe ser mayor que cero.",
+      "rate_required": "Se necesita un tipo de cambio para una divisa distinta del euro.",
       "row_invalid": "Fila {{row}}: {{errors}}",
       "row_not_found": "Fila {{row}}: no encontrada en el archivo.",
-      "unreadable_file": "Archivo ilegible: se necesita un archivo .xlsx válido."
+      "ticker_kind_mismatch": "El Sens '{{sens}}' no es compatible con el ticker '{{ticker}}' (se espera: {{expected}}).",
+      "ticker_not_found": "No se encuentra el ticker '{{ticker}}': créalo primero en Productos y comisiones.",
+      "ttf_not_eligible": "TTF (EUR) indicada, pero el producto '{{ticker}}' no está marcado como sujeto a la TTF.",
+      "unreadable_file": "Archivo ilegible: se necesita un archivo .xlsx válido.",
+      "wrong_currency": "Divisa '{{currency}}' incorrecta para '{{ticker}}': se espera '{{expected}}'."
     },
     "indicators": {
       "country_exists": "El país '{{code}}' ya existe",

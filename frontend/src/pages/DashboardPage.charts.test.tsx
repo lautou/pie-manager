@@ -136,13 +136,13 @@ describe('TreemapContent — direct unit tests', () => {
   });
 
   it.each([
-    ['shows its pct under the name', { pct: 15 }, poolShades('#0066CC')[0], ['AAPL', '15.0']],
+    ['shows its pct under the name', { pct: 15 }, poolShades('#0066CC')[0], ['AAPL', '15,0']],
     ['shows its EUR value when it has no pct', { pct: undefined }, poolShades('#0066CC')[0], ['AAPL', '1500.00 €']],
-    ['takes the shade of its index', { pct: 15, index: 1 }, poolShades('#0066CC')[1], ['AAPL', '15.0']],
+    ['takes the shade of its index', { pct: 15, index: 1 }, poolShades('#0066CC')[1], ['AAPL', '15,0']],
     // Regression: shades used to come from a palette keyed by pool name, ignoring a colour the user changed
-    ['takes its shades from the pool colour it is given', { pct: 15, poolColor: '#FF8000' }, poolShades('#FF8000')[0], ['AAPL', '15.0']],
+    ['takes its shades from the pool colour it is given', { pct: 15, poolColor: '#FF8000' }, poolShades('#FF8000')[0], ['AAPL', '15,0']],
     ['of an unknown pool with no colour takes shades of the default gray',
-      { pct: 15, pool: 'UnknownPool', poolColor: undefined }, poolShades(DEFAULT_SERIES_COLOR)[0], ['AAPL', '15.0']],
+      { pct: 15, pool: 'UnknownPool', poolColor: undefined }, poolShades(DEFAULT_SERIES_COLOR)[0], ['AAPL', '15,0']],
   ])('TreemapContent: an asset node %s', (_name, props, fill, texts) => {
     const cell = renderCell({ x: 10, y: 10, width: 150, height: 80, name: 'AAPL', value: 1500, depth: 2, pool: 'Asie', poolColor: '#0066CC', ...props });
     expectFill(cell.rect, fill);
@@ -155,7 +155,7 @@ describe('TreemapContent — direct unit tests', () => {
   });
 
   it.each([
-    ['shows the full label above the truncation width', { width: 65, height: 50, name: 'VeryLongTickerName' }, ['VeryLongTickerName', '5.0']],
+    ['shows the full label above the truncation width', { width: 65, height: 50, name: 'VeryLongTickerName' }, ['VeryLongTickerName', '5,0']],
     // 50px wide → first 7 characters; 30px tall → no pct line
     ['truncates the label at or below the truncation width', { width: 50, height: 30, name: 'ABCDEFGHIJ' }, ['ABCDEFG']],
     ['skips the label when the area is too small', { width: 15, height: 15, name: 'X' }, []],

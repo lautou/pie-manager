@@ -71,7 +71,7 @@ describe('DashboardPage — TreemapContent with real recharts', () => {
     renderTreemap(mockDashboard.pools, [holding('AAPL', 'Asie', 15000), holding('MSFT', 'Asie', 10000)]);
     expect(cellLabels('pool')).toEqual(['Asie', 'Or']);
     // 15000 / 99000 = 15.2 %, 10000 / 99000 = 10.1 %; Or has no position, its single cell shows its 25 %
-    expect(cellLabels('asset')).toEqual(['', 'AAPL', '15.2', 'MSFT', '10.1', 'Or', '25.0']);
+    expect(cellLabels('asset')).toEqual(['', 'AAPL', '15,2', 'MSFT', '10,1', 'Or', '25,0']);
   });
 
   it('a pool with no positions gets a single cell named after it', () => {

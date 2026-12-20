@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useEquityPremium } from '../api/queries';
 import { qk } from '../api/queryKeys';
 import { useEquityPremiumSyncStatus } from '../hooks/useMacroSyncStatus';
+import { formatPct1 } from '../utils/format';
 import PerformanceSection from './PerformanceSection';
 
 /**
@@ -22,7 +23,10 @@ export default function EquityPremiumSection() {
       toDatum={(p) => ({
         label: p.label,
         value: p.premium_pct,
-        tooltipLabel: `${p.equity_label} (${p.equity_yield_pct.toFixed(1)}%) vs ${p.bond_label} (${p.bond_yield_pct.toFixed(1)}%)`,
+        tooltipLabel: t('equityPremium.tooltip', {
+          equity: p.equity_label, equityYield: formatPct1(p.equity_yield_pct),
+          bond: p.bond_label, bondYield: formatPct1(p.bond_yield_pct),
+        }),
       })}
       colorBySign
       footer={() => (

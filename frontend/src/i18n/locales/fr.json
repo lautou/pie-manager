@@ -98,7 +98,8 @@
     "sector": "Secteur",
     "company": "Entreprise",
     "resetZoom": "Réinitialiser zoom",
-    "example": "Ex: {{value}}"
+    "example": "Ex: {{value}}",
+    "datePickerToggle": "Ouvrir le calendrier"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -140,7 +141,8 @@
     "unrealizedPVPct": "PV latente %",
     "priceUnknown": "Prix inconnu",
     "priceDaysOld": "Prix : {{days}}j",
-    "manualPriceTooltip": "Prix saisi manuellement"
+    "manualPriceTooltip": "Prix saisi manuellement",
+    "manualBadge": "manuel"
   },
   "holdings": {
     "currentHoldings": "Positions actuelles",
@@ -414,7 +416,8 @@
     "editHint": "Modifier le pool et ses produits",
     "noProducts": "Aucun produit dans ce pool",
     "productsAfterSave": "Vous pourrez ajouter des produits à ce pool après l'avoir enregistré.",
-    "productsSavedImmediately": "Chaque ajout ou retrait de produit est enregistré immédiatement."
+    "productsSavedImmediately": "Chaque ajout ou retrait de produit est enregistré immédiatement.",
+    "count": "{{count}} pool(s)"
   },
   "capitalGains": {
     "title": "Plus-values",
@@ -795,7 +798,8 @@
     "failed": "Échec de la synchronisation",
     "lastSync": "Dernière synchro : {{time}}",
     "backgroundNote": "la synchronisation ne s'exécute que lorsque l'application est ouverte",
-    "never": "Jamais synchronisé"
+    "never": "Jamais synchronisé",
+    "failedTickers": "Échec de la synchronisation : {{tickers}}"
   },
   "refreshBanner": {
     "newDataAvailable": "Actualisation des données en cours",
@@ -942,7 +946,8 @@
       "equityTickerRequired": "Le ticker actions est requis",
       "bondLabelRequired": "Le nom des obligations est requis",
       "bondTickerRequired": "Le ticker obligations est requis"
-    }
+    },
+    "tooltip": "{{equity}} ({{equityYield}}) contre {{bond}} ({{bondYield}})"
   },
   "bondPerformance": {
     "chartTitle": "Performance des marchés obligataires souverains sur 1 an (EUR)",
@@ -1042,12 +1047,42 @@
       "entry_not_found": "Entrée introuvable."
     },
     "import": {
+      "account_ambiguous": "Compte « {{account}} » ambigu : plusieurs comptes portent ce nom.",
+      "account_not_found": "Compte « {{account}} » introuvable : créez-le d'abord dans l'application.",
+      "account_not_in_portfolio": "Le compte « {{account}} » n'est pas rattaché au portefeuille « {{portfolio}} ».",
       "failed": "Échec de l'import : {{error}}",
+      "invalid_date": "Date « {{value}} » invalide.",
       "invalid_include_rows": "include_rows doit être une liste JSON de numéros de ligne.",
+      "invalid_number": "{{field}} « {{value}} » n'est pas un nombre.",
+      "invalid_sens": "Sens « {{sens}} » invalide, valeurs autorisées : {{allowed}}.",
+      "legacy_fee_negative": "{{field}} ne peut pas être négatif.",
+      "legacy_fee_not_allowed": "{{field}} doit être nul pour le Sens « {{sens}} ».",
+      "linked_fee_in_error": "Son frais lié (ligne {{row}}) est en erreur.",
+      "linked_fee_orphan": "Une ligne « Frais lié » doit suivre directement une transaction qui accepte des frais ({{allowed}}).",
+      "linked_fee_other_account": "Le frais lié doit être sur le même portefeuille et compte que la ligne {{row}}.",
+      "linked_fee_other_date": "Le frais lié doit avoir la même date que la ligne {{row}} (ou une date vide).",
+      "linked_fee_other_rate": "Taux de change du frais lié différent de celui de la ligne {{row}} : laissez-le vide, le frais est converti au taux de sa transaction.",
+      "linked_fee_parent_error": "La transaction de la ligne {{row}} est en erreur.",
+      "linked_fee_with_legacy": "La ligne {{row}} utilise déjà les colonnes Courtage (EUR)/TTF (EUR) : n'ajoutez pas aussi de lignes « Frais lié », le frais serait compté deux fois.",
+      "linked_fee_wrong_currency": "Un frais lié doit être en EUR ou dans la devise de sa transaction ({{currency}}).",
+      "missing_date": "Date manquante.",
       "missing_sheet": "Feuille « Transactions » introuvable dans le fichier.",
+      "portfolio_not_found": "Portefeuille « {{portfolio}} » introuvable : créez-le d'abord dans l'application.",
+      "price_must_be_one": "Le prix unitaire doit valoir 1.0 (ou être vide) pour le Sens « {{sens}} ».",
+      "price_negative": "Le prix unitaire ne peut pas être négatif.",
+      "price_not_positive": "Le prix unitaire doit être un nombre strictement positif.",
+      "quantity_must_be_fixed": "La quantité doit valoir {{expected}} (ou être vide) pour le Sens « {{sens}} ».",
+      "quantity_not_positive": "La quantité doit être un nombre strictement positif.",
+      "rate_must_be_one": "Le taux de change doit valoir 1.0 pour une transaction en EUR.",
+      "rate_not_positive": "Le taux de change doit être strictement positif.",
+      "rate_required": "Taux de change requis pour une devise autre que l'euro.",
       "row_invalid": "Ligne {{row}} : {{errors}}",
       "row_not_found": "Ligne {{row}} : introuvable dans le fichier.",
-      "unreadable_file": "Fichier illisible : un fichier .xlsx valide est requis."
+      "ticker_kind_mismatch": "Le Sens « {{sens}} » n'est pas compatible avec le ticker « {{ticker}} » (attendu : {{expected}}).",
+      "ticker_not_found": "Ticker « {{ticker}} » introuvable : créez-le d'abord dans Produits et frais.",
+      "ttf_not_eligible": "TTF (EUR) renseignée mais le produit « {{ticker}} » n'est pas marqué éligible TTF.",
+      "unreadable_file": "Fichier illisible : un fichier .xlsx valide est requis.",
+      "wrong_currency": "Devise « {{currency}} » incorrecte pour « {{ticker}} » : attendu « {{expected}} »."
     },
     "indicators": {
       "country_exists": "Le pays « {{code}} » existe déjà",

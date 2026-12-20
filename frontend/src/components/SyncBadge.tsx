@@ -43,7 +43,7 @@ export default function SyncBadge() {
   // runs while the app itself is running). "partial"/"failed" already convey a real problem on
   // their own and shouldn't be diluted with an unrelated note.
   const tooltipContent = sync.status === 'partial' && sync.failed_tickers.length > 0
-    ? `${t('syncBadge.failed')} : ${sync.failed_tickers.join(', ')}`
+    ? t('syncBadge.failedTickers', { tickers: sync.failed_tickers.join(', ') })
     : sync.status === 'failed'
     ? t('syncBadge.failed')
     : sync.status === 'success'

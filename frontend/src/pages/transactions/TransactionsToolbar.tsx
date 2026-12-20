@@ -43,12 +43,14 @@ export default function TransactionsToolbar({
         <ToolbarItem>
           <FrDatePicker
             value={filters.dateFrom}
+            ariaLabel={t('admin.from')}
             onChange={(iso) => onFiltersChange({ dateFrom: iso })}
           />
         </ToolbarItem>
         <ToolbarItem>
           <FrDatePicker
             value={filters.dateTo}
+            ariaLabel={t('admin.to')}
             onChange={(iso) => onFiltersChange({ dateTo: iso })}
           />
         </ToolbarItem>

@@ -98,7 +98,8 @@
     "sector": "Sector",
     "company": "Company",
     "resetZoom": "Reset zoom",
-    "example": "e.g. {{value}}"
+    "example": "e.g. {{value}}",
+    "datePickerToggle": "Open the calendar"
   },
   "dashboard": {
     "title": "Dashboard",
@@ -140,7 +141,8 @@
     "unrealizedPVPct": "Unrealized P&L %",
     "priceUnknown": "Unknown price",
     "priceDaysOld": "Price: {{days}}d old",
-    "manualPriceTooltip": "Manually entered price"
+    "manualPriceTooltip": "Manually entered price",
+    "manualBadge": "manual"
   },
   "holdings": {
     "allocationTitle": "Pool composition",
@@ -414,7 +416,8 @@
     "editHint": "Edit the pool and its products",
     "noProducts": "No products in this pool",
     "productsAfterSave": "You can add products to this pool once it is saved.",
-    "productsSavedImmediately": "Each product you add or remove is saved immediately."
+    "productsSavedImmediately": "Each product you add or remove is saved immediately.",
+    "count": "{{count}} pool(s)"
   },
   "capitalGains": {
     "title": "Capital Gains",
@@ -795,7 +798,8 @@
     "failed": "Sync failed",
     "lastSync": "Last sync: {{time}}",
     "backgroundNote": "sync only runs while the app is open",
-    "never": "Never synced"
+    "never": "Never synced",
+    "failedTickers": "Sync failed: {{tickers}}"
   },
   "refreshBanner": {
     "newDataAvailable": "Data refresh in progress",
@@ -942,7 +946,8 @@
       "equityTickerRequired": "Equity ticker is required",
       "bondLabelRequired": "Bond name is required",
       "bondTickerRequired": "Bond ticker is required"
-    }
+    },
+    "tooltip": "{{equity}} ({{equityYield}}) vs {{bond}} ({{bondYield}})"
   },
   "bondPerformance": {
     "chartTitle": "Sovereign Bond Market Performance (1-year, EUR)",
@@ -1042,12 +1047,42 @@
       "entry_not_found": "Entry not found."
     },
     "import": {
+      "account_ambiguous": "Account '{{account}}' is ambiguous: several accounts have this name.",
+      "account_not_found": "Account '{{account}}' not found: create it in the app first.",
+      "account_not_in_portfolio": "Account '{{account}}' is not attached to portfolio '{{portfolio}}'.",
       "failed": "Import failed: {{error}}",
+      "invalid_date": "Invalid date '{{value}}'.",
       "invalid_include_rows": "include_rows must be a JSON list of row numbers.",
+      "invalid_number": "{{field}} '{{value}}' is not a number.",
+      "invalid_sens": "Invalid Sens '{{sens}}', allowed values: {{allowed}}.",
+      "legacy_fee_negative": "{{field}} cannot be negative.",
+      "legacy_fee_not_allowed": "{{field}} must be zero for Sens '{{sens}}'.",
+      "linked_fee_in_error": "Its linked fee (row {{row}}) has errors.",
+      "linked_fee_orphan": "A 'Frais lié' row must directly follow a transaction that takes fees ({{allowed}}).",
+      "linked_fee_other_account": "A linked fee must be on the same portfolio and account as row {{row}}.",
+      "linked_fee_other_date": "A linked fee must have the same date as row {{row}} (or a blank date).",
+      "linked_fee_other_rate": "The linked fee's exchange rate differs from row {{row}}'s: leave it blank, the fee is converted at its transaction's rate.",
+      "linked_fee_parent_error": "The transaction on row {{row}} has errors.",
+      "linked_fee_with_legacy": "Row {{row}} already uses the Courtage (EUR)/TTF (EUR) columns: don't add 'Frais lié' rows too, the fee would be counted twice.",
+      "linked_fee_wrong_currency": "A linked fee must be in EUR or in its transaction's currency ({{currency}}).",
+      "missing_date": "Missing date.",
       "missing_sheet": "No 'Transactions' sheet in the file.",
+      "portfolio_not_found": "Portfolio '{{portfolio}}' not found: create it in the app first.",
+      "price_must_be_one": "Unit price must be 1.0 (or blank) for Sens '{{sens}}'.",
+      "price_negative": "Unit price cannot be negative.",
+      "price_not_positive": "Unit price must be a number above zero.",
+      "quantity_must_be_fixed": "Quantity must be {{expected}} (or blank) for Sens '{{sens}}'.",
+      "quantity_not_positive": "Quantity must be a number above zero.",
+      "rate_must_be_one": "The exchange rate must be 1.0 for a EUR transaction.",
+      "rate_not_positive": "The exchange rate must be above zero.",
+      "rate_required": "An exchange rate is required for a non-EUR currency.",
       "row_invalid": "Row {{row}}: {{errors}}",
       "row_not_found": "Row {{row}}: not found in the file.",
-      "unreadable_file": "Unreadable file: a valid .xlsx file is required."
+      "ticker_kind_mismatch": "Sens '{{sens}}' does not fit ticker '{{ticker}}' (expected: {{expected}}).",
+      "ticker_not_found": "Ticker '{{ticker}}' not found: create it in Products and fees first.",
+      "ttf_not_eligible": "TTF (EUR) is filled in but product '{{ticker}}' is not marked TTF-eligible.",
+      "unreadable_file": "Unreadable file: a valid .xlsx file is required.",
+      "wrong_currency": "Currency '{{currency}}' is wrong for '{{ticker}}': expected '{{expected}}'."
     },
     "indicators": {
       "country_exists": "Country '{{code}}' already exists",

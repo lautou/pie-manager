@@ -14,6 +14,7 @@ vi.mock('../api/queries', () => ({
 }));
 
 import EtfCompositionModal from './EtfCompositionModal';
+import i18n from '../i18n';
 
 describe('EtfCompositionModal', () => {
   it('renders nothing (closed modal) when ticker is null', () => {
@@ -54,6 +55,20 @@ describe('EtfCompositionModal', () => {
     expect(screen.getByText('9988.HK')).toBeInTheDocument();
     expect(screen.getByText(/Consommation cyclique/)).toBeInTheDocument();
     expect(screen.getByText(/Dernière mise à jour/)).toBeInTheDocument();
+    expect(screen.getByText(/Top 2 = 20,2 % des actifs/)).toBeInTheDocument();
+  });
+
+  it('writes the coverage note with a single % in English', async () => {
+    await i18n.changeLanguage('en');
+    mockUseEtfComposition.mockReturnValue(queryResult({
+      ticker: 'EXA3.DE', name: 'Sample ETF', top_holdings: [{ ticker: 'AAA', name: 'Sample Holding', weight_pct: 0.1 }],
+      top_holdings_coverage_pct: 27.6, sector_weightings: [], bond_duration: null, bond_maturity: null,
+      holdings_updated_at: null,
+    }));
+    const { unmount } = render(<EtfCompositionModal ticker="EXA3.DE" onClose={vi.fn()} />);
+    expect(screen.getByText(/Top 1 = 27\.6% of assets/)).toBeInTheDocument();
+    unmount();
+    await i18n.changeLanguage('fr');
   });
 
   it('renders bond duration/maturity when present and "never updated" when holdings_updated_at is null', () => {

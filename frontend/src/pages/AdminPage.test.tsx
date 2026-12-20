@@ -134,6 +134,7 @@ describe('AdminPage — pools table', () => {
     expect(within(or).getByText('Defensive')).toHaveClass('adm-strategy-defensive');
     expect(within(or).getByText(formatPct1(10))).toBeInTheDocument();
     expect(within(or).getByText('⏸️')).toBeInTheDocument();
+    expect(screen.getByText('2 pool(s)')).toHaveClass('adm-count');
   });
 
   it('flags a pool with no product', () => {

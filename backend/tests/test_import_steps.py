@@ -4,8 +4,8 @@ the summary, the selection of rows to commit, and the template's example-row bui
 from datetime import date
 
 import pytest
-from fastapi import HTTPException
 
+from app.core.errors import ApiError, error_detail
 from app.models import Broker, Portfolio, Product
 from app.services import import_service as svc
 from app.services.import_rows import DuplicateRef, ReferenceData, ResolvedTransaction, RowResult
@@ -63,14 +63,23 @@ def test_rows_to_import_sorts_chronologically_and_leaves_linked_fees_out():
     assert svc._rows_to_import([late, early, fee], {2, 3, 4}) == [early, late]
 
 
-@pytest.mark.parametrize("rows, code", [
-    ([], "import.row_not_found"),
-    ([RowResult(row_number=2, status="error", sens="Achat", errors=["bad"])], "import.row_invalid"),
-])
-def test_rows_to_import_refuses_a_missing_or_invalid_row(rows, code):
-    with pytest.raises(HTTPException) as exc:
-        svc._rows_to_import(rows, {2})
-    assert exc.value.status_code == 422 and exc.value.detail["code"] == code
+def test_rows_to_import_refuses_a_missing_row():
+    with pytest.raises(ApiError) as exc:
+        svc._rows_to_import([], {2})
+    assert exc.value.status_code == 422 and exc.value.detail["code"] == "import.row_not_found"
+
+
+def test_rows_to_import_refuses_an_invalid_row_with_its_coded_errors():
+    """The row's own errors travel as coded details (the frontend translates each one), with
+    their English messages joined into the fallback message."""
+    errors = [error_detail("import.missing_date", "Missing date."), error_detail("import.price_negative", "Unit price cannot be negative.")]
+    with pytest.raises(ApiError) as exc:
+        svc._rows_to_import([RowResult(row_number=2, status="error", sens="Achat", errors=errors)], {2})
+    assert exc.value.status_code == 422
+    assert exc.value.detail == {
+        "code": "import.row_invalid", "message": "Row 2: Missing date.; Unit price cannot be negative.",
+        "params": {"row": 2, "errors": errors},
+    }
 
 
 def _examples(products) -> _ExampleRows:

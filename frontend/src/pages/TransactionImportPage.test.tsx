@@ -38,7 +38,11 @@ const okRow = {
 
 const errorRow = {
   row_number: 3, status: 'error', sens: 'Bourse', resolved: null,
-  errors: ["Sens 'Bourse' invalide."], warnings: [], duplicate_of: null,
+  errors: [
+    { code: 'import.invalid_sens', message: "Invalid Sens 'Bourse'.", params: { sens: 'Bourse', allowed: 'Achat, Vente' } },
+    { code: 'import.not_a_known_code', message: 'Untranslated fallback.', params: {} },
+  ],
+  warnings: [], duplicate_of: null,
 };
 
 const dbDuplicateRow = {
@@ -71,7 +75,7 @@ const warningRow = {
     currency: 'EUR', exchange_rate: 1, quantity: -10, unit_price: 45.2,
     fees: [{ ticker: 'FRAIS.TTF.EUR', amount: 1.5, currency: 'EUR' }], linked_to_row: null,
   },
-  errors: [], warnings: ["TTF (EUR) renseignée mais le produit 'EXA3.DE' n'est pas marqué éligible TTF."],
+  errors: [], warnings: [{ code: 'import.ttf_not_eligible', message: 'TTF not eligible.', params: { ticker: 'EXA3.DE' } }],
   duplicate_of: null,
 };
 
@@ -153,11 +157,12 @@ describe('TransactionImportPage', () => {
     await waitFor(() => expect(screen.getByText('1 valide(s) / 1 erreur(s) / 2 doublon(s)')).toBeInTheDocument());
 
     expect(rowCells(container, 2)).toEqual([
-      '', '2', 'OK', 'Achat', 'Portfolio1', 'Degiro', 'EXA3.DE', '2026-01-05', '-10', '45.2', 'EUR',
-      'FRAIS.COURTAGE.EUR 2.5 EUR', '',
+      '', '2', 'OK', 'Achat', 'Portfolio1', 'Degiro', 'EXA3.DE', '05/01/2026', '-10', '45,2', 'EUR',
+      'FRAIS.COURTAGE.EUR 2,5 EUR', '',
     ]);
     expect(rowCells(container, 3)).toEqual([
-      '', '3', 'Erreur', 'Bourse', '—', '—', '—', '—', '—', '—', '—', '—', "Sens 'Bourse' invalide.",
+      '', '3', 'Erreur', 'Bourse', '—', '—', '—', '—', '—', '—', '—', '—',
+      'Sens « Bourse » invalide, valeurs autorisées : Achat, Vente. Untranslated fallback.',
     ]);
     expect(rowCells(container, 4)[12]).toBe('Doublon de la transaction #42');
     expect(rowCells(container, 4)[11]).toBe('—');
@@ -238,7 +243,7 @@ describe('TransactionImportPage', () => {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     selectFile(input, new File(['x'], 'import.xlsx'));
 
-    await waitFor(() => expect(screen.getByText(/n'est pas marqué éligible TTF/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("TTF (EUR) renseignée mais le produit « EXA3.DE » n'est pas marqué éligible TTF.")).toBeInTheDocument());
   });
 
   it('shows each fee line in its own currency, and a "Frais lié" row as attached to its parent', async () => {
@@ -265,7 +270,7 @@ describe('TransactionImportPage', () => {
     const { container } = render(<TransactionImportPage />);
     selectFile(container.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'import.xlsx'));
 
-    await waitFor(() => expect(screen.getByText('FRAIS.COURTAGE.USD 7.95 USD, FRAIS.BOURSE.USD 0.03 USD')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('FRAIS.COURTAGE.USD 7,95 USD, FRAIS.BOURSE.USD 0,03 USD')).toBeInTheDocument());
     expect(screen.getByText('Frais de la ligne 7')).toBeInTheDocument();
 
     // The fee row's checkbox follows its parent's and cannot be toggled on its own.

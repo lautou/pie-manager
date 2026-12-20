@@ -140,7 +140,7 @@ async def test_validate_row_with_fewer_cells_than_header_reports_missing_fields(
     assert r.status_code == 200
     body = r.json()
     assert body["rows"][0]["status"] == "error"
-    assert any("Date manquante" in e for e in body["rows"][0]["errors"])
+    assert "import.missing_date" in [e["code"] for e in body["rows"][0]["errors"]]
 
 
 async def test_validate_unevaluated_formula_cell_reports_missing_field(client, db_session):
@@ -165,7 +165,7 @@ async def test_validate_unevaluated_formula_cell_reports_missing_field(client, d
     assert r.status_code == 200
     body = r.json()
     assert body["rows"][0]["status"] == "error"
-    assert any("Quantité" in e for e in body["rows"][0]["errors"])
+    assert "import.quantity_not_positive" in [e["code"] for e in body["rows"][0]["errors"]]
 
 
 async def test_validate_detects_in_file_duplicate(client, db_session):

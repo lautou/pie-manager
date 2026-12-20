@@ -4,11 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Button,
   FormSelect, FormSelectOption,
-  Masthead,
-  MastheadLogo,
-  MastheadMain,
-  MastheadContent,
-  MastheadToggle, MastheadBrand,
+  MastheadToggle,
   Page,
   PageSidebar,
   PageSidebarBody,
@@ -19,8 +15,7 @@ import { useCallback, useState } from 'react';
 import { usePortfolios } from '../api/queries';
 import { useAutoRefresh } from '../hooks/useAutoRefresh';
 import RefreshBanner from '../components/RefreshBanner';
-import LanguageSwitcher from '../components/LanguageSwitcher';
-import AppVersion from './AppVersion';
+import AppMasthead from './AppMasthead';
 import AppNav from './AppNav';
 import { useNarrowViewport } from './useNarrowViewport';
 import '../components/common.css';
@@ -43,26 +38,17 @@ export default function PortfolioLayout({ children }: { children: React.ReactNod
   const toggleSidebar = useCallback(() => setIsSidebarOpen((open) => !open), []);
 
   const masthead = (
-    <Masthead className="cmn-masthead">
-      <MastheadMain>
-        <MastheadToggle>
-          <PageToggleButton
-            isHamburgerButton
-            aria-label={t('app.toggleSidebar')}
-            className="sidebar-toggle-button"
-            isSidebarOpen={isSidebarOpen}
-            onSidebarToggle={toggleSidebar}
-          />
-        </MastheadToggle>
-        <MastheadBrand><MastheadLogo className="cmn-masthead-logo">
-          PIE Manager
-        </MastheadLogo></MastheadBrand>
-        <AppVersion />
-      </MastheadMain>
-      <MastheadContent>
-        <div className="cmn-masthead-end"><LanguageSwitcher /></div>
-      </MastheadContent>
-    </Masthead>
+    <AppMasthead start={
+      <MastheadToggle>
+        <PageToggleButton
+          isHamburgerButton
+          aria-label={t('app.toggleSidebar')}
+          className="sidebar-toggle-button"
+          isSidebarOpen={isSidebarOpen}
+          onSidebarToggle={toggleSidebar}
+        />
+      </MastheadToggle>
+    } />
   );
 
   return (

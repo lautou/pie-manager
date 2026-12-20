@@ -450,13 +450,10 @@ describe('App — global back button and update badge', () => {
     expect(mockNavigate).toHaveBeenCalledWith(target);
   });
 
-  it('the global back button highlights on hover and clears on leave', () => {
+  it('offers the language switcher in every masthead, the home screen included', () => {
     const { getAllByRole } = render(<App />);
-    const back = getAllByRole('button', { name: '← Retour' })[0];
-    fireEvent.mouseEnter(back);
-    expect(back.style.backgroundColor).toBe('rgba(255, 255, 255, 0.12)');
-    fireEvent.mouseLeave(back);
-    expect(back.style.backgroundColor).toBe('transparent');
+    // Root (home), portfolio and the three global layouts all render under the flattened route mock.
+    expect(getAllByRole('button', { name: 'ES' })).toHaveLength(5);
   });
 
   it.each([

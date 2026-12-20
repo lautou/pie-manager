@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
-import type { Dashboard, DailySnapshot, DailyWithPools, MonthlySnapshot, RebalancingResult } from '../types';
+import type { Dashboard, DailySnapshot, RebalancingResult } from '../types';
 
 // ── Dashboard ──────────────────────────────────────────────────────────────
 
@@ -44,27 +44,6 @@ export function useDailySnapshots(userId: number | string | undefined, dateFrom?
         params: { portfolio_id: userId, date_from: dateFrom, date_to: dateTo },
       })).data,
     enabled: !!userId,
-  });
-}
-
-export function useMonthlySnapshots(userId: number | string | undefined) {
-  return useQuery<MonthlySnapshot[]>({
-    queryKey: qk.monthlySnapshots(userId),
-    queryFn: async () =>
-      (await apiClient.get<MonthlySnapshot[]>('/api/snapshots/monthly', { params: { portfolio_id: userId } })).data,
-    enabled: !!userId,
-  });
-}
-
-export function useDailyWithPools(userId: number | string | undefined, dateFrom?: string) {
-  return useQuery<DailyWithPools[]>({
-    queryKey: qk.dailyWithPools(userId, dateFrom),
-    queryFn: async () =>
-      (await apiClient.get<DailyWithPools[]>('/api/snapshots/daily-with-pools', {
-        params: { portfolio_id: userId, date_from: dateFrom },
-      })).data,
-    enabled: !!userId,
-    staleTime: 5 * 60 * 1000,
   });
 }
 

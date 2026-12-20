@@ -5,9 +5,7 @@ from typing import Optional, Sequence
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from app.models.pool import Pool
 from app.models.snapshot import DailySnapshot, DailyPoolSnapshot, MonthlySnapshot, MonthlyPoolSnapshot
 from app.services.cash_service import cash_eur_at
 from app.services.flow_service import load_external_flows
@@ -39,39 +37,6 @@ async def list_daily_snapshots(
     stmt = stmt.order_by(DailySnapshot.date.desc())
     result = await db.execute(stmt)
     return result.scalars().all()
-
-
-async def list_monthly_snapshots(db: AsyncSession, portfolio_id: int) -> Sequence[MonthlySnapshot]:
-    """A portfolio's monthly snapshots, newest first."""
-    result = await db.execute(
-        select(MonthlySnapshot)
-        .where(MonthlySnapshot.portfolio_id == portfolio_id)
-        .order_by(MonthlySnapshot.date.desc())
-    )
-    return result.scalars().all()
-
-
-async def load_daily_snapshots_with_pools(
-    db: AsyncSession, portfolio_id: int, date_from: Optional[date] = None,
-) -> tuple[dict[int, Pool], list[DailySnapshot]]:
-    """The portfolio's active pools by id, and its non-empty daily snapshots (pool snapshots
-    eagerly loaded) deduplicated to one per date, ascending — the data behind the per-pool
-    chart. Pools are queried first, then snapshots."""
-    pools_result = await db.execute(
-        select(Pool).where(Pool.portfolio_id == portfolio_id, Pool.is_active == True)  # noqa: E712
-    )
-    pools = {p.id: p for p in pools_result.scalars().all()}
-
-    stmt = (
-        select(DailySnapshot)
-        .where(DailySnapshot.portfolio_id == portfolio_id, DailySnapshot.total_eur > 0)
-        .options(selectinload(DailySnapshot.pool_snapshots))
-        .order_by(DailySnapshot.date.asc())
-    )
-    if date_from:
-        stmt = stmt.where(DailySnapshot.date >= date_from)
-    result = await db.execute(stmt)
-    return pools, dedupe_snapshots_by_date(result.scalars().all())
 
 
 def portfolio_value(snapshot: DailySnapshot) -> float:

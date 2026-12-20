@@ -9,7 +9,7 @@ import '@testing-library/jest-dom/vitest';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeHolding } from '../../tests/utils/factories';
 import {
-  mockUseDailySnapshots, mockUseHoldingsAtDate, mockUseMonthlySnapshots, mockUseTWRR, mockUsePools,
+  mockUseDailySnapshots, mockUseHoldingsAtDate, mockUseTWRR, mockUsePools,
   mockTWRR, mockDailySnapshots, twrr, snapshot, recentDates, series2,
   resetPerformanceMocks, renderPerformance, mockChartRect, indexPlot, patrimoinePlot, zoomOf,
   linePoints, dragBrush, brushOverlay, resetZoomButtons, openSnapshot, legendButton, isLegendHidden,
@@ -40,7 +40,6 @@ describe('PerformancePage', () => {
 
   it.each([
     ['daily snapshots', () => mockUseDailySnapshots.mockReturnValue({ data: [], isLoading: true })],
-    ['monthly snapshots', () => mockUseMonthlySnapshots.mockReturnValue({ data: [], isLoading: true })],
     ['TWRR', () => mockUseTWRR.mockReturnValue({ data: undefined, isLoading: true })],
     ['pools', () => mockUsePools.mockReturnValue({ data: undefined, isLoading: true })],
   ])('shows only a spinner while the %s load', (_name, setLoading) => {

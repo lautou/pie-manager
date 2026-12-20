@@ -40,7 +40,7 @@ jobs:
 
       - name: Setup Microsoft Store Developer CLI
         # Real Store ID: PIEManager.PIEManager_9h5hzpm8nc7w0 (9PM8GPSMJG0N), see
-        # .claude/rules/distribution.md.
+        # .claude/rules/windows-launcher.md.
         uses: microsoft/microsoft-store-apppublisher@cc9910a8d59f2eb55cbb83df0a3800cf3b5300e0 # v1.4
 
       - name: Configure Microsoft Store Developer CLI

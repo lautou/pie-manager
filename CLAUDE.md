@@ -22,7 +22,11 @@ before creating a new file in a subsystem, read its rule file first.
 | `.claude/rules/performance-and-allocation.md` | the IRR/TWRR/monthly performance boundary (cash included), allocation % on invested value |
 | `.claude/rules/frontend-architecture.md` | frontend dependency pins, the narrow-viewport sidebar, React and React Query patterns |
 | `.claude/rules/frontend-test-tooling.md` | vitest performance and tooling |
-| `.claude/rules/distribution.md` | installer, native Windows launcher, packaging, release, installer test coverage policy |
+| `.claude/rules/distribution.md` | the installer as a whole, Linux install, desktop window, startup progress, installer test coverage policy and running the Go tests in a container; links to the four files below |
+| `.claude/rules/windows-launcher.md` | native Windows launcher, Store submission, bundled PostgreSQL, staging |
+| `.claude/rules/macos-installer.md` | macOS install |
+| `.claude/rules/win11-test-vm.md` | the local Windows 11 test VM |
+| `.claude/rules/release-pipeline.md` | image publishing and scanning, install/upgrade CI tests, changelog |
 | `.claude/rules/containers-and-backup.md` | container images, compose, database backup, PostgreSQL major-version bumps |
 | `.claude/rules/background-jobs.md` | PgQueuer jobs and `job_runs` |
 | `.claude/rules/alembic-migrations.md` | testing data migrations against a throwaway database |
@@ -52,7 +56,8 @@ back to update them. Distinguish:
 
 - Backend: `cd backend && python -m pytest tests/ --cov=app --cov-report=term-missing --cov-branch -q`
 - Frontend: `cd frontend && npm test` (must exit 0)
-- Installer (Go): `cd installer && go test ./... -cover` — covers all pure utility functions
+- Installer (Go): `cd installer && go test ./... -cover` — covers all pure utility functions (no Go
+  on the host: run it in a container, see `.claude/rules/distribution.md`)
 - Pre-commit real-data scan: `cd scripts/git-hooks && python -m pytest test_real_data_scan.py --cov=real_data_scan --cov-branch`
 - Use `db_session.flush()` (never `commit()`) in test fixtures
 - Don't decorate backend tests with `@pytest.mark.asyncio`: `pytest.ini` sets
@@ -71,8 +76,8 @@ back to update them. Distinguish:
 
 The Go installer splits into fully testable pure logic (100% covered) and intentionally
 untestable process/OS glue (covered by CI smoke tests, never by mocking `podman`/`exec.Command`).
-The per-function split, the installer file layout and the native Windows launcher's facts are
-in `.claude/rules/distribution.md` ("Installer test coverage policy").
+The per-function split and the installer file layout are in `.claude/rules/distribution.md`
+("Installer test coverage policy"), the native Windows launcher's in `.claude/rules/windows-launcher.md`.
 
 ## Absolute rule: refactor after every change
 

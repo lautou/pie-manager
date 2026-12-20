@@ -5,8 +5,8 @@ installer end-to-end, from a fresh Fedora host. Built from the actual working co
 reached after extensive live debugging — the *why* behind each tuning choice is inlined as
 comments directly in `01-create-vm.sh` (NOCOW disk placement, the specific CPU model) rather
 than referenced externally, so this stays reproducible from a fresh clone alone. See also the
-root repo's `.claude/rules/distribution.md` "Local win11 test VM" section for the higher-level
-maintenance overview (script roles, the ISO-download mechanism's fragility caveat).
+root repo's `.claude/rules/win11-test-vm.md` for the higher-level maintenance overview (script
+roles, the ISO-download mechanism's fragility caveat).
 
 ## Prerequisites
 

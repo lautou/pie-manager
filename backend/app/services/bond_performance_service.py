@@ -6,7 +6,7 @@ bond-market universe CRUD and the trailing-1-year, EUR-adjusted performance show
 
 Structurally identical to sector_performance_service.py: no Top-N truncation (the universe
 is already curated down to countries with confirmed working Yahoo price history — see
-.claude/rules/macro-indicators.md's "Sovereign bond performance" section), every configured
+.claude/rules/macro-indicators.md's "Bar-chart leaderboards" section), every configured
 row that has valid data is returned, sorted ascending for the chart's left-to-right display.
 """
 from __future__ import annotations

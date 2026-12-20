@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * Centralized formatting utilities, in the locale of the selected UI language (fr-FR for
- * French, en-GB for English, see i18n/language.ts) regardless of browser/OS settings.
+ * French, en-GB for English, es-ES for Spanish, see i18n/language.ts) regardless of
+ * browser/OS settings.
  */
 import { appLocale } from '../i18n';
 

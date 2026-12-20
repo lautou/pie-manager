@@ -5,7 +5,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
-import '@testing-library/jest-dom/vitest';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeHolding, makePoolDashboard } from '../../tests/utils/factories';
 import {

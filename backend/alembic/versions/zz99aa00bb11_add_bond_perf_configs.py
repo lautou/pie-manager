@@ -16,7 +16,7 @@ Create Date: 2026-09-06
 - Every ticker AND every implied f"{currency}EUR=X" FX ticker was empirically verified
   against Yahoo's chart endpoint (400+ day window) before being included here, per this
   codebase's established discipline for macro-indicator seed data (see
-  .claude/rules/macro-indicators.md's own documented ticker-verification history).
+  .claude/rules/macro-indicators.md's "Choosing a Yahoo ticker").
 - 14 of the 15 countries in the reference performance chart researched for this feature are
   covered. Brazil is the one confirmed exclusion: a real single-country product exists
   (iShares Brazil LTN BRL Govt Bond UCITS ETF (DE), ISIN DE000A2QP4D2, ticker BLTN, Xetra)

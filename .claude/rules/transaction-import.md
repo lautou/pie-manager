@@ -5,27 +5,11 @@ paths:
   - "backend/app/services/import_rules.py"
   - "backend/app/services/import_rows.py"
   - "backend/app/services/import_workbook.py"
-  - "backend/app/api/routers/transactions.py"
   - "backend/app/services/transaction_service.py"
-  - "backend/app/services/transaction_schemas.py"
-  - "backend/app/services/transaction_balances.py"
-  - "backend/app/services/transaction_fees.py"
-  - "backend/app/services/transaction_update_steps.py"
-  - "backend/app/api/routers/holdings.py"
-  - "backend/tests/test_transactions_crud.py"
-  - "backend/tests/test_transactions_cash_balance_wallet.py"
-  - "backend/tests/test_transactions_balance_eur_auto_calc.py"
-  - "backend/tests/test_transactions_balance_eur_propagation.py"
-  - "backend/tests/test_transactions_balance_currency_create.py"
-  - "backend/tests/test_transactions_balance_update.py"
-  - "backend/tests/test_transactions_fees.py"
-  - "backend/tests/test_transactions_fractional.py"
-  - "backend/tests/test_pv_service.py"
-  - "backend/tests/test_accounts_summary.py"
-  - "frontend/src/pages/TransactionImportPage.tsx"
+  - "backend/tests/test_transaction_import*.py"
+  - "backend/tests/test_import_*.py"
+  - "frontend/src/pages/TransactionImportPage*.tsx"
   - "frontend/src/pages/PortfolioSelectPage.tsx"
-  - "frontend/src/pages/TransactionsPage.tsx"
-  - "frontend/src/pages/transactions/**"
 ---
 
 ## Bulk transaction import (Excel)
@@ -33,7 +17,7 @@ paths:
 `POST/GET /api/transactions/import/{template,validate,commit}`
 (`backend/app/api/routers/transaction_import.py`; `backend/app/services/import_service.py`
 for validate/commit, `import_rules.py` for the Sens rules, `import_rows.py` for `resolve_row`,
-`import_workbook.py` for the .xlsx parsing and template) — a recurring-use import for reloading a broker
+`import_workbook.py` for the .xlsx parsing and template): a recurring-use import for reloading a broker
 statement without re-keying every row in the UI. This is a deliberate, narrow exception to
 "all data entry goes through the UI": the import **always** funnels through
 `create_transaction_core` (see below), never a parallel write path, so every existing
@@ -42,24 +26,13 @@ sign/fee/balance rule and its existing test coverage apply unchanged.
 **Frontend entry points**: `TransactionImportPage.tsx`, routed at
 `/portfolio/:portfolioId/import`, reachable via the "Importer" sidebar nav item (between
 Transactions and Performance) **and** a shortcut button directly on each portfolio's card on
-`PortfolioSelectPage.tsx` (next to Ouvrir/Renommer/Supprimer) — added since new users landing
-on the portfolio-selection screen otherwise had no visible path to bulk import without first
-opening a portfolio and finding the nav item.
+`PortfolioSelectPage.tsx` (next to Ouvrir/Renommer/Supprimer), so a new user sees the import
+path from the portfolio-selection screen.
 
-**`create_transaction_core` extraction.** `create_transaction` (the `POST /api/transactions/`
-route) used to `await db.commit()` at the end of its own body. Importing N rows by calling
-that route function N times would commit each row individually, making an all-or-nothing
-rollback impossible once row N+1 fails. Everything up to (not including) commit/refresh/
-snapshot-trigger was extracted into `create_transaction_core(body, db) -> Transaction`; the
-route is now a 3-line wrapper around it. The import commit endpoint (`import_service.commit_import`) calls this core function
-once per row inside a single DB transaction, and only commits/triggers-snapshot once at the
-end if every row succeeded. `create_transaction_core` (along with the rest of the ledger
-engine — running-balance computation/propagation, account cash-balance updates, auto-linked
-fee handling) now lives in `app/services/transaction_service.py` and the step modules it
-imports (`transaction_balances.py`, `transaction_fees.py`, `transaction_update_steps.py`), not the router — see the
-root `CLAUDE.md`'s "Broker / Account distinction" section for why that move happened and what
-else came with it (`update_transaction`/`delete_transaction` got the same `*_core` extraction
-for consistency, not just create).
+**One DB transaction for the whole batch.** The commit endpoint (`import_service.commit_import`)
+calls `create_transaction_core` (which never commits, see
+`.claude/rules/cash-and-transactions.md`) once per row and commits, then triggers the snapshot
+recompute, once at the end if every row succeeded.
 
 **`trigger_snapshot_recompute(portfolio_id, from_date, queries)` ignores its `portfolio_id`
 parameter** — it only enqueues PgQueuer's `compute_daily_snapshots_all_users` (`payload=
@@ -95,17 +68,11 @@ legacy "Courtage (EUR)"/"TTF (EUR)" columns are still accepted (an old filled-in
 keeps working), but mixing them with "Frais lié" rows in one file is an error; the template no
 longer has them.
 
-Confirmed against real code/tests before writing this table (not assumed): Attribution's
-`quantity` sign matches Achat's (`test_transactions_cash_balance_wallet.py`'s
-`test_create_attribution_does_not_change_cash_balance_or_get_a_running_balance`, `quantity=-3.0`); Revenu's
-`quantity`/`unit_price` are positive (`test_transactions_balance_eur_auto_calc.py`'s
-`test_create_transaction_auto_calculates_balance_eur`,
-`test_pv_service.py:255-264`); Or physique's `quantity` is always `±1` with `unit_price`
-holding the total transaction value, never a per-unit price (`test_accounts_summary.py:
-132-143`, `holdings.py:122`'s `value_eur = price if instrument_type == "Or physique" else
-qty * price`). Dépôt and Retrait both accept fee lines (a real broker withdrawal or deposit
-fee — excluding it would silently drop real relevé data), while Attribution, Revenu and Frais
-reject the row with a validation error rather than silently dropping the fee.
+Attribution's `quantity` sign matches Achat's; Revenu's `quantity`/`unit_price` are positive; Or
+physique's `quantity` is always `±1` with `unit_price` holding the total value
+(`valuation_service` values it at its price, never `qty × price`). Dépôt and Retrait accept fee
+lines (a real broker deposit or withdrawal fee), while Attribution, Revenu and Frais reject the
+row with a validation error rather than silently dropping the fee.
 
 **Forex-ticker Devise special case**: for a ticker matching `^[A-Z]{3}[A-Z]{3}=X$` (e.g.
 `JPYEUR=X`), the expected Devise is the ticker's own 3-letter prefix (`JPY`), never
@@ -138,9 +105,7 @@ numbers to actually import — this is also how a flagged duplicate gets force-i
 put its row number in `include_rows`. Commit re-validates from scratch against the fresh
 upload; if any included row comes back `"error"` on this second pass (e.g. a broker was
 deleted between the two calls), the whole commit is rejected before a single row is
-inserted. If a row fails mid-loop for any other reason, the whole batch is rolled back —
-verified with a test that mocks `create_transaction_core` to fail on the second of two rows
-and asserts zero transactions exist afterward.
+inserted. If a row fails mid-loop for any other reason, the whole batch is rolled back.
 
 **Rows are always reordered chronologically before commit** (`(portfolio_id, account_id,
 date, original_row_number)`) — the file is never required to be pre-sorted, and an unsorted
@@ -159,35 +124,21 @@ immediately re-submits its own example rows through `/validate`, asserting every
 back `status="ok"` — a structural guard against the template ever drifting out of sync with
 the validation rules in `resolve_row`.
 
-**Bugs found only by live QA testing against real cloned data, not by the unit test suite**
-(each fixed, each now has a regression test):
+**Input handling rules** (each found by live testing, each with a regression test):
 - A non-`.xlsx` upload (wrong file, corrupted file) raises `zipfile.BadZipFile`/
   `openpyxl.utils.exceptions.InvalidFileException` — neither is a `ValueError` subclass, so a
-  bare `except ValueError` around the parse call let it escape as a raw 500.
-  `parse_uploaded_workbook` now catches these explicitly and raises `ApiError(400,
-  "import.unreadable_file")` with a clean message.
-- A blank Portefeuille/Compte/Devise cell reads as Python `None`; interpolating it directly
-  into an error message produced the literal text `Portefeuille 'None' introuvable`. Fixed
-  with a `_display()` helper rendering `—` instead (a dash, so it reads the same in every UI
-  language).
-- Text cells (Portefeuille, Compte, Ticker, Devise, Sens, **and the header row itself**) were
-  never `.strip()`'d — a trailing space from copy-pasting a broker statement into Excel
-  (`"Portfolio 1 "`) or from manually retyping a column header (`"Portefeuille "`) silently failed
-  the exact-match dict lookup, rejecting a row that referenced a perfectly real entity. Fixed
-  with a `clean_str()` helper (`import_rows.py`) applied to every text field read from a row **and** to the
-  header row read in `parse_uploaded_workbook`.
-- The "Télécharger le modèle" download could be saved under a random UUID filename instead of
-  `modele_import_transactions.xlsx` — some WebKit-based browsers (Epiphany, this app's
-  fallback native-window mode on Linux, see `.claude/rules/distribution.md`'s "Native window
-  integration" section) ignore
-  `Content-Disposition` for a download triggered via a synthetic `<a download>` click. Fixed
-  by putting the filename in the URL path itself (`GET /template/{filename}`, the segment is
-  otherwise unused) — the one download-naming signal virtually every browser/webview respects.
+  bare `except ValueError` would let it escape as a 500. `parse_uploaded_workbook` catches them
+  and raises `ApiError(400, "import.unreadable_file")`.
+- A blank Portefeuille/Compte/Devise cell reads as Python `None`: render it in a message through
+  `_display()` (`—`, the same in every UI language), never as `'None'`.
+- Text cells (Portefeuille, Compte, Ticker, Devise, Sens, **and the header row itself**) all
+  go through `clean_str()` (`import_rows.py`, and the header row in `parse_uploaded_workbook`): a
+  trailing space from a pasted statement (`"Portfolio 1 "`) or a retyped header
+  (`"Portefeuille "`) would fail the exact-match lookup.
+- The template's filename is in the URL path (`GET /template/{filename}`, the segment is
+  otherwise unused): some WebKit-based browsers (Epiphany, the Linux fallback window, see
+  `.claude/rules/distribution.md`) ignore `Content-Disposition` for a synthetic `<a download>`
+  click and save it under a random UUID name.
 
-Deliberately-injected garbage (SQL-injection-style strings in Sens/Portefeuille, 300-character
-tickers, emoji/unicode portfolio names, unevaluated Excel formula cells, rows with fewer cells
-than the header, quantities of 1,000,000+) all degrade to a clean per-row validation error with
-zero crashes — confirmed live, not just by reasoning about the code. No new handling was needed
-for these; they're listed here as evidence the existing validation/error-accumulation design
-already covers them, in case a future change is tempted to add defensive code that isn't needed.
-
+Malformed input (injection-style strings, very long tickers, formula cells, short rows) already
+degrades to a per-row validation error; no extra defensive code is needed.

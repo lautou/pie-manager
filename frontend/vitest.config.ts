@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineConfig } from 'vitest/config'
 
+// The only Vitest config: when vitest.config.ts exists, Vitest ignores vite.config.ts
+// entirely, so every test setting lives here. `globals: true` also lets
+// @testing-library/react unmount and clear the DOM after each test on its own.
 export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    setupFiles: ['./tests/utils/vitest-setup.ts'],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],

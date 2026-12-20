@@ -17,9 +17,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src", "tests"],
-  "exclude": [
-    "tests/utils/force-exit-reporter.ts",
-    "tests/utils/global-setup.ts"
-  ],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

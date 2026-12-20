@@ -9,8 +9,8 @@ Business rules:
 - Cash forex (JPYEUR=X etc.): sign is INVERTED — qty > 0 = holding position
   (buying JPY), qty < 0 = reducing position (selling JPY). Detected by
   instrument_type='Cash' AND ticker does NOT start with 'LIQUIDITE.'.
-- LIQUIDITE.* tickers (LIQUIDITE.EURO, LIQUIDITE.USD, …) are pure cash-account
-  entries — not financial instruments — and are excluded entirely.
+- LIQUIDITE.* tickers (LIQUIDITE.EURO, LIQUIDITE.USD, …) are cash-account
+  balances, never a CUMP position, and are excluded entirely.
 - CUMP resets to 0 when position reaches 0 (full sell or below tolerance).
 - Realized PV per sell = total_amount_eur (exact proceeds) - cump_at_sell × qty_sold,
   minus the linked disposal fee when `force_include_fees=True` (fiscal callers

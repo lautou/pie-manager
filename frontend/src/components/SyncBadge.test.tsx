@@ -11,7 +11,6 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import '@testing-library/jest-dom/vitest';
 import '../../src/i18n';
 import { formatSyncDateTime, type SyncStatus } from '../hooks/useSyncStatus';
 import SyncBadge from './SyncBadge';

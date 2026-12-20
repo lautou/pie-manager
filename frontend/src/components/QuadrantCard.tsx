@@ -19,11 +19,10 @@ import './indicators.css';
  *
  * `portfolioId` is an explicit, caller-supplied prop, never inferred from the URL — the
  * global `/indicators` page (GrowthInflationSection.tsx) omits it entirely (pure macro
- * read, no per-portfolio comparison), while RebalancingPage.tsx passes its own route
- * portfolio ID (a page already scoped to one portfolio, name shown in its header). See
- * .claude/rules/macro-indicators.md's "Quadrant" section for why the previous
- * URL-`?from=`-param approach (silently comparing against whichever portfolio the user
- * last viewed, with nothing on screen naming it) was replaced.
+ * read, no per-portfolio comparison), while MacroContextPage.tsx passes its own route
+ * portfolio ID (a page already scoped to one portfolio). Never read it from a URL param:
+ * nothing on screen would name the portfolio compared against. See
+ * .claude/rules/macro-indicators.md's "Growth/inflation quadrant classifier" section.
  */
 export default function QuadrantCard({ region, regionLabel, portfolioId }: {
   region: string; regionLabel: string; portfolioId?: number | string;

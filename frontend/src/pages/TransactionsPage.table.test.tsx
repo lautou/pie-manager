@@ -6,7 +6,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import '@testing-library/jest-dom/vitest';
 import { pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { makeProduct, makeTransaction, makeBroker } from '../../tests/utils/factories';
 import {

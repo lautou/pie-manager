@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
  * Tests for MacroContextPage — extracted from RebalancingPage.tsx's former
- * "Contexte macro-économique" card (see .claude/rules/rebalancing.md /
- * .claude/rules/macro-indicators.md).
+ * "Contexte macro-économique" card (see .claude/rules/macro-indicators.md).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs } from '../../tests/utils/patternfly-mocks';
 
 // Mock react-router-dom

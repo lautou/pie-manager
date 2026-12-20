@@ -49,10 +49,9 @@ upgrades are left to the user/Homebrew, not this installer.
 process** (`git log --grep 'macOS Podman PATH'`): the `.pkg` registers its install directory via
 `/etc/paths.d/` for *future login shells* only. `refreshPathForPodman()` reads that same
 `/etc/paths.d/` entry and prepends it to the current process's `PATH` before continuing, rather
-than hardcoding the `.pkg`'s install directory. Also, `githubLatestAssetURL` (`download.go`) passes
-`GITHUB_TOKEN`/`GH_TOKEN` as a bearer token when present in the environment — shared GitHub
-Actions runner IPs can already be near the unauthenticated GitHub API's 60/hour limit, while a
-real end user's install never has this env var set.
+than hardcoding the `.pkg`'s install directory. `githubLatestAssetURL` (`download.go`) finds the
+`.pkg` through GitHub's public API without a token: the token support once added for CI was
+removed once `test-macos` stopped running a full install, since no CI job reaches that call.
 
 **`configurePodmanRestartService()`'s `podman machine ssh` call must pass the whole
 `&&`-chained compound command as the sole trailing argument, never split as separate

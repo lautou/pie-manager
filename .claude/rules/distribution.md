@@ -114,7 +114,7 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
 - Fully testable, in the untagged files shared by Linux/macOS (see "Installer structure" below):
   `findAvailablePort`, `envAppPort`, `readAppPort`, `installPort`, `readInstalledVersion`,
   `updateEnvPort`, `setEnvValues`/`updateEnvFile`, `installedAppVersion`, `appReady`,
-  `newHealthClient`, `detectComposeCmd`, `composeCommand`, `versionedImages`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
+  `newHealthClient`, `detectComposeCmd`, `composeCommand`, `versionedImages`, `copyFile`, `newVendorHTTPClient`, `githubLatestAssetURL`, `downloadFile`,
   `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch`, and `pg_migrate.go`'s
   planning and checking (`composeProjectName`, `composePgVolume`, `composePgVolumeName`,
   `composePgVersionFile`, `pgDataEnv`,

@@ -132,14 +132,15 @@ async def test_delete_portfolio_not_found(client):
 
 async def test_delete_portfolio_cascades_all_relations(client, db_session):
     """
-    DELETE /{portfolio_id} runs cascade-delete text() statements for:
-      daily_snapshots, monthly_snapshots, transactions, pool_products, pools, accounts.
+    DELETE /{portfolio_id} deletes daily_snapshots, monthly_snapshots, transactions,
+    pool_products and pools itself; portfolio_accounts and fiscal_carry_forward cascade.
     """
     from datetime import date as date_cls
     from app.models.product import Product
     from app.models.pool import Pool, PoolProduct
     from app.models.transaction import Transaction
     from app.models.snapshot import DailySnapshot, MonthlySnapshot
+    from app.models.fiscal import FiscalCarryForward
 
     suffix = f"cascade-{id(db_session)}"
     uid = (await add_portfolio(db_session, f"CascadeDel-{suffix}")).id
@@ -172,6 +173,7 @@ async def test_delete_portfolio_cascades_all_relations(client, db_session):
         total_eur=1000.0, offensive_eur=1000.0, defensive_eur=0.0,
         contributions_eur=1000.0, performance_pct=0.0, performance_index=100.0,
     ))
+    db_session.add(FiscalCarryForward(portfolio_id=uid, tax_year=2024, amount_eur=250.0))
     await db_session.flush()
 
     # Commit so the delete endpoint can see the rows (rollback will undo at end)
@@ -183,6 +185,10 @@ async def test_delete_portfolio_cascades_all_relations(client, db_session):
     # Portfolio is gone
     r2 = await client.get(f"/api/portfolios/{uid}")
     assert r2.status_code == 404
+    left = await db_session.execute(
+        sa_select(FiscalCarryForward).where(FiscalCarryForward.portfolio_id == uid)
+    )
+    assert left.scalars().all() == []
 
 
 async def test_rename_portfolio_strips_whitespace(client):

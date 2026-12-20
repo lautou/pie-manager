@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // --- githubLatestAssetURL ---
@@ -93,6 +94,19 @@ func TestGithubLatestAssetURL_NoMatchingAsset(t *testing.T) {
 
 	if _, err := githubLatestAssetURL("microsoft/WSL", ".msixbundle"); err == nil {
 		t.Error("expected error when no asset matches the suffix")
+	}
+}
+
+func TestGithubLatestAssetURL_ServerUnreachable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	srv.Close() // nothing listens on this address any more
+
+	orig := githubAPIBase
+	githubAPIBase = srv.URL
+	defer func() { githubAPIBase = orig }()
+
+	if _, err := githubLatestAssetURL("containers/podman", ".pkg"); err == nil {
+		t.Error("expected an error when the API server is unreachable")
 	}
 }
 
@@ -180,5 +194,22 @@ func TestDownloadFile_RenameError(t *testing.T) {
 	dest := t.TempDir()
 	if err := downloadFile(srv.URL, dest); err == nil {
 		t.Error("expected error when dest is an existing directory")
+	}
+}
+
+func TestDownloadFile_FailsWhenTheServerNeverAnswers(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release // never sends headers until the test is over
+	}))
+	defer srv.Close()
+	defer close(release)
+
+	orig := vendorHTTPClient
+	vendorHTTPClient = newVendorHTTPClient(50 * time.Millisecond)
+	defer func() { vendorHTTPClient = orig }()
+
+	if err := downloadFile(srv.URL, filepath.Join(t.TempDir(), "out.bin")); err == nil {
+		t.Error("expected a timeout error when the server never answers")
 	}
 }

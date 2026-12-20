@@ -156,6 +156,9 @@ Les images sont versionnées et publiées sur Quay.io (`quay.io/ltourreau/pie-ma
 ## Développement
 
 ```bash
+# Une seule fois : créer le fichier .env que lisent les conteneurs backend et pgq-worker
+cp .env.example .env
+
 # Démarrer tous les services en mode développement (le backend applique les migrations au démarrage)
 podman-compose up -d
 

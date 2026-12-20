@@ -8,7 +8,7 @@ import { triggerRecompute, getTaskStatus, useSnapshotsRecomputed } from '../../a
 import type { TaskStatus } from '../../api/queries';
 import { localDateStr } from '../../utils/format';
 import { extractApiErrorMessage } from '../../utils/errors';
-import { useUnmountSafeSchedule } from './useUnmountSafeSchedule';
+import { useUnmountSafeSchedule } from '../../hooks/useUnmountSafeSchedule';
 import RecomputeTaskStatus from './RecomputeTaskStatus';
 
 const yesterday = () => localDateStr(-1);

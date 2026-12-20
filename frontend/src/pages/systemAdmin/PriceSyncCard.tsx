@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { refreshPrices, invalidateLiveData } from '../../api/queries';
 import { useSyncStatus, formatSyncDateTime } from '../../hooks/useSyncStatus';
 import { extractApiErrorMessage } from '../../utils/errors';
-import { useUnmountSafeSchedule } from './useUnmountSafeSchedule';
+import { useUnmountSafeSchedule } from '../../hooks/useUnmountSafeSchedule';
 
 /** Last price sync status and a button starting a manual one. */
 export default function PriceSyncCard() {

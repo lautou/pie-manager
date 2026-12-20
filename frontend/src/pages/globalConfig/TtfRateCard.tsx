@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Card, CardBody, CardTitle } from '@patternfly/react-core';
 import { useSystemSetting, useSetSystemSetting } from '../../api/queries';
 import { extractApiErrorMessage } from '../../utils/errors';
+import { SAVED_FLASH_MS, useFlashFlag } from '../../hooks/useFlashFlag';
 import './globalConfig.css';
 
 export default function TtfRateCard() {
@@ -12,7 +13,7 @@ export default function TtfRateCard() {
   const { data: ttfSetting } = useSystemSetting('ttf_rate');
   const setSettingMutation = useSetSystemSetting();
   const [ttfRate, setTtfRate] = useState<string>('0.40');
-  const [ttfSaved, setTtfSaved] = useState(false);
+  const [ttfSaved, flashTtfSaved] = useFlashFlag(SAVED_FLASH_MS);
   const [ttfError, setTtfError] = useState('');
 
   useEffect(() => {
@@ -35,8 +36,7 @@ export default function TtfRateCard() {
       setTtfError(extractApiErrorMessage(e, t('error.saveError')));
       return;
     }
-    setTtfSaved(true);
-    setTimeout(() => setTtfSaved(false), 2000);
+    flashTtfSaved();
   };
 
   return (

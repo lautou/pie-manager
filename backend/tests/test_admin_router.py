@@ -789,6 +789,13 @@ async def test_put_setting_updates_existing_setting():
         fastapi_app.dependency_overrides.pop(get_db, None)
 
 
+async def test_put_setting_rejects_a_non_string_value():
+    """PUT /settings/{key} → 422 when value isn't a string (settings are stored as text)."""
+    async with _client() as client:
+        r = await client.put("/api/admin/settings/example.setting", json={"value": {"a": 1}})
+    assert r.status_code == 422
+
+
 async def test_delete_setting_removes_existing_setting():
     """DELETE /settings/{key} → 204 when setting exists and is deleted."""
 

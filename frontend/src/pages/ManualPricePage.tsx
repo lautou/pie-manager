@@ -28,8 +28,11 @@ import { FRESH_DAYS, STALE_DAYS, daysSince, heldManualProducts } from '../utils/
 import { renderLoadingState } from '../components/QueryStateGuard';
 import FrDatePicker from '../components/FrDatePicker';
 import { extractApiErrorMessage } from '../utils/errors';
+import { useFlashFlag } from '../hooks/useFlashFlag';
 import './transactions/transactions.css';
 
+/** How long the "price saved" confirmation stays visible. */
+const SUCCESS_ALERT_MS = 3000;
 const today = () => localDateStr();
 
 function PriceAgeBadge({ dateStr }: { dateStr: string | null }) {
@@ -76,7 +79,7 @@ function ProductCard({ product }: ProductCardProps) {
 
   const [date, setDate] = useState<string>(today());
   const [price, setPrice] = useState<number>(0);
-  const [successVisible, setSuccessVisible] = useState(false);
+  const [successVisible, flashSuccess] = useFlashFlag(SUCCESS_ALERT_MS);
 
   // Pre-fill price with the latest known value when prices load
   useEffect(() => {
@@ -97,8 +100,7 @@ function ProductCard({ product }: ProductCardProps) {
         currency,
         source: 'manual',
       });
-      setSuccessVisible(true);
-      setTimeout(() => setSuccessVisible(false), 3000);
+      flashSuccess();
     } catch {
       // Error handling is left to the mutation's built-in error state
     }

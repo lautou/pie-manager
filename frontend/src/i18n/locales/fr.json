@@ -1001,7 +1001,6 @@
     "admin": {
       "database_unavailable": "Base de données indisponible",
       "end_date_after_yesterday": "La date de fin ne peut pas dépasser hier ({{yesterday}})",
-      "setting_not_found": "Réglage introuvable.",
       "start_after_end": "La date de début doit précéder la date de fin",
       "task_not_found": "Tâche introuvable"
     },

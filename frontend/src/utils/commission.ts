@@ -5,9 +5,10 @@ export const TTF_RATE = 0.004;
 
 /** The TTF rate set in Configuration générale (system setting `ttf_rate`, a fraction such as
  *  "0.004"), or TTF_RATE when it is unset or not a valid non-negative number. */
-export function resolveTtfRate(setting: string | undefined): number {
-  const rate = setting === undefined ? NaN : Number(setting);
-  return Number.isFinite(rate) && rate >= 0 && setting!.trim() !== '' ? rate : TTF_RATE;
+export function resolveTtfRate(setting: string | null | undefined): number {
+  if (setting == null || setting.trim() === '') return TTF_RATE;
+  const rate = Number(setting);
+  return Number.isFinite(rate) && rate >= 0 ? rate : TTF_RATE;
 }
 export function computeCommission(amount: number, schedule: CommissionTier[]): number {
   for (const tier of schedule) {

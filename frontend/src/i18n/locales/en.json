@@ -1001,7 +1001,6 @@
     "admin": {
       "database_unavailable": "Database unavailable",
       "end_date_after_yesterday": "The end date cannot be later than yesterday ({{yesterday}})",
-      "setting_not_found": "Setting not found.",
       "start_after_end": "The start date must be before the end date",
       "task_not_found": "Task not found"
     },

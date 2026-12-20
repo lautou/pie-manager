@@ -121,10 +121,10 @@ async def get_task_status(task_id: str):
 
 @router.get("/settings/{key}")
 async def get_setting(key: str, db: AsyncSession = Depends(get_db)):
+    """The stored value, or null for a setting never saved: the page then uses its default.
+    A 404 here logged a console error on every page reading an unset setting."""
     setting = await settings_service.get_setting(db, key)
-    if not setting:
-        raise api_error(404, "admin.setting_not_found", "Setting not found.")
-    return {"key": setting.key, "value": setting.value}
+    return {"key": key, "value": setting.value if setting else None}
 
 
 @router.put("/settings/{key}")

@@ -4,7 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Button, Card, CardBody, CardTitle, Content, ContentVariants } from '@patternfly/react-core';
 import { DatabaseIcon, DownloadIcon, UploadIcon } from '@patternfly/react-icons';
 import ConfirmModal from '../../components/ConfirmModal';
-import { restoreBackup } from '../../api/queries';
+import { useRestoreBackup } from '../../api/queries';
 import { extractApiErrorMessage } from '../../utils/errors';
 
 /** Database backup download, and restore from a .dump file after a confirmation. */
@@ -15,6 +15,8 @@ export default function BackupRestoreCard() {
   const [restoreMsg, setRestoreMsg] = useState<{ type: 'success' | 'danger'; text: string } | null>(null);
   const [pendingRestoreFile, setPendingRestoreFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Refreshes every cached screen once the restore succeeds.
+  const restoreBackup = useRestoreBackup();
 
   const handleBackup = async () => {
     setIsBackingUp(true);

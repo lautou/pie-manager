@@ -25,8 +25,8 @@ with the branch threshold set to 94% to tolerate it and a claim that "JSON canon
 That claim was never verified against the raw `coverage/coverage-final.json` — when actually
 checked, the JSON showed the exact same `[8, 0]` branch count as the text reporter (no
 discrepancy at all). The real cause: every test called the deprecated `computeRevolutFXCommission`
-alias, which hardcodes `weekendRate: 0.01` — nothing ever exercised the `?? aboveRate` fallback
-with a `null` weekendRate. One test added, gap closed, no tool bug involved. The suite is now at
+alias (since deleted as dead code), which hardcoded `weekendRate: 0.01` — nothing ever exercised
+the `?? aboveRate` fallback with a `null` weekendRate. One test added, gap closed, no tool bug involved. The suite is now at
 literal 100% branches (see below).
 **Lesson:** before attributing a coverage gap to a "known tool bug," check the raw
 `coverage-final.json` branch counts directly — a gap that survives from the text reporter into

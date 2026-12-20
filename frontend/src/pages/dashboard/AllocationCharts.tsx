@@ -6,7 +6,7 @@ import { ChartDonut, ChartThemeColor } from '@patternfly/react-charts/victory';
 import { Treemap, ResponsiveContainer, type TreemapNode as RechartsTreemapNode } from 'recharts';
 import { formatEUR } from '../../utils/format';
 import type { PoolDashboard } from '../../types';
-import { buildDonutData, poolNameFromDonutLabel, type TreemapNode } from './dashboard.utils';
+import { buildDonutData, type DonutDatum, type TreemapNode } from './dashboard.utils';
 import { getPoolColor } from '../../utils/poolColors';
 import TreemapContent from './TreemapContent';
 import './dashboard.css';
@@ -46,9 +46,8 @@ export function StrategyDonutCard({
           events={[{
             target: 'data',
             eventHandlers: {
-              onClick: (_evt: React.SyntheticEvent, props: { datum?: { x?: string } }) => {
-                const poolName = poolNameFromDonutLabel(props.datum?.x);
-                if (poolName) onSelectPool(poolName);
+              onClick: (_evt: React.SyntheticEvent, props: { datum?: DonutDatum }) => {
+                if (props.datum) onSelectPool(props.datum.pool);
                 return [];
               },
               onMouseOver: () => [{ target: 'data', mutation: () => ({ style: { cursor: 'pointer', opacity: 0.8 } }) }],
@@ -69,12 +68,17 @@ function renderTreemapCell(node: RechartsTreemapNode) {
   return <TreemapContent {...(node as ComponentProps<typeof TreemapContent>)} />;
 }
 
-/** Treemap of asset weights grouped by pool; clicking an asset selects its ticker. */
+/**
+ * Treemap of asset weights grouped by pool; clicking an asset selects its ticker. Shows a
+ * loading message while the holdings load, and an empty state when no pool holds anything.
+ */
 export function AssetTreemapCard({
   treemapData,
+  isLoading,
   onSelectTicker,
 }: {
   treemapData: TreemapNode[];
+  isLoading: boolean;
   onSelectTicker: (ticker: string) => void;
 }) {
   const { t } = useTranslation();
@@ -82,9 +86,11 @@ export function AssetTreemapCard({
     <Card className="dash-chart-card">
       <CardTitle>{t('dashboard.assetWeightByPool')}</CardTitle>
       <CardBody className="dash-treemap-body">
-        {treemapData.length === 0 ? (
+        {isLoading || treemapData.length === 0 ? (
           <Content>
-            <Content component={ContentVariants.p}>{t('common.loading')}</Content>
+            <Content component={ContentVariants.p}>
+              {isLoading ? t('common.loading') : t('dashboard.treemapEmpty')}
+            </Content>
           </Content>
         ) : (
           <ResponsiveContainer width="100%" height={250}>
@@ -93,8 +99,8 @@ export function AssetTreemapCard({
               dataKey="value"
               aspectRatio={4 / 3}
               content={renderTreemapCell}
-              onClick={(data: { depth?: number; name?: string }) => {
-                if (data.depth === 2 && data.name) onSelectTicker(data.name);
+              onClick={(data: { depth?: number; name?: string; placeholder?: boolean }) => {
+                if (data.depth === 2 && data.name && !data.placeholder) onSelectTicker(data.name);
               }}
             />
           </ResponsiveContainer>

@@ -5,9 +5,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { makeWrapper } from '../../tests/utils/react-query-wrapper'
-import { formatSyncTime, formatSyncDateTime, useSyncStatus } from './useSyncStatus'
+import { formatSyncDateTime, useSyncStatus } from './useSyncStatus'
 import type { SyncStatus } from './useSyncStatus'
-import { formatLocaleTime } from '../utils/format'
 
 // Mock apiClient for hook tests
 vi.mock('../api/client', () => ({
@@ -31,39 +30,6 @@ function makeStatus(overrides: Partial<SyncStatus> = {}): SyncStatus {
     ...overrides,
   }
 }
-
-// ---------------------------------------------------------------------------
-// formatSyncTime
-// ---------------------------------------------------------------------------
-
-describe('formatSyncTime', () => {
-  it('returns null for undefined status', () => {
-    expect(formatSyncTime(undefined)).toBeNull()
-  })
-
-  it('returns null when both timestamps are null', () => {
-    expect(formatSyncTime(makeStatus({ started_at: null, finished_at: null }))).toBeNull()
-  })
-
-  it.each([
-    ['finished_at, preferred over started_at', '2026-01-15T09:00:00Z', '2026-01-15T10:30:00Z', '2026-01-15T10:30:00Z'],
-    ['started_at when not finished', '2026-01-15T09:00:00Z', null, '2026-01-15T09:00:00Z'],
-  ])('formats the hour and minute of %s', (_label, started_at, finished_at, expected) => {
-    const result = formatSyncTime(makeStatus({ started_at, finished_at }))
-    expect(result).toBe(formatLocaleTime(new Date(expected), { hour: '2-digit', minute: '2-digit' }))
-    expect(result).toMatch(/^\d{2}:\d{2}$/)
-  })
-
-  it('prefers finished_at over started_at (different timestamps produce different results)', () => {
-    const onlyStarted = makeStatus({ started_at: '2020-01-01T08:00:00Z', finished_at: null })
-    const withFinished = makeStatus({ started_at: '2020-01-01T08:00:00Z', finished_at: '2020-01-01T09:00:00Z' })
-    // Both return non-null; they may differ since finished_at is used when set
-    expect(formatSyncTime(onlyStarted)).not.toBeNull()
-    expect(formatSyncTime(withFinished)).not.toBeNull()
-    // finished_at (09:00) ≠ started_at (08:00)
-    expect(formatSyncTime(withFinished)).not.toBe(formatSyncTime(onlyStarted))
-  })
-})
 
 // ---------------------------------------------------------------------------
 // formatSyncDateTime
@@ -124,7 +90,7 @@ describe('formatSyncDateTime', () => {
 // own local timezone.
 // ---------------------------------------------------------------------------
 
-describe('formatSyncTime — UTC-to-local conversion (issue #72)', () => {
+describe('formatSyncDateTime — UTC-to-local conversion (issue #72)', () => {
   beforeEach(() => {
     vi.stubEnv('TZ', 'Europe/Paris')
   })
@@ -136,13 +102,13 @@ describe('formatSyncTime — UTC-to-local conversion (issue #72)', () => {
   it('converts a UTC timestamp to Paris summer time (CEST, UTC+2)', () => {
     // 15:36 UTC in August (CEST) is 17:36 in Paris — the exact bug reported live.
     const status = makeStatus({ finished_at: '2026-08-14T15:36:32Z' })
-    expect(formatSyncTime(status)).toBe('17:36')
+    expect(formatSyncDateTime(status)).toMatch(/ 17:36$/)
   })
 
   it('converts a UTC timestamp to Paris winter time (CET, UTC+1)', () => {
     // 15:36 UTC in January (CET) is 16:36 in Paris.
     const status = makeStatus({ finished_at: '2026-01-14T15:36:32Z' })
-    expect(formatSyncTime(status)).toBe('16:36')
+    expect(formatSyncDateTime(status)).toMatch(/ 16:36$/)
   })
 })
 

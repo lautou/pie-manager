@@ -23,8 +23,14 @@ export default function TtfRateCard() {
 
   const saveTTF = async () => {
     setTtfError('');
+    // An empty or non-numeric field would otherwise be stored as "NaN".
+    const pct = ttfRate.trim() === '' ? NaN : Number(ttfRate);
+    if (!Number.isFinite(pct) || pct < 0) {
+      setTtfError(t('configGenerale.ttfCard.invalidRate'));
+      return;
+    }
     try {
-      await setSettingMutation.mutateAsync({ key: 'ttf_rate', value: String(parseFloat(ttfRate) / 100) });
+      await setSettingMutation.mutateAsync({ key: 'ttf_rate', value: String(pct / 100) });
     } catch (e) {
       setTtfError(extractApiErrorMessage(e, t('error.saveError')));
       return;

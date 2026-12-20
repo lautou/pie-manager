@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from '@tanstack/react-query';
-import type { QueryClient } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
-import { invalidateKeys } from './invalidation';
+import { invalidateProductDependents, invalidateProducts } from './invalidation';
 import { useInvalidatingMutation } from './mutation';
 import type { Product } from '../types';
 
@@ -36,8 +35,7 @@ export async function deleteProduct(ticker: string): Promise<void> {
   await apiClient.delete(`/api/products/${ticker}`);
 }
 
-const invalidateProducts = (qc: QueryClient) => invalidateKeys(qc, [qk.products()]);
-
 export const useCreateProduct = () => useInvalidatingMutation(createProduct, invalidateProducts);
-export const useUpdateProduct = () => useInvalidatingMutation(updateProduct, invalidateProducts);
+// A renamed product or a changed currency/type also shows on the Positions and Comptes pages.
+export const useUpdateProduct = () => useInvalidatingMutation(updateProduct, invalidateProductDependents);
 export const useDeleteProduct = () => useInvalidatingMutation(deleteProduct, invalidateProducts);

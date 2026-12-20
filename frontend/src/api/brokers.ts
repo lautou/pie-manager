@@ -75,8 +75,9 @@ export async function putAllowedTickers(brokerId: number, tickers: string[] | nu
 // Creating a broker or changing its currencies or CTO flag reaches beyond the broker list.
 export const useCreateBroker = () => useInvalidatingMutation(createBrokerAPI, invalidateBrokerDependents);
 export const useUpdateBroker = () => useInvalidatingMutation(updateBrokerAPI, invalidateBrokerDependents);
+// (Un)linking a portfolio creates or deletes its account and wallets.
+export const useUpdateBrokerPortfolios = () => useInvalidatingMutation(updateBrokerPortfoliosAPI, invalidateBrokerDependents);
 // The broker list is cached under ['brokers', pid] and ['brokers', 'all'].
-export const useUpdateBrokerPortfolios = () => useInvalidatingMutation(updateBrokerPortfoliosAPI, invalidateBrokers);
 export const useUpdateBrokerDefaultFees = () => useInvalidatingMutation(updateBrokerDefaultFeesAPI, invalidateBrokers);
 export const useDeleteBroker = () => useInvalidatingMutation(deleteBrokerAPI, invalidateBrokerDependents);
 export const useUpdateFXCommission = () => useInvalidatingMutation(putFXCommission, invalidateBrokers);

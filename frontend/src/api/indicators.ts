@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
 import { makeCrudHooks } from './crud';
+import { MACRO_INDICATOR_KEYS } from './invalidation';
 import type {
   BondPerfConfig, BondPerformanceEntry, CountryPerfConfig, CountryPerformanceEntry,
   EquityPremiumConfig, EquityPremiumEntry, MacroRegionConfig, QuadrantIndicator, RatioIndicator,
@@ -42,7 +43,7 @@ export function useQuadrant(region: string) {
 }
 
 const macroRegionCrud = makeCrudHooks<MacroRegionConfig>(
-  '/api/indicators/regions', qk.macroRegions(), [qk.macroGrowthRoot(), qk.macroInflationRoot()],
+  '/api/indicators/regions', qk.macroRegions(), MACRO_INDICATOR_KEYS,
 );
 export const useMacroRegions = macroRegionCrud.useList;
 export const createMacroRegion = macroRegionCrud.create;

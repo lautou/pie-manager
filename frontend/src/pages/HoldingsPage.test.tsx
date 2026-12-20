@@ -217,9 +217,9 @@ describe('HoldingsPage', () => {
 
   it('renders a position row with its quantity, price, values, pool share, source and gains', () => {
     renderPage();
-    // native value 1500 / 150 = 10 USD; gain ratio 100 / 1400 = 7.14 %
+    // native value 10 units × 150 USD = 1500 USD; gain ratio 100 / 1400 = 7.14 %
     expect(rowCells('Apple').slice(1)).toEqual([
-      'Apple', '10', '150 €', '1500.00 €', '10 USD', '100.0 %', 'yahoo', '+100.00 €', '+7.14 %',
+      'Apple', '10', '150 €', '1500.00 €', '1500 USD', '100.0 %', 'yahoo', '+100.00 €', '+7.14 %',
     ]);
   });
 

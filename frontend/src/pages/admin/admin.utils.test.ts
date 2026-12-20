@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeProduct } from '../../../tests/utils/factories';
 import type { PoolListItem } from '../../types';
-import { availablePoolProducts, parseTargetPct, poolSortValue } from './admin.utils';
+import { availablePoolProducts, parseTargetPct, poolSortValue, targetPctInput } from './admin.utils';
 
 const pool: PoolListItem = {
   id: 1, portfolio_id: 1, name: 'Core', strategy: 'Defensive', target_pct: 0.3, is_active: false, color: null, product_count: 4,
@@ -16,6 +16,12 @@ describe('poolSortValue', () => {
     expect(poolSortValue(pool, 'product_count')).toBe(4);
     expect(poolSortValue(pool, 'is_active')).toBe(0);
     expect(poolSortValue({ ...pool, is_active: true }, 'is_active')).toBe(1);
+  });
+});
+
+describe('targetPctInput', () => {
+  it.each([[0.25, '25'], [0.125, '12.5'], [0.07, '7'], [0, '0']])('shows %s as "%s", decimals kept, float noise dropped', (ratio, expected) => {
+    expect(targetPctInput(ratio)).toBe(expected);
   });
 });
 

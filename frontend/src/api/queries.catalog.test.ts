@@ -10,7 +10,7 @@ import { makeWrapper } from '../../tests/utils/react-query-wrapper';
 import apiClient from './client';
 import {
   createPool, updatePool, deletePool, addTickerToPool, removeTickerFromPool, createProduct,
-  updateProduct, deleteProduct, usePortfolios, usePortfolio, useCreatePortfolio,
+  updateProduct, deleteProduct, usePortfolios, useCreatePortfolio,
   useRenamePortfolio, useDeletePortfolio, useCreateDemoPortfolio, useBrokers, useAccountsSummary,
   useProducts, invalidatePoolDependents, usePools, usePoolProducts, useAllBrokers, createBrokerAPI,
   updateBrokerPortfoliosAPI, updateBrokerAPI, deleteBrokerAPI, updateBrokerDefaultFeesAPI,
@@ -140,28 +140,6 @@ describe('api/queries React Query hooks', () => {
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
       expect(result.current.data).toEqual(portfolios);
       expect(mockGet).toHaveBeenCalledWith('/api/portfolios/');
-    });
-  });
-
-  describe('usePortfolio', () => {
-    it('fetches GET /api/portfolios/:id when portfolioId is set', async () => {
-      const portfolio = { id: 1, name: 'Portfolio 1', created_at: null };
-      mockGet.mockResolvedValueOnce({ data: portfolio } as any);
-
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => usePortfolio(1), { wrapper });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/portfolios/1');
-    });
-
-    it('is disabled when portfolioId is falsy', async () => {
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => usePortfolio(0), { wrapper });
-
-      // query should remain idle / not called
-      expect(result.current.isFetching).toBe(false);
-      expect(mockGet).not.toHaveBeenCalled();
     });
   });
 

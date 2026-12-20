@@ -253,10 +253,8 @@ describe('GlobalConfigPage — ProductManager', () => {
       expect(createProduct).not.toHaveBeenCalled();
     }, 10000);
 
-    it('creating a product sends the trimmed fields, refetches the list and closes the modal', async () => {
+    it('creating a product sends the trimmed fields and closes the modal', async () => {
       const { createProduct } = await import('../api/queries');
-      const refetch = vi.fn();
-      mockUseProducts.mockReturnValue({ data: MOCK_PRODUCTS, refetch });
       const user = setup();
       const modal = await openAddProduct(user);
       await fillProduct(user, modal, 'TSLA', ' Tesla ');
@@ -265,7 +263,6 @@ describe('GlobalConfigPage — ProductManager', () => {
         ticker: 'TSLA', name: 'Tesla', category: 'Actif', instrument_type: null, fee_type: null, currency: 'EUR',
       });
       await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
-      expect(refetch).toHaveBeenCalled();
     }, 10000);
 
     it.each([
@@ -381,17 +378,14 @@ describe('GlobalConfigPage — ProductManager', () => {
   });
 
   describe('delete', () => {
-    it('confirming deletes the product named in the confirmation, refetches and closes it', async () => {
+    it('confirming deletes the product named in the confirmation and closes it', async () => {
       const { deleteProduct } = await import('../api/queries');
-      const refetch = vi.fn();
-      mockUseProducts.mockReturnValue({ data: MOCK_PRODUCTS, refetch });
       const user = setup();
       await user.click(screen.getByRole('button', { name: 'Supprimer AAPL' }));
       expect(screen.getByTestId('modal')).toHaveTextContent('Supprimer le produit "AAPL — Apple Inc" ?');
       await user.click(within(screen.getByTestId('modal')).getByRole('button', { name: 'Supprimer' }));
       expect(deleteProduct).toHaveBeenCalledWith('AAPL');
       await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
-      expect(refetch).toHaveBeenCalled();
     }, 10000);
 
     it('cancelling the confirmation deletes nothing', async () => {

@@ -108,7 +108,7 @@ function runMutations(results: unknown) {
 
 /** '@patternfly/react-charts/victory': a ChartDonut exposing its event handlers. Each datum's
  *  label is rendered into data-labels; one segment per datum fires onClick/onMouseOver/onMouseOut,
- *  and an extra "donut-null-segment" fires onClick with an undefined pool name. */
+ *  and an extra "donut-null-segment" fires onClick with no datum. */
 export function chartsMock() {
   return {
     ChartDonut: ({ events, data, labels }: any) => {
@@ -124,7 +124,7 @@ export function chartsMock() {
             data-testid="donut-null-segment"
             onClick={() => {
               if (events && events[0]?.eventHandlers?.onClick) {
-                events[0].eventHandlers.onClick({} as any, { datum: { x: undefined } });
+                events[0].eventHandlers.onClick({} as any, { datum: undefined });
               }
             }}
           />
@@ -157,7 +157,8 @@ export function chartsMock() {
 }
 
 /** 'recharts': the "treemap" cell fires a depth-2 (asset AAPL) click, the "treemap-pool" cell a
- *  depth-1 (pool Asie) click. */
+ *  depth-1 (pool Asie) click, the "treemap-placeholder" cell a depth-2 click on a pool's stand-in
+ *  cell (no known position). */
 export function rechartsMock() {
   return {
     Treemap: ({ onClick }: any) => (
@@ -169,6 +170,10 @@ export function rechartsMock() {
         <div
           data-testid="treemap-pool"
           onClick={() => onClick?.({ depth: 1, name: 'Asie' })}
+        />
+        <div
+          data-testid="treemap-placeholder"
+          onClick={() => onClick?.({ depth: 2, name: 'Asie', placeholder: true })}
         />
       </>
     ),

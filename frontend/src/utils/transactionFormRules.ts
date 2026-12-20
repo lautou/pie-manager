@@ -8,6 +8,7 @@ import { computeCommission, isWeekendNewYork, computeMonthlyLimitFXCommission } 
 import { localDateStr } from './format';
 import { cashTicker, isCashTicker } from './transactionConstants';
 import { type FeeLine, feeLinesFromLinked, defaultFeeLines, feeLinesPayload } from './feeLines';
+import { executionRate, fractionalOrderTotals } from './fractionalExecutions';
 
 export interface ExecutionRow {
   date: string;
@@ -126,11 +127,10 @@ export interface TradeFeeInput {
 export function estimateTradeFees(input: TradeFeeInput): { courtage: number; ttf: number } | null {
   const { quantity, unitPrice, exchangeRate, operationType, type, additionalExecutions, broker, product, ttfRate } = input;
   if (type !== 'Actif' || operationType === 'grant') return null;
-  const firstAmount = Math.abs(quantity * unitPrice * exchangeRate);
-  const extraAmount = additionalExecutions.reduce(
-    (sum, e) => sum + Math.abs(e.quantity * e.unit_price * exchangeRate), 0
-  );
-  const amount = firstAmount + extraAmount;
+  // Each extra execution at its own rate, like the saved payload (the order's when left empty).
+  const amount = fractionalOrderTotals(
+    { quantity, unit_price: unitPrice, exchange_rate: exchangeRate }, additionalExecutions,
+  ).eur;
   if (amount === 0) return null;
   const courtage = broker?.commission_schedule
     ? Math.round(computeCommission(amount, broker.commission_schedule) * 100) / 100
@@ -305,6 +305,6 @@ export function additionalExecutionsPayload(form: FormState, operationType: Oper
     date: e.date,
     quantity: operationType === 'sell' ? Math.abs(e.quantity) : -Math.abs(e.quantity),
     unit_price: e.unit_price,
-    exchange_rate: e.exchange_rate || form.exchange_rate,
+    exchange_rate: executionRate(e, form.exchange_rate),
   }));
 }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Pool, PoolListItem } from '../../types';
 import { useColumnSort, byValue } from '../../hooks/useColumnSort';
 import { DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
+import { formatPct1 } from '../../utils/format';
 import { poolSortValue, type PoolSortCol } from './admin.utils';
 
 /**
@@ -41,7 +42,7 @@ export default function PoolsTable({ pools, onEdit, onDelete }: {
             <td className="adm-td">
               <span className={p.strategy === 'Offensive' ? 'adm-strategy adm-strategy-offensive' : 'adm-strategy adm-strategy-defensive'}>{p.strategy}</span>
             </td>
-            <td className="adm-td">{Math.round(p.target_pct * 100)}%</td>
+            <td className="adm-td">{formatPct1(p.target_pct * 100)}</td>
             <td className="adm-td">
               {p.product_count === 0
                 ? <span className="adm-pool-empty" title={t('pools.noProducts')}>⚠️ 0</span>

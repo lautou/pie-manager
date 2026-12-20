@@ -43,7 +43,6 @@ interface CrudManagerProps<T extends { code: string; label: string }> {
   onCreate: (body: T) => Promise<T>;
   onUpdate: (code: string, body: Omit<T, 'code'>) => Promise<T>;
   onDelete: (code: string) => Promise<void>;
-  onMutated: () => void;
 }
 
 /**
@@ -58,7 +57,7 @@ interface CrudManagerProps<T extends { code: string; label: string }> {
 export default function CrudManager<T extends { code: string; label: string }>({
   items, emptyForm, codeLabel, codePlaceholder, codeValidationMessage, fields,
   modalOrder, validationOrder, ariaNoun, countLabel, newLabel, editLabel, emptyLabel,
-  deleteConfirmMessage, onCreate, onUpdate, onDelete, onMutated,
+  deleteConfirmMessage, onCreate, onUpdate, onDelete,
 }: CrudManagerProps<T>) {
   const { t } = useTranslation();
   const [modalMode, setModalMode] = useState<'add' | 'edit' | null>(null);
@@ -103,7 +102,7 @@ export default function CrudManager<T extends { code: string; label: string }>({
         // Edit mode: openEdit always sets editingItem together with modalMode.
         await onUpdate(editingItem!.code, fieldValues as unknown as Omit<T, 'code'>);
       }
-      closeModal(); onMutated();
+      closeModal();
     } catch (e) {
       setFormError(extractApiErrorMessage(e, t('error.saveError')));
     }
@@ -117,7 +116,6 @@ export default function CrudManager<T extends { code: string; label: string }>({
     setIsDeleting(true);
     try {
       await onDelete(target.code);
-      onMutated();
       setDeleteTarget(null);
     } catch (e) {
       setDeleteError({ code: target.code, message: extractApiErrorMessage(e, t('error.deleteError')) });

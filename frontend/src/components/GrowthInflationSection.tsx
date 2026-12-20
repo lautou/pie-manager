@@ -5,7 +5,7 @@ import { FormSelect, FormSelectOption } from '@patternfly/react-core';
 import RatioIndicatorChart from './RatioIndicatorChart';
 import QuadrantCard from './QuadrantCard';
 import { useGrowthIndicator, useInflationIndicator, useMacroRegions } from '../api/queries';
-import { qk } from '../api/queryKeys';
+import { MACRO_INDICATOR_KEYS } from '../api/invalidation';
 import { useMacroSyncStatus } from '../hooks/useMacroSyncStatus';
 import { useSyncStatusInvalidation } from '../hooks/useSyncStatusInvalidation';
 import { formatSyncDateTime } from '../hooks/useSyncStatus';
@@ -34,7 +34,7 @@ export default function GrowthInflationSection() {
   const { data: inflation, isLoading: inflationLoading } = useInflationIndicator(region);
   const { data: syncStatus } = useMacroSyncStatus();
 
-  useSyncStatusInvalidation(syncStatus?.finished_at, [qk.macroGrowthRoot(), qk.macroInflationRoot()]);
+  useSyncStatusInvalidation(syncStatus?.finished_at, MACRO_INDICATOR_KEYS);
 
   return (
     <div>

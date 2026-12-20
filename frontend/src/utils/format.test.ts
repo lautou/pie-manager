@@ -14,7 +14,6 @@ import {
   formatPct2,
   formatQty,
   formatNativeCurrency,
-  formatInt,
   formatDate,
   formatPrice,
   formatUnitPrice,
@@ -182,22 +181,6 @@ describe('formatNativeCurrency', () => {
     // minDecimals=0 means no forced trailing zeros
     const result = formatNativeCurrency(100, 'GBP', 3, 0)
     expect(result).toContain('GBP')
-  })
-})
-
-// ---------------------------------------------------------------------------
-// formatInt — integer with thousands separator, no decimals
-// ---------------------------------------------------------------------------
-describe('formatInt', () => {
-  it('formats large integers without decimals', () => {
-    const result = formatInt(4830216)
-    expect(result).toMatch(/4/)
-    expect(result).toMatch(/830/)
-    expect(result).not.toContain(',')  // no decimal comma
-  })
-
-  it('formats zero', () => {
-    expect(formatInt(0)).toBe('0')
   })
 })
 

@@ -9,7 +9,7 @@ import { makeWrapper } from '../../tests/utils/react-query-wrapper';
 import apiClient from './client';
 import {
   triggerRecompute, getTaskStatus, usePrices, useCreatePrice, useHoldings, useHoldingsAtDate,
-  useTRI, useDashboard, useDailySnapshots, useTWRR,
+  useDashboard, useDailySnapshots, useTWRR,
   useEtfComposition,
 } from './queries';
 
@@ -177,25 +177,6 @@ describe('api/queries React Query hooks', () => {
   });
 
   // ── Dashboard ────────────────────────────────────────────────────────────────
-
-  describe('useTRI', () => {
-    it('fetches TRI when userId is defined', async () => {
-      const tri = { tri_pct: 10, tri_label: '+10%', total_investi: 100000, total_retire: 0, valeur_actuelle: 110000, nb_flux: 5 };
-      mockGet.mockResolvedValueOnce({ data: tri } as any);
-
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useTRI(1), { wrapper });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/dashboard/tri', expect.anything());
-    });
-
-    it('is disabled when userId is undefined', () => {
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useTRI(undefined), { wrapper });
-      expect(result.current.isFetching).toBe(false);
-    });
-  });
 
   describe('useDashboard', () => {
     it('fetches dashboard when userId is defined', async () => {

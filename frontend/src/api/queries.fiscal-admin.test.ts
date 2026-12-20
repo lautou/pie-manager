@@ -11,7 +11,7 @@ import apiClient from './client';
 import {
   useCapitalGains, useFiscalCarryForwards, useCreateCarryForward, useUpdateCarryForward,
   useDeleteCarryForward, useFiscalCurrentYearPv, useGitHubUpdateStatus, useSystemSetting,
-  useSetSystemSetting, useDeleteSystemSetting,
+  useSetSystemSetting,
 } from './queries';
 
 vi.mock('./client', async () => (await import('../../tests/utils/api-client-mock')).apiClientMock());
@@ -271,22 +271,6 @@ describe('api/queries — system settings hooks', () => {
       await result.current.mutateAsync({ key: 'ttf_rate', value: '0.003' });
 
       expect(mockPut).toHaveBeenCalledWith('/api/admin/settings/ttf_rate', { value: '0.003' });
-      expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['system-setting', 'ttf_rate'] }]]);
-    });
-  });
-
-  describe('useDeleteSystemSetting', () => {
-    it('DELETEs /api/admin/settings/:key and invalidates', async () => {
-      mockDelete.mockResolvedValueOnce({} as any);
-
-      const qc = new QueryClient();
-      const invalidateSpy = vi.spyOn(qc, 'invalidateQueries');
-      const wrapper = makeWrapper(qc);
-      const { result } = renderHook(() => useDeleteSystemSetting(), { wrapper });
-
-      await result.current.mutateAsync('ttf_rate');
-
-      expect(mockDelete).toHaveBeenCalledWith('/api/admin/settings/ttf_rate');
       expect(invalidateSpy.mock.calls).toEqual([[{ queryKey: ['system-setting', 'ttf_rate'] }]]);
     });
   });

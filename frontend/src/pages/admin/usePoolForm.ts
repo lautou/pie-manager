@@ -5,16 +5,17 @@ import { useCreatePool, useUpdatePool } from '../../api/queries';
 import type { Pool } from '../../types';
 import { extractApiErrorMessage } from '../../utils/errors';
 import { DEFAULT_ENTITY_COLOR } from '../../theme/chartPalette';
-import { parseTargetPct } from './admin.utils';
+import { parseTargetPct, targetPctInput } from './admin.utils';
 
 export type PoolStrategy = 'Offensive' | 'Defensive';
 
 /**
  * State and actions of the pool popup's form: open it blank (new pool, id 0) or filled from a
- * pool, validate, create or update, then refetch the pools list. Creating a pool keeps the popup
- * open on the saved pool, so its products can be assigned right away; updating one closes it.
+ * pool, validate, then create or update it (the mutation refreshes the pools list). Creating a
+ * pool keeps the popup open on the saved pool, so its products can be assigned right away;
+ * updating one closes it.
  */
-export function usePoolForm(portfolioId: string, refetchPools: () => unknown) {
+export function usePoolForm(portfolioId: string) {
   const { t } = useTranslation();
   // Each change refreshes every screen showing pool figures (dashboard, holdings, allocation).
   const createPool = useCreatePool();
@@ -34,7 +35,7 @@ export function usePoolForm(portfolioId: string, refetchPools: () => unknown) {
   const openEdit = (p: Pool) => {
     setEditingPool(p);
     setName(p.name); setStrategy(p.strategy as PoolStrategy);
-    setTarget(String(Math.round(p.target_pct * 100))); setColor(p.color ?? DEFAULT_ENTITY_COLOR); setError('');
+    setTarget(targetPctInput(p.target_pct)); setColor(p.color ?? DEFAULT_ENTITY_COLOR); setError('');
   };
   const cancel = () => { setEditingPool(null); setError(''); };
 
@@ -49,7 +50,6 @@ export function usePoolForm(portfolioId: string, refetchPools: () => unknown) {
         await updatePool(editingPool!.id, { name: name.trim(), strategy, target_pct: pct, color });
         cancel();
       }
-      refetchPools();
     } catch (e) { setError(extractApiErrorMessage(e, t('error.saveFailed'))); }
   };
 

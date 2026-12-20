@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert } from '@patternfly/react-core';
 import { useSetSystemSetting, useSystemSetting } from '../api/queries';
+import { extractApiErrorMessage } from '../utils/errors';
 import '../pages/globalConfig/globalConfig.css';
 
 /** A single SystemSetting-backed labeled input + save button. Seeds its initial value from
@@ -15,13 +17,20 @@ export default function SettingField({ settingKey, label, defaultValue, type = '
   const setSetting = useSetSystemSetting();
   const [value, setValue] = useState(defaultValue);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (setting?.value) setValue(setting.value);
   }, [setting]);
 
   const save = async () => {
-    await setSetting.mutateAsync({ key: settingKey, value });
+    setError('');
+    try {
+      await setSetting.mutateAsync({ key: settingKey, value });
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('error.saveError')));
+      return;
+    }
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
   };
@@ -44,6 +53,7 @@ export default function SettingField({ settingKey, label, defaultValue, type = '
       >
         {setSetting.isPending ? `${t('common.save')}…` : saved ? `✓ ${t('common.save')}` : t('common.save')}
       </button>
+      {error && <Alert variant="danger" isInline isPlain title={error} />}
     </div>
   );
 }

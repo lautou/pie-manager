@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
+import { invalidateCarryForwards } from './invalidation';
 import type { FiscalCarryForward, PortfolioCapitalGains } from '../types';
 
 // ── Capital Gains (Plus-Values) ────────────────────────────────────────────
@@ -40,8 +41,7 @@ export function useCreateCarryForward() {
   >({
     mutationFn: async (body) =>
       (await apiClient.post<FiscalCarryForward>('/api/fiscal/carry-forward/', body)).data,
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: qk.fiscalCarryForwards(vars.portfolio_id) }),
+    onSuccess: (_data, vars) => invalidateCarryForwards(qc, vars.portfolio_id),
   });
 }
 
@@ -54,8 +54,7 @@ export function useUpdateCarryForward() {
   >({
     mutationFn: async ({ id, amount_eur }) =>
       (await apiClient.put<FiscalCarryForward>(`/api/fiscal/carry-forward/${id}`, { amount_eur })).data,
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: qk.fiscalCarryForwards(vars.portfolio_id) }),
+    onSuccess: (_data, vars) => invalidateCarryForwards(qc, vars.portfolio_id),
   });
 }
 
@@ -65,8 +64,7 @@ export function useDeleteCarryForward() {
     mutationFn: async ({ id }) => {
       await apiClient.delete(`/api/fiscal/carry-forward/${id}`);
     },
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: qk.fiscalCarryForwards(vars.portfolio_id) }),
+    onSuccess: (_data, vars) => invalidateCarryForwards(qc, vars.portfolio_id),
   });
 }
 

@@ -3,6 +3,7 @@
 // HoldingsPage tests replace with a mock exposing only groupAndSort/UNASSIGNED_POOL_KEY.
 import type { Holding, TickerCapitalGains } from '../../types';
 import { compareText } from '../../utils/compare';
+import { nativePositionValue } from '../../utils/positionValue';
 
 // Column indices for holdings table sort
 export const POS_COL = { ticker: 0, name: 1, qty: 2, price: 3, totalEur: 4, totalNative: 5, pctPool: 6, source: 7, pvLatente: 8, pvLatentePct: 9 } as const;
@@ -60,10 +61,7 @@ export function poolPvSubtotals(holdings: Holding[], pvMap: Map<string, TickerCa
 export function holdingRowFigures(h: Holding, poolTotal: number, pvData: TickerCapitalGains | undefined) {
   const pctOfPool = poolTotal > 0 ? (h.value_eur / poolTotal) * 100 : 0;
   const currency = h.currency || 'EUR';
-  const valueNative =
-    currency !== 'EUR' && h.last_price > 0
-      ? h.value_eur / h.last_price
-      : null;
+  const valueNative = nativePositionValue(h, currency);
   const unrealizedPv = pvData?.unrealized_pv;
   const costBasis = pvData?.cost_basis_eur;
   const pvPct = pvData && costBasis !== undefined && costBasis !== 0

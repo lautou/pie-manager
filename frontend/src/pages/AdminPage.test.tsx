@@ -11,6 +11,7 @@ import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { makeProduct } from '../../tests/utils/factories';
 import { DEFAULT_ENTITY_COLOR } from '../theme/chartPalette';
+import { formatPct1 } from '../utils/format';
 
 const mockNavigate = vi.fn();
 vi.mock('react-router-dom', () => ({
@@ -59,13 +60,11 @@ import AdminPage from './AdminPage';
 const mockPool = { id: 1, portfolio_id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25, is_active: true, product_count: 3 };
 const orPool = { id: 2, portfolio_id: 1, name: 'Or', strategy: 'Defensive', target_pct: 0.10, is_active: false, product_count: 0 };
 
-const refetchPools = vi.fn();
-const refetchProducts = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockUsePools.mockReturnValue({ data: [mockPool], refetch: refetchPools });
-  mockUsePoolProducts.mockReturnValue({ data: [], refetch: refetchProducts });
+  mockUsePools.mockReturnValue({ data: [mockPool] });
+  mockUsePoolProducts.mockReturnValue({ data: [] });
   mockUseProducts.mockReturnValue({ data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', currency: 'USD' })] });
   mockUseAllBrokers.mockReturnValue(queryResult([]));
 });
@@ -124,21 +123,21 @@ describe('AdminPage — layout', () => {
 
 describe('AdminPage — pools table', () => {
   it('shows each pool with its strategy, target percentage, product count and active state', () => {
-    mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
+    mockUsePools.mockReturnValue({ data: [mockPool, orPool] });
     setup();
     const asie = poolRow('Asie');
     expect(within(asie).getByText('Offensive')).toHaveClass('adm-strategy-offensive');
-    expect(within(asie).getByText('25%')).toBeInTheDocument();
+    expect(within(asie).getByText(formatPct1(25))).toBeInTheDocument();
     expect(within(asie).getByText('3')).toBeInTheDocument();
     expect(within(asie).getByText('✅')).toBeInTheDocument();
     const or = poolRow('Or');
     expect(within(or).getByText('Defensive')).toHaveClass('adm-strategy-defensive');
-    expect(within(or).getByText('10%')).toBeInTheDocument();
+    expect(within(or).getByText(formatPct1(10))).toBeInTheDocument();
     expect(within(or).getByText('⏸️')).toBeInTheDocument();
   });
 
   it('flags a pool with no product', () => {
-    mockUsePools.mockReturnValue({ data: [orPool], refetch: refetchPools });
+    mockUsePools.mockReturnValue({ data: [orPool] });
     setup();
     const empty = within(poolRow('Or')).getByText('⚠️ 0');
     expect(empty).toHaveClass('adm-pool-empty');
@@ -156,7 +155,7 @@ describe('AdminPage — pools table', () => {
     ['Actif', 1, ['Or', 'Asie']],
     ['Actif', 2, ['Asie', 'Or']],
   ])('clicking the "%s" header %i time(s) sorts the rows as %j', async (header, clicks, expected) => {
-    mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
+    mockUsePools.mockReturnValue({ data: [mockPool, orPool] });
     const user = setup();
     expect(poolRowNames()).toEqual(['Asie', 'Or']);
     const th = screen.getAllByRole('columnheader').find(h => h.textContent?.startsWith(header))!;
@@ -198,8 +197,18 @@ describe('AdminPage — pool popup', () => {
       name: 'Asie', strategy: 'Offensive', target_pct: 0.25, color: DEFAULT_ENTITY_COLOR,
     }));
     expect(createPool).not.toHaveBeenCalled();
-    expect(refetchPools).toHaveBeenCalled();
     expect(poolForm()).toBeNull();
+  });
+
+  it('editing a pool keeps a fractional target as typed, so saving does not round it', async () => {
+    mockUsePools.mockReturnValue({ data: [{ ...mockPool, target_pct: 0.125 }] });
+    const user = setup();
+    expect(within(poolRow('Asie')).getByText(formatPct1(12.5))).toBeInTheDocument();
+    await editPool(user, 'Asie');
+    const form = poolForm();
+    expect(within(form).getByRole('spinbutton')).toHaveValue(12.5);
+    await user.click(within(form).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(updatePool).toHaveBeenCalledWith(1, expect.objectContaining({ target_pct: 0.125 })));
   });
 
   it('creating a pool sends the typed name, strategy, target and colour, then edits the new pool\'s products', async () => {
@@ -216,7 +225,6 @@ describe('AdminPage — pool popup', () => {
     await waitFor(() => expect(createPool).toHaveBeenCalledWith({
       portfolio_id: 1, name: 'TestPool', strategy: 'Defensive', target_pct: 0.4, is_active: true, color: '#ff0000',
     }));
-    expect(refetchPools).toHaveBeenCalled();
     expect(await within(poolForm()).findByText('Modifier le pool — TestPool')).toBeInTheDocument();
     expect(within(tickersPanel()!).getByText('Actifs du pool TestPool')).toBeInTheDocument();
     expect(mockUsePoolProducts).toHaveBeenLastCalledWith(3);
@@ -252,7 +260,6 @@ describe('AdminPage — pool popup', () => {
     const user = setup();
     await fillNewPool(user, 'DuplicatePool', '25');
     expect(await within(poolForm()).findByText(expected)).toBeInTheDocument();
-    expect(refetchPools).not.toHaveBeenCalled();
   });
 
   it.each(['Annuler', 'Fermer'])('"%s" closes the popup without saving', async (button) => {
@@ -273,12 +280,11 @@ describe('AdminPage — pool deletion', () => {
     expect(deletePool).not.toHaveBeenCalled();
   });
 
-  it('confirming deletes the pool, refetches the pools and closes the modal', async () => {
+  it('confirming deletes the pool and closes the modal', async () => {
     const user = setup();
     const modal = await openDeleteModal(user);
     await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
     expect(deletePool).toHaveBeenCalledWith(1);
-    expect(refetchPools).toHaveBeenCalled();
     expect(screen.queryByTestId('modal')).toBeNull();
   });
 
@@ -299,7 +305,6 @@ describe('AdminPage — pool deletion', () => {
     const modal = await openDeleteModal(user);
     await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
     expect(await screen.findByText(expected)).toBeInTheDocument();
-    expect(refetchPools).not.toHaveBeenCalled();
   });
 });
 
@@ -341,7 +346,7 @@ describe('AdminPage — pool tickers panel', () => {
   });
 
   it('editing another pool starts from an empty search', async () => {
-    mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
+    mockUsePools.mockReturnValue({ data: [mockPool, orPool] });
     const user = setup();
     await searchTicker(user, 'apple');
     await editPool(user, 'Or');
@@ -356,7 +361,7 @@ describe('AdminPage — pool tickers panel', () => {
   });
 
   it('lists the pool\'s tickers', async () => {
-    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: refetchProducts });
+    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }] });
     const user = setup();
     await editPool(user, 'Asie');
     const chip = within(tickersPanel()!).getByText('AAPL');
@@ -390,7 +395,6 @@ describe('AdminPage — pool tickers panel', () => {
     expect(addTickerToPool).toHaveBeenCalledWith(1, 'AAPL');
     expect(await screen.findByText(expected)).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Rechercher un actif')).toHaveValue('AAPL');
-    expect(refetchProducts).not.toHaveBeenCalled();
   });
 
   it('hovering a search result highlights it, leaving clears the highlight', async () => {
@@ -455,5 +459,13 @@ describe('AdminPage — account assignment', () => {
     expect(accountLabel('Degiro')).toHaveClass('adm-account-saving');
     resolve();
     await waitFor(() => expect(screen.getByRole('checkbox')).toBeEnabled());
+  });
+  it('a failed assignment shows the API error and re-enables the checkbox', async () => {
+    vi.mocked(updateBrokerPortfoliosAPI).mockRejectedValueOnce(errorText('Account still holds cash'));
+    mockUseAllBrokers.mockReturnValue(queryResult([degiro]));
+    const user = setup();
+    await user.click(screen.getByRole('checkbox'));
+    expect(await screen.findByText('Account still holds cash')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox')).toBeEnabled();
   });
 });

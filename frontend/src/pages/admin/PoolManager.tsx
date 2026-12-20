@@ -21,10 +21,10 @@ export default function PoolManager({ portfolioId }: { portfolioId: string }) {
   const { t } = useTranslation();
   // Deleting a pool refreshes every screen showing pool figures (dashboard, holdings, allocation).
   const deletePool = useDeletePool();
-  const { data: pools = [], refetch: refetchPools } = usePools(portfolioId);
+  const { data: pools = [] } = usePools(portfolioId);
   const { data: products = [] } = useProducts();
 
-  const form = usePoolForm(portfolioId, refetchPools);
+  const form = usePoolForm(portfolioId);
   // The products of the pool being edited; none while creating one (id 0, not saved yet).
   const editedPoolId = form.editingPool && form.editingPool.id !== 0 ? form.editingPool.id : null;
   const tickers = usePoolTickers(editedPoolId);
@@ -39,7 +39,6 @@ export default function PoolManager({ portfolioId }: { portfolioId: string }) {
     setIsDeletingPool(true);
     try {
       await deletePool(target.id);
-      refetchPools();
       setPoolDeleteTarget(null);
       setDeleteError(null);
     } catch (e) { setDeleteError(extractApiErrorMessage(e, t('error.deleteFailed'))); }

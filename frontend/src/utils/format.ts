@@ -62,7 +62,6 @@ export const formatPct2 = (val: number, withSign = false): string => {
 };
 
 /** Format integer: 4 830 216 */
-export const formatInt = (val: number): string => numberFormat({ maximumFractionDigits: 0 }).format(val);
 
 /** Format quantity with sign: +2 418 or −4 512 806,375 */
 export const formatQty = (val: number, maxDecimals = 6): string => {

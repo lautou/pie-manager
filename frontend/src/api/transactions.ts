@@ -174,11 +174,26 @@ export function useValidateImport() {
   });
 }
 
+/**
+ * The portfolios an import commit writes to: each included row's resolved portfolio (a file can
+ * target several), plus the page's own portfolio.
+ */
+export function importedPortfolioIds(
+  rows: ImportRowResult[], includeRows: number[], portfolioId: number | string,
+): string[] {
+  const included = new Set(includeRows);
+  const ids = new Set([String(portfolioId)]);
+  rows.forEach((r) => {
+    if (included.has(r.row_number) && r.resolved) ids.add(String(r.resolved.portfolio_id));
+  });
+  return [...ids];
+}
+
 export function useCommitImport() {
   const qc = useQueryClient();
   return useMutation<
     ImportCommitResponse, Error,
-    { file: File; includeRows: number[]; portfolioId: number | string }
+    { file: File; includeRows: number[]; rows: ImportRowResult[]; portfolioId: number | string }
   >({
     mutationFn: async ({ file, includeRows }) => {
       const form = new FormData();
@@ -188,6 +203,7 @@ export function useCommitImport() {
         '/api/transactions/import/commit', form, { headers: { 'Content-Type': 'multipart/form-data' } },
       )).data;
     },
-    onSuccess: (_, vars) => invalidatePortfolioQueries(qc, vars.portfolioId),
+    onSuccess: (_, vars) => importedPortfolioIds(vars.rows, vars.includeRows, vars.portfolioId)
+      .forEach((id) => invalidatePortfolioQueries(qc, id)),
   });
 }

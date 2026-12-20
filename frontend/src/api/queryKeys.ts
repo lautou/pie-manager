@@ -11,7 +11,6 @@ export const qk = {
   appVersion: () => ['app-version'],
 
   portfolios: () => ['portfolios'],
-  portfolio: (id: Id) => ['portfolios', pid(id)],
 
   brokers: () => ['brokers'],
   portfolioBrokers: (id: Id) => ['brokers', pid(id)],
@@ -46,6 +45,7 @@ export const qk = {
   macroGrowth: (region: string) => ['macro-growth', region],
   macroInflationRoot: () => ['macro-inflation'],
   macroInflation: (region: string) => ['macro-inflation', region],
+  macroQuadrantRoot: () => ['macro-quadrant'],
   macroQuadrant: (region: string) => ['macro-quadrant', region],
   macroRegions: () => ['macro-regions'],
   countryPerformance: () => ['country-performance'],
@@ -57,8 +57,6 @@ export const qk = {
   bondPerformance: () => ['bond-performance'],
   bondPerfConfigs: () => ['bond-perf-configs'],
 
-  triRoot: () => ['tri'],
-  tri: (id: Id) => ['tri', pid(id)],
   dashboardRoot: () => ['dashboard'],
   dashboard: (id: Id) => ['dashboard', pid(id)],
 

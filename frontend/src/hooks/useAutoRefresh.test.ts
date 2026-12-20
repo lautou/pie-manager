@@ -153,8 +153,8 @@ describe('useAutoRefresh', () => {
 
   it('refreshes everything a price sync changes', () => {
     expect(REFRESH_KEYS).toEqual([
-      ['dashboard'], ['holdings'], ['accounts-summary'], ['capital-gains'], ['pool-allocation'],
-      ['tri'], ['snapshots'], ['sync-status'],
+      ['dashboard'], ['holdings'], ['accounts-summary'], ['capital-gains'], ['fiscal-current-year-pv'],
+      ['pool-allocation'], ['snapshots'], ['sync-status'],
     ]);
   });
 

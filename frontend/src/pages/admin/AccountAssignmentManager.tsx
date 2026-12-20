@@ -2,21 +2,23 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@patternfly/react-core';
+import { Alert, Button } from '@patternfly/react-core';
 import { CogIcon } from '@patternfly/react-icons';
 import { useAllBrokers, useUpdateBrokerPortfolios } from '../../api/queries';
 import type { Broker } from '../../types';
 import { DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
+import { extractApiErrorMessage } from '../../utils/errors';
 
 /** Checkboxes assigning each broker account to this portfolio (or not). */
 export default function AccountAssignmentManager({ portfolioId }: { portfolioId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  // Refreshes the broker list, cached under ['brokers', pid] and ['brokers', 'all'].
+  // (Un)linking creates or deletes the account and its wallets: refreshes every broker-dependent screen.
   const updateBrokerPortfoliosAPI = useUpdateBrokerPortfolios();
   const { data: allAccounts = [], isLoading } = useAllBrokers();
   const pid = Number(portfolioId);
   const [saving, setSaving] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const isAssigned = (acc: Broker) => acc.portfolio_ids.includes(pid);
 
@@ -25,8 +27,11 @@ export default function AccountAssignmentManager({ portfolioId }: { portfolioId:
     const newIds = isAssigned(acc)
       ? acc.portfolio_ids.filter(x => x !== pid)
       : [...acc.portfolio_ids, pid];
+    setError(null);
     try {
       await updateBrokerPortfoliosAPI(acc.id, newIds);
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('error.saveFailed')));
     } finally {
       setSaving(null);
     }
@@ -46,6 +51,8 @@ export default function AccountAssignmentManager({ portfolioId }: { portfolioId:
   }
 
   return (
+    <>
+    {error && <Alert variant="danger" isInline title={error} className="adm-alert-below" />}
     <div className="adm-accounts">
       {allAccounts.map(acc => (
         <label key={acc.id} className={[
@@ -67,5 +74,6 @@ export default function AccountAssignmentManager({ portfolioId }: { portfolioId:
         </label>
       ))}
     </div>
+    </>
   );
 }

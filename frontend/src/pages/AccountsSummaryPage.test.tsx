@@ -239,9 +239,9 @@ describe('AccountsSummaryPage', () => {
 
   it('renders a position row with its quantity, price, native and EUR values, and source', () => {
     renderAccounts([mockAccountSummary]);
-    // native value 1500 / 150 = 10 USD; no CUMP → no gain
+    // native value 10 units × 150 USD = 1500 USD; no CUMP → no gain
     expect(texts(rowCells('Positions Degiro', 'Apple')).slice(1)).toEqual([
-      'Apple', '10', '150 USD', '10 USD', '1500.00 €', '—', '—', 'yahoo',
+      'Apple', '10', '150 USD', '1500 USD', '1500.00 €', '—', '—', 'yahoo',
     ]);
   });
 

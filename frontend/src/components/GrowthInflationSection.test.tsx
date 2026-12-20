@@ -114,11 +114,11 @@ describe('GrowthInflationSection', () => {
     expect(screen.queryByText(/Dernière synchro/)).not.toBeInTheDocument();
   });
 
-  it('delegates sync-status invalidation to useSyncStatusInvalidation with the growth/inflation keys', () => {
+  it('delegates sync-status invalidation to useSyncStatusInvalidation with the growth/inflation/quadrant keys', () => {
     mockUseMacroSyncStatus.mockReturnValue({ data: { status: 'success', started_at: 't0', finished_at: '2026-07-14T07:00:05Z', total_tickers: 8, succeeded: 8, failed_tickers: [] } });
     render(<GrowthInflationSection />);
     expect(mockUseSyncStatusInvalidation).toHaveBeenCalledWith(
-      '2026-07-14T07:00:05Z', [['macro-growth'], ['macro-inflation']],
+      '2026-07-14T07:00:05Z', [['macro-growth'], ['macro-inflation'], ['macro-quadrant']],
     );
   });
 });

@@ -127,15 +127,27 @@ suspecting the data.
 `frontend/src/api/`:
 - `queryKeys.ts` (`qk`) builds every query key. It turns portfolio ids into strings, since a URL
   gives a string and the API a number, and TanStack compares keys strictly.
-- `invalidation.ts` holds the lists of screens a change refreshes: `invalidatePortfolioQueries`
-  (any transaction change), `invalidatePoolDependents` (pools and pool tickers),
-  `invalidateBrokerDependents` (creating a broker, or changing its currencies or CTO flag) and
-  `REFRESH_KEYS`/`invalidateLiveData` (price sync). Add a key there, never at a call site.
+- `invalidation.ts` holds the lists of screens a change refreshes, among them:
+  - `invalidatePortfolioQueries`: any transaction change (a bulk import refreshes each
+    portfolio its included rows target);
+  - `invalidatePoolDependents`: pools and pool tickers;
+  - `invalidateBrokerDependents`: creating a broker, changing its currencies or CTO flag, or
+    (un)linking a portfolio, which creates or deletes the account and its wallets;
+  - `REFRESH_KEYS`/`invalidateLiveData`: price sync; `invalidatePriceDependents` adds a manual
+    price's own history;
+  - `invalidateSystemSetting`: a setting plus the data computed from it (`SETTING_DEPENDENTS`:
+    the macro settings refresh `MACRO_INDICATOR_KEYS`, `country_perf.top_n` the leaderboard);
+  - `invalidateSnapshotDependents` (once a recompute task reports SUCCESS) and `invalidateAll`
+    (a restored backup).
+
+  Add a key there, never at a call site.
 - One file per domain (`brokers.ts`, `pools.ts`...), re-exported by `queries.ts`. Pages import
   from `queries.ts` and tests mock it. Only `api/` imports `apiClient`.
 - Every write is a mutation hook that refreshes what it affects once it succeeds: TanStack's
   `useMutation`, or `useInvalidatingMutation` (`mutation.ts`), which returns a function with the
   API call's own signature so a page keeps its own loading and error state.
+
+Since a mutation hook already refreshes its own list, a page never calls `refetch()` after one.
 
 In tests, `tests/utils/queries-mock.ts`'s `withMutationHooks` turns each mocked mutation hook
 into the mocked API function it wraps, so a page test asserts on `createProduct` and the like.

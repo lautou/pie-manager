@@ -123,7 +123,8 @@
     "onboardingBody": "For the dashboard to show your data, first create at least one investment pool (Offensive / Defensive) and link your accounts in the portfolio configuration. You can then enter or import your transactions.",
     "onboardingConfigureButton": "Configure portfolio",
     "onboardingImportButton": "Import transactions",
-    "cumpLabel": "Average cost"
+    "cumpLabel": "Average cost",
+    "treemapEmpty": "No invested assets yet."
   },
   "positions": {
     "title": "Positions",
@@ -754,7 +755,8 @@
     "ttfCard": {
       "title": "FTT rate (French Financial Transaction Tax)",
       "description": "Rate applied automatically when buying eligible French stocks (market cap > €1bn). Editable if the law changes.",
-      "current": "Current rate since March 2025: 0.4% (previously 0.3%)"
+      "current": "Current rate since March 2025: 0.4% (previously 0.3%)",
+      "invalidRate": "Enter a rate of zero or more."
     },
     "productsCard": {
       "title": "Products and fees",

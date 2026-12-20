@@ -7,6 +7,7 @@ import TickerLink from '../../components/TickerLink';
 import { PriceSourceBadge, StalePriceBadge } from '../../components/PriceBadges';
 import type { AccountPosition } from '../../types';
 import { ui } from '../../theme/uiColors';
+import { nativePositionValue } from '../../utils/positionValue';
 import { computePV } from './accounts.utils';
 
 /** One position of an account's detail table, with its unrealized gain at the account's CUMP. */
@@ -19,6 +20,7 @@ export default function AccountPositionRow({ position: pos, index, cump, onTicke
   const pv = computePV(pos, cump);
   // A position with no recorded currency is shown as EUR in every column, like HoldingRow.
   const currency = pos.currency || 'EUR';
+  const nativeValue = nativePositionValue(pos, currency);
   return (
     <Tr style={{ backgroundColor: index % 2 === 0 ? ui.background.primary : ui.background.secondary }}>
       <Td className="pt-cell-ticker">
@@ -39,9 +41,7 @@ export default function AccountPositionRow({ position: pos, index, cump, onTicke
         )}
       </Td>
       <Td>
-        {currency !== 'EUR' && pos.last_price > 0 && pos.instrument_type !== INSTRUMENT_TYPE_GOLD
-          ? formatNativeCurrency(pos.value_eur / pos.last_price, currency, 0)
-          : '—'}
+        {nativeValue !== null ? formatNativeCurrency(nativeValue, currency, 0) : '—'}
       </Td>
       <Td>
         {formatEUR(pos.value_eur)}

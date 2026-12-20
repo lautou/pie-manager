@@ -25,6 +25,8 @@ import {
   useCreateEquityPremiumConfig, useUpdateEquityPremiumConfig, useDeleteEquityPremiumConfig,
   useCreateBondPerfConfig, useUpdateBondPerfConfig, useDeleteBondPerfConfig,
   useAppVersion, fetchSyncStatus, refreshPrices, fillMissingSnapshots, restoreBackup,
+  useRestoreBackup, useSnapshotsRecomputed, useSetSystemSetting, useCreatePrice,
+  invalidateSystemSetting,
   simulateRebalancing,
 } from './queries';
 
@@ -45,6 +47,15 @@ async function invalidatedBy<A extends unknown[]>(
   const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue();
   const { result } = renderHook(() => useHook(), { wrapper: makeWrapper(qc) });
   await result.current(...args);
+  return spy.mock.calls.map(([filters]) => filters?.queryKey);
+}
+
+// A hook returning a no-argument callback: calls it and returns the keys it invalidated.
+function invalidatedBySync(useHook: () => () => void) {
+  const qc = new QueryClient();
+  const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue();
+  const { result } = renderHook(() => useHook(), { wrapper: makeWrapper(qc) });
+  result.current();
   return spy.mock.calls.map(([filters]) => filters?.queryKey);
 }
 
@@ -115,8 +126,12 @@ describe('broker mutations', () => {
     expect(mockPut).toHaveBeenCalledWith('/api/brokers/4', { is_cto: true });
   });
 
+  it('(un)linking a portfolio refreshes its accounts and wallets too', async () => {
+    expect(await invalidatedBy(useUpdateBrokerPortfolios, 4, [1])).toEqual(BROKER_DEPENDENTS);
+    expect(mockPut).toHaveBeenCalledWith('/api/brokers/4/portfolios', { portfolio_ids: [1] });
+  });
+
   it.each([
-    ['useUpdateBrokerPortfolios', useUpdateBrokerPortfolios, [4, [1]], ['/api/brokers/4/portfolios', { portfolio_ids: [1] }]],
     ['useUpdateBrokerDefaultFees', useUpdateBrokerDefaultFees, [4, ['FRAIS.X']], ['/api/brokers/4/default-fees', { default_fee_tickers: ['FRAIS.X'] }]],
     ['useUpdateFXCommission', useUpdateFXCommission, [4, { monthly_free_eur: null, above_monthly_rate: 0.01, weekend_rate: null }],
       ['/api/brokers/4/fx-commission', { monthly_free_eur: null, above_monthly_rate: 0.01, weekend_rate: null }]],
@@ -152,11 +167,15 @@ describe('broker mutations', () => {
 describe('product mutations refresh the product list', () => {
   it.each([
     ['create', useCreateProduct, [{ ticker: 'X', name: 'X', category: 'Actif', currency: 'EUR' }]],
-    ['update', useUpdateProduct, ['X', { name: 'Y' }]],
     ['delete', useDeleteProduct, ['X']],
   ] as const)('%s', async (_name, hook, args) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(await invalidatedBy(hook as any, ...args)).toEqual([['products']]);
+  });
+
+  it('update also refreshes the Positions and Comptes pages showing the product', async () => {
+    expect(await invalidatedBy(useUpdateProduct, 'X', { name: 'Y' }))
+      .toEqual([['products'], ['holdings'], ['accounts-summary']]);
   });
 });
 
@@ -176,7 +195,7 @@ describe('pool mutations refresh every screen showing pool figures', () => {
 describe('code-keyed universe mutations refresh the list and the figures computed from it', () => {
   const cases = [
     ['macro regions', [useCreateMacroRegion, useUpdateMacroRegion, useDeleteMacroRegion], '/api/indicators/regions',
-      [['macro-regions'], ['macro-growth'], ['macro-inflation']]],
+      [['macro-regions'], ['macro-growth'], ['macro-inflation'], ['macro-quadrant']]],
     ['country performance', [useCreateCountryPerfConfig, useUpdateCountryPerfConfig, useDeleteCountryPerfConfig],
       '/api/indicators/country-performance/countries', [['country-perf-configs'], ['country-performance']]],
     ['sector performance', [useCreateSectorPerfConfig, useUpdateSectorPerfConfig, useDeleteSectorPerfConfig],
@@ -233,6 +252,57 @@ describe('admin calls', () => {
     const body = { portfolio_id: 1, external_injection: 100, commission_pct: 0, commission_min: 0 };
     await expect(simulateRebalancing(body)).resolves.toEqual({ total_after: 10 });
     expect(mockPost).toHaveBeenCalledWith('/api/dashboard/rebalancing', body);
+  });
+});
+
+describe('price, setting and admin mutations', () => {
+  it('a manual price refreshes its history and every live-data screen', async () => {
+    mockPost.mockResolvedValueOnce({ data: { ticker: 'STKA.PA' } });
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue();
+    const { result } = renderHook(() => useCreatePrice(), { wrapper: makeWrapper(qc) });
+    await result.current.mutateAsync({ ticker: 'STKA.PA', date: '2026-01-02', price: 10, currency: 'EUR' });
+    expect(spy.mock.calls.map(([f]) => f?.queryKey)).toEqual([['prices', 'STKA.PA'], ...REFRESH_KEYS]);
+  });
+
+  it('the live-data keys include the current-year tax simulation', () => {
+    expect(REFRESH_KEYS).toContainEqual(['fiscal-current-year-pv']);
+  });
+
+  it.each([
+    ['ttf_rate', [['system-setting', 'ttf_rate']]],
+    ['macro.ma_years', [['system-setting', 'macro.ma_years'], ['macro-growth'], ['macro-inflation'], ['macro-quadrant']]],
+    ['macro.ticker.oil', [['system-setting', 'macro.ticker.oil'], ['macro-growth'], ['macro-inflation'], ['macro-quadrant']]],
+    ['macro.ticker.gold.label', [['system-setting', 'macro.ticker.gold.label'], ['macro-growth'], ['macro-inflation'], ['macro-quadrant']]],
+    ['country_perf.top_n', [['system-setting', 'country_perf.top_n'], ['country-performance']]],
+  ])('saving the %s setting refreshes it and the data computed from it', (key, keys) => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue();
+    invalidateSystemSetting(qc, key);
+    expect(spy.mock.calls.map(([f]) => f?.queryKey)).toEqual(keys);
+  });
+
+  it('useSetSystemSetting refreshes the setting\'s dependents once saved', async () => {
+    mockPut.mockResolvedValueOnce({ data: { key: 'country_perf.top_n', value: '10' } });
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue();
+    const { result } = renderHook(() => useSetSystemSetting(), { wrapper: makeWrapper(qc) });
+    await result.current.mutateAsync({ key: 'country_perf.top_n', value: '10' });
+    expect(spy.mock.calls.map(([f]) => f?.queryKey))
+      .toEqual([['system-setting', 'country_perf.top_n'], ['country-performance']]);
+  });
+
+  it('a restored backup refreshes every cached query', async () => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue();
+    const { result } = renderHook(() => useRestoreBackup(), { wrapper: makeWrapper(qc) });
+    await result.current(new File(['x'], 'b.dump'));
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith();
+  });
+
+  it('a finished snapshot recompute refreshes the snapshots, TWRR and dashboard', () => {
+    expect(invalidatedBySync(useSnapshotsRecomputed)).toEqual([['snapshots'], ['dashboard']]);
   });
 });
 

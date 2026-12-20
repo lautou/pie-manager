@@ -69,6 +69,21 @@ describe('SettingField', () => {
       expect(screen.queryByText('✓ Enregistrer')).not.toBeInTheDocument();
     });
 
+    it('shows the API error and no confirmation when the save fails, and clears it on the next success', async () => {
+      const user = userEvent.setup({ delay: null, advanceTimers: vi.advanceTimersByTime });
+      const mutateAsync = vi.fn()
+        .mockRejectedValueOnce({ response: { data: { detail: 'Setting rejected' } } })
+        .mockResolvedValueOnce({});
+      mockUseSetSystemSetting.mockReturnValue({ mutateAsync, isPending: false });
+      render(<SettingField settingKey="macro.ma_years" label="Durée MM" defaultValue="7" type="number" />);
+      await act(async () => { await user.click(screen.getByText('Enregistrer')); });
+      expect(screen.getByText('Setting rejected')).toBeInTheDocument();
+      expect(screen.queryByText('✓ Enregistrer')).not.toBeInTheDocument();
+      await act(async () => { await user.click(screen.getByText('Enregistrer')); });
+      expect(screen.queryByText('Setting rejected')).not.toBeInTheDocument();
+      expect(screen.getByText('✓ Enregistrer')).toBeInTheDocument();
+    });
+
     it('selects all text on focus', async () => {
       const user = userEvent.setup({ delay: null });
       render(<SettingField settingKey="macro.ticker.oil" label="Ticker Pétrole" defaultValue="CL=F" />);

@@ -264,21 +264,18 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
     expect(within(manager).getByText('2 pays')).toBeInTheDocument();
   });
 
-  it('saving an edited bond country refreshes the list and closes the modal', async () => {
-    const refetch = vi.fn();
-    mockUseBondPerfConfigs.mockReturnValue({ data: MOCK_BOND_COUNTRIES, refetch });
+  it('saving an edited bond country closes the modal once saved', async () => {
+    mockUseBondPerfConfigs.mockReturnValue({ data: MOCK_BOND_COUNTRIES });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Modifier obligation nz' }));
     await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 
-  it('deleting a bond country asks to confirm with its code and name, then refreshes the list and closes', async () => {
+  it('deleting a bond country asks to confirm with its code and name, then closes once deleted', async () => {
     const { deleteBondPerfConfig } = await import('../api/queries');
-    const refetch = vi.fn();
-    mockUseBondPerfConfigs.mockReturnValue({ data: MOCK_BOND_COUNTRIES, refetch });
+    mockUseBondPerfConfigs.mockReturnValue({ data: MOCK_BOND_COUNTRIES });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Supprimer obligation kr' }));
@@ -286,7 +283,6 @@ describe('GlobalConfigPage — BondCountryManager (Performance obligataire)', ()
     expect(within(confirm).getByText('Supprimer le pays "kr — Corée du Sud" ?')).toBeInTheDocument();
     await user.click(within(confirm).getByText('Supprimer'));
     expect(deleteBondPerfConfig).toHaveBeenCalledWith('kr');
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 });

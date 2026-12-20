@@ -40,24 +40,21 @@ var stepLabels = map[stepKey]string{
 	stepPgCompat:        "Checking database compatibility…",
 	stepInitDB:          "Setting up local database (first run)…",
 	stepStartDB:         "Starting local database…",
-	stepCreateDB:        "Creating application database (first run)…",
+	stepCreateDB:        "Preparing application database…",
 	stepMigrations:      "Updating local database…",
 	stepBackend:         "Starting backend service…",
 	stepWorker:          "Starting background worker…",
 }
 
-// plannedSteps lists the steps startupSequence runs, in order. A first run adds the two
-// database creation steps.
+// plannedSteps lists the steps startupSequence runs, in order. A first run adds initdb. The
+// application database step runs on every launch: a first launch interrupted after initdb must
+// still get its database on the next one (pgCluster.ensureAppDatabase).
 func plannedSteps(firstRun bool) []stepKey {
 	steps := []stepKey{stepDataDirs, stepPreviousSession, stepStageFiles, stepPgCompat}
 	if firstRun {
 		steps = append(steps, stepInitDB)
 	}
-	steps = append(steps, stepStartDB)
-	if firstRun {
-		steps = append(steps, stepCreateDB)
-	}
-	return append(steps, stepMigrations, stepBackend, stepWorker)
+	return append(steps, stepStartDB, stepCreateDB, stepMigrations, stepBackend, stepWorker)
 }
 
 // detailInterval throttles detail updates: a copy reports every file and a process every log

@@ -6,7 +6,12 @@
 
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 // --- composePostgresMajor ---
 
@@ -53,6 +58,30 @@ func TestPostgresMajorMismatch(t *testing.T) {
 func TestConfirmUpgrade_FreshInstallAndSameVersionDontPrompt(t *testing.T) {
 	confirmUpgrade("")
 	confirmUpgrade(Version)
+}
+
+// TestMenuLabelsMatchTheApp: each menu label the installer names is "English [French]", both
+// taken from the app's own translations, so a renamed menu entry fails here.
+func TestMenuLabelsMatchTheApp(t *testing.T) {
+	locales := filepath.Join("..", "frontend", "src", "i18n", "locales")
+	en, errEn := os.ReadFile(filepath.Join(locales, "en.json"))
+	fr, errFr := os.ReadFile(filepath.Join(locales, "fr.json"))
+	if errEn != nil || errFr != nil {
+		t.Skipf("frontend translations not available: %v %v", errEn, errFr)
+	}
+	for _, label := range []string{menuSystemAdmin, menuDownloadBackup, menuRestoreBackup} {
+		english, french, ok := strings.Cut(strings.TrimSuffix(label, "]"), " [")
+		if !ok {
+			t.Errorf("%q is not \"English [French]\"", label)
+			continue
+		}
+		if !strings.Contains(string(en), `"`+english+`"`) {
+			t.Errorf("%q is not an English label of the app", english)
+		}
+		if !strings.Contains(string(fr), `"`+french+`"`) {
+			t.Errorf("%q is not a French label of the app", french)
+		}
+	}
 }
 
 // --- pgVersionMajor ---

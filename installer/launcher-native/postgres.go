@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -18,7 +19,7 @@ const pgSuperuser = "pie"
 
 // pgDatabaseName matches the database name the real backend's config.py defaults to
 // (postgresql+asyncpg://.../pie_db) — initdb only ever creates the "postgres" maintenance
-// database, so this app's own database still needs an explicit createdb on first run.
+// database, so this app's own database still needs an explicit createdb (ensureAppDatabase).
 const pgDatabaseName = "pie_db"
 
 // processTimeout bounds every short-lived native Postgres process this file spawns (initdb,
@@ -62,11 +63,9 @@ func (c pgCluster) exe(tool string) string { return filepath.Join(c.binDir, tool
 // logPath returns where one of this cluster's commands writes its output.
 func (c pgCluster) logPath(name string) string { return filepath.Join(c.logDir, name) }
 
-func initdbExePath(home string) string    { return appCluster(home).exe("initdb") }
-func pgCtlExePath(home string) string     { return appCluster(home).exe("pg_ctl") }
-func postgresExePath(home string) string  { return appCluster(home).exe("postgres") }
-func createdbExePath(home string) string  { return appCluster(home).exe("createdb") }
-func pgIsReadyExePath(home string) string { return appCluster(home).exe("pg_isready") }
+// postgresExePath is the app cluster's server binary, which pg_version_guard.go asks for its
+// version.
+func postgresExePath(home string) string { return appCluster(home).exe("postgres") }
 
 func buildInitdbArgs(dataDir string) []string {
 	return []string{"-D", dataDir, "-U", pgSuperuser, "--auth=trust"}
@@ -106,11 +105,24 @@ func buildCreateDbArgs(port int) []string {
 	return []string{"-h", "127.0.0.1", "-p", fmt.Sprintf("%d", port), "-U", pgSuperuser, pgDatabaseName}
 }
 
-// buildPgIsReadyArgs targets the "postgres" maintenance database explicitly, not pgDatabaseName —
-// pg_isready must succeed even on the very first run, before createAppDatabase has created
-// pie_db, and "postgres" always exists post-initdb.
-func buildPgIsReadyArgs(port int) []string {
+// maintenanceConnArgs connects a client tool to the "postgres" maintenance database, which
+// always exists post-initdb, unlike pgDatabaseName.
+func maintenanceConnArgs(port int) []string {
 	return []string{"-h", "127.0.0.1", "-p", fmt.Sprintf("%d", port), "-U", pgSuperuser, "-d", "postgres"}
+}
+
+// buildPgIsReadyArgs targets the "postgres" maintenance database explicitly, not pgDatabaseName —
+// pg_isready must succeed even on the very first run, before ensureAppDatabase has created
+// pie_db.
+func buildPgIsReadyArgs(port int) []string {
+	return maintenanceConnArgs(port)
+}
+
+// buildAppDatabaseExistsArgs asks the maintenance database whether pgDatabaseName exists: psql
+// writes "1" to outPath when it does, nothing when it doesn't.
+func buildAppDatabaseExistsArgs(port int, outPath string) []string {
+	return append(maintenanceConnArgs(port), "-X", "-At", "-v", "ON_ERROR_STOP=1",
+		"-c", "SELECT 1 FROM pg_database WHERE datname = '"+pgDatabaseName+"'", "-o", outPath)
 }
 
 // runCapturedCommand runs exe with args, bounded by processTimeout, capturing combined
@@ -198,12 +210,8 @@ func (c pgCluster) initdb() error {
 	return runCapturedCommand(c.exe("initdb"), c.logPath("initdb.log"), buildInitdbArgs(c.dataDir)...)
 }
 
-// postgresLogPath is postgres.exe's own direct stdout/stderr capture for the app's cluster -
-// distinct from pgctl-stop.log, which is pg_ctl's own output for the (still pg_ctl-based) stop
-// path.
-func postgresLogPath(home string) string { return appCluster(home).logPath("postgres.log") }
-
-// start launches postgres.exe directly, bypassing "pg_ctl start". Not idempotent restart-safe on
+// start launches postgres.exe directly, bypassing "pg_ctl start", its output going to
+// postgres.log (distinct from pgctl-stop.log, pg_ctl's own output for the stop path). Not idempotent restart-safe on
 // its own: unlike pg_ctl -w, there's no built-in readiness wait here, which is why waitReady is a
 // separate, explicit step the caller must run afterward.
 //
@@ -334,6 +342,21 @@ func (c pgCluster) stopOrphan() error {
 // "postgres" maintenance database, not this app's own.
 func (c pgCluster) createAppDatabase(port int) error {
 	return runCapturedCommand(c.exe("createdb"), c.logPath("createdb.log"), buildCreateDbArgs(port)...)
+}
+
+// ensureAppDatabase creates pgDatabaseName unless the server already has it. Run on every
+// launch, not only the one that ran initdb: a first launch closed or killed between initdb and
+// createdb leaves a cluster without the app's database, which no later launch would otherwise
+// create.
+func (c pgCluster) ensureAppDatabase(port int) error {
+	out := c.logPath("app-database-exists.txt")
+	if err := runCapturedCommand(c.exe("psql"), c.logPath("psql-app-database.log"), buildAppDatabaseExistsArgs(port, out)...); err != nil {
+		return fmt.Errorf("checking for the application database: %w", err)
+	}
+	if data, err := os.ReadFile(out); err == nil && strings.TrimSpace(string(data)) == "1" {
+		return nil
+	}
+	return c.createAppDatabase(port)
 }
 
 // startAndWait starts the server and waits until it accepts connections, stopping it again if it

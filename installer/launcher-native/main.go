@@ -5,6 +5,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"os"
@@ -95,16 +96,22 @@ func main() {
 	w.SetSize(1400, 900, webview2.HintNone)
 	w.SetHtml(loadingPage(Version))
 
-	// Written by the startup goroutine, read by the main goroutine after w.Run() returns -
-	// atomic.Pointer avoids a data race between the two without needing a mutex for what is
-	// otherwise a simple single-value handoff.
+	// Written by the startup goroutine, read by the main goroutine after it has finished -
+	// atomic.Pointer keeps that handoff race-free without a mutex.
 	var session atomic.Pointer[nativeSession]
+	// Cancelled when the window closes, so a startup still in progress stops between steps and
+	// stops whatever it already started (startupSequence); done closes once it has returned.
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 
 	go func() {
+		defer close(done)
 		progress := newStartupProgress(func(js string) { evalOnPage(w, js) }, time.Now, plannedSteps(isFirstRun(home)))
-		s, err := startupSequence(pkgRoot, home, progress)
+		s, err := startupSequence(ctx, pkgRoot, home, progress)
 		if err != nil {
-			showError(w, fmt.Sprintf("Failed to start PIE Manager: %v", err))
+			if ctx.Err() == nil {
+				showError(w, fmt.Sprintf("Failed to start PIE Manager: %v", err))
+			}
 			return
 		}
 		session.Store(s)
@@ -117,7 +124,11 @@ func main() {
 
 	// w.Run() returns when the window is closed by the user - stop the backend and Postgres
 	// before this process exits, so nothing is left running in the background (the accepted
-	// trade-off from issue #65: no sync while the app window isn't open). session.Load() is nil
-	// if the window was closed before startupSequence finished - shutdown() handles that safely.
+	// trade-off from issue #65: no sync while the app window isn't open). A startup still in
+	// progress is cancelled and waited for first: it stops what it had started, or, if it
+	// finished meanwhile, stores the session shut down here. session.Load() is nil when it
+	// failed or was cancelled - shutdown() handles that safely.
+	cancel()
+	<-done
 	session.Load().shutdown()
 }

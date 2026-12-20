@@ -23,6 +23,30 @@ const maxStartupWaitSeconds = 90
 // waits: each read runs a compose command.
 const backendLogEverySeconds = 2
 
+// appHealthPath is the backend's own endpoint: HAProxy answers every other request itself, with a
+// 503 while the backend or frontend is down, so only a 200 here means the app is up (the same
+// endpoint wrapper.py and the Windows launcher poll).
+const appHealthPath = "/api/admin/version"
+
+// healthRequestTimeout bounds one readiness probe, so a backend that accepts the connection but
+// never answers can't stall the wait loop past maxStartupWaitSeconds.
+const healthRequestTimeout = 2 * time.Second
+
+// newHealthClient is the HTTP client performStart probes the app with.
+func newHealthClient() *http.Client {
+	return &http.Client{Timeout: healthRequestTimeout}
+}
+
+// appReady reports whether the app behind baseURL answers its health endpoint with a 200.
+func appReady(client *http.Client, baseURL string) bool {
+	resp, err := client.Get(baseURL + appHealthPath)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
 // startSteps are performStart's steps, in order, once it knows the app isn't already running.
 var startSteps = []string{
 	"Starting Podman…",
@@ -106,7 +130,8 @@ func performInstall(
 
 // performStart runs the platform-independent core of start.go's/start_darwin.go's own
 // runStartWithCompose: if the app is already responding, hand off to onAlreadyRunning and
-// return; otherwise resolve a free port, pull images if needed, (re)start services via
+// return (only a 200 from the backend counts: a proxy answering 503 over a crash-looping backend
+// gets the stack recreated); otherwise resolve a free port, pull images if needed, (re)start services via
 // forceRecreate, and poll the health endpoint until ready or maxStartupWaitSeconds elapses.
 // Each step (startSteps) is printed and written to the status file wrapper.py shows on its
 // loading screen (startup_status.go), with the backend's last log line while it waits.
@@ -123,8 +148,9 @@ func performStart(
 	port := readAppPort(target)
 	url := fmt.Sprintf("http://localhost:%d", port)
 
-	if resp, err := http.Get(url); err == nil { //nolint:noctx
-		resp.Body.Close()
+	client := newHealthClient()
+
+	if appReady(client, url) {
 		onAlreadyRunning(url)
 		return
 	}
@@ -149,9 +175,12 @@ func performStart(
 	}
 
 	status.next()
-	if !podmanImageExists(backendImageRepo + ":" + Version) {
+	// The version compose starts (.env), not this binary's: they differ after an upgrade whose
+	// image pull failed, and pulling this binary's images would start nothing new.
+	appVersion := installedAppVersion(target)
+	if !podmanImageExists(backendImageRepo + ":" + appVersion) {
 		notify("PIE Manager", "Downloading images…", "low")
-		for _, img := range versionedImages(Version) {
+		for _, img := range versionedImages(appVersion) {
 			status.detail("Pulling " + img)
 			pull := exec.Command("podman", "pull", img)
 			pull.Stdout = os.Stdout
@@ -168,9 +197,9 @@ func performStart(
 
 	status.next()
 	ready := false
-	for i := 0; i < maxStartupWaitSeconds; i++ {
-		if resp, err := http.Get(url); err == nil { //nolint:noctx
-			resp.Body.Close()
+	deadline := time.Now().Add(maxStartupWaitSeconds * time.Second)
+	for i := 0; time.Now().Before(deadline); i++ {
+		if appReady(client, url) {
 			ready = true
 			break
 		}

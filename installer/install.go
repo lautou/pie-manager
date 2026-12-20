@@ -48,7 +48,9 @@ func runInstall() {
 		func() error { return nil },
 		func(home, target string) {
 			fmt.Print("Desktop integration... ")
-			deployWrapper(target)
+			if !deployWrapper(target) {
+				fmt.Print("(no Python 3 WebKitGTK 4.1: the app will open in the browser) ")
+			}
 			installDesktopAndIcon(home, target)
 			fmt.Println("OK")
 		},

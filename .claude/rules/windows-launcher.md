@@ -150,8 +150,9 @@ orphaned PG18 server, so crash recovery before the upgrade works. One expected o
 `immediate` stop is a crash for PostgreSQL, so sequences jump by up to 32 on the next start.
 
 Drop `pgsql18\` and its packaging line once every install has opened a PG19 release. The fingerprint
-query is duplicated from `installer/pg_migrate.go` (separate module); `TestFingerprintSQLMatchesInstaller`
-fails if they drift.
+query and `compareFingerprints` are duplicated from `installer/pg_migrate.go` (separate module);
+`TestFingerprintSQLMatchesInstaller` and `TestCompareFingerprintsMatchesInstaller` fail if they
+drift, and both modules run the shared cases in `installer/testdata/fingerprint_cases.json`.
 
 This data directory is a plain filesystem path, not a Podman volume mount, so the container
 installer's PGDATA-on-a-fresh-mount concern (`.claude/rules/containers-and-backup.md`'s
@@ -282,7 +283,8 @@ coverage policy", which also has the command to run these tests without Go on th
   `buildPgDumpArgs`, `buildPgRestoreArgs`, `buildPsqlArgs`, `databaseURL`, `buildUvicornArgs`,
   `healthURL`, `buildPgqueuerArgs`), `runCapturedCommand`, `stopChildProcess`, `waitForHealth`,
   `readPidFromFile`, `hideWindow`, every `pgCluster` method (`postgres.go`: `initdb`, `start`,
-  `waitReady`, `stop`, `stopOrphan`, `createAppDatabase`, `startAndWait`),
+  `waitReady`, `stop`, `stopOrphan`, `createAppDatabase`, `ensureAppDatabase`, `startAndWait`),
+  `waitForProcessHealth`,
   `writePidRecord`/`readPidRecord`, `processStartTime`, all of `pg_migrate.go` (the whole
   upgrade, swap included, runs against shell-script stand-ins for the PostgreSQL tools), all
   of `staging.go`, `progress.go` and `loading_page.go`. Fake tools are shell scripts named `*.exe` (`writeFakeExecutable`), so these
@@ -309,7 +311,16 @@ and PostgreSQL facts are in their own sections above):
   admin elevation, conflicting with this launcher's no-elevation design.
 - `healthTimeout` (`orchestrator.go`) is 3 minutes, not 30s: a cold first start (Defender
   scanning the freshly staged Python files) took up to 3 minutes on the test VM, and 30s
-  failed the launch until the user relaunched. The wait ends as soon as the backend answers.
+  failed the launch until the user relaunched. The wait ends as soon as the backend answers,
+  or as soon as its process exits (`waitForProcessHealth`, the error carrying `backend.log`'s
+  tail like `pgCluster.waitReady` does with `postgres.log`).
+- The application database is checked on every launch (`ensureAppDatabase`: `psql` on the
+  `postgres` database, then `createdb` only when `pie_db` is missing), not only on the launch that
+  ran initdb: first-run detection keys on `PG_VERSION`, so a first launch closed between initdb and
+  createdb used to leave a cluster no later launch gave a database.
+- Closing the window mid-startup cancels `startupSequence`'s context: it checks it between steps
+  and while waiting for the backend, stops what it had started, and `main` waits for it to unwind
+  before `shutdown()`, so no Postgres or backend outlives the window.
 - `pgCluster.waitReady` polls the bundled `pg_isready.exe`, not a raw TCP dial — a bare
   `net.Dial` succeeds as soon as the listener socket is bound, measurably before the server
   can complete a real connection handshake, which broke `runMigrations` with "connection was

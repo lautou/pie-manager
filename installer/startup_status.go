@@ -95,3 +95,13 @@ func lastNonBlankLine(text string) string {
 	}
 	return ""
 }
+
+// firstNonBlankLine returns the first non-blank line of text, trimmed, or "".
+func firstNonBlankLine(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			return line
+		}
+	}
+	return ""
+}

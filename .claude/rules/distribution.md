@@ -75,8 +75,9 @@ over Epiphany application mode, then falls back to the default browser via `xdg-
   (used for the database backup endpoint).
 
 `focusExistingWindow()` in `start.go` prevents opening a second window when the user clicks
-the GNOME icon while the app is already running. On Linux it tries `wmctrl`, then `xdotool`,
-then falls back to checking whether `wrapper.py` is in the process list via `pgrep`.
+the GNOME icon while the app is already running. On Linux it tries `wmctrl`, then `xdotool` on
+the first window id `xdotool search` prints (one per line), then falls back to checking whether
+`wrapper.py` is in the process list via `pgrep`.
 
 The desktop entry (`Exec=<install-dir>/pie-manager start`) always invokes `pie-manager start`,
 which handles the case where containers have stopped after a reboot.
@@ -111,19 +112,30 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
 **`installer/` (container-based, Linux/macOS):**
 - Fully testable, in the untagged files shared by Linux/macOS (see "Installer structure" below):
   `findAvailablePort`, `envAppPort`, `readAppPort`, `installPort`, `readInstalledVersion`,
-  `updateEnvPort`, `detectComposeCmd`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
+  `updateEnvPort`, `setEnvValues`/`updateEnvFile`, `installedAppVersion`, `appReady`,
+  `newHealthClient`, `detectComposeCmd`, `composeCommand`, `versionedImages`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
   `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch`, and `pg_migrate.go`'s
   planning and checking (`composeProjectName`, `composePgVolumeKey`, `composePgVolumeName`,
   `envValue`, `readPgCredentials`, `planPostgresMigration`, `majorLess`, `pgMigrationDumpName`,
   `compareFingerprints`, `printManualMigration`; see `.claude/rules/containers-and-backup.md`),
   `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`, `startup_status.go`
-  (`startupStatus`, `lastNonBlankLine`). Each file's tests sit in its
+  (`startupStatus`, `lastNonBlankLine`, `firstNonBlankLine`). Each file's tests sit in its
   `<file>_test.go` (`//go:build linux`). `pullImages` pre-pulls the exact Postgres and HAProxy
   references (tag + `@sha256:` digest) parsed from the embedded `compose-prod.yaml` by
   `composeImageRef`, never a hand-written tag: a floating tag like `haproxy:alpine` pulled an
   image compose never started, while the pinned one was fetched again at `compose up`.
+- `writeInstallConfig` sets only the installer's own `.env` keys (`APP_VERSION`,
+  `INSTALLER_VERSION`, `APP_PORT`) and keeps every other line (`APP_BIND`, custom `POSTGRES_*`).
+  When an upgrade's pull fails, `pullImages` returns the installed version and
+  `writeInstallConfig` then leaves `compose-prod.yaml`, `haproxy.cfg` and `VERSION` alone: the
+  embedded ones name images that were never pulled. `performStart` checks and pulls the images of
+  `.env`'s `APP_VERSION` for the same reason, not this binary's `Version`.
+- `performStart` treats the app as up only on a 200 from `/api/admin/version` (`appReady`, with a
+  client timeout), like `wrapper.py` and the Windows launcher: HAProxy answers 503 by itself while
+  the backend is down, and a plain "any HTTP answer" check skipped recreating a crash-looping
+  backend.
 - Untestable (exec `podman`/OS directly — covered by the CI `go build + ./pie-manager version`
-  smoke test): `runInstall`, `runStartWithCompose`, `forceRecreate`, `notify`,
+  smoke test): `runInstall`, `runStartWithCompose`, `composeDown`, `forceRecreate`, `notify`,
   `podmanImageExists`, `focusExistingWindow`, `openBrowser`, `pgVersionMajor`, `confirmUpgrade`,
   `pullImages`, `removeOldImageVersions`, `backendLastLogLine`, `symlinkBinaryIntoLocalBin`, `performInstall` (thin
   sequencing glue — every decision it makes is covered by testing the pure functions it calls),

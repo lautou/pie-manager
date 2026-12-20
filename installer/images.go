@@ -41,21 +41,30 @@ func podmanImageExists(image string) bool {
 	return exec.Command("podman", "image", "exists", image).Run() == nil
 }
 
+// composeCommand builds a compose command against composePath, run from its directory (compose
+// resolves .env and relative paths there). composeCmd is detectComposeCmd's result, one word or
+// two ("podman compose").
+func composeCommand(composeCmd, composePath string, args ...string) *exec.Cmd {
+	parts := strings.Fields(composeCmd)
+	cmd := exec.Command(parts[0], append(append(parts[1:], "-f", composePath), args...)...)
+	cmd.Dir = filepath.Dir(composePath)
+	return cmd
+}
+
+// composeDown stops a compose stack, keeping its volumes.
+func composeDown(composeCmd, composePath string) {
+	down := composeCommand(composeCmd, composePath, "down", "--remove-orphans")
+	down.Stdout = io.Discard
+	down.Stderr = io.Discard
+	down.Run() //nolint:errcheck
+}
+
 // forceRecreate brings the compose stack down then up. `up`'s stdout is surfaced (not
 // discarded) — a real hang was once invisible in CI logs specifically because this was
 // io.Discard, hiding every podman-compose orchestration message after the last image pull.
 func forceRecreate(composeCmd, composePath string) {
-	dir := filepath.Dir(composePath)
-	parts := strings.Fields(composeCmd)
-
-	down := exec.Command(parts[0], append(parts[1:], "-f", composePath, "down", "--remove-orphans")...)
-	down.Dir = dir
-	down.Stdout = io.Discard
-	down.Stderr = io.Discard
-	down.Run() //nolint:errcheck
-
-	up := exec.Command(parts[0], append(parts[1:], "-f", composePath, "up", "-d")...)
-	up.Dir = dir
+	composeDown(composeCmd, composePath)
+	up := composeCommand(composeCmd, composePath, "up", "-d")
 	up.Stdout = os.Stdout
 	up.Stderr = os.Stderr
 	up.Run() //nolint:errcheck
@@ -64,10 +73,7 @@ func forceRecreate(composeCmd, composePath string) {
 // backendLastLogLine returns the backend container's last log line, or "" when compose can't
 // read it (yet). performStart shows it while waiting, so a slow start shows what it is doing.
 func backendLastLogLine(composeCmd, composePath string) string {
-	parts := strings.Fields(composeCmd)
-	cmd := exec.Command(parts[0], append(parts[1:], "-f", composePath, "logs", "--tail", "1", "backend")...)
-	cmd.Dir = filepath.Dir(composePath)
-	out, _ := cmd.Output()
+	out, _ := composeCommand(composeCmd, composePath, "logs", "--tail", "1", "backend").Output()
 	return lastNonBlankLine(string(out))
 }
 
@@ -82,8 +88,9 @@ func composeImageRef(compose []byte, repo string) string {
 
 // pullImages pulls every image this release needs, skipping any already present locally. On
 // an upgrade (existingVersion != ""), a pull failure is not fatal: it warns and returns
-// existingVersion so the caller keeps running the previous container version (the installer
-// binary itself still gets updated to Version regardless). On a fresh install a pull failure
+// existingVersion so the caller keeps running the previous container version, with its installed
+// compose file and HAProxy config (writeInstallConfig); the installer binary itself still gets
+// updated to Version regardless. On a fresh install a pull failure
 // is fatal, since there is no previous version to fall back to.
 func pullImages(existingVersion string) (string, error) {
 	images := append(versionedImages(Version),

@@ -101,3 +101,18 @@ func TestLastNonBlankLine(t *testing.T) {
 		}
 	}
 }
+
+// TestFirstNonBlankLine: `xdotool search` prints one window id per line, and windowactivate
+// takes a single one.
+func TestFirstNonBlankLine(t *testing.T) {
+	for text, want := range map[string]string{
+		"":                   "",
+		"\n  \n":             "",
+		"\n 41943041 \n52\n": "41943041",
+		"41943041":           "41943041",
+	} {
+		if got := firstNonBlankLine(text); got != want {
+			t.Errorf("firstNonBlankLine(%q) = %q, want %q", text, got, want)
+		}
+	}
+}

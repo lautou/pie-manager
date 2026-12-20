@@ -101,3 +101,28 @@ func TestDetectComposeCmd_FindsPodmanCompose(t *testing.T) {
 		t.Errorf("expected podman-compose, got %q", cmd)
 	}
 }
+
+// --- composeCommand ---
+
+func TestComposeCommand(t *testing.T) {
+	for composeCmd, wantArgs := range map[string][]string{
+		"podman-compose": {"podman-compose", "-f", "/opt/pie/compose-prod.yaml", "logs", "--tail", "1"},
+		"podman compose": {"podman", "compose", "-f", "/opt/pie/compose-prod.yaml", "logs", "--tail", "1"},
+	} {
+		cmd := composeCommand(composeCmd, "/opt/pie/compose-prod.yaml", "logs", "--tail", "1")
+		if strings.Join(cmd.Args, " ") != strings.Join(wantArgs, " ") {
+			t.Errorf("%s: args = %q, want %q", composeCmd, cmd.Args, wantArgs)
+		}
+		if cmd.Dir != "/opt/pie" {
+			t.Errorf("%s: dir = %q, want the compose file's directory", composeCmd, cmd.Dir)
+		}
+	}
+}
+
+func TestVersionedImages(t *testing.T) {
+	got := strings.Join(versionedImages("1.0.0"), " ")
+	want := backendImageRepo + ":1.0.0 " + frontendImageRepo + ":1.0.0"
+	if got != want {
+		t.Errorf("versionedImages = %q, want %q", got, want)
+	}
+}

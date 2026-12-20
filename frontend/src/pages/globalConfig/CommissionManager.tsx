@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Brokers table: broker CRUD plus per-broker commission, allowed products and FX settings. */
-import { useState } from 'react';
+/** Brokers table: broker CRUD, and a summary of each broker's trading settings (commission,
+ *  allowed products, FX) edited in their own popup. */
 import { useTranslation } from 'react-i18next';
 import { Alert, Button } from '@patternfly/react-core';
-import { useAllBrokers, usePortfolios, useProducts,
-  useUpdateCommissionSaleRate, useUpdateIncludeFeesInCump,
-} from '../../api/queries';
+import { useAllBrokers, usePortfolios, useProducts } from '../../api/queries';
 import { useColumnSort, byValue } from '../../hooks/useColumnSort';
 import ConfirmModal from '../../components/ConfirmModal';
 import type { Broker } from '../../types';
 import { useBrokerCrud } from '../../hooks/useBrokerCrud';
-import { useCommissionEditor } from '../../hooks/useCommissionEditor';
-import { extractApiErrorMessage } from '../../utils/errors';
+import { useTradingSettingsEditor } from '../../hooks/useTradingSettingsEditor';
 import BrokerModal from './BrokerModal';
-import CommissionRowEditor from './CommissionRowEditor';
-import { startFxEdit, startTickersEdit } from './commissionEditActions';
+import TradingSettingsModal from './TradingSettingsModal';
 import { formatScheduleSummary } from './globalConfig.utils';
 import { DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
 import './globalConfig.css';
 
 export default function CommissionManager() {
   const { t } = useTranslation();
-  const putCommissionSaleRate = useUpdateCommissionSaleRate();
-  const putIncludeFeesInCump = useUpdateIncludeFeesInCump();
   const { data: accounts = [] } = useAllBrokers();
   const { data: allProducts = [] } = useProducts();
   const { data: portfolios = [] } = usePortfolios();
@@ -37,10 +31,7 @@ export default function CommissionManager() {
     deleteBrokerError, openNewBroker, openEditBroker, handleDeleteBroker, handleConfirmDeleteBroker,
   } = brokerCrud;
   const feeProducts = allProducts.filter(p => p.category === 'Frais');
-  const [rowActionError, setRowActionError] = useState<string | null>(null);
-
-  const commissionEditor = useCommissionEditor(allProducts);
-  const { editingId, setEditingId, error, openEditCommission } = commissionEditor;
+  const tradingSettings = useTradingSettingsEditor(allProducts);
 
   return (
     <div>
@@ -51,13 +42,12 @@ export default function CommissionManager() {
         feeProducts={feeProducts}
         portfolios={portfolios}
       />
+      <TradingSettingsModal editor={tradingSettings} allProducts={allProducts} />
 
       {deleteBrokerError && <Alert variant="danger" title={deleteBrokerError} isInline className="gc-alert-below" />}
-      {rowActionError && <Alert variant="danger" title={rowActionError} isInline className="gc-alert-below" />}
 
       {/* Top bar */}
       <div className="gc-toolbar">
-        {error && <Alert variant="danger" title={error} isInline />}
         <div className="gc-spacer" />
         <Button variant="primary" size="sm" onClick={openNewBroker}>+ {t('brokers.newBroker')}</Button>
       </div>
@@ -90,38 +80,13 @@ export default function CommissionManager() {
               <td className="gc-broker-td gc-broker-td-center">{acc.is_cto ? '✓' : ''}</td>
               <td className="gc-broker-td gc-broker-td-muted">{formatScheduleSummary(acc.commission_schedule, t)}</td>
               <td className="gc-broker-td gc-broker-td-small">
-                {acc.commission_sale_rate > 0 ? (
-                  <input type="number" min={0} step={0.001} value={acc.commission_sale_rate}
-                    onFocus={(e) => e.target.select()}
-                    onChange={async (e) => {
-                      try {
-                        await putCommissionSaleRate(acc.id, parseFloat(e.target.value) || 0);
-                        setRowActionError(null);
-                      } catch (err) {
-                        setRowActionError(extractApiErrorMessage(err, t('brokers.commission.saleRateError')));
-                      }
-                    }}
-                    className="gc-sale-input"
-                    title={t('brokers.commission.saleRateTitle', { rate: (acc.commission_sale_rate * 100).toFixed(1) })} />
-                ) : acc.commission_schedule ? (
-                  <span className="gc-same-as-buy" title={t('brokers.commission.sameAsBuyHelp')}>{t('brokers.commission.sameAsBuy')}</span>
-                ) : <span className="gc-subtle">—</span>}
-                {acc.commission_sale_rate > 0 && (
-                  <span className="gc-sale-pct">({(acc.commission_sale_rate * 100).toFixed(1)}%)</span>
-                )}
+                {acc.commission_sale_rate > 0 ? `${(acc.commission_sale_rate * 100).toFixed(2)}%`
+                  : acc.commission_schedule ? (
+                    <span className="gc-same-as-buy" title={t('brokers.commission.sameAsBuyHelp')}>{t('brokers.commission.sameAsBuy')}</span>
+                  ) : <span className="gc-subtle">—</span>}
               </td>
               <td className="gc-broker-td gc-broker-td-center">
-                <input type="checkbox" checked={acc.include_fees_in_cump}
-                  title={acc.include_fees_in_cump ? t('brokers.commission.feesIncluded') : t('brokers.commission.feesExcluded')}
-                  onChange={async () => {
-                    try {
-                      await putIncludeFeesInCump(acc.id, !acc.include_fees_in_cump);
-                      setRowActionError(null);
-                    } catch (err) {
-                      setRowActionError(extractApiErrorMessage(err, t('brokers.commission.cumpError')));
-                    }
-                  }}
-                  className="gc-checkbox" />
+                {acc.include_fees_in_cump && <span title={t('brokers.commission.feesIncluded')}>✓</span>}
               </td>
               <td className="gc-broker-td gc-broker-td-muted">
                 {acc.allowed_tickers ? <span title={acc.allowed_tickers.join(', ')}>{t('brokers.commission.productCount', { count: acc.allowed_tickers.length })}</span> : <em>{t('common.all')}</em>}
@@ -136,17 +101,11 @@ export default function CommissionManager() {
                 ) : <span className="gc-subtle">—</span>}
               </td>
               <td className="gc-broker-td">
-                {editingId === acc.id ? (
-                  <CommissionRowEditor acc={acc} editor={commissionEditor} allProducts={allProducts} />
-                ) : (
-                  <div className="gc-broker-actions">
-                    <button onClick={() => openEditBroker(acc)} className="gc-broker-btn" title={t('brokers.editHelp')}>✏️</button>
-                    <button onClick={() => handleDeleteBroker(acc)} className="gc-broker-btn gc-broker-btn-delete" title={t('brokers.deleteHelp')}>🗑</button>
-                    <Button variant="tertiary" size="sm" onClick={() => openEditCommission(acc.id, acc.commission_schedule)}>{t('brokers.commission.tab')}</Button>
-                    <Button variant="tertiary" size="sm" onClick={() => { setEditingId(acc.id); startTickersEdit(commissionEditor, acc); }}>{t('brokers.commission.productsTab')}</Button>
-                    <Button variant="tertiary" size="sm" onClick={() => { setEditingId(acc.id); startFxEdit(commissionEditor, acc); }}>{t('brokers.fx.title')}</Button>
-                  </div>
-                )}
+                <div className="gc-broker-actions">
+                  <button onClick={() => openEditBroker(acc)} className="gc-broker-btn" title={t('brokers.editHelp')}>✏️</button>
+                  <button onClick={() => handleDeleteBroker(acc)} className="gc-broker-btn gc-broker-btn-delete" title={t('brokers.deleteHelp')}>🗑</button>
+                  <Button variant="tertiary" size="sm" onClick={() => tradingSettings.open(acc)}>{t('brokers.tradingSettings.button')}</Button>
+                </div>
               </td>
             </tr>
           ))}

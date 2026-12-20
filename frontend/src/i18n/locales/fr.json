@@ -330,11 +330,9 @@
       "feesInCump": "Frais dans CUMP",
       "allowedProducts": "Produits autorisés",
       "saleRateError": "Erreur lors de la mise à jour du taux de vente",
-      "saleRateTitle": "{{rate}}% sur les ventes",
       "sameAsBuyHelp": "Même tarif qu'à l'achat",
       "sameAsBuy": "= achat",
       "feesIncluded": "Courtage inclus dans le CUMP",
-      "feesExcluded": "Courtage exclu du CUMP",
       "cumpError": "Erreur lors de la mise à jour du CUMP",
       "productCount_one": "{{count}} produit",
       "productCount_other": "{{count}} produits",
@@ -380,7 +378,13 @@
     "editHelp": "Modifier nom/couleur/portfolios",
     "deleteHelp": "Supprimer le broker",
     "sectionDescription": "Gérer les brokers et leur configuration : nom, couleur, portfolios associés, grilles de commissions, produits autorisés et frais de change (FX).",
-    "deleteError": "Impossible de supprimer"
+    "deleteError": "Impossible de supprimer",
+    "tradingSettings": {
+      "button": "Paramètres de trading",
+      "title": "Paramètres de trading — {{name}}",
+      "saleRate": "Commission de vente (%)",
+      "saleRateHelp": "Vide ou 0 : la grille d'achat s'applique aussi aux ventes."
+    }
   },
   "pools": {
     "title": "Pools",

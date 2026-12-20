@@ -45,7 +45,9 @@ async def fetch_ecb_rate(currency: str, on_date: date) -> EcbRate:
         async with httpx.AsyncClient(timeout=_TIMEOUT_S) as client:
             response = await client.get(ECB_URL.format(currency=currency), params=params)
     except httpx.HTTPError as exc:
-        raise EcbUnavailable(str(exc)) from exc
+        # Some httpx errors (a read timeout, for one) carry no message: name the error instead,
+        # so the user never sees "ECB rate unavailable: " with nothing after it.
+        raise EcbUnavailable(str(exc) or type(exc).__name__) from exc
     if response.status_code == 404:
         raise EcbRateNotFound(currency)
     if response.status_code != 200:

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * The UI language (French or English) and the locale every number and date is formatted in.
+ * The UI language (French, English or Spanish) and the locale every number and date is formatted in.
  * The choice is kept in localStorage; French is the default.
  *
  * Never write a 'fr-FR' literal elsewhere: format through `appLocale()` (or utils/format.ts),
  * so figures follow the selected language.
  */
 
-export const SUPPORTED_LANGUAGES = ['fr', 'en'] as const;
+export const SUPPORTED_LANGUAGES = ['fr', 'en', 'es'] as const;
 export type AppLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 export const DEFAULT_LANGUAGE: AppLanguage = 'fr';
@@ -17,6 +17,7 @@ const LOCALES: Record<AppLanguage, string> = {
   fr: 'fr-FR',
   // en-GB keeps the day/month/year order, so dd/mm/yyyy date inputs read the same in both.
   en: 'en-GB',
+  es: 'es-ES',
 };
 
 export const isAppLanguage = (value: unknown): value is AppLanguage =>
@@ -42,7 +43,8 @@ export function persistLanguage(language: AppLanguage): void {
   document.documentElement.lang = language;
 }
 
-/** 'en-GB' for English, 'fr-FR' otherwise. Read at call time, never cached. */
+/** The language's locale ('fr-FR', 'en-GB', 'es-ES'), French's for an unknown one. Read at
+ *  call time, never cached. */
 export function localeFor(language: string | undefined): string {
   return isAppLanguage(language) ? LOCALES[language] : LOCALES[DEFAULT_LANGUAGE];
 }

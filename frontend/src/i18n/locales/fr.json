@@ -30,7 +30,8 @@
     "language": "Langue",
     "languages": {
       "fr": "Français",
-      "en": "Anglais"
+      "en": "Anglais",
+      "es": "Espagnol"
     }
   },
   "error": {

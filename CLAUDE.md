@@ -111,7 +111,7 @@ Frontend dependency pins (PatternFly, recharts, react-charts) and the sidebar fi
 
 ## Mandatory conventions
 
-- **Code in English** — all source code, variable names, function names, comments, commit messages, and PR descriptions MUST be in English. Exception: README.md and user-facing documentation files may be in French. The UI itself is translated via i18n (fr/en).
+- **Code in English** — all source code, variable names, function names, comments, commit messages, and PR descriptions MUST be in English. Exception: README.md and user-facing documentation files may be in French. The UI itself is translated via i18n (fr/en/es).
 - **Podman only** — never use `docker` or `docker-compose`
 - **Containerfile** — never Dockerfile
 - Volumes with `:z` flag for SELinux (Fedora) — silently ignored on macOS/Windows
@@ -126,26 +126,29 @@ Frontend dependency pins (PatternFly, recharts, react-charts) and the sidebar fi
   even if it's copied out of the repo — the root `LICENSE` file alone doesn't. Applied repo-wide
   in one pass; new files must carry it from creation.
 
-## UI language (French/English)
+## UI language (French/English/Spanish)
 
-The masthead's FR/EN switcher (`components/LanguageSwitcher.tsx`, on every layout in `app/`)
+The masthead's FR/EN/ES switcher (`components/LanguageSwitcher.tsx`, on every layout in `app/`)
 changes the language; `i18n/language.ts` keeps the choice in localStorage (`pie-language`,
 French by default) and tags `<html lang>`. `App` remounts its tree on a change, so memoised
 labels and charts rebuild in the new language. Rules:
 - No hardcoded UI string: every label, title, aria-label, placeholder and error fallback goes
-  through `t()` (`Trans` for text with markup), with the key in both `fr.json` and `en.json`.
-  `i18n/locales.test.ts` fails on a key missing from either file, an empty value, mismatched
-  `{{placeholders}}`, or a literal `t('...')` key absent from the files.
+  through `t()` (`Trans` for text with markup), with the key in `fr.json`, `en.json` and `es.json`.
+  `i18n/locales.test.ts` fails on a key missing from any file (French is the reference), an empty
+  value, mismatched `{{placeholders}}`, or a literal `t('...')` key absent from the files. A new
+  language: add it to `SUPPORTED_LANGUAGES`/`LOCALES` (`i18n/language.ts`), to the resources in
+  `i18n/index.ts` and to `OTHER_LOCALES` in `locales.test.ts`, plus `app.languages.<code>` in
+  every file.
 - No `'fr-FR'` literal: format through `utils/format.ts` (`formatNumber`, `formatLocaleDate`,
-  `formatLocaleTime`, `formatEUR`...), which reads the locale (`fr-FR`/`en-GB`) at call time.
-  en-GB keeps day/month/year; date inputs (`FrDatePicker`) always use dd/mm/yyyy.
+  `formatLocaleTime`, `formatEUR`...), which reads the locale (`fr-FR`/`en-GB`/`es-ES`) at call time.
+  en-GB and es-ES keep day/month/year; date inputs (`FrDatePicker`) always use dd/mm/yyyy.
 - Values the backend stores in French (`Actif`, `Or physique`, `Courtage`, `Achat`...) are never
   translated, only their display, via `utils/valueLabels.ts`.
 - Backend errors carry `detail = {"code", "message", "params"}` (`app/core/errors.py`:
   `api_error` in routers, `ApiError` in services). `code` is `<area>.<snake_case>`, translated
   under `apiErrors.<code>` with `params` filling its `{{placeholders}}`; `message` is the English
   fallback. Show them through `utils/errors.ts`'s `extractApiErrorMessage`, never by reading
-  `detail` directly. `tests/test_api_error_codes.py` fails on a code missing from either locale.
+  `detail` directly. `tests/test_api_error_codes.py` fails on a code missing from any locale file it finds.
 
 ## Key commands
 

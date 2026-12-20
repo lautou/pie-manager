@@ -62,9 +62,10 @@ describe('poolPvSubtotals', () => {
 
 describe('holdingRowFigures', () => {
   it('derives the pool share, native value and gain ratio', () => {
-    const h = makeHolding({ value_eur: 100, currency: 'USD', last_price: 4 });
+    // 5 units at 4 USD: 20 USD natively, whatever the EUR value is
+    const h = makeHolding({ value_eur: 100, quantity: 5, currency: 'USD', last_price: 4 });
     expect(holdingRowFigures(h, 400, pvMap.get('AAA'))).toEqual({
-      pctOfPool: 25, currency: 'USD', valueNative: 25, unrealizedPv: 20, pvPct: 25,
+      pctOfPool: 25, currency: 'USD', valueNative: 20, unrealizedPv: 20, pvPct: 25,
     });
   });
 

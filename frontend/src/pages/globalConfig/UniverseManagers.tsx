@@ -20,15 +20,11 @@ const EMPTY_REGION_FORM: MacroRegionConfig = {
 
 export function RegionManager() {
   const { t } = useTranslation();
-  const { data: regions = [], refetch } = useMacroRegions();
+  const { data: regions = [] } = useMacroRegions();
   // Each call refreshes the list and the figures computed from it.
   const create = useCreateMacroRegion();
   const update = useUpdateMacroRegion();
   const remove = useDeleteMacroRegion();
-
-  const onMutated = () => {
-    refetch();
-  };
 
   return (
     <CrudManager<MacroRegionConfig>
@@ -55,7 +51,6 @@ export function RegionManager() {
       onCreate={create}
       onUpdate={update}
       onDelete={remove}
-      onMutated={onMutated}
     />
   );
 }
@@ -66,15 +61,11 @@ const EMPTY_COUNTRY_FORM: CountryPerfConfig = { code: '', label: '', index_ticke
 
 export function MarketCountryManager() {
   const { t } = useTranslation();
-  const { data: countries = [], refetch } = useCountryPerfConfigs();
+  const { data: countries = [] } = useCountryPerfConfigs();
   // Each call refreshes the list and the figures computed from it.
   const create = useCreateCountryPerfConfig();
   const update = useUpdateCountryPerfConfig();
   const remove = useDeleteCountryPerfConfig();
-
-  const onMutated = () => {
-    refetch();
-  };
 
   return (
     <CrudManager<CountryPerfConfig>
@@ -103,7 +94,6 @@ export function MarketCountryManager() {
       onCreate={create}
       onUpdate={update}
       onDelete={remove}
-      onMutated={onMutated}
     />
   );
 }
@@ -114,15 +104,11 @@ const EMPTY_SECTOR_FORM: SectorPerfConfig = { code: '', label: '', index_ticker:
 
 export function SectorManager() {
   const { t } = useTranslation();
-  const { data: sectors = [], refetch } = useSectorPerfConfigs();
+  const { data: sectors = [] } = useSectorPerfConfigs();
   // Each call refreshes the list and the figures computed from it.
   const create = useCreateSectorPerfConfig();
   const update = useUpdateSectorPerfConfig();
   const remove = useDeleteSectorPerfConfig();
-
-  const onMutated = () => {
-    refetch();
-  };
 
   return (
     <CrudManager<SectorPerfConfig>
@@ -150,7 +136,6 @@ export function SectorManager() {
       onCreate={create}
       onUpdate={update}
       onDelete={remove}
-      onMutated={onMutated}
     />
   );
 }
@@ -163,15 +148,11 @@ const EMPTY_EQUITY_PREMIUM_FORM: EquityPremiumConfig = {
 
 export function EquityPremiumManager() {
   const { t } = useTranslation();
-  const { data: countries = [], refetch } = useEquityPremiumConfigs();
+  const { data: countries = [] } = useEquityPremiumConfigs();
   // Each call refreshes the list and the figures computed from it.
   const create = useCreateEquityPremiumConfig();
   const update = useUpdateEquityPremiumConfig();
   const remove = useDeleteEquityPremiumConfig();
-
-  const onMutated = () => {
-    refetch();
-  };
 
   return (
     <CrudManager<EquityPremiumConfig>
@@ -200,7 +181,6 @@ export function EquityPremiumManager() {
       onCreate={create}
       onUpdate={update}
       onDelete={remove}
-      onMutated={onMutated}
     />
   );
 }
@@ -211,15 +191,11 @@ const EMPTY_BOND_FORM: BondPerfConfig = { code: '', label: '', index_ticker: '',
 
 export function BondCountryManager() {
   const { t } = useTranslation();
-  const { data: countries = [], refetch } = useBondPerfConfigs();
+  const { data: countries = [] } = useBondPerfConfigs();
   // Each call refreshes the list and the figures computed from it.
   const create = useCreateBondPerfConfig();
   const update = useUpdateBondPerfConfig();
   const remove = useDeleteBondPerfConfig();
-
-  const onMutated = () => {
-    refetch();
-  };
 
   return (
     <CrudManager<BondPerfConfig>
@@ -248,7 +224,6 @@ export function BondCountryManager() {
       onCreate={create}
       onUpdate={update}
       onDelete={remove}
-      onMutated={onMutated}
     />
   );
 }

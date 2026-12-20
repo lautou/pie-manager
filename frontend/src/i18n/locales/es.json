@@ -123,7 +123,8 @@
     "onboardingBody": "Para que el panel muestre tus datos, crea primero al menos un pool de inversión (Ofensiva / Defensiva) y vincula tus cuentas en la configuración de la cartera. Después podrás introducir o importar tus transacciones.",
     "onboardingConfigureButton": "Configurar la cartera",
     "onboardingImportButton": "Importar transacciones",
-    "cumpLabel": "Coste medio"
+    "cumpLabel": "Coste medio",
+    "treemapEmpty": "Todavía no hay activos invertidos."
   },
   "positions": {
     "title": "Posiciones",
@@ -754,7 +755,8 @@
     "ttfCard": {
       "title": "Tipo de la TTF (impuesto francés sobre transacciones financieras)",
       "description": "Tipo aplicado automáticamente al comprar acciones francesas sujetas (capitalización > 1.000 M€). Editable si cambia la ley.",
-      "current": "Tipo actual desde marzo de 2025: 0.4% (antes 0.3%)"
+      "current": "Tipo actual desde marzo de 2025: 0.4% (antes 0.3%)",
+      "invalidRate": "Introduce un tipo igual o mayor que cero."
     },
     "productsCard": {
       "title": "Productos y comisiones",

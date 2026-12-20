@@ -161,12 +161,13 @@ describe('SystemAdminPage — layout and price sync', () => {
     expect(syncButton()).toBeEnabled();
   });
 
-  it('a failed sync request re-enables the button at once, without refreshing anything', async () => {
-    vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('Network down'));
+  it('a failed sync request shows the error and re-enables the button at once, without refreshing anything', async () => {
+    vi.mocked(apiClient.post).mockRejectedValueOnce({ response: { data: { detail: 'Worker unavailable' } } });
     vi.useFakeTimers();
     render(<SystemAdminPage />);
     fireEvent.click(syncButton());
     await flush();
+    expect(screen.getByTestId('alert-danger')).toHaveTextContent('Worker unavailable');
     expect(syncButton()).toHaveTextContent('Synchroniser maintenant');
     expect(syncButton()).toBeEnabled();
     expect(vi.getTimerCount()).toBe(0);
@@ -226,6 +227,8 @@ describe('SystemAdminPage — restore', () => {
     expect(success).toHaveTextContent(/^Restaurer une sauvegardeRestauration réussie/);
     expect(screen.queryByTestId('modal')).toBeNull();
     expect(valueSetter).toHaveBeenCalledWith('');
+    // A restore replaces every table: every cached query is refreshed.
+    expect(mockInvalidateQueries).toHaveBeenCalledWith();
   });
 
   it('cancelling the confirmation uploads nothing and empties the picker', async () => {
@@ -353,6 +356,18 @@ describe('SystemAdminPage — snapshot recompute', () => {
     expect(screen.queryByTestId('progress')).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
     expect(runButton()).toBeEnabled();
+    // The recomputed snapshots feed the history, TWRR and dashboard.
+    expect(mockInvalidateQueries.mock.calls).toEqual([[{ queryKey: ['snapshots'] }], [{ queryKey: ['dashboard'] }]]);
+  });
+
+  it('a failed status request shows the error and re-enables the button instead of polling forever', async () => {
+    mockTriggerRecompute.mockResolvedValue('task-lost');
+    mockGetTaskStatus.mockRejectedValue({ response: { data: { detail: 'Task not found' } } });
+    await runRecomputeAndPoll();
+    expect(screen.getByTestId('alert-danger')).toHaveTextContent('Task not found');
+    expect(vi.getTimerCount()).toBe(0);
+    expect(runButton()).toBeEnabled();
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
   });
 
   it('a FAILURE task shows its error, not the success alert', async () => {
@@ -362,6 +377,7 @@ describe('SystemAdminPage — snapshot recompute', () => {
     expect(screen.getByText('Erreur : DB crash')).toBeInTheDocument();
     expect(screen.queryByText('Recalcul terminé avec succès')).toBeNull();
     expect(runButton()).toBeEnabled();
+    expect(mockInvalidateQueries).not.toHaveBeenCalled();
   });
 });
 

@@ -137,10 +137,19 @@ describe('estimateTradeFees', () => {
     expect(estimateTradeFees(base)).toEqual({ courtage: 1, ttf: 4 });
   });
 
-  it('adds every execution of a fractional order, at the order rate', () => {
+  it('adds every execution of a fractional order, each at its own rate like the saved payload', () => {
     const r = estimateTradeFees({
       ...base, exchangeRate: 2,
       additionalExecutions: [{ date: '2026-01-01', quantity: -5, unit_price: 100, exchange_rate: 9 }],
+    });
+    // 10*100*2 + 5*100*9 = 6500
+    expect(r).toEqual({ courtage: 6.5, ttf: 26 });
+  });
+
+  it('values an extra execution without its own rate at the order rate', () => {
+    const r = estimateTradeFees({
+      ...base, exchangeRate: 2,
+      additionalExecutions: [{ date: '2026-01-01', quantity: -5, unit_price: 100, exchange_rate: 0 }],
     });
     // (10*100 + 5*100) * 2 = 3000
     expect(r).toEqual({ courtage: 3, ttf: 12 });

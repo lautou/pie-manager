@@ -123,7 +123,8 @@
     "onboardingBody": "Pour que le tableau de bord affiche vos données, créez d'abord au moins un pool d'investissement (Offensif / Défensif) et associez vos comptes dans la configuration du portefeuille. Vous pourrez ensuite saisir ou importer vos transactions.",
     "onboardingConfigureButton": "Configurer le portefeuille",
     "onboardingImportButton": "Importer des transactions",
-    "cumpLabel": "PRU (CUMP)"
+    "cumpLabel": "PRU (CUMP)",
+    "treemapEmpty": "Aucun actif investi pour le moment."
   },
   "positions": {
     "title": "Positions",
@@ -754,7 +755,8 @@
     "ttfCard": {
       "title": "Taux TTF (Taxe sur les Transactions Financières)",
       "description": "Taux appliqué automatiquement à l'achat des valeurs françaises éligibles (grande cap > 1 Md€). Modifiable si la législation change.",
-      "current": "Taux actuel en vigueur depuis mars 2025 : 0.4% (anciennement 0.3%)"
+      "current": "Taux actuel en vigueur depuis mars 2025 : 0.4% (anciennement 0.3%)",
+      "invalidRate": "Saisissez un taux positif ou nul."
     },
     "productsCard": {
       "title": "Produits et frais financiers",

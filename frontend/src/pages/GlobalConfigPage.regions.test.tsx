@@ -267,21 +267,18 @@ describe('GlobalConfigPage — RegionManager (Indicateurs macro)', () => {
     expect(within(manager).getByText('2 région(s)')).toBeInTheDocument();
   });
 
-  it('saving an edited region refreshes the list and closes the modal', async () => {
-    const refetch = vi.fn();
-    mockUseMacroRegions.mockReturnValue({ data: MOCK_REGIONS, refetch });
+  it('saving an edited region closes the modal once saved', async () => {
+    mockUseMacroRegions.mockReturnValue({ data: MOCK_REGIONS });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Modifier us' }));
     await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 
-  it('deleting a region asks to confirm with its code and name, then refreshes the list and closes', async () => {
+  it('deleting a region asks to confirm with its code and name, then closes once deleted', async () => {
     const { deleteMacroRegion } = await import('../api/queries');
-    const refetch = vi.fn();
-    mockUseMacroRegions.mockReturnValue({ data: MOCK_REGIONS, refetch });
+    mockUseMacroRegions.mockReturnValue({ data: MOCK_REGIONS });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Supprimer fr' }));
@@ -289,7 +286,6 @@ describe('GlobalConfigPage — RegionManager (Indicateurs macro)', () => {
     expect(within(confirm).getByText('Supprimer la région "fr — France" ?')).toBeInTheDocument();
     await user.click(within(confirm).getByText('Supprimer'));
     expect(deleteMacroRegion).toHaveBeenCalledWith('fr');
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 });

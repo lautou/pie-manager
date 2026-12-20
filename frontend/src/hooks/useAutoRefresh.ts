@@ -2,10 +2,11 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { fillMissingSnapshots } from '../api/admin';
-import { invalidateLiveData } from '../api/invalidation';
+import { invalidateLiveData, REFRESH_KEYS } from '../api/invalidation';
 import { useSyncStatus } from './useSyncStatus';
+import { useSyncStatusInvalidation } from './useSyncStatusInvalidation';
 
-export { REFRESH_KEYS } from '../api/invalidation';
+export { REFRESH_KEYS };
 
 export const REFRESH_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
@@ -13,7 +14,6 @@ export function useAutoRefresh(portfolioId: string | undefined) {
   const qc = useQueryClient();
   const lastDayRef = useRef(new Date().getDate());
   const { data: syncStatus } = useSyncStatus();
-  const lastSyncRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!portfolioId) return;
@@ -45,18 +45,5 @@ export function useAutoRefresh(portfolioId: string | undefined) {
   // sync-status polling), invalidate immediately instead of waiting for the
   // blind 15-min timer above — which runs on its own clock, unrelated to
   // when PgQueuer's sync actually finishes.
-  useEffect(() => {
-    if (!portfolioId) return;
-    const finishedAt = syncStatus?.finished_at ?? null;
-    if (finishedAt === null) return;
-    if (lastSyncRef.current === null) {
-      // First observed value — just record the baseline, data is already fresh.
-      lastSyncRef.current = finishedAt;
-      return;
-    }
-    if (finishedAt !== lastSyncRef.current) {
-      lastSyncRef.current = finishedAt;
-      invalidateLiveData(qc);
-    }
-  }, [qc, portfolioId, syncStatus?.finished_at]);
+  useSyncStatusInvalidation(portfolioId ? syncStatus?.finished_at : undefined, REFRESH_KEYS);
 }

@@ -158,6 +158,14 @@ describe('DashboardPage — pool popup', () => {
     expect(donutMutationResults).toEqual([{ style: { cursor: 'pointer', opacity: 0.8 } }, {}]);
   });
 
+  it('clicking a donut segment opens its pool, even when the pool name has parentheses', async () => {
+    const { user } = renderDashboard([], [makePoolDashboard({
+      id: 1, name: 'Actions (EU)', strategy: 'Offensive', current_value_eur: 25000, current_pct: 25,
+    })]);
+    await user.click(screen.getByTestId('donut-segment-0'));
+    expect(within(screen.getByTestId('modal')).getByTestId('modal-title')).toHaveTextContent('Pool Actions (EU) — Offensive');
+  });
+
   it('clicking a donut segment with an undefined datum does not open the pool modal', async () => {
     const { user } = renderDashboard([]);
     await user.click(screen.getByTestId('donut-null-segment'));

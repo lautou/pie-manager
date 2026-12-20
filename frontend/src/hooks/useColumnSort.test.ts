@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { SortByDirection } from '@patternfly/react-table';
+import { ui } from '../theme/uiColors';
 import { useColumnSort, useSortState, applyColumnSort, byValue } from './useColumnSort';
 
 interface Row { name: string; value: number }
@@ -123,8 +124,8 @@ describe('useColumnSort by key (custom <th> headers)', () => {
   it('thStyle returns blue for current col, grey for other', () => {
     const { result } = renderHook(() => useColumnSort<Row, Col>(DATA, byKey, 'name'));
 
-    expect(result.current.thStyle('name').color).toBe('#0066CC');
-    expect(result.current.thStyle('value').color).toBe('#6A6E73');
+    expect(result.current.thStyle('name').color).toBe(ui.text.link);
+    expect(result.current.thStyle('value').color).toBe(ui.text.subtle);
   });
 
   it('uses the getValue function given to byValue', () => {

@@ -267,21 +267,18 @@ describe("GlobalConfigPage — SectorManager (Performance des classes d'actifs)"
     expect(within(manager).getByText('2 secteurs')).toBeInTheDocument();
   });
 
-  it('saving an edited sector refreshes the list and closes the modal', async () => {
-    const refetch = vi.fn();
-    mockUseSectorPerfConfigs.mockReturnValue({ data: MOCK_SECTORS, refetch });
+  it('saving an edited sector closes the modal once saved', async () => {
+    mockUseSectorPerfConfigs.mockReturnValue({ data: MOCK_SECTORS });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Modifier secteur or' }));
     await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 
-  it('deleting a sector asks to confirm with its code and name, then refreshes the list and closes', async () => {
+  it('deleting a sector asks to confirm with its code and name, then closes once deleted', async () => {
     const { deleteSectorPerfConfig } = await import('../api/queries');
-    const refetch = vi.fn();
-    mockUseSectorPerfConfigs.mockReturnValue({ data: MOCK_SECTORS, refetch });
+    mockUseSectorPerfConfigs.mockReturnValue({ data: MOCK_SECTORS });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Supprimer secteur petrole' }));
@@ -289,7 +286,6 @@ describe("GlobalConfigPage — SectorManager (Performance des classes d'actifs)"
     expect(within(confirm).getByText('Supprimer le secteur "petrole — Pétrole" ?')).toBeInTheDocument();
     await user.click(within(confirm).getByText('Supprimer'));
     expect(deleteSectorPerfConfig).toHaveBeenCalledWith('petrole');
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 });

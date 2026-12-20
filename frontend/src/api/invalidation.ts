@@ -9,7 +9,7 @@ export function invalidateKeys(qc: QueryClient, keys: QueryKey[]) {
 }
 
 // After any transaction change: transactions affect balances, holdings, snapshots, dashboard
-// KPIs, IRR, realized gains, the current-year tax simulation and pool allocation.
+// KPIs, realized gains, the current-year tax simulation and pool allocation.
 export function invalidatePortfolioQueries(qc: QueryClient, portfolioId: Id) {
   invalidateKeys(qc, [
     qk.transactions(portfolioId),
@@ -17,7 +17,6 @@ export function invalidatePortfolioQueries(qc: QueryClient, portfolioId: Id) {
     qk.holdings(portfolioId),
     qk.holdingsHistory(portfolioId),
     qk.dashboard(portfolioId),
-    qk.tri(portfolioId),
     qk.capitalGainsOf(portfolioId),
     qk.fiscalCurrentYearPvOf(portfolioId),
     qk.poolAllocations(portfolioId),
@@ -51,12 +50,65 @@ export function invalidateCumpDependents(qc: QueryClient) {
 }
 
 // Live portfolio data (prices, balances, positions): everything a price sync changes,
-// including the unrealized gains and the IRR valued at today's prices.
+// including the unrealized gains valued at today's prices and the current-year tax simulation.
 export const REFRESH_KEYS: QueryKey[] = [
   qk.dashboardRoot(), qk.holdingsRoot(), qk.accountsSummaryRoot(), qk.capitalGainsRoot(),
-  qk.poolAllocationRoot(), qk.triRoot(), qk.snapshots(), qk.syncStatus(),
+  qk.fiscalCurrentYearPvRoot(), qk.poolAllocationRoot(), qk.snapshots(), qk.syncStatus(),
 ];
 
 export function invalidateLiveData(qc: QueryClient) {
   invalidateKeys(qc, REFRESH_KEYS);
+}
+
+// A manual price is live data too, plus the ticker's own price history.
+export function invalidatePriceDependents(qc: QueryClient, ticker: string) {
+  invalidateKeys(qc, [qk.prices(ticker), ...REFRESH_KEYS]);
+}
+
+export function invalidateProducts(qc: QueryClient) {
+  invalidateKeys(qc, [qk.products()]);
+}
+
+// A product's name, currency or type shows on the Positions and Comptes pages too.
+export function invalidateProductDependents(qc: QueryClient) {
+  invalidateKeys(qc, [qk.products(), qk.holdingsRoot(), qk.accountsSummaryRoot()]);
+}
+
+export function invalidatePortfolios(qc: QueryClient) {
+  invalidateKeys(qc, [qk.portfolios()]);
+}
+
+export function invalidateCarryForwards(qc: QueryClient, portfolioId: Id) {
+  invalidateKeys(qc, [qk.fiscalCarryForwards(portfolioId)]);
+}
+
+// Every macro chart computed from the daily macro sync or the region list (growth, inflation,
+// and the quadrant built from both).
+export const MACRO_INDICATOR_KEYS: QueryKey[] = [
+  qk.macroGrowthRoot(), qk.macroInflationRoot(), qk.macroQuadrantRoot(),
+];
+
+// The data a system setting changes beyond its own value: the moving-average length and the
+// oil/gold tickers (and their legend names) feed every macro chart, the top N trims the
+// country leaderboard.
+const SETTING_DEPENDENTS: { matches: (key: string) => boolean; keys: QueryKey[] }[] = [
+  { matches: (key) => key === 'macro.ma_years' || key.startsWith('macro.ticker.'), keys: MACRO_INDICATOR_KEYS },
+  { matches: (key) => key === 'country_perf.top_n', keys: [qk.countryPerformance()] },
+];
+
+export function invalidateSystemSetting(qc: QueryClient, key: string) {
+  invalidateKeys(qc, [
+    qk.systemSetting(key),
+    ...SETTING_DEPENDENTS.filter((d) => d.matches(key)).flatMap((d) => d.keys),
+  ]);
+}
+
+// Recomputed daily snapshots feed the history and TWRR (under ['snapshots']) and the dashboard.
+export function invalidateSnapshotDependents(qc: QueryClient) {
+  invalidateKeys(qc, [qk.snapshots(), qk.dashboardRoot()]);
+}
+
+// A restored backup replaces every table: nothing cached is still valid.
+export function invalidateAll(qc: QueryClient) {
+  qc.invalidateQueries();
 }

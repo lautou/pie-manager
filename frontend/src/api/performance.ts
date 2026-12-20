@@ -6,25 +6,6 @@ import type { Dashboard, DailySnapshot, RebalancingResult } from '../types';
 
 // ── Dashboard ──────────────────────────────────────────────────────────────
 
-export interface TRIResult {
-  tri_pct: number;
-  tri_label: string;
-  total_investi: number;
-  total_retire: number;
-  valeur_actuelle: number;
-  nb_flux: number;
-}
-
-export function useTRI(userId: number | string | undefined) {
-  return useQuery<TRIResult>({
-    queryKey: qk.tri(userId),
-    queryFn: async () =>
-      (await apiClient.get<TRIResult>('/api/dashboard/tri', { params: { portfolio_id: userId } })).data,
-    enabled: !!userId,
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
 export function useDashboard(userId: number | string | undefined) {
   return useQuery<Dashboard>({
     queryKey: qk.dashboard(userId),

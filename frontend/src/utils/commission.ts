@@ -55,9 +55,3 @@ export function computeMonthlyLimitFXCommission(
   const overLimit = Math.max(0, prevVolume + amount - monthlyFree);
   return Math.round(overLimit * aboveRate * 100) / 100;
 }
-
-// Keep backward-compatible alias for existing tests
-/** @deprecated use computeMonthlyLimitFXCommission */
-export const computeRevolutFXCommission = (
-  amount: number, prevVolume: number, weekend: boolean
-) => computeMonthlyLimitFXCommission(amount, prevVolume, weekend, 1000, 0.01, 0.01);

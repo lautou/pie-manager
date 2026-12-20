@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, CardBody, CardTitle, Content, ContentVariants } from '@patternfly/react-core';
 import { SyncAltIcon } from '@patternfly/react-icons';
 import FrDatePicker from '../../components/FrDatePicker';
-import { triggerRecompute, getTaskStatus } from '../../api/queries';
+import { triggerRecompute, getTaskStatus, useSnapshotsRecomputed } from '../../api/queries';
 import type { TaskStatus } from '../../api/queries';
 import { localDateStr } from '../../utils/format';
 import { extractApiErrorMessage } from '../../utils/errors';
@@ -22,6 +22,7 @@ export default function RecomputeSnapshotsCard() {
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const schedule = useUnmountSafeSchedule();
+  const onRecomputed = useSnapshotsRecomputed();
 
   const handleRun = async () => {
     setError(null);
@@ -32,12 +33,21 @@ export default function RecomputeSnapshotsCard() {
       const taskId = await triggerRecompute(startDate, endDate);
       // Poll every 2 seconds
       const poll = async () => {
-        const status = await getTaskStatus(taskId);
+        let status: TaskStatus;
+        try {
+          status = await getTaskStatus(taskId);
+        } catch (e: unknown) {
+          // A failed status request ends the run instead of leaving the button busy forever.
+          setError(extractApiErrorMessage(e, t('error.generic')));
+          setIsRunning(false);
+          return;
+        }
         setTaskStatus(status);
         if (status.state === 'PROGRESS' || status.state === 'PENDING') {
           schedule(poll, 2000);
         } else {
           setIsRunning(false);
+          if (status.state === 'SUCCESS') onRecomputed();
         }
       };
       schedule(poll, 1000);

@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { SortByDirection } from '@patternfly/react-table';
 import { compareText } from '../utils/compare';
+import { ui } from '../theme/uiColors';
 
 export type SortDir = 'asc' | 'desc';
 
@@ -66,9 +67,9 @@ function useSortCore<C extends ColumnId>(defaultCol: C, defaultDir: SortDir): So
   const thStyle = (col: C): React.CSSProperties => ({
     padding: '6px 8px',
     textAlign: 'left',
-    borderBottom: '1px solid #ddd',
+    borderBottom: `1px solid ${ui.border.default}`,
     fontSize: '0.85rem',
-    color: col === sortCol ? '#0066CC' : '#6A6E73',
+    color: col === sortCol ? ui.text.link : ui.text.subtle,
     cursor: 'pointer',
     userSelect: 'none',
     whiteSpace: 'nowrap',

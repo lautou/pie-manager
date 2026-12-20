@@ -61,6 +61,12 @@ describe('DashboardPage — ticker popup', () => {
     expect(within(modal).getByTestId('modal-title')).toHaveTextContent('AAPL — Apple');
   });
 
+  it('clicking a pool\'s stand-in cell (no known position) opens no "not found" popup', async () => {
+    const user = renderDashboard(mockPositions);
+    await user.click(screen.getByTestId('treemap-placeholder'));
+    expect(screen.queryByTestId('modal')).not.toBeInTheDocument();
+  });
+
   it('clicking a treemap pool node opens no ticker popup', async () => {
     const user = renderDashboard(mockPositions);
     await user.click(screen.getByTestId('treemap-pool'));

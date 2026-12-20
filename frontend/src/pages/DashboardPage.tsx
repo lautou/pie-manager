@@ -30,7 +30,7 @@ export default function DashboardPage() {
   const { t } = useTranslation();
   const { portfolioId } = useParams<{ portfolioId: string }>();
   const { data: dashboard, isLoading, isError } = useDashboard(portfolioId!);
-  const { data: holdings } = useHoldings(portfolioId!);
+  const { data: holdings, isLoading: holdingsLoading } = useHoldings(portfolioId!);
   const { data: products } = useProducts();
   const { data: capitalGains, isLoading: cgLoading } = useCapitalGains(portfolioId!);
   const [selectedPool, setSelectedPool] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export default function DashboardPage() {
           <StrategyDonutCard activePools={activePools} onSelectPool={setSelectedPool} />
         </GridItem>
         <GridItem span={8}>
-          <AssetTreemapCard treemapData={treemapData} onSelectTicker={setSelectedTicker} />
+          <AssetTreemapCard treemapData={treemapData} isLoading={holdingsLoading} onSelectTicker={setSelectedTicker} />
         </GridItem>
       </Grid>
 

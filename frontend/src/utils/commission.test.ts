@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect } from 'vitest';
-import { computeCommission, TTF_RATE, resolveTtfRate, isWeekendNewYork, computeRevolutFXCommission, computeMonthlyLimitFXCommission } from './commission';
+import { computeCommission, TTF_RATE, resolveTtfRate, isWeekendNewYork, computeMonthlyLimitFXCommission } from './commission';
 import type { CommissionTier } from '../types';
 
 const DEGIRO: CommissionTier[] = [
@@ -131,31 +131,6 @@ describe('isWeekendNewYork', () => {
   it('Monday is not weekend', () => {
     const mon = new Date('2026-05-25T10:00:00-04:00');
     expect(isWeekendNewYork(mon)).toBe(false);
-  });
-});
-
-describe('computeRevolutFXCommission', () => {
-  it('weekday, below limit → free', () => {
-    expect(computeRevolutFXCommission(300, 500, false)).toBe(0); // 500+300=800 < 1000
-  });
-
-  it('weekday, crosses limit → 1% on portion above 1000€', () => {
-    expect(computeRevolutFXCommission(300, 800, false)).toBe(1.00); // (800+300-1000)*0.01 = 1
-  });
-
-  it('weekday, fully above limit → 1% on overLimit portion', () => {
-    // prev=1200, amount=200 → overLimit = (1200+200-1000) = 400 → 400*0.01 = 4
-    expect(computeRevolutFXCommission(200, 1200, false)).toBe(4.00);
-  });
-
-  it('weekday, already over limit → full 1%', () => {
-    // prev=1100, amount=200 → (1100+200-1000)*0.01 = 300*0.01 = 3
-    expect(computeRevolutFXCommission(200, 1100, false)).toBe(3.00);
-  });
-
-  it('weekend → always 1% regardless of monthly volume', () => {
-    expect(computeRevolutFXCommission(500, 0, true)).toBe(5.00);
-    expect(computeRevolutFXCommission(500, 200, true)).toBe(5.00);
   });
 });
 

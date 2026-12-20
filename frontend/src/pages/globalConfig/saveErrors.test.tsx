@@ -45,6 +45,32 @@ describe('TtfRateCard', () => {
     expect(screen.queryByText('✓ Enregistrer')).not.toBeInTheDocument();
   });
 
+  it.each([['an empty field', ''], ['a negative rate', '-1']])('refuses %s without saving it', async (_case, typed) => {
+    const mutateAsync = vi.fn();
+    queriesMock.useSetSystemSetting.mockReturnValue({ mutateAsync, isPending: false });
+    const user = userEvent.setup({ delay: null });
+    render(<TtfRateCard />);
+    const input = screen.getByRole('spinbutton');
+    await user.clear(input);
+    if (typed) await user.type(input, typed);
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(await screen.findByText('Saisissez un taux positif ou nul.')).toBeInTheDocument();
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(screen.queryByText('✓ Enregistrer')).not.toBeInTheDocument();
+  });
+
+  it('saves a valid rate as a fraction', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({});
+    queriesMock.useSetSystemSetting.mockReturnValue({ mutateAsync, isPending: false });
+    const user = userEvent.setup({ delay: null });
+    render(<TtfRateCard />);
+    const input = screen.getByRole('spinbutton');
+    await user.clear(input);
+    await user.type(input, '0.3');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(mutateAsync).toHaveBeenCalledWith({ key: 'ttf_rate', value: '0.003' });
+  });
+
   it('clears a previous error once a save succeeds', async () => {
     const mutateAsync = vi.fn().mockRejectedValueOnce(apiError('Setting rejected')).mockResolvedValueOnce({});
     queriesMock.useSetSystemSetting.mockReturnValue({ mutateAsync, isPending: false });

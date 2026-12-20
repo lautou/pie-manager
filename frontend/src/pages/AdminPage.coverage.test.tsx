@@ -24,7 +24,6 @@ vi.mock('@patternfly/react-icons', () => pfIconStubs);
 const mockUsePools = vi.fn();
 const mockUsePoolProducts = vi.fn();
 const mockUseProducts = vi.fn();
-const mockRefetchProducts = vi.fn();
 
 vi.mock('../api/queries', async () => (await import('../../tests/utils/queries-mock')).withMutationHooks({
   usePools: (...args: any[]) => mockUsePools(...args),
@@ -50,42 +49,39 @@ const selectAsieAndSearch = async (user: ReturnType<typeof userEvent.setup>) => 
 describe('AdminPage — adding and removing pool tickers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockUsePools.mockReturnValue({ data: [mockPool], refetch: vi.fn() });
-    mockUsePoolProducts.mockReturnValue({ data: [], refetch: mockRefetchProducts });
+    mockUsePools.mockReturnValue({ data: [mockPool] });
+    mockUsePoolProducts.mockReturnValue({ data: [] });
     mockUseProducts.mockReturnValue({
       data: [makeProduct({ ticker: 'AAPL', name: 'Apple Inc', category: 'Actif', currency: 'USD' })],
     });
   });
 
-  it('clicking a search result adds its ticker to the pool, refetches the pool tickers and clears the search', async () => {
+  it('clicking a search result adds its ticker to the pool and clears the search', async () => {
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
     const result = await selectAsieAndSearch(user);
     await user.click(result);
     expect(addTickerToPool).toHaveBeenCalledWith(1, 'AAPL');
-    await waitFor(() => expect(mockRefetchProducts).toHaveBeenCalled());
-    expect(screen.getByPlaceholderText('Rechercher un actif')).toHaveValue('');
+    await waitFor(() => expect(screen.getByPlaceholderText('Rechercher un actif')).toHaveValue(''));
     expect(screen.queryByText('+ Ajouter')).toBeNull();
   }, 10000);
 
   async function removeFirstTicker() {
-    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }], refetch: mockRefetchProducts });
+    mockUsePoolProducts.mockReturnValue({ data: [{ pool_id: 1, ticker: 'AAPL' }] });
     const user = userEvent.setup({ delay: null });
     render(<AdminPage />);
     await user.click(within(screen.getByText('Asie').closest('tr')!).getByRole('button', { name: '✏️' }));
     await user.click(screen.getByRole('button', { name: '×' }));
   }
 
-  it('removing a ticker sends the pool and the ticker, then refetches the pool tickers', async () => {
+  it('removing a ticker sends the pool and the ticker, then saves at once', async () => {
     await removeFirstTicker();
     expect(removeTickerFromPool).toHaveBeenCalledWith(1, 'AAPL');
-    await waitFor(() => expect(mockRefetchProducts).toHaveBeenCalled());
   }, 10000);
 
   it('a failed ticker removal shows the API error instead of an unhandled rejection', async () => {
     vi.mocked(removeTickerFromPool).mockRejectedValueOnce({ response: { data: { detail: 'Pool locked' } } });
     await removeFirstTicker();
     expect(await screen.findByText('Pool locked')).toBeInTheDocument();
-    expect(mockRefetchProducts).not.toHaveBeenCalled();
   }, 10000);
 });

@@ -15,6 +15,12 @@ export function parseTargetPct(target: string): number | null {
   return isNaN(pct) || pct < 0 || pct > 1 ? null : pct;
 }
 
+/** A 0-1 target ratio as the percentage typed in the pool form, decimals kept (0.125 → "12.5"). */
+export function targetPctInput(ratio: number): string {
+  // toPrecision drops the float noise of the product (0.07 * 100 = 7.000000000000001).
+  return String(Number((ratio * 100).toPrecision(12)));
+}
+
 /** Up to 10 products not yet in the pool whose ticker or name contains the search text. */
 export function availablePoolProducts(products: Product[], poolProducts: { ticker: string }[], search: string): Product[] {
   const assignedTickers = new Set(poolProducts.map(pp => pp.ticker));

@@ -42,6 +42,7 @@ export const MUTATION_HOOKS: Record<string, string> = {
   useCreateBondPerfConfig: 'createBondPerfConfig',
   useUpdateBondPerfConfig: 'updateBondPerfConfig',
   useDeleteBondPerfConfig: 'deleteBondPerfConfig',
+  useRestoreBackup: 'restoreBackup',
 };
 
 /**

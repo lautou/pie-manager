@@ -307,21 +307,18 @@ describe('GlobalConfigPage — EquityPremiumManager (Premium action)', () => {
     expect(within(manager).getByText('2 pays')).toBeInTheDocument();
   });
 
-  it('saving an edited equity premium country refreshes the list and closes the modal', async () => {
-    const refetch = vi.fn();
-    mockUseEquityPremiumConfigs.mockReturnValue({ data: MOCK_EQUITY_PREMIUM_COUNTRIES, refetch });
+  it('saving an edited equity premium country closes the modal once saved', async () => {
+    mockUseEquityPremiumConfigs.mockReturnValue({ data: MOCK_EQUITY_PREMIUM_COUNTRIES });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Modifier prime de' }));
     await user.click(within(screen.getByTestId('modal')).getByText('Enregistrer'));
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 
-  it('deleting a equity premium country asks to confirm with its code and name, then refreshes the list and closes', async () => {
+  it('deleting a equity premium country asks to confirm with its code and name, then closes once deleted', async () => {
     const { deleteEquityPremiumConfig } = await import('../api/queries');
-    const refetch = vi.fn();
-    mockUseEquityPremiumConfigs.mockReturnValue({ data: MOCK_EQUITY_PREMIUM_COUNTRIES, refetch });
+    mockUseEquityPremiumConfigs.mockReturnValue({ data: MOCK_EQUITY_PREMIUM_COUNTRIES });
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: 'Supprimer prime ch' }));
@@ -329,7 +326,6 @@ describe('GlobalConfigPage — EquityPremiumManager (Premium action)', () => {
     expect(within(confirm).getByText('Supprimer le pays "ch — Suisse" ?')).toBeInTheDocument();
     await user.click(within(confirm).getByText('Supprimer'));
     expect(deleteEquityPremiumConfig).toHaveBeenCalledWith('ch');
-    await rtlWaitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
-    expect(screen.queryByTestId('modal')).toBeNull();
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
   }, 10000);
 });

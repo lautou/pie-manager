@@ -16,13 +16,6 @@ export function useSyncStatus() {
   });
 }
 
-/** Format finished_at as "HH:MM" local time. Returns null if not available. */
-export function formatSyncTime(status: SyncStatus | undefined): string | null {
-  const ts = status?.finished_at ?? status?.started_at;
-  if (!ts) return null;
-  return formatLocaleTime(new Date(ts), { hour: '2-digit', minute: '2-digit' });
-}
-
 /** Format finished_at as "JJ/MM HH:MM" when it's a different day */
 export function formatSyncDateTime(status: SyncStatus | undefined): string | null {
   const ts = status?.finished_at ?? status?.started_at;

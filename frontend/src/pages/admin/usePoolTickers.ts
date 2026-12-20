@@ -13,14 +13,13 @@ export function usePoolTickers(poolId: number | null) {
   const { t } = useTranslation();
   const addTickerToPool = useAddTickerToPool();
   const removeTickerFromPool = useRemoveTickerFromPool();
-  const { data: poolProducts = [], refetch } = usePoolProducts(poolId);
+  const { data: poolProducts = [] } = usePoolProducts(poolId);
 
   // Runs one action on the edited pool. Only called from the products panel, which renders only
   // while poolId is set.
   const run = async (action: (id: number, ticker: string) => Promise<unknown>, ticker: string) => {
     try {
       await action(poolId!, ticker);
-      refetch();
       return null;
     } catch (e) {
       return extractApiErrorMessage(e, t('error.saveFailed'));

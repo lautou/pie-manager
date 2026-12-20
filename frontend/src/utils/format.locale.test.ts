@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import i18n from '../i18n';
 import {
-  formatEUR, formatEUR3, formatInt, formatLocaleDate, formatLocaleTime, formatNumber, formatPct1, formatPct2,
+  formatEUR, formatEUR3, formatLocaleDate, formatLocaleTime, formatNumber, formatPct1, formatPct2,
 } from './format';
 
 afterEach(async () => { await i18n.changeLanguage('fr'); });
@@ -26,7 +26,6 @@ describe('format follows the UI language', () => {
     await i18n.changeLanguage('en');
     expect(formatEUR(1234.5)).toBe('€1,234.50');
     expect(formatEUR3(0.005842)).toBe('€0.005842');
-    expect(formatInt(4830216)).toBe('4,830,216');
     expect(formatNumber(1234.5678, { maximumFractionDigits: 2 })).toBe('1,234.57');
     expect(formatPct1(27.6, true)).toBe('+27.6%');
     expect(formatPct2(-8.444)).toBe('-8.44%');

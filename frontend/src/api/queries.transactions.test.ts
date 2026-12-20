@@ -13,6 +13,7 @@ import {
   useValidateImport, useCommitImport,
 } from './queries';
 
+import type { ImportRowResult } from './transactions';
 vi.mock('./client', async () => (await import('../../tests/utils/api-client-mock')).apiClientMock());
 
 const mockGet = vi.mocked(apiClient.get);
@@ -84,7 +85,6 @@ describe('api/queries React Query hooks', () => {
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['holdings-history', '1'] });
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['dashboard', '1'] });
-      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['tri', '1'] });
       // A sale changes realized gains and the current-year tax simulation, and any trade a
       // pool's allocation
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['capital-gains', '1'] });
@@ -172,7 +172,7 @@ describe('api/queries React Query hooks', () => {
   });
 
   describe('useCommitImport', () => {
-    it('POSTs the file + include_rows as multipart form data and invalidates portfolio caches', async () => {
+    it('POSTs the file + include_rows as multipart form data and refreshes every portfolio it writes to', async () => {
       const responseBody = { status: 'ok', imported_count: 2, created_transaction_ids: [10, 11] };
       mockPost.mockResolvedValueOnce({ data: responseBody } as any);
 
@@ -182,7 +182,11 @@ describe('api/queries React Query hooks', () => {
       const { result } = renderHook(() => useCommitImport(), { wrapper });
 
       const file = new File(['dummy'], 'import.xlsx');
-      const data = await result.current.mutateAsync({ file, includeRows: [2, 3], portfolioId: 7 });
+      // Row 2 targets portfolio 8, row 3 portfolio 9, excluded row 4 portfolio 10.
+      const row = (row_number: number, portfolio_id: number) =>
+        ({ row_number, status: 'ok', resolved: { portfolio_id } }) as unknown as ImportRowResult;
+      const rows = [row(2, 8), row(3, 9), row(4, 10), { ...row(5, 0), resolved: null }];
+      const data = await result.current.mutateAsync({ file, includeRows: [2, 3, 5], rows, portfolioId: 7 });
 
       expect(mockPost).toHaveBeenCalledWith(
         '/api/transactions/import/commit',
@@ -191,9 +195,12 @@ describe('api/queries React Query hooks', () => {
       );
       const sentForm = mockPost.mock.calls[0][1] as FormData;
       expect(sentForm.get('file')).toBe(file);
-      expect(sentForm.get('include_rows')).toBe('[2,3]');
+      expect(sentForm.get('include_rows')).toBe('[2,3,5]');
       expect(data).toEqual(responseBody);
       expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['transactions', '7'] });
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['transactions', '8'] });
+      expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['transactions', '9'] });
+      expect(qc.invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ['transactions', '10'] });
     });
   });
 });

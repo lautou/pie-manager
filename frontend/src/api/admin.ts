@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
+import { invalidateAll, invalidateSnapshotDependents, invalidateSystemSetting } from './invalidation';
+import { useInvalidatingMutation } from './mutation';
 import type { SyncStatus } from '../types';
 
 export function useAppVersion() {
@@ -36,7 +39,14 @@ export async function getTaskStatus(taskId: string): Promise<TaskStatus> {
   return res.data;
 }
 
-
+/**
+ * Refreshes what a finished snapshot recompute changed. The recompute runs as a background
+ * task, so the page calls this once the polled task reports SUCCESS, not when it starts.
+ */
+export function useSnapshotsRecomputed(): () => void {
+  const qc = useQueryClient();
+  return useCallback(() => invalidateSnapshotDependents(qc), [qc]);
+}
 
 // ── GitHub update check ───────────────────────────────────────────────────
 
@@ -79,19 +89,7 @@ export function useSetSystemSetting() {
   return useMutation<SystemSetting, Error, { key: string; value: string }>({
     mutationFn: async ({ key, value }) =>
       (await apiClient.put<SystemSetting>(`/api/admin/settings/${key}`, { value })).data,
-    onSuccess: (_data, vars) =>
-      qc.invalidateQueries({ queryKey: qk.systemSetting(vars.key) }),
-  });
-}
-
-export function useDeleteSystemSetting() {
-  const qc = useQueryClient();
-  return useMutation<void, Error, string>({
-    mutationFn: async (key) => {
-      await apiClient.delete(`/api/admin/settings/${key}`);
-    },
-    onSuccess: (_data, key) =>
-      qc.invalidateQueries({ queryKey: qk.systemSetting(key) }),
+    onSuccess: (_data, vars) => invalidateSystemSetting(qc, vars.key),
   });
 }
 
@@ -114,3 +112,6 @@ export async function restoreBackup(file: File): Promise<void> {
   form.append('file', file);
   await apiClient.post('/api/admin/restore', form, { headers: { 'Content-Type': 'multipart/form-data' } });
 }
+
+// A restore replaces every table, so every cached screen is refetched.
+export const useRestoreBackup = () => useInvalidatingMutation(restoreBackup, invalidateAll);

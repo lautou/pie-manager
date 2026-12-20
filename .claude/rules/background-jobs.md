@@ -175,7 +175,8 @@ overlapping runs of the same task, implemented: see `pgq_app.py`'s module docstr
 `useAutoRefresh` (`frontend/src/hooks/useAutoRefresh.ts`) invalidates `REFRESH_KEYS`
 (dashboard/positions queries) through two independent triggers:
 - A blind 15-minute `setInterval` — a fallback safety net.
-- A precise `useEffect` watching `useSyncStatus().data?.finished_at`: invalidates as soon as
+- A precise watch of `useSyncStatus().data?.finished_at` through the shared
+  `useSyncStatusInvalidation` hook (also used by the indicator pages): invalidates as soon as
   that timestamp changes (skips the very first observed value on mount, to avoid an
   unnecessary refresh right after the page loads).
 

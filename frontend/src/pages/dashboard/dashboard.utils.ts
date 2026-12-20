@@ -20,6 +20,8 @@ export interface TreemapNode {
   pool?: string;
   poolColor?: string;
   pct?: number;
+  /** A stand-in cell for a pool none of whose positions is known: not a ticker, not clickable. */
+  placeholder?: boolean;
   children?: TreemapNode[];
   [key: string]: unknown;
 }
@@ -43,16 +45,19 @@ export function isActivePool(pool: PoolDashboard): boolean {
   return pool.name !== 'Legacy' || pool.current_value_eur > 0;
 }
 
-export function buildDonutData(activePools: PoolDashboard[]): { x: string; y: number }[] {
+/** One donut slice: its label, its value, and the pool it stands for (selected on click). */
+export interface DonutDatum {
+  x: string;
+  y: number;
+  pool: string;
+}
+
+export function buildDonutData(activePools: PoolDashboard[]): DonutDatum[] {
   return activePools.map((p) => ({
     x: `${p.name} (${formatPct1(p.current_pct)})`,
     y: p.current_value_eur,
+    pool: p.name,
   }));
-}
-
-/** Extracts the pool name from a donut label built by `buildDonutData`. */
-export function poolNameFromDonutLabel(label?: string): string | undefined {
-  return label?.split(' (')[0];
 }
 
 /**
@@ -82,7 +87,7 @@ export function buildTreemapData(
               poolColor: pc,
               pct: (pos.value_eur / investedEur) * 100,
             }))
-          : [{ name: pool.name, value: pool.current_value_eur, pool: pool.name, poolColor: pc, pct: pool.current_pct }],
+          : [{ name: pool.name, value: pool.current_value_eur, pool: pool.name, poolColor: pc, pct: pool.current_pct, placeholder: true }],
       };
     });
 }

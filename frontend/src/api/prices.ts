@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import apiClient from './client';
 import { qk } from './queryKeys';
-import { invalidateKeys } from './invalidation';
+import { invalidatePriceDependents } from './invalidation';
 import type { AssetPrice } from '../types';
 
 export function usePrices(ticker: string | undefined) {
@@ -27,7 +27,7 @@ export function useCreatePrice() {
   return useMutation<AssetPrice, Error, PricePayload>({
     mutationFn: async (body) =>
       (await apiClient.post<AssetPrice>('/api/prices/', { ...body, source: body.source ?? 'manual' })).data,
-    onSuccess: (data) => invalidateKeys(qc, [qk.prices(data.ticker), qk.holdingsRoot(), qk.snapshots()]),
+    onSuccess: (data) => invalidatePriceDependents(qc, data.ticker),
   });
 }
 

@@ -337,7 +337,7 @@ describe('TransactionImportPage', () => {
 
     fireEvent.click(screen.getByText('Importer les lignes sélectionnées (1)'));
 
-    await waitFor(() => expect(commitMutate).toHaveBeenCalledWith({ file, includeRows: [2], portfolioId: '1' }));
+    await waitFor(() => expect(commitMutate).toHaveBeenCalledWith({ file, includeRows: [2], rows: [okRow], portfolioId: '1' }));
     await waitFor(() => expect(screen.getByText('1 transaction(s) importée(s) avec succès.')).toBeInTheDocument());
 
     expect(screen.getByTestId('alert-success')).toHaveTextContent('Import de transactions');
@@ -361,7 +361,7 @@ describe('TransactionImportPage', () => {
     fireEvent.click(container.querySelector('#import-include-6')!);
     fireEvent.click(screen.getByText('Importer les lignes sélectionnées (2)'));
 
-    await waitFor(() => expect(commitMutate).toHaveBeenCalledWith({ file, includeRows: [2, 4], portfolioId: '1' }));
+    await waitFor(() => expect(commitMutate).toHaveBeenCalledWith({ file, includeRows: [2, 4], rows: [okRow, dbDuplicateRow, warningRow], portfolioId: '1' }));
   });
 
   it('shows the confirm button loading and disabled while committing', async () => {

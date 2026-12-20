@@ -80,8 +80,17 @@ describe('DashboardPage — allocation charts', () => {
     expect(treemapNodes().map((n) => n.name)).toEqual(['Or']);
   });
 
-  it('shows loading text when every pool has zero value and the treemap has nothing to render', () => {
+  it('shows an empty state, not a loading text, when every pool has zero value', () => {
     renderDashboard([], [asie({ current_value_eur: 0, current_pct: 0 })]);
+    expect(screen.getByText('Aucun actif investi pour le moment.')).toBeInTheDocument();
+    expect(screen.queryByText('Chargement…')).toBeNull();
+    expect(screen.queryByTestId('treemap')).toBeNull();
+  });
+
+  it('shows a loading text instead of the treemap while the holdings load', () => {
+    mockUseDashboard.mockReturnValue(queryResult(mockDashboard));
+    mockUseHoldings.mockReturnValue({ data: undefined, isLoading: true });
+    render(<DashboardPage />);
     expect(screen.getByText('Chargement…')).toBeInTheDocument();
     expect(screen.queryByTestId('treemap')).toBeNull();
   });

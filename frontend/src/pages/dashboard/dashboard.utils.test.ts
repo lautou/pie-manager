@@ -17,7 +17,6 @@ import {
   gapColor,
   isActivePool,
   isPriceStale,
-  poolNameFromDonutLabel,
   poolPositionsSorted,
   signColor,
   signPrefix,
@@ -66,11 +65,9 @@ describe('isActivePool', () => {
 });
 
 describe('donut helpers', () => {
-  it('labels each pool with its current share and round-trips the pool name', () => {
+  it('labels each pool with its current share and carries the pool name, parentheses included', () => {
     const data = buildDonutData([pool({ name: 'Yen (JP)', current_pct: 12.34, current_value_eur: 42 })]);
-    expect(data).toEqual([{ x: 'Yen (JP) (12.3 %)', y: 42 }]);
-    expect(poolNameFromDonutLabel('Asie (50.0 %)')).toBe('Asie');
-    expect(poolNameFromDonutLabel(undefined)).toBeUndefined();
+    expect(data).toEqual([{ x: 'Yen (JP) (12.3 %)', y: 42, pool: 'Yen (JP)' }]);
   });
 });
 
@@ -91,9 +88,9 @@ describe('buildTreemapData', () => {
     }]);
   });
 
-  it('falls back to a single pool-level child when the pool has no positive position', () => {
+  it('falls back to a single, non-clickable pool-level child when the pool has no positive position', () => {
     const [node] = buildTreemapData([pool({ name: 'Or', current_value_eur: 80, current_pct: 8 })], [], 1000);
-    expect(node.children).toEqual([{ name: 'Or', value: 80, pool: 'Or', poolColor: '#B8860B', pct: 8 }]);
+    expect(node.children).toEqual([{ name: 'Or', value: 80, pool: 'Or', poolColor: '#B8860B', pct: 8, placeholder: true }]);
   });
 });
 

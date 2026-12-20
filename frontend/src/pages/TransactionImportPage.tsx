@@ -114,7 +114,7 @@ export default function TransactionImportPage() {
     setSuccessMsg(null);
     setErrorMsg(null);
     try {
-      const result = await commitImport.mutateAsync({ file: file!, includeRows: Array.from(included), portfolioId: portfolioId! });
+      const result = await commitImport.mutateAsync({ file: file!, includeRows: Array.from(included), rows: rows!, portfolioId: portfolioId! });
       setSuccessMsg(t('import.successMessage', { count: result.imported_count }));
       setRows(null);
       setFile(null);

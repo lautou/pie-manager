@@ -23,7 +23,7 @@ export default function ProductManager() {
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
   const deleteProduct = useDeleteProduct();
-  const { data: products = [], refetch } = useProducts();
+  const { data: products = [] } = useProducts();
 
   const [modalMode, setModalMode] = useState<'add' | 'edit' | null>(null);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -57,7 +57,7 @@ export default function ProductManager() {
         // Edit mode: openEdit always sets editingProduct together with modalMode.
         await updateProduct(editingProduct!.ticker, { name: form.name.trim(), category: form.category, instrument_type, fee_type, currency: form.currency.trim().toUpperCase() });
       }
-      closeModal(); refetch();
+      closeModal();
     } catch (e) {
       setFormError(extractApiErrorMessage(e, t('error.saveError')));
     }
@@ -83,7 +83,6 @@ export default function ProductManager() {
     setIsDeletingProduct(true);
     try {
       await deleteProduct(target.ticker);
-      refetch();
       setProductDeleteTarget(null);
     } catch (e) {
       setDeleteError({ ticker: target.ticker, message: extractApiErrorMessage(e, t('error.deleteError')) });

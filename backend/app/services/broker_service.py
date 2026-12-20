@@ -8,9 +8,9 @@ here. The request schemas BrokerCreate/BrokerUpdate live here too, since the cre
 logic consume them (same reason as TransactionCreate in transaction_schemas.py)."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, ValidationInfo, field_validator
 from pydantic_core import PydanticCustomError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,6 +45,8 @@ def _normalized_wallets(currency: str, cash_currencies: Optional[list[str]]) -> 
 
 
 class BrokerCreate(BaseModel):
+    """A new broker with every setting its popup edits; the trading settings default to the
+    model's own defaults."""
     name: str
     currency: str = "EUR"
     # Currencies held in cash besides the main one (issue #186)
@@ -52,6 +54,14 @@ class BrokerCreate(BaseModel):
     color: Optional[str] = None
     is_cto: bool = False
     portfolio_ids: list[int] = []
+    commission_schedule: Optional[list[Any]] = None
+    commission_sale_rate: float = 0.0
+    include_fees_in_cump: bool = True
+    allowed_tickers: Optional[list[str]] = None
+    default_fee_tickers: Optional[list[str]] = None
+    monthly_free_eur: Optional[float] = None
+    above_monthly_rate: float = 0.0
+    weekend_rate: Optional[float] = None
 
     @field_validator("currency")
     @classmethod
@@ -65,11 +75,24 @@ class BrokerCreate(BaseModel):
 
 
 class BrokerUpdate(BaseModel):
+    """The fields of a broker's popup that changed, saved together in one transaction: an
+    omitted field stays as it is (exclude_unset), so null and absent differ for the nullable
+    ones (cash_currencies, color, allowed_tickers, default_fee_tickers, monthly_free_eur,
+    weekend_rate)."""
     name: Optional[str] = None
     currency: Optional[str] = None
     cash_currencies: Optional[list[str]] = None
     color: Optional[str] = None
     is_cto: Optional[bool] = None
+    portfolio_ids: Optional[list[int]] = None
+    commission_schedule: Optional[list[Any]] = None
+    commission_sale_rate: Optional[float] = None
+    include_fees_in_cump: Optional[bool] = None
+    allowed_tickers: Optional[list[str]] = None
+    default_fee_tickers: Optional[list[str]] = None
+    monthly_free_eur: Optional[float] = None
+    above_monthly_rate: Optional[float] = None
+    weekend_rate: Optional[float] = None
 
     @field_validator("currency")
     @classmethod
@@ -83,13 +106,16 @@ class BrokerUpdate(BaseModel):
     def _check_cash_currencies(cls, v: Optional[list[str]]) -> Optional[list[str]]:
         return _currency_list(v)
 
-    @field_validator("is_cto")
+    @field_validator(
+        "name", "is_cto", "portfolio_ids", "commission_schedule", "commission_sale_rate",
+        "include_fees_in_cump", "above_monthly_rate",
+    )
     @classmethod
-    def _is_cto_not_null(cls, v: Optional[bool]) -> bool:
-        # Omitting is_cto leaves it unchanged (exclude_unset); an explicit null would
-        # hit the column's NOT NULL constraint, so reject it as a 422 instead of a 500.
+    def _not_null(cls, v: Any, info: ValidationInfo) -> Any:
+        # Omitting one of these leaves it unchanged; an explicit null would hit a NOT NULL
+        # column (or mean nothing, for portfolio_ids), so reject it as a 422, not a 500.
         if v is None:
-            raise PydanticCustomError("broker.is_cto_required", "is_cto cannot be null")
+            raise PydanticCustomError("broker.value_required", "{field} cannot be null", {"field": info.field_name})
         return v
 
 
@@ -120,10 +146,11 @@ async def broker_portfolio_ids(db: AsyncSession, broker_id: int) -> list[int]:
 
 
 async def create_broker(db: AsyncSession, body: BrokerCreate) -> Broker:
-    """Creates the broker, its accounts in `body.portfolio_ids`, and the cash product of each
-    non-EUR wallet."""
-    broker = Broker(**body.model_dump(exclude={"portfolio_ids", "cash_currencies"}))
+    """Creates the broker with its settings, its accounts in `body.portfolio_ids`, and the cash
+    product of each non-EUR wallet. Flushes only: the router commits."""
+    broker = Broker(**body.model_dump(exclude={"portfolio_ids", "cash_currencies", "default_fee_tickers"}))
     broker.cash_currencies = _normalized_wallets(body.currency, body.cash_currencies)
+    await set_default_fee_tickers(db, broker, body.default_fee_tickers)
     db.add(broker)
     await db.flush()
     for pid in body.portfolio_ids:
@@ -177,8 +204,10 @@ async def set_broker_portfolios(db: AsyncSession, broker_id: int, portfolio_ids:
 
 
 async def update_broker(db: AsyncSession, broker: Broker, body: BrokerUpdate) -> None:
-    """Applies the fields sent; a change of wallets (main currency or other currencies) goes
-    through cash_service.check_wallets_change first."""
+    """Applies the fields sent, all or nothing (the router commits once): a change of wallets
+    (main currency or other currencies) goes through cash_service.check_wallets_change, the
+    default fee products through set_default_fee_tickers and the portfolios through
+    set_broker_portfolios, any of which refuses (400) and leaves the broker unsaved."""
     updates = body.model_dump(exclude_unset=True)
     if "currency" in updates or "cash_currencies" in updates:
         currency = updates.pop("currency", broker.currency)
@@ -188,6 +217,10 @@ async def update_broker(db: AsyncSession, broker: Broker, body: BrokerUpdate) ->
         await check_wallets_change(db, broker, [currency, *(cash_currencies or [])])
         broker.currency = currency
         broker.cash_currencies = cash_currencies
+    if "default_fee_tickers" in updates:
+        await set_default_fee_tickers(db, broker, updates.pop("default_fee_tickers"))
+    if "portfolio_ids" in updates:
+        await set_broker_portfolios(db, broker.id, updates.pop("portfolio_ids"))
     for field, value in updates.items():
         setattr(broker, field, value)
 

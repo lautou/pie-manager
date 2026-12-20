@@ -12,7 +12,7 @@ from app.models.transaction import Transaction
 from app.models.product import Product
 from app.services.cash_service import cash_ticker_clause
 from app.services.price_service import to_eur, held_quantity, position_value_eur, get_spot_rates_by_date
-from app.services.snapshot_service import dedupe_snapshots_by_date, portfolio_value
+from app.services.snapshot_service import portfolio_value
 from app.services.flow_service import load_external_flows
 
 
@@ -311,12 +311,13 @@ def remap_flows(flows: dict[date, float], snapshot_dates: list[date]) -> dict[da
 
 
 async def load_daily_snapshots(db: AsyncSession, portfolio_id: int) -> list[DailySnapshot]:
-    """Every daily snapshot of the portfolio, one per date, ascending."""
+    """Every daily snapshot of the portfolio, ascending: one per date, which the
+    uq_daily_snapshot(portfolio_id, date) constraint guarantees."""
     result = await db.execute(
         select(DailySnapshot).where(DailySnapshot.portfolio_id == portfolio_id)
         .order_by(DailySnapshot.date.asc())
     )
-    return dedupe_snapshots_by_date(result.scalars().all())
+    return list(result.scalars().all())
 
 
 async def portfolio_twrr(db: AsyncSession, portfolio_id: int, snapshots: list[DailySnapshot]) -> list[dict]:

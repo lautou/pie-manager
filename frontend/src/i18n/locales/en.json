@@ -332,11 +332,9 @@
       "feesInCumpHelp": "If checked, the commission paid is included in the cost basis (average cost). If unchecked, the average cost uses the execution price alone, without fees.",
       "feesInCump": "Fees in average cost",
       "allowedProducts": "Allowed products",
-      "saleRateError": "Failed to update the sell rate",
       "sameAsBuyHelp": "Same rate as for buying",
       "sameAsBuy": "= buy",
       "feesIncluded": "Commission included in the average cost",
-      "cumpError": "Failed to update the average cost setting",
       "productCount_one": "{{count}} product",
       "productCount_other": "{{count}} products",
       "tab": "Commission",
@@ -349,7 +347,6 @@
       "percent": "% of amount",
       "addTier": "Add a tier",
       "emptyGrid": "Empty grid → €0 commission for every amount.",
-      "invalidValue": "Invalid value",
       "tiersSummary_one": "{{count}} tier — e.g. {{base}} → {{example}}",
       "tiersSummary_other": "{{count}} tiers — e.g. {{base}} → {{example}}"
     },
@@ -1025,9 +1022,9 @@
       "currency_required": "The currency cannot be empty",
       "has_transactions": "Cannot delete: {{count}} transaction(s) are linked to this broker.",
       "invalid_currency": "'{{value}}' is not a 3-letter currency code",
-      "is_cto_required": "The CTO flag cannot be empty",
       "not_found": "Broker not found",
-      "unknown_fee_products": "Unknown fee product(s): {{tickers}}"
+      "unknown_fee_products": "Unknown fee product(s): {{tickers}}",
+      "value_required": "This setting cannot be empty ({{field}})"
     },
     "cash": {
       "forex_position_conflict": "{{broker}} holds {{currency}} cash: a {{ticker}} position can't be held on the same account",

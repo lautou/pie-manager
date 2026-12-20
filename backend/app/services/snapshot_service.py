@@ -12,18 +12,6 @@ from app.services.flow_service import load_external_flows
 from app.services.valuation_service import load_pool_values
 
 
-def dedupe_snapshots_by_date(snapshots: Sequence[DailySnapshot]) -> list[DailySnapshot]:
-    """Collapses same-day duplicate DailySnapshot rows (a portfolio can accumulate more than
-    one snapshot per date — e.g. a recompute after a backfilled transaction) down to one per
-    date, keeping the highest id (assumed to be the most recently computed), sorted ascending
-    by date."""
-    seen: dict[date, DailySnapshot] = {}
-    for snap in snapshots:
-        if snap.date not in seen or snap.id > seen[snap.date].id:
-            seen[snap.date] = snap
-    return sorted(seen.values(), key=lambda s: s.date)
-
-
 async def list_daily_snapshots(
     db: AsyncSession, portfolio_id: int,
     date_from: Optional[date] = None, date_to: Optional[date] = None,

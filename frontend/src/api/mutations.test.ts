@@ -13,10 +13,7 @@ import apiClient from './client';
 import * as queries from './queries';
 import {
   qk, invalidateKeys, invalidateLiveData, REFRESH_KEYS, useInvalidatingMutation,
-  useCreateBroker, useUpdateBroker, useUpdateBrokerPortfolios, useUpdateBrokerDefaultFees, useDeleteBroker,
-  useUpdateFXCommission, useUpdateCommissionSaleRate, useUpdateIncludeFeesInCump,
-  useUpdateCommissionSchedule, useUpdateAllowedTickers,
-  putFXCommission, putCommissionSaleRate, putIncludeFeesInCump, putCommissionSchedule, putAllowedTickers,
+  useCreateBroker, useUpdateBroker, useUpdateBrokerPortfolios, useDeleteBroker,
   useCreateProduct, useUpdateProduct, useDeleteProduct,
   useCreatePool, useUpdatePool, useDeletePool, useAddTickerToPool, useRemoveTickerFromPool,
   useCreateMacroRegion, useUpdateMacroRegion, useDeleteMacroRegion,
@@ -119,11 +116,12 @@ describe('useInvalidatingMutation', () => {
 });
 
 describe('broker mutations', () => {
-  it('creating or editing a broker refreshes its wallets and the Tax page too', async () => {
-    expect(await invalidatedBy(useCreateBroker, { name: 'B', currency: 'EUR' })).toEqual(BROKER_DEPENDENTS);
+  it('saving a broker popup refreshes its wallets, the Tax page and realized gains too', async () => {
+    const saved = [...BROKER_DEPENDENTS, ['capital-gains']];
+    expect(await invalidatedBy(useCreateBroker, { name: 'B', currency: 'EUR' })).toEqual(saved);
     expect(mockPost).toHaveBeenCalledWith('/api/brokers/', { name: 'B', currency: 'EUR' });
-    expect(await invalidatedBy(useUpdateBroker, 4, { is_cto: true })).toEqual(BROKER_DEPENDENTS);
-    expect(mockPut).toHaveBeenCalledWith('/api/brokers/4', { is_cto: true });
+    expect(await invalidatedBy(useUpdateBroker, 4, { is_cto: true, include_fees_in_cump: false })).toEqual(saved);
+    expect(mockPut).toHaveBeenCalledWith('/api/brokers/4', { is_cto: true, include_fees_in_cump: false });
   });
 
   it('(un)linking a portfolio refreshes its accounts and wallets too', async () => {
@@ -131,36 +129,9 @@ describe('broker mutations', () => {
     expect(mockPut).toHaveBeenCalledWith('/api/brokers/4/portfolios', { portfolio_ids: [1] });
   });
 
-  it.each([
-    ['useUpdateBrokerDefaultFees', useUpdateBrokerDefaultFees, [4, ['FRAIS.X']], ['/api/brokers/4/default-fees', { default_fee_tickers: ['FRAIS.X'] }]],
-    ['useUpdateFXCommission', useUpdateFXCommission, [4, { monthly_free_eur: null, above_monthly_rate: 0.01, weekend_rate: null }],
-      ['/api/brokers/4/fx-commission', { monthly_free_eur: null, above_monthly_rate: 0.01, weekend_rate: null }]],
-    ['useUpdateCommissionSaleRate', useUpdateCommissionSaleRate, [4, 0.2], ['/api/brokers/4/sale-rate', { commission_sale_rate: 0.2 }]],
-    ['useUpdateCommissionSchedule', useUpdateCommissionSchedule, [4, []], ['/api/brokers/4/commission', { commission_schedule: [] }]],
-    ['useUpdateAllowedTickers', useUpdateAllowedTickers, [4, null], ['/api/brokers/4/allowed-tickers', { allowed_tickers: null }]],
-  ] as const)('%s PUTs and refreshes the broker list only', async (_name, hook, args, put) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect(await invalidatedBy(hook as any, ...args)).toEqual([['brokers']]);
-    expect(mockPut).toHaveBeenCalledWith(...put);
-  });
-
-  it('including fees in the CUMP also refreshes realized gains and the Tax page', async () => {
-    expect(await invalidatedBy(useUpdateIncludeFeesInCump, 4, true))
-      .toEqual([['brokers'], ['capital-gains'], ['fiscal-current-year-pv']]);
-    expect(mockPut).toHaveBeenCalledWith('/api/brokers/4/include-fees', { include_fees_in_cump: true });
-  });
-
-  it('deleting a broker refreshes the same screens as creating one', async () => {
+  it('deleting a broker refreshes its wallets and the Tax page', async () => {
     expect(await invalidatedBy(useDeleteBroker, 4)).toEqual(BROKER_DEPENDENTS);
     expect(mockDelete).toHaveBeenCalledWith('/api/brokers/4');
-  });
-
-  it('the plain commission calls resolve to nothing', async () => {
-    await expect(putFXCommission(1, { monthly_free_eur: 5, above_monthly_rate: 0, weekend_rate: 0 })).resolves.toBeUndefined();
-    await expect(putCommissionSaleRate(1, 0)).resolves.toBeUndefined();
-    await expect(putIncludeFeesInCump(1, false)).resolves.toBeUndefined();
-    await expect(putCommissionSchedule(1, [])).resolves.toBeUndefined();
-    await expect(putAllowedTickers(1, ['A'])).resolves.toBeUndefined();
   });
 });
 

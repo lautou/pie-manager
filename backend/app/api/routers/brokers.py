@@ -24,6 +24,13 @@ async def _broker_out(broker: Broker, db: AsyncSession) -> BrokerOut:
     return BrokerOut(**data, portfolio_ids=portfolio_ids)
 
 
+async def _commit_and_out(db: AsyncSession, broker: Broker) -> BrokerOut:
+    """Commits the change made to `broker` and returns it as saved."""
+    await db.commit()
+    await db.refresh(broker)
+    return await _broker_out(broker, db)
+
+
 async def _get_broker_or_404(db: AsyncSession, broker_id: int) -> Broker:
     broker = await broker_service.get_broker(db, broker_id)
     if broker is None:
@@ -52,32 +59,6 @@ class BrokerOut(BaseModel):
     color: Optional[str] = None
     is_cto: bool = False
     portfolio_ids: list[int] = []
-
-
-class CommissionScheduleUpdate(BaseModel):
-    commission_schedule: list[Any]
-
-
-class AllowedTickersUpdate(BaseModel):
-    allowed_tickers: Optional[list[str]] = None
-
-
-class DefaultFeesUpdate(BaseModel):
-    default_fee_tickers: Optional[list[str]] = None
-
-
-class CommissionSaleRateUpdate(BaseModel):
-    commission_sale_rate: float
-
-
-class IncludeFeesUpdate(BaseModel):
-    include_fees_in_cump: bool
-
-
-class FXCommissionUpdate(BaseModel):
-    monthly_free_eur: Optional[float] = None
-    above_monthly_rate: float = 0.0
-    weekend_rate: Optional[float] = None
 
 
 class AccountHoldingOut(BaseModel):
@@ -123,9 +104,7 @@ async def list_brokers(
 @router.post("/", response_model=BrokerOut, status_code=201)
 async def create_broker(body: BrokerCreate, db: AsyncSession = Depends(get_db)):
     broker = await broker_service.create_broker(db, body)
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
+    return await _commit_and_out(db, broker)
 
 
 class PortfolioIdsUpdate(BaseModel):
@@ -143,9 +122,7 @@ async def update_broker_portfolios(
     an unchanged link must never be deleted and re-created (issue #186)."""
     broker = await _get_broker_or_404(db, broker_id)
     await broker_service.set_broker_portfolios(db, broker_id, body.portfolio_ids)
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
+    return await _commit_and_out(db, broker)
 
 
 @router.put("/{broker_id}", response_model=BrokerOut)
@@ -154,11 +131,11 @@ async def update_broker(
     body: BrokerUpdate,
     db: AsyncSession = Depends(get_db),
 ):
+    """Saves a broker popup in one transaction: only the fields sent change, and a refused
+    one (400/422) leaves the broker as it was."""
     broker = await _get_broker_or_404(db, broker_id)
     await broker_service.update_broker(db, broker, body)
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
+    return await _commit_and_out(db, broker)
 
 
 @router.delete("/{broker_id}", status_code=204)
@@ -166,89 +143,6 @@ async def delete_broker(broker_id: int, db: AsyncSession = Depends(get_db)):
     broker = await _get_broker_or_404(db, broker_id)
     await broker_service.delete_broker(db, broker)
     await db.commit()
-
-
-@router.put("/{broker_id}/commission", response_model=BrokerOut)
-async def update_commission_schedule(
-    broker_id: int,
-    body: CommissionScheduleUpdate,
-    db: AsyncSession = Depends(get_db),
-):
-    broker = await _get_broker_or_404(db, broker_id)
-    broker.commission_schedule = body.commission_schedule
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
-
-
-@router.put("/{broker_id}/sale-rate", response_model=BrokerOut)
-async def update_commission_sale_rate(
-    broker_id: int,
-    body: CommissionSaleRateUpdate,
-    db: AsyncSession = Depends(get_db),
-):
-    broker = await _get_broker_or_404(db, broker_id)
-    broker.commission_sale_rate = body.commission_sale_rate
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
-
-
-@router.put("/{broker_id}/include-fees", response_model=BrokerOut)
-async def update_include_fees_in_cump(
-    broker_id: int,
-    body: IncludeFeesUpdate,
-    db: AsyncSession = Depends(get_db),
-):
-    broker = await _get_broker_or_404(db, broker_id)
-    broker.include_fees_in_cump = body.include_fees_in_cump
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
-
-
-@router.put("/{broker_id}/fx-commission", response_model=BrokerOut)
-async def update_fx_commission(
-    broker_id: int,
-    body: FXCommissionUpdate,
-    db: AsyncSession = Depends(get_db),
-):
-    broker = await _get_broker_or_404(db, broker_id)
-    broker.monthly_free_eur = body.monthly_free_eur
-    broker.above_monthly_rate = body.above_monthly_rate
-    broker.weekend_rate = body.weekend_rate
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
-
-
-@router.put("/{broker_id}/allowed-tickers", response_model=BrokerOut)
-async def update_allowed_tickers(
-    broker_id: int,
-    body: AllowedTickersUpdate,
-    db: AsyncSession = Depends(get_db),
-):
-    broker = await _get_broker_or_404(db, broker_id)
-    broker.allowed_tickers = body.allowed_tickers
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
-
-
-@router.put("/{broker_id}/default-fees", response_model=BrokerOut)
-async def update_default_fees(
-    broker_id: int,
-    body: DefaultFeesUpdate,
-    db: AsyncSession = Depends(get_db),
-):
-    """Fee products pre-filled as linked fee lines when a trade is entered on this broker
-    (issue #173). Each must be an existing fee product; an empty list is stored as None
-    (no setting, the transaction form keeps its default lines)."""
-    broker = await _get_broker_or_404(db, broker_id)
-    await broker_service.set_default_fee_tickers(db, broker, body.default_fee_tickers)
-    await db.commit()
-    await db.refresh(broker)
-    return await _broker_out(broker, db)
 
 
 @router.get("/summary", response_model=list[AccountSummaryOut])

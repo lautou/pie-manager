@@ -87,17 +87,16 @@ describe('GlobalConfigPage — CommissionManager broker CRUD', () => {
   }, 10000);
 
   it('saving the edit modal unchanged sends nothing and closes it', async () => {
-    const { updateBrokerAPI, updateBrokerPortfoliosAPI, updateBrokerDefaultFeesAPI } = await import('../api/queries');
+    const { updateBrokerAPI, updateBrokerPortfoliosAPI } = await import('../api/queries');
     const user = setup();
     await openEditBroker(user);
     await saveModal(user);
     await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
     expect(updateBrokerAPI).not.toHaveBeenCalled();
     expect(updateBrokerPortfoliosAPI).not.toHaveBeenCalled();
-    expect(updateBrokerDefaultFeesAPI).not.toHaveBeenCalled();
   }, 10000);
 
-  it('renaming a broker sends the broker alone, trimmed, then closes the modal', async () => {
+  it('renaming a broker sends the name alone, trimmed, then closes the modal', async () => {
     const { updateBrokerAPI, updateBrokerPortfoliosAPI } = await import('../api/queries');
     const user = setup();
     const modal = await openEditBroker(user);
@@ -105,20 +104,19 @@ describe('GlobalConfigPage — CommissionManager broker CRUD', () => {
     await user.type(nameInput(modal), ' Degiro NL ');
     await saveModal(user);
     await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
-    expect(updateBrokerAPI).toHaveBeenCalledWith(1, {
-      name: 'Degiro NL', currency: 'EUR', cash_currencies: [], color: '#ff0000', is_cto: false,
-    });
+    expect(updateBrokerAPI).toHaveBeenCalledTimes(1);
+    expect(updateBrokerAPI).toHaveBeenCalledWith(1, { name: 'Degiro NL' });
     expect(updateBrokerPortfoliosAPI).not.toHaveBeenCalled();
   }, 10000);
 
-  it('unticking a portfolio sends the broker\'s portfolios alone', async () => {
+  it('unticking a portfolio sends the broker\'s portfolios alone, with the broker save', async () => {
     const { updateBrokerAPI, updateBrokerPortfoliosAPI } = await import('../api/queries');
     const user = setup();
     const modal = await openEditBroker(user);
     await user.click(within(modal).getByLabelText('Portfolio 1'));
     await saveModal(user);
-    await rtlWaitFor(() => expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(1, []));
-    expect(updateBrokerAPI).not.toHaveBeenCalled();
+    await rtlWaitFor(() => expect(updateBrokerAPI).toHaveBeenCalledWith(1, { portfolio_ids: [] }));
+    expect(updateBrokerPortfoliosAPI).not.toHaveBeenCalled();
   }, 10000);
 
   it('saving with an empty name shows "Le nom est requis" and saves nothing', async () => {
@@ -148,7 +146,7 @@ describe('GlobalConfigPage — CommissionManager broker CRUD', () => {
     expect(within(modal).getByText(DEFAULT_ENTITY_COLOR)).toHaveClass('gc-color-value');
   }, 10000);
 
-  it('saving a new broker sends its name, currency, colour, CTO flag and portfolios, then closes', async () => {
+  it('saving a new broker sends every field in one request, then closes', async () => {
     const { createBrokerAPI } = await import('../api/queries');
     const user = setup();
     const modal = await openNewBroker(user);
@@ -157,8 +155,11 @@ describe('GlobalConfigPage — CommissionManager broker CRUD', () => {
     expect(within(modal).getByText('#00ff00')).toHaveClass('gc-color-value');
     await saveModal(user);
     await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
+    expect(createBrokerAPI).toHaveBeenCalledTimes(1);
     expect(createBrokerAPI).toHaveBeenCalledWith({
       name: 'TestBroker', currency: 'EUR', cash_currencies: [], color: '#00ff00', is_cto: false, portfolio_ids: [1],
+      default_fee_tickers: [], commission_schedule: [], commission_sale_rate: 0, include_fees_in_cump: true,
+      allowed_tickers: null, monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null,
     });
   }, 10000);
 
@@ -275,7 +276,7 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
     await user.click(checkbox);
     await saveModal(user);
 
-    await rtlWaitFor(() => expect(updateBrokerAPI).toHaveBeenCalledWith(1, { name: 'Degiro', currency: 'EUR', cash_currencies: [], color: '#ff0000', is_cto: false }));
+    await rtlWaitFor(() => expect(updateBrokerAPI).toHaveBeenCalledWith(1, { is_cto: false }));
     // The save went through and closed the modal; refreshing the Tax page's figures (they
     // depend on is_cto) is useUpdateBroker's job, covered in api/brokers.test.ts.
     await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
@@ -331,7 +332,7 @@ describe('GlobalConfigPage — broker default fees (#173)', () => {
   });
 
   it('lists only fee products, pre-checks the saved ones and saves the toggled list', async () => {
-    const { updateBrokerDefaultFeesAPI } = await import('../api/queries');
+    const { updateBrokerAPI } = await import('../api/queries');
     mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, default_fee_tickers: ['FRAIS.COURTAGE.USD'] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
@@ -347,7 +348,7 @@ describe('GlobalConfigPage — broker default fees (#173)', () => {
     await user.click(bourse);
     await saveModal(user);
 
-    await rtlWaitFor(() => expect(updateBrokerDefaultFeesAPI).toHaveBeenCalledWith(1, ['FRAIS.BOURSE.USD']));
+    await rtlWaitFor(() => expect(updateBrokerAPI).toHaveBeenCalledWith(1, { default_fee_tickers: ['FRAIS.BOURSE.USD'] }));
   }, 10000);
 
   it('a broker with no saved default fees starts with nothing checked', async () => {
@@ -358,23 +359,20 @@ describe('GlobalConfigPage — broker default fees (#173)', () => {
     expect(box.checked).toBe(false);
   }, 10000);
 
-  it('a new broker saves its default fees once created, and skips the call when none are picked', async () => {
-    const { createBrokerAPI, updateBrokerDefaultFeesAPI } = await import('../api/queries');
+  it('a new broker sends its default fees with the rest of it', async () => {
+    const { createBrokerAPI, updateBrokerAPI } = await import('../api/queries');
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
 
     await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
-    await user.type(nameInput(screen.getByTestId('modal')), 'Plain');
-    await saveModal(user);
-    await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledTimes(1));
-    expect(updateBrokerDefaultFeesAPI).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
     const modal = within(screen.getByTestId('modal'));
-    await user.type(modal.getByLabelText(/^Nom/), 'Morgan');
+    await user.type(modal.getByLabelText(/^Nom/), 'Example');
     await user.click(modal.getByRole('checkbox', { name: /FRAIS\.BOURSE\.USD/ }));
     await saveModal(user);
-    // createBrokerAPI's mock resolves with id 99.
-    await rtlWaitFor(() => expect(updateBrokerDefaultFeesAPI).toHaveBeenCalledWith(99, ['FRAIS.BOURSE.USD']));
+    await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Example', default_fee_tickers: ['FRAIS.BOURSE.USD'] }),
+    ));
+    expect(createBrokerAPI).toHaveBeenCalledTimes(1);
+    expect(updateBrokerAPI).not.toHaveBeenCalled();
   }, 10000);
 });

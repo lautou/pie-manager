@@ -332,11 +332,9 @@
       "feesInCumpHelp": "Si está marcada, la comisión pagada se incluye en la base de coste (coste medio). Si no, el coste medio usa solo el precio de ejecución, sin comisiones.",
       "feesInCump": "Comisiones en el coste medio",
       "allowedProducts": "Productos permitidos",
-      "saleRateError": "No se pudo actualizar la tasa de venta",
       "sameAsBuyHelp": "Misma tasa que en la compra",
       "sameAsBuy": "= compra",
       "feesIncluded": "Comisión incluida en el coste medio",
-      "cumpError": "No se pudo actualizar el ajuste del coste medio",
       "productCount_one": "{{count}} producto",
       "productCount_other": "{{count}} productos",
       "tab": "Comisión",
@@ -349,7 +347,6 @@
       "percent": "% del importe",
       "addTier": "Añadir un tramo",
       "emptyGrid": "Tabla vacía → comisión de 0 € para cualquier importe.",
-      "invalidValue": "Valor no válido",
       "tiersSummary_one": "{{count}} tramo — p. ej. {{base}} → {{example}}",
       "tiersSummary_other": "{{count}} tramos — p. ej. {{base}} → {{example}}"
     },
@@ -1025,9 +1022,9 @@
       "currency_required": "La divisa no puede estar vacía",
       "has_transactions": "No se puede eliminar: {{count}} transacción(es) vinculada(s) a este bróker.",
       "invalid_currency": "'{{value}}' no es un código de divisa de 3 letras",
-      "is_cto_required": "El indicador CTO no puede estar vacío",
       "not_found": "Bróker no encontrado",
-      "unknown_fee_products": "Producto(s) de comisión desconocido(s): {{tickers}}"
+      "unknown_fee_products": "Producto(s) de comisión desconocido(s): {{tickers}}",
+      "value_required": "Este ajuste no puede estar vacío ({{field}})"
     },
     "cash": {
       "forex_position_conflict": "{{broker}} tiene liquidez en {{currency}}: no se puede tener una posición {{ticker}} en la misma cuenta",

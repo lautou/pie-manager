@@ -12,15 +12,21 @@ template and its result dataclass). FX series follow the single shared `fx_{curr
 `{CCY}EUR=X` convention (`fx_series_key`/`fx_ticker`), deduped per currency across every
 universe that uses them. The per-row math (as-of lookup, multiplicative FX factor) stays in
 performance_math.py.
+
+The three universes' config tables share their columns and currency rule too:
+`make_universe_config_crud` builds each one's CRUD (on top of `code_keyed_crud.py`).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Optional, Protocol, Sequence
+from typing import Callable, Optional, Protocol, Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ApiError
+from app.services.code_keyed_crud import CodeKeyedCrud, make_code_keyed_crud
 from app.services.macro_series_price_service import get_series
 from app.services.performance_math import ASOF_TOLERANCE_DAYS, TRAILING_WINDOW_DAYS, compute_trailing_performance
 
@@ -112,3 +118,64 @@ async def compute_universe_performance(
     top = results[:top_n]
     top.sort(key=lambda r: r.perf_pct)  # re-sort ascending for chart display
     return top
+
+
+# ---------------------------------------------------------------------------
+# Config CRUD shared by the three universes (same columns, same currency rule)
+# ---------------------------------------------------------------------------
+
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+
+
+def _invalid_currency(value: str) -> ApiError:
+    return ApiError(
+        400, "indicators.invalid_currency", "Invalid currency: '{value}' (uppercase ISO 4217, 3 letters)", value=value,
+    )
+
+
+@dataclass(frozen=True)
+class UniverseConfigCrud:
+    """CRUD of a *PerfConfig table (`PerformanceConfigRow` columns), with positional
+    signatures: each service exposes these bound methods under its own names
+    (`create_country_config = _country_crud.create`...). Every operation only flushes."""
+    crud: CodeKeyedCrud
+
+    async def list(self, db: AsyncSession) -> list:
+        return await self.crud.list(db)
+
+    async def create(
+        self, db: AsyncSession, code: str, label: str, index_ticker: str, currency: str, index_label: str,
+    ):
+        return await self.crud.create(
+            db, code, label=label, index_ticker=index_ticker, currency=currency, index_label=index_label,
+        )
+
+    async def update(
+        self, db: AsyncSession, code: str, label: str, index_ticker: str, currency: str, index_label: str,
+    ):
+        """`code` is immutable: it's the macro_series_prices series-key suffix. Returns None
+        for an unknown code."""
+        return await self.crud.update(
+            db, code, label=label, index_ticker=index_ticker, currency=currency, index_label=index_label,
+        )
+
+    async def delete(self, db: AsyncSession, code: str) -> Optional[bool]:
+        return await self.crud.delete(db, code)
+
+
+def make_universe_config_crud(
+    model_cls: type,
+    code_re: re.Pattern[str],
+    invalid_code_message: Callable[[str], ApiError],
+    duplicate_message: Callable[[str], ApiError],
+) -> UniverseConfigCrud:
+    """A universe's config CRUD: `code_re` and the two messages are the universe's own, the
+    currency must be an uppercase ISO 4217 code (`indicators.invalid_currency`). No "last
+    remaining row" guard: an emptied universe yields an empty chart, a valid state."""
+    return UniverseConfigCrud(make_code_keyed_crud(
+        model_cls=model_cls,
+        code_re=code_re,
+        invalid_code_message=invalid_code_message,
+        duplicate_message=duplicate_message,
+        field_validators={"currency": (CURRENCY_RE, _invalid_currency)},
+    ))

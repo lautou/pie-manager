@@ -95,8 +95,8 @@ carries `fees: list[FeeLine{ticker, amount}]` (`transaction_schemas.py`, logic i
   fees it never saw. If they fail to load, the form omits `fees` (left untouched).
 - `update_transaction_core` recomputes derived EUR amounts only when `exchange_rate`,
   `quantity` or `unit_price` actually changed, not merely because they were resent.
-- A broker's `default_fee_tickers` (`PUT /api/brokers/{id}/default-fees`, set in the broker
-  modal) pre-fills empty lines on a new trade. The commission estimate only ever fills the EUR
+- A broker's `default_fee_tickers` (saved with the rest of the broker
+  modal by `PUT /api/brokers/{id}`) pre-fills empty lines on a new trade. The commission estimate only ever fills the EUR
   courtage/TTF lines, the TTF at the `ttf_rate` system setting (Configuration générale,
   `resolveTtfRate`, 0.4% when unset). In edit mode, the withdrawal-fee and Revolut FX
   auto-fills never run.

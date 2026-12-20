@@ -4,6 +4,7 @@ paths:
   - "backend/app/services/twrr_service.py"
   - "backend/app/services/snapshot_service.py"
   - "backend/app/services/flow_service.py"
+  - "backend/app/services/cash_service.py"
   - "backend/app/services/valuation_service.py"
   - "backend/app/services/dashboard_summary_service.py"
   - "backend/app/services/rebalancing_service.py"
@@ -22,8 +23,6 @@ paths:
 
 # Performance boundary and allocation percentages
 
-Moved out of the root `CLAUDE.md`.
-
 ## Performance measures the whole portfolio, cash included — critical business rule
 
 IRR (`tri_service`), the whole-portfolio TWRR (`twrr_service.portfolio_twrr`) and the monthly
@@ -40,11 +39,8 @@ boundary:
     nothing, so its value reads as a gain;
   - trades, income, fees and taxes are never flows.
 
-The monthly contributions once summed the LIQUIDITE.* rows alone, so a conversion read as a
-gain or a loss there while the TWRR and IRR cancelled it.
-
-Mixing boundaries (flows = deposits, value = pools only) once counted every uninvested deposit
-as a loss and every conversion as a gain. Pool, strategy and position TWRRs keep their own
+Mixing boundaries (flows = deposits, value = pools only) counts every uninvested deposit as a
+loss and every conversion as a gain. Pool, strategy and position TWRRs keep their own
 boundary (the pool's value, its buys as inflows), and allocation % stay on invested value.
 
 `daily_snapshots.cash_eur` comes from `cash_service.wallet_balances_at`: today's stored wallet
@@ -66,8 +62,8 @@ rate read every buy as a gain and every sale as a loss.
 
 ## Pool/strategy allocation % excludes uninvested cash — critical business rule
 
-`GET /api/dashboard/` (`dashboard_summary_service.build_dashboard`) returns both `total_eur` (pools + liquidity) and
-`invested_eur` (pools only). Every allocation percentage — per-pool `current_pct`/`gap_pct`, the
+`GET /api/dashboard/` (`dashboard_summary_service.build_dashboard`) returns both `total_eur`
+(pools + liquidity) and `invested_eur` (pools only). Every allocation percentage — per-pool `current_pct`/`gap_pct`, the
 Offensive/Defensive split, and any individual position's "% of X" — must be computed against
 `invested_eur`, never `total_eur`. Uninvested cash sits outside the Offensive/Defensive pool
 strategy entirely; dividing by `total_eur` dilutes every pool's share and makes its gap vs.

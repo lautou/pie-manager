@@ -2,7 +2,7 @@
 // Interface colours (text, links, status, backgrounds, borders) as PatternFly 6 design tokens,
 // so the app follows the PatternFly theme (and a future dark mode) instead of hard-coded hex
 // values. Data colours shown in charts, legends and swatches live in theme/chartPalette.ts.
-// See .claude/rules/ui-colors.md for which token replaces which former hex value.
+// See .claude/rules/ui-colors.md for when to use a token and when a data colour.
 
 const token = (name: string) => `var(--pf-t--global--${name})`;
 // PatternFly 6 has no semantic token for a very light tint, so those come from its base palette.

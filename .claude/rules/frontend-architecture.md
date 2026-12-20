@@ -5,7 +5,7 @@ paths:
 
 # Frontend architecture: dependency versions, layout, React and React Query patterns
 
-Moved out of the root `CLAUDE.md`. Test tooling lives in `.claude/rules/frontend-test-tooling.md`.
+Test tooling lives in `.claude/rules/frontend-test-tooling.md`.
 
 ## Dependency versions and the narrow-viewport sidebar
 
@@ -14,7 +14,6 @@ Moved out of the root `CLAUDE.md`. Test tooling lives in `.claude/rules/frontend
 rendering bug (an old design + a "RH-UI" redesign overlaid, unstyled) that v6 core's own CSS
 resolves by default (`.pf-v6-icon-rh-ui { display: none }`) when all three packages match. No
 test catches a purely visual regression like this, so this has to stay a manual discipline.
-Full v5→v6 migration history: #59.
 
 **`recharts` is on v3** (bumped from v2, issue #3) — the only chart type it's used for is the
 Dashboard's Treemap (`pages/dashboard/AllocationCharts.tsx`), since PatternFly-charts/Victory has no Treemap
@@ -42,10 +41,8 @@ they were aligned again on 37.4.1, which also cut about 20 KB of gzipped JS. `de
 `victory` group now bumps them together; check `npm ls victory-core` shows a single version
 after any manual change.
 
-**`@patternfly/react-charts` v8, `@types/react`, and `@types/react-dom` also required
-one real code fix** during that same React 19 bump: `useRef<T>(null)`'s type changed from
-`RefObject<T>` to `RefObject<T | null>` (the old type was always inaccurate — a ref is genuinely
-`null` before mount). Any prop typed `React.RefObject<HTMLDivElement>` that receives such a ref
+**React 19's types: `useRef<T>(null)` is a `RefObject<T | null>`** (a ref is `null` before
+mount). Any prop typed `React.RefObject<HTMLDivElement>` that receives such a ref
 (e.g. `IndexChart`'s `chartContainerRef`) must be typed `React.RefObject<HTMLDivElement | null>`
 instead.
 
@@ -68,14 +65,8 @@ DOM event for a programmatic `PutBounds` call the way it does for a user drag-re
 via a direct inline `style` (highest CSS specificity, wins regardless of PatternFly's own class
 state). Above 1200px, no override is applied: PatternFly's own `pf-m-collapsed` class, set from
 the same `isSidebarOpen` state, collapses the sidebar and gives its column back to the content.
-Pass that state to `PageSidebar` at every width: forcing it to `true` above 1200px (as the first
-fix did) left the toggle doing nothing on wide windows for months.
-
-Also ruled out before finding the real cause — no commit trail for these, pure dead ends, worth
-remembering so a future similar-looking display glitch doesn't re-litigate the environment first:
-QXL/SPICE virtual GPU, RDP codec/gfx pipeline, host-compositor stale repaint. The actual signal was
-a user's own resolution testing (fails below ~1200px, works above it) pointing at a real CSS
-breakpoint.
+Pass that state to `PageSidebar` at every width: forcing it to `true` above 1200px leaves the
+toggle doing nothing on wide windows.
 
 ## Frontend startup resilience
 
@@ -86,7 +77,8 @@ the app.
 
 ## React pattern to avoid — setState with unmodified new array ref
 
-**Witnessed bug (fixed before the public v1.0.0 squash, so no commit to cite):** infinite re-render loop causing a 16-minute test hang.
+An infinite re-render loop of this shape (`pages/dashboard/StalePriceWarning.tsx`) once made the
+frontend test run hang for 16 minutes after the tests finished.
 
 **Dangerous pattern:**
 ```tsx
@@ -111,17 +103,11 @@ const handleFresh = useCallback((name: string) => {
 
 ## React Query cache invalidation — scope to every affected screen, not just the triggering page
 
-**Witnessed bug:** assigning/removing a ticker from a pool (`pages/admin/PoolManager.tsx`)
-only refetched that page's own pool-products list. Holdings/Dashboard/Rebalancing
-(`useHoldings`/`useDashboard`) kept serving React Query's cached pre-assignment result (5-minute
-global `staleTime`, `main.tsx`), showing the ticker as "Non assigné" and Offensive+Defensive
-pool totals not summing to the expected share of the portfolio — even though the backend always
-computed pool membership live and correctly.
-
-**Rule:** any mutation that changes pool/holdings composition must invalidate `['holdings']` and
-`['dashboard']` query keys, not just refetch its own page-local list. When a screen looks stale
-despite a confirmed-correct backend response, suspect a missing `invalidateQueries` call before
-suspecting the data.
+**Rule:** a mutation refreshes every screen whose data it changes, not just its own page's list.
+Assigning a ticker to a pool once refetched only the pool's list, and Positions, Dashboard and
+Rebalancing kept serving the cached pre-assignment result (5-minute global `staleTime`,
+`main.tsx`). When a screen looks stale despite a correct backend response, suspect a missing
+invalidation before suspecting the data.
 
 **The API layer owns every key and every refresh; pages and hooks never list keys.** Layout of
 `frontend/src/api/`:

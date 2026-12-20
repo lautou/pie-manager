@@ -64,5 +64,5 @@ async def get_capital_gains(
     db: AsyncSession = Depends(get_db),
 ):
     """CUMP-based capital gains for the portfolio: realized PV from the full history, open
-    positions valued at the latest price. Manuel products (OR.PHYSIQUE, SICAV…) are excluded."""
+    positions valued at the latest price. Or physique products (OR.PHYSIQUE, SICAV…) are excluded."""
     return await build_capital_gains_report(db, portfolio_id, account_id)

@@ -4,7 +4,7 @@
  * dashed guide line + a compact dark tooltip: date header, then one colored-bullet row per
  * series). Extracted from IndexChart.tsx so every chart renders the exact same tooltip style
  * instead of falling back to Victory's default flyout (verbose legend names, no bullets, no
- * date) — see CLAUDE.md's "Custom drag-to-zoom chart checklist".
+ * date) — see .claude/rules/chart-zoom.md's "Custom drag-to-zoom chart checklist".
  */
 import { formatLocaleDate, formatNumber } from '../utils/format';
 import './charts.css';

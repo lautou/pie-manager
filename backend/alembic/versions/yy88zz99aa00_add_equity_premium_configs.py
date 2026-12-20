@@ -22,9 +22,8 @@ Create Date: 2026-08-24
   calls immediately before writing this migration, not from memory; hk/in/sg were added in a
   second verification pass after an initial 11-country pass had wrongly excluded them). The
   remaining countries in the "Performance des actions" universe have no workable Yahoo
-  bond-yield data, for one of 2 distinct root causes documented in
-  .claude/rules/macro-indicators.md's "Equity risk premium leaderboard" section — this is a
-  live-editable CRUD universe, not a closed list.
+  bond-yield data (no single-country bond ETF, or an empty Yahoo yield field) — this is a
+  live-editable CRUD universe, not a closed list (see .claude/rules/macro-indicators.md).
 """
 from alembic import op
 import sqlalchemy as sa

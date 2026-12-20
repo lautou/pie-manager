@@ -145,7 +145,6 @@ jobs:
       - name: Run frontend unit tests + coverage
         working-directory: frontend
         run: |
-          # DashboardPage hang resolved (commit 8ca41c2) — clean exit guaranteed.
           NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --coverage --reporter=dot \
             2>&1 | tee /tmp/frontend_coverage.txt
           # Exit with vitest's status (not tee's) — gates on coverage.thresholds (100%)
@@ -161,11 +160,6 @@ jobs:
           grep -E "^All files|Stmts|Branch|Funcs|Lines" /tmp/frontend_coverage.txt \
             | head -10 >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-
-      # Frontend coverage artifact: not uploaded because the DashboardPage worker
-      # hang causes the process to be killed before coverage files are written.
-      # Coverage is verified locally via npm run test:coverage.
-      # When the root hang issue is resolved, re-enable this step.
 
   integration-tests:
     runs-on: ubuntu-latest

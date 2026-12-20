@@ -9,7 +9,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, waitFor as rtlWaitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfTableStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
 import { queryResult } from '../../tests/utils/queries-mock';
 import { MOCK_BOND_COUNTRIES, MOCK_COUNTRIES, MOCK_EQUITY_PREMIUM_COUNTRIES, MOCK_PRODUCTS, MOCK_REGIONS, MOCK_SECTORS } from '../../tests/utils/global-config-fixtures';

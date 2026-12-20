@@ -6,7 +6,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import '@testing-library/jest-dom/vitest';
 
 // Polyfills for jsdom
 (globalThis as any).ResizeObserver = class {

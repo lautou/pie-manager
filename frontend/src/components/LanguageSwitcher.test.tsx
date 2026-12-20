@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, it, expect, afterEach } from 'vitest';
-import '@testing-library/jest-dom/vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import i18n from '../i18n';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/language';

@@ -1,103 +1,41 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-PgQueuer worker process (issue #66 steps 3+4) — real handlers for all 6 registered tasks.
+PgQueuer worker process (`pgq run app.tasks.pgq_app:main`, the `pgq-worker` service): every
+background task of the app is registered here.
 
-`refresh_prices_live`/`refresh_etf_holdings`/`refresh_macro_indicators`/
-`refresh_country_performance` (step 3) and `compute_daily_snapshots_all_users`/
-`compute_monthly_snapshots_all_users`/`fill_missing_snapshots`/`recompute_snapshots_range`
-(step 4) are all cut over for real. The first 4 and the 2 `compute_*_all_users` tasks each get
-a `@pgq.schedule` handler (cron) and, where an on-demand caller exists, a `@pgq.entrypoint`
-handler too — both delegating to an unchanged async core and writing to `job_runs` (the sole
-status store for all 6; Celery/Redis stay installed but idle, full removal is a later step).
+Registered handlers:
+- schedule and entrypoint: `refresh_prices_live`, `compute_daily_snapshots_all_users`,
+  `refresh_etf_holdings`, `refresh_macro_indicators`, `refresh_country_performance`,
+  `refresh_sector_performance`, `refresh_equity_premium`, `refresh_bond_performance`;
+- schedule only: `compute_monthly_snapshots_all_users` (no on-demand caller) and
+  `check_github_update` (an internal cache refresh: no `_run_tracked`, no `job_runs` row,
+  its handler only logs a failure);
+- entrypoint only: `fill_missing_snapshots` (backend startup, admin "fill missing") and
+  `recompute_snapshots_range` (admin). The latter's `job_runs` row is created by its caller
+  (`app/api/routers/admin.py`) so the client gets a pollable `task_id` at once: see its handler.
 
-`compute_monthly_snapshots_all_users` has no entrypoint — zero on-demand call sites exist
-anywhere in the app (confirmed by grep), only its 19:00/08:00-family Beat-equivalent cron.
-`fill_missing_snapshots` has no schedule — it was never in Celery's own `beat_schedule` either,
-only ever triggered from `main.py`'s startup and the admin "fill missing" endpoint.
-`recompute_snapshots_range` has no schedule either (admin-triggered only) and its entrypoint
-handler has a genuinely different shape from every other task registered here: see its own
-docstring below and `app/tasks/snapshots.py`'s `_run_recompute_snapshots` for why its
-`job_runs` row is created by its caller (`app/api/routers/admin.py`), not by this handler.
-
-**Overlap prevention (issue #67): every schedule handler that has a matching entrypoint now
-enqueues onto that SAME entrypoint instead of calling `_run_tracked` directly, and that
-entrypoint is registered with `concurrency_limit=1`.** A schedule tick and an on-demand/startup
-trigger of the same task used to be two fully independent dispatch paths — `concurrency_limit`
-only throttles concurrent *entrypoint* executions against each other (enforced by the queue
-table's dequeue query), and the scheduler's own `dispatch()` never touches that table at all
-(confirmed from `pgqueuer/core/sm.py`), so a manual click could always run concurrently with a
-cron tick of the same task. Routing every trigger source through the same queue+concurrency-limit
-machinery closes that gap uniformly, using only officially-supported PgQueuer parameters — no new
-schema, no advisory lock. It also protects a slow schedule tick from overlapping the *next* tick
-of itself, a case neither `job_runs` nor a hand-rolled lock would have covered for free.
-Crash recovery is inherited from PgQueuer's own heartbeat-based redelivery (default 30s
-timeout, confirmed in `adapters/persistence/dequeue.py`'s dequeue query): a worker that dies
-mid-handler doesn't need any bespoke staleness logic here, since a stale "picked" job is simply
-re-picked without ever double-counting against `concurrency_limit` (confirmed from the same
-dequeue query's `stale` handling — a recovered row transfers ownership of its already-counted
-slot, it doesn't add a second one). Most of the registered tasks have both a schedule and an
-entrypoint (`refresh_prices_live`/`refresh_etf_holdings`/`refresh_macro_indicators`/
-`refresh_country_performance`/`refresh_sector_performance`/`refresh_equity_premium`/
-`refresh_bond_performance`/`compute_daily_snapshots_all_users`) —
-`compute_monthly_snapshots_all_users` has no entrypoint to unify onto (nothing to race against,
-see below) and keeps calling `_run_tracked` directly from its schedule handler.
+**Overlap prevention (issue #67): a schedule that has a matching entrypoint enqueues onto it
+instead of running the core, and that entrypoint has `concurrency_limit=1`.** The scheduler's
+own dispatch never goes through the queue table, so without this a manual click or a startup
+trigger could run alongside a cron tick of the same task, or a slow tick alongside the next one.
+Crash recovery is PgQueuer's own heartbeat-based redelivery: a stale "picked" job is re-picked
+by the restarted worker without counting twice against `concurrency_limit`.
 
 **`_decode_trigger`'s payload contract has one exception: `compute_daily_snapshots_all_users`'s
-entrypoint carries an ISO-date-or-absent payload, not a trigger name — see its own docstring
-below for how the new `b"schedule"` sentinel coexists with that shape.**
+entrypoint carries an ISO-date-or-absent payload, not a trigger name (see its docstring).**
 
-**`asyncio.run()`-inside-a-running-loop hazard, fixed in step 4 for the 2 snapshot cores that
-needed it (`_run_fill_missing_snapshots`/`_run_recompute_snapshots` in `snapshots.py`).** Their
-Celery-era bodies called `asyncio.run(...)` per phase/iteration — correct for a *synchronous*
-Celery task body spinning up a fresh event loop per DB interaction, but a PgQueuer entrypoint
-already runs inside the worker's own persistent event loop. Nesting `asyncio.run()` there
-raises `RuntimeError: asyncio.run() cannot be called from a running event loop` — confirmed
-live in Pass 2 of this step's resilience testing (real wall-clock schedule firing is the only
-way to catch this; no mocked unit test exercises a real running PgQueuer loop). Both cores were
-rewritten as plain `async def` using a single `create_async_engine`/`Session` for the whole
-run and `await` throughout, mirroring `app/tasks/prices.py`'s `_run_price_refresh` — the
-pattern every task registered here must follow, not the older Celery-task shape.
+**Never call `asyncio.run()` in a handler or core**: they run inside the worker's persistent
+event loop (`RuntimeError: asyncio.run() cannot be called from a running event loop`). Cores are
+plain `async def` functions with `await` throughout, on `refresh_common.task_session()`.
 
-`main()` is the factory `pgq run app.tasks.pgq_app:main` expects (an async-context-manager
-callable yielding a fully-registered `PgQueuer` instance) — confirmed live on both a real
-Fedora podman-compose stack and a real windows-latest GitHub Actions runner (native process,
-no containers).
+**Cron expressions are UTC.** PgQueuer seeds `croniter` with `datetime.now(timezone.utc)` and
+has no timezone parameter. Hour-specific crons are shifted for Paris summer time (UTC+2), e.g.
+daily snapshots' 19:00 Paris is `0 17 * * 1-5`; in winter they fire an hour earlier, an
+accepted drift. The Yahoo-hitting daily refreshes are staggered 15 minutes apart (05:00 to
+06:00 UTC); `check_github_update` (every 6 hours) is hour-agnostic.
 
-| Task                                | Celery crontab(...) (Paris local) | Cron expression (UTC) |
-|--------------------------------------|-------------------------------------|------------------------|
-| refresh_prices_live                  | minute="*/15"                       | */15 * * * *           |
-| compute_daily_snapshots_all_users     | hour=19, minute=0, day_of_week="1-5"| 0 17 * * 1-5           |
-| compute_monthly_snapshots_all_users   | hour=8, minute=0, day_of_month=1    | 0 6 1 * *              |
-| refresh_etf_holdings                 | hour=6, minute=0, day_of_week="0"   | 0 4 * * 0              |
-| refresh_macro_indicators             | hour=7, minute=0                    | 0 5 * * *              |
-| refresh_country_performance          | hour=7, minute=15                   | 15 5 * * *             |
-| refresh_sector_performance (no Celery equivalent) | —                       | 30 5 * * *             |
-| refresh_equity_premium (no Celery equivalent) | —                          | 45 5 * * *             |
-| refresh_bond_performance (no Celery equivalent) | —                        | 0 6 * * *              |
-| check_github_update (issue #113, no Celery equivalent) | —                  | 0 */6 * * *            |
-
-PgQueuer's `SchedulerManager` computes cron next-run times by seeding `croniter` with
-`datetime.now(timezone.utc)` (confirmed from `pgqueuer/core/executors.py`) — cron hour/minute
-fields are always interpreted in UTC, with no timezone parameter anywhere in the API. Every
-hour-specific expression migrated from a real Celery `beat_schedule` entry above is
-hand-shifted for Europe/Paris's current CEST offset (UTC+2); during CET (UTC+1, roughly late
-Oct-late Mar) these fire 1 hour earlier than the intended Paris wall-clock time. Accepted,
-documented drift — not worth dynamic DST-aware scheduling for a personal single-user app.
-`refresh_sector_performance` has no Celery predecessor to shift from — its `30 5 * * *` was
-chosen purely to stagger 15 minutes after `refresh_country_performance`'s own Yahoo-hitting
-cron, not from any intended Paris wall-clock time. `refresh_equity_premium` continues the same
-stagger one slot further, `45 5 * * *`, and `refresh_bond_performance` one slot further still,
-`0 6 * * *`.
-
-One more schedule, `check_github_update` (issue #113), is registered below too — unrelated to
-issue #66's Celery migration above, so it's not part of the "registered tasks" framing this
-docstring otherwise uses. It has no matching entrypoint (no on-demand trigger site exists) and
-doesn't go through `_run_tracked`/`job_runs` — that machinery exists for user-visible "last
-sync" status on real data-refresh tasks, which doesn't apply to this internal update-check
-cache. Its own core (`app.tasks.github_update.run_github_update_check`) catches and logs its
-own exceptions, so the schedule handler here doesn't need `_run_tracked`'s try/except either.
-Hour-agnostic and not Paris-shifted like the table above — checking for a new release doesn't
-depend on wall-clock time of day.
+`main()` is the factory `pgq run` expects: an async context manager yielding a fully
+registered `PgQueuer` instance.
 """
 
 import json

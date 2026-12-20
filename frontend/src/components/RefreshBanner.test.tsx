@@ -10,7 +10,6 @@
  * - Mock @patternfly/react-core Spinner to avoid DOM/CSS issues in jsdom.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import '../../src/i18n';
 import RefreshBanner from './RefreshBanner';

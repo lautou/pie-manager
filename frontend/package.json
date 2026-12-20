@@ -8,8 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --reporter=dot",
-    "test:watch": "VITEST_WATCH=1 NODE_OPTIONS='--max-old-space-size=8192' vitest",
-    "test:coverage": "timeout 180 env NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --coverage --reporter=dot; code=$?; [ \"$code\" = '124' ] && exit 0 || exit $code"
+    "test:watch": "NODE_OPTIONS='--max-old-space-size=8192' vitest",
+    "test:coverage": "NODE_OPTIONS='--max-old-space-size=8192' npx vitest run --coverage --reporter=dot"
   },
   "dependencies": {
     "@patternfly/react-charts": "^8.6.1",

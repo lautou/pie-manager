@@ -696,7 +696,7 @@
     "priceSyncTitle": "Price sync",
     "priceSyncDescription": "Prices are fetched automatically every 15 minutes by PgQueuer. Use this button only to force an immediate sync.",
     "syncFailedTickers": "Failed: {{tickers}}",
-    "backupDescription": "The backup produces a full SQL dump of the database. A restore <strong>empties the current database entirely</strong> before rebuilding it from the backup file: keep that file at hand until the restore has succeeded.",
+    "backupDescription": "The backup produces a full copy of the database (a .dump file in pg_dump's custom format). A restore <strong>empties the current database entirely</strong> before rebuilding it from the backup file: keep that file at hand until the restore has succeeded.",
     "restoreConfirm": "Restore the database from \"{{file}}\"?",
     "restoreWarning": "WARNING: all current data is deleted before the restore even starts. If the restore fails halfway, the database can be left partly empty.",
     "recomputeDescription": "Recomputes the performance snapshots of every portfolio over the selected dates, from the prices in the database (yfinance + manual prices). Manually entered gold prices are kept.",

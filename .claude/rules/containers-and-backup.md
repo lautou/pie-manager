@@ -4,6 +4,7 @@ paths:
   - "frontend/Containerfile"
   - "compose.yaml"
   - "compose-prod.yaml"
+  - ".github/dependabot.yml"
   - ".github/workflows/ci.yml"
   - "installer/config.go"
   - "installer/images.go"
@@ -96,6 +97,23 @@ build stage with `COPY . .`. Before these files existed, a local build copied th
 37.4.1). CI builds from a fresh checkout and was never affected. After changing frontend
 dependencies, the dev stack also needs its `frontend_node_modules` volume recreated: a named
 volume is filled from the image only while empty.
+
+### Dependabot + pinned base image digests
+
+`.github/dependabot.yml` covers 6 ecosystems: `pip`/`npm`/`docker` (backend and frontend each),
+`docker-compose` (root, covers both `compose.yaml` and `compose-prod.yaml`), and
+`github-actions`. Every base image (`Containerfile` `FROM` lines, `compose.yaml`/
+`compose-prod.yaml` `image:` lines) carries a `@sha256:` digest pin alongside its tag — without a
+digest, Dependabot's `docker`/`docker-compose` ecosystems have nothing discrete to bump, and the
+base image silently drifts underneath a floating tag (see #11/#19: a Trivy-flagged package was
+already gone from a same-tag rebuild days later). If a Dependabot PR changes the tag itself (not
+just refreshes the digest on the same tag), the "match CI's Python version" verification rule
+(root `CLAUDE.md`) still applies — a passing CI job doesn't prove the Containerfile itself still builds.
+`backend/Containerfile` has **two** `FROM` lines since its multi-stage refactor (#20, both
+pinned to the same base+digest) — a Dependabot PR bumping one must bump both, or the
+`builder` stage's `ldd`-computed shared-library closure ends up staged for a different glibc
+than the `runtime` stage actually ships. `frontend/Containerfile` also has two `FROM` lines
+since its own multi-stage refactor (#13) — same rule: bump both together.
 
 ### Development (compose.yaml)
 
@@ -246,7 +264,7 @@ its own fix:
    passes. The installer prints the `podman volume rm` command for the old volume and never
    removes it itself. The native Windows launcher does the same with its own data directory and
    bundled binaries (`pg_migrate.go` in `installer/launcher-native/`, see
-   `.claude/rules/distribution.md`).
+   `.claude/rules/windows-launcher.md`).
 
 **Checklist for the next bump (20+):** `PG_MAJOR` in `backend/Containerfile`; the image digest
 and the `postgres<N>_data` volume name in both compose files (a reused name makes

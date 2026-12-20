@@ -1,7 +1,5 @@
-# Guest-side debloat + tuning for the win11 PIE Manager installer test VM.
+# Guest-side debloat + tuning for the win11 PIE Manager launcher test VM.
 # Run once, elevated, after Windows Setup + virtio-win-guest-tools are done.
-# Consolidates debloat.ps1/debloat2.ps1 from earlier session history plus the
-# Defender/power-plan tuning established during the WSL2 installer investigation.
 $ErrorActionPreference = 'SilentlyContinue'
 $report = @()
 
@@ -119,16 +117,5 @@ else {
 # --- Power plan: High Performance (well-known static GUID) ---
 powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c
 $report += "power plan: High Performance"
-
-# --- Defender exclusions for WSL2/Podman (avoid real-time scan overhead on ---
-# --- the exact I/O path the PIE Manager installer exercises) ---
-$wslVhdxPaths = Get-ChildItem "$env:LOCALAPPDATA\Packages" -Filter '*WSL*' -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
-$exclusionPaths = @(
-    "$env:LOCALAPPDATA\containers",
-    "$env:USERPROFILE\.local\share\containers"
-) + $wslVhdxPaths
-Add-MpPreference -ExclusionPath $exclusionPaths -ErrorAction SilentlyContinue
-Add-MpPreference -ExclusionProcess 'vmmem', 'vmmemWSL', 'wslhost.exe', 'podman.exe', 'wsl.exe', 'docker-compose.exe' -ErrorAction SilentlyContinue
-$report += "Defender exclusions added for WSL2/Podman paths and processes"
 
 $report -join "`n"

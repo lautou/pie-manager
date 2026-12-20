@@ -120,8 +120,9 @@ func performInstall(
 	fmt.Println("\nStarting services...")
 	forceRecreate(composeCmd, filepath.Join(target, "compose-prod.yaml"))
 
+	// containerVersion, not Version: after a failed pull the stack still runs the old images.
 	fmt.Print("Removing old PIE Manager image versions... ")
-	removeOldImageVersions(Version)
+	removeOldImageVersions(containerVersion)
 	fmt.Println("OK")
 
 	fmt.Printf("\n✓ PIE Manager %s installed successfully!\n", Version)

@@ -15,8 +15,8 @@ matching file is read:
 |-----------|--------------------|--------|
 | `windows-launcher.md` | `installer/launcher-native/**`, the MSIX/Store workflows, `backend/app/frontend.py` | the native Windows launcher, Store submission, bundled PostgreSQL, staging |
 | `macos-installer.md` | `installer/*_darwin.go`, the macOS plist | macOS install, Podman Machine, the `.app` bundle |
-| `win11-test-vm.md` | the VM scripts in `installer/testing/` | the local Windows 11 test VM and how to drive it |
-| `release-pipeline.md` | `build-installer.yml`, `publish-images.yml`, `cliff.toml` | image publishing and scanning, install/upgrade CI tests, changelog |
+| `win11-test-vm.md` | the VM scripts and README in `installer/testing/` | the local Windows 11 test VM and how to drive it |
+| `release-pipeline.md` | `build-installer.yml`, `publish-images.yml`, `cliff.toml`, the upgrade-test seed/snapshot scripts | image publishing and scanning, install/upgrade CI tests, changelog |
 
 Container images and PostgreSQL major bumps on Linux/macOS: `containers-and-backup.md`.
 
@@ -42,7 +42,8 @@ pie-manager start                 # or GNOME icon
 
 ### Container images
 - Published on **Quay.io** (`quay.io/ltourreau/pie-manager-*`) — **public**, no token required
-- Images are version-tagged: `quay.io/ltourreau/pie-manager-backend:1.0.0` (pinned in `.env` via `APP_VERSION`)
+- Images are version-tagged (`quay.io/ltourreau/pie-manager-backend:<version>`), the version
+  pinned in `.env` via `APP_VERSION`
 - Build + push automated via `publish-images.yml` on tag `vX.X.X`
 
 Publishing and scanning them: `release-pipeline.md`.
@@ -115,7 +116,8 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
   `updateEnvPort`, `setEnvValues`/`updateEnvFile`, `installedAppVersion`, `appReady`,
   `newHealthClient`, `detectComposeCmd`, `composeCommand`, `versionedImages`, `copyFile`, `githubLatestAssetURL`, `downloadFile`,
   `composePostgresMajor`, `composeImageRef`, `postgresMajorMismatch`, and `pg_migrate.go`'s
-  planning and checking (`composeProjectName`, `composePgVolumeKey`, `composePgVolumeName`,
+  planning and checking (`composeProjectName`, `composePgVolume`, `composePgVolumeName`,
+  `composePgVersionFile`, `pgDataEnv`,
   `envValue`, `readPgCredentials`, `planPostgresMigration`, `majorLess`, `pgMigrationDumpName`,
   `compareFingerprints`, `printManualMigration`; see `.claude/rules/containers-and-backup.md`),
   `writeInstallConfig`, `selfUpdateBinary`, `shouldRemoveImageTag`, `startup_status.go`
@@ -140,7 +142,8 @@ mocking `podman`/`exec.Command`). Apply the same split to any new installer code
   `pullImages`, `removeOldImageVersions`, `backendLastLogLine`, `symlinkBinaryIntoLocalBin`, `performInstall` (thin
   sequencing glue — every decision it makes is covered by testing the pure functions it calls),
   `pg_migrate.go`'s container steps (`migratePostgresIfNeeded`, `runPostgresMigration` and its
-  helpers, covered by the release's upgrade test), and everything in
+  helpers, covered by the release's upgrade test), and everything in the platform files
+  `install.go`/`start.go` (`deployWrapper`, `installDesktopAndIcon`, `runStart`...) and
   `install_darwin.go`/`start_darwin.go`.
 
 ### Running the Go tests without Go on the host

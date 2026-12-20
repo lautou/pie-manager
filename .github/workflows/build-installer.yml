@@ -59,7 +59,7 @@ jobs:
         # On a tag push, VERSION is the real release version. On a manual
         # workflow_dispatch run (used to test the full install flow — incl.
         # real Apple Silicon hardware — without creating a release, see
-        # CLAUDE.md), there's no tag to derive a version from — and no
+        # .claude/rules/release-pipeline.md), there's no tag to derive a version from — and no
         # made-up dev version has a matching image on Quay.io, since images
         # are only ever pushed by publish-images.yml at real release time.
         # Confirmed live: a fake "0.0.0-dispatch-<sha>" version made every
@@ -131,8 +131,8 @@ jobs:
             -o "pie-manager-linux-amd64-${VERSION}" . >/tmp/build-linux.log 2>&1 &
           pid_linux=$!
 
-          # macOS installer (Apple Silicon only — see CLAUDE.md's "macOS installation
-          # architecture" section for why amd64/Intel isn't built)
+          # macOS installer (Apple Silicon only — see .claude/rules/macos-installer.md
+          # for why amd64/Intel isn't built)
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build \
             -ldflags="-s -w -X main.Version=${VERSION}" \
             -o "pie-manager-darwin-arm64-${VERSION}" . >/tmp/build-darwin.log 2>&1 &
@@ -180,7 +180,7 @@ jobs:
         # header already covers the initial release through v1.0.21 as one
         # combined entry, so generation is restricted to start right after
         # it. Every tag from v1.0.22 onward gets an accurate, individually
-        # generated entry. See CLAUDE.md and issue #15.
+        # generated entry. See .claude/rules/release-pipeline.md and issue #15.
         if: github.event_name == 'push'
         uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
@@ -298,8 +298,7 @@ jobs:
     # durable release asset. Mirrors package-launcher-msix's versioning/signing/release-upload
     # pattern from PR #64 (issue #63's rejected launcher.exe-only approach) — but needs the full
     # bundling (Postgres, embeddable Python, real backend, real frontend) that a launcher.exe-
-    # alone package never did; that bundling mechanism was proven live via
-    # installer/testing/native-launcher-poc before being promoted here (see CLAUDE.md).
+    # alone package never did (see .claude/rules/windows-launcher.md).
     #
     # The publish-store job below then submits it to the Microsoft Store — the app is live on
     # the Store since #82's certification passed on v1.4.8, and submission itself is automated
@@ -495,7 +494,7 @@ jobs:
         # chain to a trusted root — Microsoft re-signs the package at publish time. This cert
         # only needs to make the package internally valid for makeappx/signtool/Add-AppxPackage
         # below, and its Subject must exactly match AppxManifest.xml's Identity/Publisher.
-        # Trusted into LocalMachine so the install+launch test below can sideload it; discarded
+        # Trusted into LocalMachine so the install test below can sideload it; discarded
         # at the end of this job regardless of outcome. Generated before packaging (not right
         # before the MSIX sign step) so the same cert can also sign the bundled PostgreSQL
         # executables below, while they're still loose files, not yet inside the package.
@@ -626,7 +625,7 @@ jobs:
         # Add-AppxPackage. Kept as a durable copy on the GitHub Release itself, independent of
         # the publish-store job below (that one can fail certification independently — see
         # #82's history — without losing the actual built package). Only reached if every step
-        # above (including the live install+launch test) succeeded, and never runs on a manual
+        # above (including the MSIX install test) succeeded, and never runs on a manual
         # workflow_dispatch test run.
         if: github.event_name == 'push'
         working-directory: installer/launcher-native
@@ -652,7 +651,7 @@ jobs:
   test-macos:
     # Real Apple Silicon hardware — the only way to actually run this binary,
     # since arm64 macOS cannot be virtualized on the x86_64 host used elsewhere
-    # in this project's testing (see CLAUDE.md's "macOS installation architecture").
+    # in this project's testing (see .claude/rules/macos-installer.md).
     # Only runs at release time (tag push), never on every commit — this repo
     # is public, so standard runner minutes (Linux/Windows/macOS alike) are
     # free and uncapped regardless of OS multiplier, but a full install test
@@ -665,8 +664,8 @@ jobs:
     # (krunkit/Hypervisor.framework). Confirmed live: "krunkit exited
     # unexpectedly with exit code 1" / "podman machine start: exit status
     # 125" every time. This is a permanent platform limitation, not a
-    # reliability issue to iterate on — see CLAUDE.md's "Full install-flow CI
-    # testing" section before re-attempting a full install here.
+    # reliability issue to iterate on — see .claude/rules/release-pipeline.md's
+    # "Install-flow CI testing" section before re-attempting a full install here.
     needs: [build, detect-installer-changes]
     runs-on: macos-26
     steps:
@@ -689,7 +688,7 @@ jobs:
     # container would need privileged nested-Podman setup for little real
     # benefit) — install.go/start.go have no Fedora-specific logic beyond the
     # "dnf install" error message text; the actual Podman/compose behavior
-    # this test exercises is distro-agnostic. See CLAUDE.md.
+    # this test exercises is distro-agnostic. See .claude/rules/release-pipeline.md.
     needs: [build, detect-installer-changes]
     if: needs.detect-installer-changes.outputs.changed == 'true'
     runs-on: ubuntu-latest

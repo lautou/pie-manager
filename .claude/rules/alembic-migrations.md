@@ -2,15 +2,18 @@
 paths: ["backend/alembic/versions/*.py"]
 ---
 
-For the general methodology (why `pytest`'s `create_all`-based fixtures never exercise real
-Alembic migration SQL, and how to test a data-migrating revision against a throwaway
-container), see `~/.claude/rules/perso-alembic-migration-testing.md`.
+**The pytest suite never runs a migration.** `conftest.py` builds the schema with
+`Base.metadata.create_all`, so a revision's `op.execute` UPDATE/backfill logic is untested until
+it meets real data. Test any data-migrating revision against a throwaway database:
+1. Start `docker.io/library/postgres:19-alpine` with `--rm`, its own name and its own host port,
+   never a compose volume or a compose `postgres` service (see the root `CLAUDE.md`).
+2. Point `DATABASE_URL` at it, run `alembic upgrade <previous revision>`, insert synthetic rows
+   covering every branch of the migration's logic (invented values only).
+3. Run `alembic upgrade <revision>` and check every row came out as expected, then
+   `alembic downgrade` once if the revision has a downgrade.
 
-**PIE Manager's own instance of this bug**, kept here as the concrete example: migration
-`mm66nn77oo88` retargeted historical fee-transaction rows via 3 sequential `UPDATE`
-statements. The 2nd `UPDATE`'s rename shifted a row off the 3rd `UPDATE`'s own
-`WHERE`/`GROUP BY ... HAVING COUNT(*) = 2` filter, silently dropping that group's TTF leg —
-caught only by testing against a real throwaway Postgres container, not by the pytest suite
-(which builds its schema via `Base.metadata.create_all` and never runs Alembic at all).
-Fixed by computing all 3 target row-sets from a single snapshot of the original data before
-issuing any `UPDATE`.
+**Why:** migration `mm66nn77oo88` retargeted fee-transaction rows with 3 sequential `UPDATE`s;
+the 2nd one renamed a row out of the 3rd one's `WHERE`/`GROUP BY ... HAVING COUNT(*) = 2` filter
+and silently dropped that group's TTF leg. Only a run against a real database caught it. Fixed by
+computing all 3 target row-sets from one snapshot of the original data before any `UPDATE`: do
+the same whenever one statement's write can change another's filter.

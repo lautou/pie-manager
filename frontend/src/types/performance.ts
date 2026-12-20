@@ -10,33 +10,6 @@ export interface DailySnapshot {
   defensive_eur: number;
 }
 
-export interface PoolValue {
-  pool_id: number;
-  pool_name: string;
-  strategy: string;
-  value_eur: number;
-}
-
-export interface DailyWithPools {
-  date: string;
-  total_eur: number;
-  offensive_eur: number;
-  defensive_eur: number;
-  pools: PoolValue[];
-}
-
-export interface MonthlySnapshot {
-  id: number;
-  portfolio_id: number;
-  date: string;
-  total_eur: number;
-  offensive_eur: number;
-  defensive_eur: number;
-  contributions_eur: number;
-  performance_pct: number;
-  performance_index: number;
-}
-
 export interface PoolDashboard {
   id: number;
   name: string;

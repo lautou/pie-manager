@@ -18,8 +18,6 @@ import { queryResult } from './queries-mock';
 
 export const mockUseDailySnapshots = vi.fn();
 export const mockUseHoldingsAtDate = vi.fn();
-export const mockUseMonthlySnapshots = vi.fn();
-export const mockUseDailyWithPools = vi.fn();
 export const mockUseTWRR = vi.fn();
 export const mockUsePools = vi.fn();
 
@@ -124,8 +122,6 @@ export function queriesMock() {
   return {
     useDailySnapshots: (...args: any[]) => mockUseDailySnapshots(...args),
     useHoldingsAtDate: (...args: any[]) => mockUseHoldingsAtDate(...args),
-    useMonthlySnapshots: (...args: any[]) => mockUseMonthlySnapshots(...args),
-    useDailyWithPools: (...args: any[]) => mockUseDailyWithPools(...args),
     useTWRR: (...args: any[]) => mockUseTWRR(...args),
     usePools: (...args: any[]) => mockUsePools(...args),
     useEtfComposition: () => queryResult(undefined),
@@ -200,9 +196,7 @@ export function resetPerformanceMocks() {
   vi.clearAllMocks();
   (globalThis as any).ResizeObserver = NoopResizeObserver;
   capturedZoomCallbacks.length = 0;
-  mockUseDailyWithPools.mockReturnValue({ data: [] });
   mockUseHoldingsAtDate.mockReturnValue(queryResult(undefined));
-  mockUseMonthlySnapshots.mockReturnValue(queryResult([]));
   mockUsePools.mockReturnValue(queryResult([]));
 }
 

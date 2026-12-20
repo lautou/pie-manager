@@ -65,8 +65,6 @@ export const qk = {
   snapshots: () => ['snapshots'],
   dailySnapshots: (id: Id, dateFrom?: string, dateTo?: string) =>
     ['snapshots', 'daily', pid(id), dateFrom, dateTo],
-  monthlySnapshots: (id: Id) => ['snapshots', 'monthly', pid(id)],
-  dailyWithPools: (id: Id, dateFrom?: string) => ['snapshots', 'daily-with-pools', pid(id), dateFrom],
   twrr: (id: Id) => ['snapshots', 'twrr', pid(id)],
 
   capitalGainsRoot: () => ['capital-gains'],

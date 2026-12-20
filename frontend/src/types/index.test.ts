@@ -6,8 +6,8 @@
 import { describe, it, expect } from 'vitest';
 import type {
   User, Product, Broker, AccountPosition, AccountSummary,
-  Transaction, Pool, DailySnapshot, PoolValue, DailyWithPools,
-  MonthlySnapshot, PoolDashboard, Dashboard, Holding,
+  Transaction, Pool, DailySnapshot,
+  PoolDashboard, Dashboard, Holding,
   AssetPrice, CreatePricePayload,
   RebalancingPoolResult, RebalancingResult,
 } from './index';
@@ -57,24 +57,6 @@ describe('types/index', () => {
       total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000,
     };
     expect(snap.total_eur).toBe(10000);
-
-    const poolValue: PoolValue = {
-      pool_id: 1, pool_name: 'Asie', strategy: 'Offensive', value_eur: 5000,
-    };
-    expect(poolValue.pool_name).toBe('Asie');
-
-    const dailyWithPools: DailyWithPools = {
-      date: '2024-01-01', total_eur: 10000,
-      offensive_eur: 5000, defensive_eur: 5000, pools: [],
-    };
-    expect(dailyWithPools.date).toBe('2024-01-01');
-
-    const monthly: MonthlySnapshot = {
-      id: 1, portfolio_id: 1, date: '2024-01-01',
-      total_eur: 10000, offensive_eur: 5000, defensive_eur: 5000,
-      contributions_eur: 0, performance_pct: 0, performance_index: 100,
-    };
-    expect(monthly.performance_index).toBe(100);
 
     const poolDashboard: PoolDashboard = {
       id: 1, name: 'Asie', strategy: 'Offensive', target_pct: 0.25,

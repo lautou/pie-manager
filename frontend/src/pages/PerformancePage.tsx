@@ -7,7 +7,7 @@ import {
 	PageSectionVariants,
 	Title
 } from '@patternfly/react-core';
-import { useDailySnapshots, useDailyWithPools, useMonthlySnapshots, useHoldingsAtDate, usePools, useTWRR } from '../api/queries';
+import { useDailySnapshots, useHoldingsAtDate, usePools, useTWRR } from '../api/queries';
 import { poolColorMap } from '../utils/poolColors';
 import type { DailySnapshot } from '../types';
 import IndexChart from '../components/IndexChart';
@@ -62,8 +62,6 @@ export default function PerformancePage() {
 
   const { data: daily,   isLoading: loadingDaily }   = useDailySnapshots(portfolioId!);
   const { data: histHoldings, isLoading: loadingHist } = useHoldingsAtDate(portfolioId!, selectedSnap?.date ?? null);
-  const { isLoading: loadingMonthly } = useMonthlySnapshots(portfolioId!);
-  const { data: _withPools } = useDailyWithPools(portfolioId!);
   const { data: twrr, isLoading: loadingTWRR } = useTWRR(portfolioId!);
   const { data: pools, isLoading: loadingPools } = usePools(portfolioId!);
 
@@ -73,7 +71,7 @@ export default function PerformancePage() {
     [daily],
   );
 
-  const loading = loadingDaily || loadingMonthly || loadingTWRR || loadingPools;
+  const loading = loadingDaily || loadingTWRR || loadingPools;
 
   // The chart container only mounts once loading is over, so measure it again then
   // (an empty dependency list measured a null ref and never observed the real one).

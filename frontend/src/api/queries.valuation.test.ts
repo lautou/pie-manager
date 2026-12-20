@@ -9,7 +9,7 @@ import { makeWrapper } from '../../tests/utils/react-query-wrapper';
 import apiClient from './client';
 import {
   triggerRecompute, getTaskStatus, usePrices, useCreatePrice, useHoldings, useHoldingsAtDate,
-  useTRI, useDashboard, useDailySnapshots, useMonthlySnapshots, useDailyWithPools, useTWRR,
+  useTRI, useDashboard, useDailySnapshots, useTWRR,
   useEtfComposition,
 } from './queries';
 
@@ -244,54 +244,6 @@ describe('api/queries React Query hooks', () => {
     it('is disabled when userId is undefined', () => {
       const wrapper = makeWrapper();
       const { result } = renderHook(() => useDailySnapshots(undefined), { wrapper });
-      expect(result.current.isFetching).toBe(false);
-    });
-  });
-
-  describe('useMonthlySnapshots', () => {
-    it('fetches monthly snapshots when userId is defined', async () => {
-      mockGet.mockResolvedValueOnce({ data: [] } as any);
-
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useMonthlySnapshots(1), { wrapper });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/snapshots/monthly', expect.anything());
-    });
-
-    it('is disabled when userId is undefined', () => {
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useMonthlySnapshots(undefined), { wrapper });
-      expect(result.current.isFetching).toBe(false);
-    });
-  });
-
-  describe('useDailyWithPools', () => {
-    it('fetches daily-with-pools when userId is defined', async () => {
-      mockGet.mockResolvedValueOnce({ data: [] } as any);
-
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useDailyWithPools(1), { wrapper });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/snapshots/daily-with-pools', expect.anything());
-    });
-
-    it('passes optional dateFrom param', async () => {
-      mockGet.mockResolvedValueOnce({ data: [] } as any);
-
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useDailyWithPools(1, '2024-01-01'), { wrapper });
-
-      await waitFor(() => expect(result.current.isSuccess).toBe(true));
-      expect(mockGet).toHaveBeenCalledWith('/api/snapshots/daily-with-pools', expect.objectContaining({
-        params: expect.objectContaining({ date_from: '2024-01-01' }),
-      }));
-    });
-
-    it('is disabled when userId is undefined', () => {
-      const wrapper = makeWrapper();
-      const { result } = renderHook(() => useDailyWithPools(undefined), { wrapper });
       expect(result.current.isFetching).toBe(false);
     });
   });

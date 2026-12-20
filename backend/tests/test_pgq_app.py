@@ -18,6 +18,7 @@ import uuid
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from pgqueuer import PgQueuer
 from pgqueuer.ports.repository import EntrypointExecutionParameter
 
@@ -443,6 +444,9 @@ async def test_compute_monthly_snapshots_schedule_handler_calls_the_real_core(en
     assert run.trigger == "schedule"
 
 
+_DAYS_OK = {"status": "success", "total_tickers": 1, "succeeded": 1, "failed_tickers": []}
+
+
 async def test_compute_daily_snapshots_entrypoint_decodes_iso_date_payload(engine):
     """Unlike the other entrypoints' trigger-name payload, this one carries a plain ISO date
     string (or is absent → today) — matches _trigger_snapshot_recompute's own encoding."""
@@ -452,7 +456,7 @@ async def test_compute_daily_snapshots_entrypoint_decodes_iso_date_payload(engin
     fake_job = MagicMock(id=99, payload=b"2026-01-05")
 
     with patch("app.tasks.pgq_app._compute_daily_snapshots_all_users",
-               new_callable=AsyncMock) as mock_core:
+               new_callable=AsyncMock, return_value=_DAYS_OK) as mock_core:
         await handler(fake_job)
 
     mock_core.assert_awaited_once_with("2026-01-05")
@@ -469,7 +473,7 @@ async def test_compute_daily_snapshots_entrypoint_no_payload_defaults_to_today(e
     fake_job = MagicMock(id=100, payload=None)
 
     with patch("app.tasks.pgq_app._compute_daily_snapshots_all_users",
-               new_callable=AsyncMock) as mock_core:
+               new_callable=AsyncMock, return_value=_DAYS_OK) as mock_core:
         await handler(fake_job)
 
     mock_core.assert_awaited_once_with(None)
@@ -485,7 +489,7 @@ async def test_compute_daily_snapshots_entrypoint_schedule_sentinel(engine):
     fake_job = MagicMock(id=101, payload=b"schedule")
 
     with patch("app.tasks.pgq_app._compute_daily_snapshots_all_users",
-               new_callable=AsyncMock) as mock_core:
+               new_callable=AsyncMock, return_value=_DAYS_OK) as mock_core:
         await handler(fake_job)
 
     mock_core.assert_awaited_once_with(None)
@@ -539,7 +543,7 @@ async def test_recompute_snapshots_range_entrypoint_reuses_given_run_id_on_succe
     fake_job = MagicMock(id=1, payload=payload)
 
     with patch("app.tasks.pgq_app._run_recompute_snapshots", new_callable=AsyncMock,
-               return_value={"total": 4}) as mock_core:
+               return_value={"status": "success", "total_tickers": 4, "succeeded": 4, "failed_tickers": []}) as mock_core:
         await handler(fake_job)
 
     mock_core.assert_awaited_once_with("2026-01-01", "2026-01-07", run_id)
@@ -547,6 +551,30 @@ async def test_recompute_snapshots_range_entrypoint_reuses_given_run_id_on_succe
     assert run.status == "success"
     assert run.total_steps == 4
     assert run.succeeded_steps == 4
+    assert run.error is None
+
+
+@pytest.mark.parametrize("result, error", [
+    ({"status": "partial", "total_tickers": 3, "succeeded": 2, "failed_tickers": ["2026-01-05"]}, None),
+    ({"status": "failed", "total_tickers": 2, "succeeded": 0, "failed_tickers": ["2026-01-05", "2026-01-06"]},
+     "no snapshot could be computed (2 day(s) failed)"),
+], ids=["partial", "failed"])
+async def test_recompute_snapshots_range_entrypoint_records_failed_days(engine, result, error):
+    """Days whose snapshot failed end the run partial or failed, listed in failed_items, with
+    an error for the admin page when nothing could be computed."""
+    pgq = PgQueuer.in_memory()
+    _register_entrypoints(pgq)
+    handler = pgq.qm.entrypoint_registry["recompute_snapshots_range"].parameters.func
+
+    run_id = await job_runs.start_run("recompute_snapshots_range", trigger="on_demand")
+    payload = json.dumps({"start": "2026-01-01", "end": "2026-01-07", "run_id": run_id}).encode()
+    with patch("app.tasks.pgq_app._run_recompute_snapshots", new_callable=AsyncMock, return_value=result):
+        await handler(MagicMock(id=3, payload=payload))
+
+    run = await job_runs.get_by_id(run_id)
+    assert (run.status, run.succeeded_steps, run.failed_items, run.error) == (
+        result["status"], result["succeeded"], result["failed_tickers"], error,
+    )
 
 
 async def test_recompute_snapshots_range_entrypoint_marks_existing_run_failed(engine):

@@ -406,3 +406,42 @@ async def test_update_transaction_no_date_change_delta_non_eur_balance_currency_
     # currency != EUR → balance_currency is never copied from balance_eur; the null USD chain
     # starts at this first USD row (issue #209), from the edited amount: -150 x 10 USD
     assert data["balance_currency"] == pytest.approx(-1500.0)
+
+
+async def test_update_transaction_date_moved_forward_keeps_its_own_balance(client, db_session):
+    """Moving a row to a later date with no amount change and no row in between: the undo of
+    its old position must not reach the row itself (it now sits after that position), or its
+    stored balance drops by its own amount while the recomputed value, equal to the loaded
+    one, is never written back."""
+    from app.models.product import Product
+    from app.models.transaction import Transaction as TxModel
+
+    uid, aid, _ = await add_account(db_session, f"DateForward-{id(db_session)}", "PEA")
+    db_session.add(Product(ticker="LIQUIDITE.EURO", name="Cash EUR", category="Actif", instrument_type="Cash", currency="EUR"))
+    await db_session.flush()
+
+    def make_tx(d, qty, bal):
+        return TxModel(
+            portfolio_id=uid, account_id=aid, date=d, type="Actif",
+            ticker="LIQUIDITE.EURO", currency="EUR", exchange_rate=1.0,
+            quantity=qty, unit_price=1.0, unit_price_eur=1.0,
+            total_amount=qty, total_amount_eur=qty,
+            balance_eur=bal, balance_currency=bal,
+        )
+
+    first = make_tx(date(2025, 1, 2), 400.0, 400.0)
+    moved = make_tx(date(2025, 1, 6), -70.0, 330.0)
+    last = make_tx(date(2025, 3, 3), 20.0, 350.0)
+    db_session.add_all([first, moved, last])
+    await db_session.flush()
+
+    # Autoflush used to hide the bug: a lookup flushed the row's interim NULL balance, so the
+    # recomputed one was written back. Without it the stale value stays in the database.
+    db_session.sync_session.autoflush = False
+    r = await client.put(f"/api/transactions/{moved.id}", json={"date": "2025-02-10"})
+    assert r.status_code == 200
+
+    for row in (first, moved, last):
+        await db_session.refresh(row)
+    assert (first.balance_eur, moved.balance_eur, last.balance_eur) == (400.0, 330.0, 350.0)
+    assert moved.balance_currency == 330.0

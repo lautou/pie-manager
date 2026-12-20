@@ -26,15 +26,12 @@ from pgqueuer import Queries
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import api_error
+from app.core.errors import ApiError
 from app.models import Transaction, Broker, PortfolioAccount
 from app.services.cash_service import (
-    apply_transaction_cash, check_forex_position_allowed, recorded_wallet, settlement_currency,
-    wallet_amount,
+    check_forex_position_allowed, recorded_wallet, settlement_currency, wallet_amount,
 )
-from app.services.transaction_balances import (
-    enter_running_balances, in_currency_chain, linked_parent, remove_row,
-)
+from app.services.transaction_balances import in_currency_chain, insert_row, linked_parent, remove_row
 from app.services.transaction_fees import (
     create_fee_transaction, resolve_fee_lines, sync_fees_after_update,
 )
@@ -95,8 +92,10 @@ async def list_transactions(
 
 
 async def trigger_snapshot_recompute(portfolio_id: int, from_date: Date, queries: Queries) -> None:
-    """portfolio_id is intentionally unused — compute_daily_snapshots_all_users recomputes
-    ALL portfolios regardless (unchanged behavior, not addressed in this step)."""
+    """Enqueues the recompute of every snapshot from `from_date` to today (see
+    app/tasks/snapshots.py's _compute_daily_snapshots_all_users): a transaction changes every
+    later day's positions and cash. portfolio_id is intentionally unused: the job recomputes
+    every portfolio, so one call covers a batch spanning several (the bulk import)."""
     await queries.enqueue("compute_daily_snapshots_all_users", payload=from_date.isoformat().encode())
 
 
@@ -105,7 +104,7 @@ async def _broker_in_portfolio(db: AsyncSession, account_id: int, portfolio_id: 
     acct_result = await db.execute(select(Broker).where(Broker.id == account_id))
     account = acct_result.scalar_one_or_none()
     if account is None:
-        raise api_error(400, "transaction.broker_not_found", "Broker not found")
+        raise ApiError(400, "transaction.broker_not_found", "Broker not found")
     pa_result = await db.execute(
         select(PortfolioAccount).where(
             PortfolioAccount.broker_id == account.id,
@@ -113,18 +112,8 @@ async def _broker_in_portfolio(db: AsyncSession, account_id: int, portfolio_id: 
         )
     )
     if pa_result.scalar_one_or_none() is None:
-        raise api_error(400, "transaction.broker_not_in_portfolio", "Broker does not belong to the specified portfolio")
+        raise ApiError(400, "transaction.broker_not_in_portfolio", "Broker does not belong to the specified portfolio")
     return account
-
-
-async def _insert_row(db: AsyncSession, row: Transaction) -> None:
-    """Adds a new row, flushed to get its id, then gives it its running balances (shifting
-    every later row's) and moves its wallet (deposit, buy, sell, fee, dividend), see
-    cash_service."""
-    db.add(row)
-    await db.flush()
-    await enter_running_balances(db, row)
-    await apply_transaction_cash(db, row)
 
 
 def _fractional_execution(tx: Transaction, exec_item: ExecutionItem) -> Transaction:
@@ -162,13 +151,13 @@ async def create_transaction_core(body: TransactionCreate, db: AsyncSession) -> 
     cash_currency = settlement_currency(account, body.currency, body.type, body.ticker, body.operation)
 
     tx = Transaction(**body.model_dump(exclude={"fees", "additional_executions"}), cash_currency=cash_currency)
-    await _insert_row(db, tx)
+    await insert_row(db, tx)
 
     # Fractional sibling executions get the same balances as any new row, including the shift
     # of every later row's balance: a backfilled multi-execution order must move them by each
     # execution, not just the first.
     for exec_item in body.additional_executions:
-        await _insert_row(db, _fractional_execution(tx, exec_item))
+        await insert_row(db, _fractional_execution(tx, exec_item))
 
     # Linked fee rows, each on its own FRAIS.* product (never the parent asset's ticker) so
     # fee_type is derived uniformly from the product.

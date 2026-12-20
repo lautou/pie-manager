@@ -64,7 +64,7 @@ for consistency, not just create).
 **`trigger_snapshot_recompute(portfolio_id, from_date, queries)` ignores its `portfolio_id`
 parameter** — it only enqueues PgQueuer's `compute_daily_snapshots_all_users` (`payload=
 from_date.isoformat().encode()`, see `.claude/rules/background-jobs.md`), which recomputes
-every portfolio from that date forward regardless of which one is passed. The import commit
+every portfolio from that date to today regardless of which one is passed. The import commit
 endpoint exploits this: it calls this once after the batch commit, with `from_date = min(date
 across all imported rows)`, regardless of how many portfolios/accounts the batch touched — no
 need to trigger once per portfolio.

@@ -10,7 +10,7 @@ from datetime import date as Date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Transaction, Broker
-from app.services.cash_service import move_wallet, settlement_currency, wallet_amount
+from app.services.cash_service import check_forex_position_allowed, move_wallet, settlement_currency, wallet_amount
 from app.services.price_service import r2
 from app.services.transaction_balances import (
     contributes_to_ledger, in_currency_chain, no_neg_zero, prev_balance_currency, prev_balance_eur,
@@ -27,10 +27,12 @@ async def move_wallet_after_update(
     """Brings the wallets in line with an edited row. The row keeps the wallet it recorded
     unless a field deciding the wallet really changed (decision 23 of issue #186): adding a
     wallet to the broker later must not move an old row to it. Same wallet: only the amount
-    difference moves; another wallet: the old one is reversed, the new one moved."""
+    difference moves; another wallet: the old one is reversed, the new one moved. A row edited
+    into a forex position gets the same check as a new one (check_forex_position_allowed)."""
     new_wallet = old_wallet
     if settlement_changed:
         broker = await db.get(Broker, tx.account_id)
+        check_forex_position_allowed(broker, tx.ticker, tx.type)
         new_wallet = settlement_currency(broker, tx.currency, tx.type, tx.ticker, tx.operation)
     tx.cash_currency = new_wallet
     new_amount = wallet_amount(new_wallet, tx.total_amount, tx.total_amount_eur)

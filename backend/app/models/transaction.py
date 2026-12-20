@@ -38,7 +38,8 @@ class Transaction(Base):
     # exchange_rate: 1 unit of currency = exchange_rate EUR
     exchange_rate: Mapped[float] = mapped_column(Float, default=1.0)
 
-    # Positive = buy/deposit, negative = sell/withdrawal
+    # Sign (see CLAUDE.md's "Transaction conventions"): a buy is negative and a sell positive,
+    # inverted for a Cash instrument (deposit/acquire positive, withdrawal/reduce negative).
     quantity: Mapped[float] = mapped_column(Float, nullable=False)
     unit_price: Mapped[float] = mapped_column(Float, nullable=False)
     unit_price_eur: Mapped[float] = mapped_column(Float, nullable=False)

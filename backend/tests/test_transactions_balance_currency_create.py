@@ -132,6 +132,42 @@ async def test_create_non_eur_transaction_no_prev_currency_balance_leaves_none(c
     assert r.json()["balance_currency"] is None
 
 
+async def test_create_backdated_non_eur_row_without_own_balance_still_shifts_later_rows(client, db_session):
+    """A backdated JPY row that gets no balance_currency of its own (only a legacy row without
+    one before it) still moved JPY: every later row of the chain shifts by its amount, as a
+    linked fee, an edit and a deletion already do."""
+    from app.models.transaction import Transaction as TxModel
+    from app.models.product import Product
+
+    uid, aid, _ = await add_account(db_session, f"JpyNoOwnBal-{id(db_session)}", "Revolut4")
+
+    db_session.add(Product(ticker="JPYEUR=X", name="JPY/EUR", category="Actif", instrument_type="Cash", currency="JPY"))
+    await db_session.flush()
+
+    def jpy_row(d, qty, balance_eur, balance_currency):
+        return TxModel(
+            portfolio_id=uid, account_id=aid, date=d, type="Actif", ticker="JPYEUR=X",
+            currency="JPY", exchange_rate=0.006, quantity=qty, unit_price=1.0, unit_price_eur=0.006,
+            total_amount=qty, total_amount_eur=qty * 0.006, balance_eur=balance_eur,
+            balance_currency=balance_currency,
+        )
+
+    legacy = jpy_row(date(2025, 1, 2), 3000.0, 18.0, None)
+    later = jpy_row(date(2025, 3, 3), 500.0, 21.0, 7000.0)
+    db_session.add_all([legacy, later])
+    await db_session.flush()
+
+    r = await client.post("/api/transactions/", json={
+        "portfolio_id": uid, "account_id": aid,
+        "date": "2025-02-03", "type": "Actif", "ticker": "JPYEUR=X",
+        "currency": "JPY", "exchange_rate": 0.006, "quantity": -1200.0, "unit_price": 1.0,
+    })
+    assert r.status_code == 201
+    assert r.json()["balance_currency"] is None
+    await db_session.refresh(later)
+    assert later.balance_currency == pytest.approx(5800.0)
+
+
 async def test_create_non_eur_with_explicit_balance_currency_skips_elif(client, db_session):
     """
     Non-EUR transaction where balance_currency is explicitly provided

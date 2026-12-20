@@ -2,12 +2,11 @@
 """
 Tests for app/tasks/snapshots.py.
 
-_compute_daily_snapshots_all_users/_compute_monthly_snapshots_all_users are unchanged from
-before issue #66 (still called directly, not via Celery's .delay() — PgQueuer wraps them now,
-see app/tasks/pgq_app.py and test_pgq_app.py). _run_fill_missing_snapshots and
-_run_recompute_snapshots are new (issue #66 step 4) async cores, replacing the old Celery
-tasks' asyncio.run()-per-phase bodies with a single session/engine for the whole run — see
-pgq_app.py's module docstring for why nesting asyncio.run() inside a PgQueuer handler crashes.
+Every core runs on one task_session() for the whole run, called by PgQueuer handlers (see
+app/tasks/pgq_app.py and test_pgq_app.py; pgq_app.py's module docstring explains why nesting
+asyncio.run() inside a PgQueuer handler crashes). The daily, gap-filling and range-recompute
+cores compute each (portfolio, date) snapshot on its own, rolling a failed one back and
+reporting its day.
 refresh_prices_task (dead code — no beat entry, no caller anywhere, fully superseded by
 app/tasks/prices.py's refresh_prices_live) was deleted along with its tests here.
 """
@@ -57,30 +56,21 @@ def _make_engine_mock():
 # _compute_daily_snapshots_all_users / _compute_monthly_snapshots_all_users
 # ---------------------------------------------------------------------------
 
-_ALL_USERS_TASKS = pytest.mark.parametrize("task, compute", [
-    ("_compute_daily_snapshots_all_users", "compute_daily_snapshot"),
-    ("_compute_monthly_snapshots_all_users", "compute_monthly_snapshot"),
-], ids=["daily", "monthly"])
+def _patch_task_session(mod, mock_db):
+    """Points the module's task_session at a fake one yielding mock_db."""
+    return patch.object(mod, "task_session", _make_full_session(mock_db))
 
 
-async def _run_all_users_task(task: str, compute: str, portfolio_ids: list[int], target_date_str):
-    """Runs the task against mocked portfolios; returns (compute mock, db mock)."""
+async def test_monthly_task_computes_every_portfolio_then_commits_once():
+    """One monthly snapshot per portfolio on the given date, then one commit."""
     import app.tasks.snapshots as mod
 
     mock_db = AsyncMock()
-    mock_db.commit = AsyncMock()
-    portfolios = [_make_portfolio(pid) for pid in portfolio_ids]
-    with patch.object(mod, "AsyncSessionLocal", _make_full_session(mock_db)), \
-         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=portfolios), \
-         patch.object(mod, compute, new_callable=AsyncMock) as mock_snap:
-        await getattr(mod, task)(target_date_str)
-    return mock_snap, mock_db
-
-
-@_ALL_USERS_TASKS
-async def test_all_users_task_computes_every_portfolio_then_commits_once(task, compute):
-    """One snapshot per portfolio from get_all_portfolios, on the given date, then one commit."""
-    mock_snap, mock_db = await _run_all_users_task(task, compute, [1, 2], "2025-03-10")
+    with _patch_task_session(mod, mock_db), \
+         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock,
+                      return_value=[_make_portfolio(1), _make_portfolio(2)]), \
+         patch.object(mod, "compute_monthly_snapshot", new_callable=AsyncMock) as mock_snap:
+        await mod._compute_monthly_snapshots_all_users("2025-03-10")
 
     assert [c.kwargs for c in mock_snap.call_args_list] == [
         {"portfolio_id": 1, "snap_date": date(2025, 3, 10)},
@@ -89,13 +79,82 @@ async def test_all_users_task_computes_every_portfolio_then_commits_once(task, c
     mock_db.commit.assert_awaited_once()
 
 
-@_ALL_USERS_TASKS
-async def test_all_users_task_defaults_to_today(task, compute):
-    """Without a target date, the snapshot is computed for date.today()."""
-    mock_snap, _ = await _run_all_users_task(task, compute, [7], None)
+async def test_monthly_task_defaults_to_today():
+    import app.tasks.snapshots as mod
 
-    mock_snap.assert_awaited_once()
+    with _patch_task_session(mod, AsyncMock()), \
+         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=[_make_portfolio(7)]), \
+         patch.object(mod, "compute_monthly_snapshot", new_callable=AsyncMock) as mock_snap:
+        await mod._compute_monthly_snapshots_all_users(None)
+
     assert mock_snap.call_args.kwargs == {"portfolio_id": 7, "snap_date": date.today()}
+
+
+async def _run_daily_task(target_date_str, days_from_result=None, compute_side_effect=None):
+    """Runs the daily task against mocked portfolios 1 and 2; returns (result, compute mock,
+    days_from mock, db mock)."""
+    import app.tasks.snapshots as mod
+
+    mock_db = AsyncMock()
+    with _patch_task_session(mod, mock_db), \
+         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock,
+                      return_value=[_make_portfolio(1), _make_portfolio(2)]), \
+         patch.object(mod, "days_from", new_callable=AsyncMock, return_value=days_from_result) as mock_days, \
+         patch.object(mod, "compute_daily_snapshot", new_callable=AsyncMock,
+                      side_effect=compute_side_effect) as mock_snap:
+        result = await mod._compute_daily_snapshots_all_users(target_date_str)
+    return result, mock_snap, mock_days, mock_db
+
+
+async def test_daily_task_without_a_date_computes_today_only():
+    """The evening schedule: today's snapshot of every portfolio, each committed on its own."""
+    result, mock_snap, mock_days, mock_db = await _run_daily_task(None)
+
+    mock_days.assert_not_awaited()
+    assert [c.kwargs for c in mock_snap.call_args_list] == [
+        {"portfolio_id": 1, "snap_date": date.today()},
+        {"portfolio_id": 2, "snap_date": date.today()},
+    ]
+    assert mock_db.commit.await_count == 2
+    assert result == {"status": "success", "total_tickers": 1, "succeeded": 1, "failed_tickers": []}
+
+
+async def test_daily_task_with_a_date_recomputes_every_day_from_it():
+    """A transaction change: every day from its date (days_from), not just that one date."""
+    days = [date(2025, 3, 10), date(2025, 3, 11)]
+    result, mock_snap, mock_days, _ = await _run_daily_task("2025-03-10", days_from_result=days)
+
+    assert mock_days.await_args.args[1] == date(2025, 3, 10)
+    assert [(c.kwargs["portfolio_id"], c.kwargs["snap_date"]) for c in mock_snap.call_args_list] == [
+        (1, days[0]), (2, days[0]), (1, days[1]), (2, days[1]),
+    ]
+    assert result["status"] == "success" and result["succeeded"] == 2
+
+
+async def test_daily_task_rolls_back_a_failed_snapshot_and_reports_its_day():
+    """A failure is rolled back so the next snapshot still runs, and its day is reported."""
+    days = [date(2025, 3, 10), date(2025, 3, 11)]
+    result, mock_snap, _, mock_db = await _run_daily_task(
+        "2025-03-10", days_from_result=days, compute_side_effect=[None, RuntimeError("boom"), None, None],
+    )
+
+    assert mock_snap.await_count == 4
+    mock_db.rollback.assert_awaited_once()
+    assert result == {"status": "partial", "total_tickers": 2, "succeeded": 1, "failed_tickers": ["2025-03-10"]}
+
+
+async def test_days_from_adds_the_start_date_to_the_recompute_days_until_today():
+    """The transaction's own date always (even without prices, as before), plus every
+    recompute day from it to today."""
+    import app.tasks.snapshots as mod
+
+    start = date(2025, 3, 8)  # a Saturday, no price
+    with patch.object(mod, "recompute_days", new_callable=AsyncMock,
+                      return_value=[date(2025, 3, 10), date(2025, 3, 11)]) as mock_days:
+        days = await mod.days_from("db", start)
+
+    mock_days.assert_awaited_once_with("db", start, date.today())
+    assert days == [start, date(2025, 3, 10), date(2025, 3, 11)]
 
 
 # ---------------------------------------------------------------------------
@@ -277,7 +336,7 @@ async def test_run_recompute_snapshots_no_trading_days():
         result = await mod._run_recompute_snapshots("2025-01-01", "2025-01-07", run_id=1)
 
     mock_snap.assert_not_called()
-    assert result == {"total": 0}
+    assert result == {"status": "success", "total_tickers": 0, "succeeded": 0, "failed_tickers": []}
 
 
 async def test_run_recompute_snapshots_propagates_exception_unchanged():
@@ -301,70 +360,48 @@ async def test_run_recompute_snapshots_propagates_exception_unchanged():
             await mod._run_recompute_snapshots("2025-01-01", "2025-01-07", run_id=1)
 
 
-async def test_run_recompute_snapshots_updates_progress_and_computes(engine):
-    """2 trading days, 1 portfolio: compute_daily_snapshot called twice, job_runs.
-    update_progress called once per day against a real row (engine fixture guarantees the
-    schema exists — this is a real DB write, matching this module's established convention
-    for job_runs-touching tests, see job_runs.py's own module docstring)."""
+async def test_run_recompute_snapshots_reports_progress_on_its_own_session(engine):
+    """2 days, 1 portfolio: compute_daily_snapshot called twice, and each day's progress
+    written to the real job_runs row through the task's own session (no engine per day)."""
     import app.tasks.snapshots as mod
 
-    portfolio = _make_portfolio(5)
-    trading_days = [date(2025, 1, 2), date(2025, 1, 3)]
-
-    mock_eng = _make_engine_mock()
-    mock_db = AsyncMock()
-    mock_db.commit = AsyncMock()
-    trading_result = MagicMock()
-    trading_result.all.return_value = [(d,) for d in trading_days]
-    mock_db.execute = AsyncMock(return_value=trading_result)
-    session_factory = _make_full_session(mock_db)
-
-    snap_mock = AsyncMock()
     run_id = await job_runs.start_run("recompute_snapshots_range", trigger="on_demand")
-
-    with patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
-         patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory), \
-         patch("app.tasks.snapshots.get_all_portfolios", new_callable=AsyncMock, return_value=[portfolio]), \
-         patch("app.tasks.snapshots.compute_daily_snapshot", snap_mock):
+    with patch.object(mod, "recompute_days", new_callable=AsyncMock,
+                      return_value=[date(2025, 1, 2), date(2025, 1, 3)]), \
+         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=[_make_portfolio(5)]), \
+         patch.object(mod, "compute_daily_snapshot", new_callable=AsyncMock) as snap_mock, \
+         patch.object(job_runs, "_make_session", side_effect=AssertionError("no engine per day")):
         result = await mod._run_recompute_snapshots("2025-01-01", "2025-01-07", run_id)
 
     assert snap_mock.call_count == 2
-    assert result == {"total": 2}
-
+    assert result == {"status": "success", "total_tickers": 2, "succeeded": 2, "failed_tickers": []}
     run = await job_runs.get_by_id(run_id)
-    assert run.current_step == 2
-    assert run.total_steps == 2
-    assert run.current_label == "2025-01-03"
+    assert (run.current_step, run.total_steps, run.current_label) == (2, 2, "2025-01-03")
 
 
-async def test_run_recompute_snapshots_exception_per_portfolio_continues():
-    """If compute_daily_snapshot raises for a portfolio, the run continues silently (matches
-    the old Celery task's per-portfolio exception swallowing)."""
+@pytest.mark.parametrize("side_effect, expected", [
+    ([RuntimeError("compute failed"), None],
+     {"status": "partial", "total_tickers": 2, "succeeded": 1, "failed_tickers": ["2025-02-03"]}),
+    (RuntimeError("compute failed"),
+     {"status": "failed", "total_tickers": 2, "succeeded": 0, "failed_tickers": ["2025-02-03", "2025-02-04"]}),
+], ids=["partial", "failed"])
+async def test_run_recompute_snapshots_rolls_back_and_reports_a_failed_day(side_effect, expected):
+    """A failed snapshot is rolled back (the session stays usable for the next one) and its day
+    reported, so the run ends partial or failed, never a silent success."""
     import app.tasks.snapshots as mod
 
-    portfolio = _make_portfolio(8)
-    trading_days = [date(2025, 2, 3)]
-
-    mock_eng = _make_engine_mock()
     mock_db = AsyncMock()
-    mock_db.commit = AsyncMock()
-    trading_result = MagicMock()
-    trading_result.all.return_value = [(d,) for d in trading_days]
-    mock_db.execute = AsyncMock(return_value=trading_result)
-    session_factory = _make_full_session(mock_db)
-
-    snap_mock = AsyncMock(side_effect=RuntimeError("compute failed"))
-
-    with patch("sqlalchemy.ext.asyncio.create_async_engine", return_value=mock_eng), \
-         patch("sqlalchemy.ext.asyncio.async_sessionmaker", return_value=session_factory), \
-         patch("app.tasks.snapshots.get_all_portfolios", new_callable=AsyncMock, return_value=[portfolio]), \
-         patch("app.tasks.snapshots.compute_daily_snapshot", snap_mock), \
-         patch("app.tasks.job_runs.update_progress", new_callable=AsyncMock):
-        # Must not raise
+    with _patch_task_session(mod, mock_db), \
+         patch.object(mod, "recompute_days", new_callable=AsyncMock,
+                      return_value=[date(2025, 2, 3), date(2025, 2, 4)]), \
+         patch.object(mod, "get_all_portfolios", new_callable=AsyncMock, return_value=[_make_portfolio(8)]), \
+         patch.object(mod, "compute_daily_snapshot", new_callable=AsyncMock, side_effect=side_effect), \
+         patch.object(job_runs, "record_progress", new_callable=AsyncMock) as progress:
         result = await mod._run_recompute_snapshots("2025-02-01", "2025-02-28", run_id=1)
 
-    assert snap_mock.call_count == 1
-    assert result == {"total": 1}
+    assert result == expected
+    assert mock_db.rollback.await_count == len(expected["failed_tickers"])
+    assert [c.args[1:] for c in progress.await_args_list] == [(1, 1, 2, "2025-02-03"), (1, 2, 2, "2025-02-04")]
 
 
 async def test_recompute_days_adds_snapshot_dates_without_prices(db_session):

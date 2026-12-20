@@ -109,10 +109,12 @@ async def update_transaction(
     queries: Queries = Depends(get_pgq_queries),
 ):
     tx = await _get_transaction_or_404(db, transaction_id)
+    old_date = tx.date
     tx = await update_transaction_core(tx, body, db)
     await db.commit()
     await db.refresh(tx)
-    await trigger_snapshot_recompute(tx.portfolio_id, tx.date, queries)
+    # A date moved later leaves the days from the old date stale too.
+    await trigger_snapshot_recompute(tx.portfolio_id, min(old_date, tx.date), queries)
     return tx
 
 

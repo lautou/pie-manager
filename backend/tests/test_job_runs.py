@@ -2,9 +2,9 @@
 """
 Non-regression tests for the job_runs progress/status helpers (app/tasks/job_runs.py).
 
-Real Postgres via the db_session fixture for the `_start_run`/`_update_progress`/`_finish_run`
+Real Postgres via the db_session fixture for the `_start_run`/`record_progress`/`_finish_run`
 core (no reason to mock straightforward DB code). The standalone (own-session)
-`start_run`/`update_progress`/`finish_run`/`get_latest` wrappers open their own fresh
+`start_run`/`finish_run`/`get_latest` wrappers open their own fresh
 engine/session per call rather than the fixture's SAVEPOINT-isolated one, so tests exercising
 them clean up explicitly instead of relying on rollback.
 """
@@ -53,9 +53,9 @@ async def test_start_run_allows_duplicate_pgq_job_id(db_session):
     assert first.pgq_job_id == second.pgq_job_id == 27
 
 
-async def test_update_progress_updates_current_total_label(db_session):
+async def test_record_progress_updates_current_total_label(db_session):
     run_id = await job_runs._start_run(db_session, "recompute_snapshots_range", trigger="on_demand")
-    await job_runs._update_progress(db_session, run_id, current=3, total=10, label="2026-08-10")
+    await job_runs.record_progress(db_session, run_id, current=3, total=10, label="2026-08-10")
     run = await db_session.get(JobRun, run_id)
     assert run.current_step == 3
     assert run.total_steps == 10
@@ -98,7 +98,7 @@ async def test_finish_run_defaults_failed_items_to_empty_list(db_session):
 
 
 async def test_standalone_wrappers_round_trip_against_real_db():
-    """Exercises the standalone (own-session) start_run/update_progress/finish_run wrappers
+    """Exercises the standalone (own-session) start_run/finish_run wrappers
     end-to-end — these open their own fresh engine per call (see job_runs.py's module
     docstring on why), so db_session's SAVEPOINT isolation doesn't apply; clean up explicitly
     instead. Verification also uses its own fresh engine rather than the shared
@@ -107,7 +107,6 @@ async def test_standalone_wrappers_round_trip_against_real_db():
     running the full suite (each test function gets pytest-asyncio's own event loop, and the
     shared engine's connection pool binds to whichever loop first touched it)."""
     run_id = await job_runs.start_run("refresh_prices_live", trigger="schedule")
-    await job_runs.update_progress(run_id, current=1, total=2, label="day-1")
     await job_runs.finish_run(
         run_id, status="partial", total_steps=2, succeeded_steps=1,
         failed_items=["X"], error=None,
@@ -119,7 +118,6 @@ async def test_standalone_wrappers_round_trip_against_real_db():
         async with Session() as db:
             run = await db.get(JobRun, run_id)
             assert run.status == "partial"
-            assert run.current_step == 1
             assert run.total_steps == 2
             assert run.succeeded_steps == 1
             assert run.failed_items == ["X"]
@@ -234,7 +232,7 @@ def test_to_task_status_dict_unknown_run_is_pending():
 
 def test_to_task_status_dict_running_with_no_progress_yet_is_pending():
     """Enqueued but not yet picked up by pgq-worker (or a slow-starting handler that hasn't
-    called update_progress yet) — total_steps==0 must map to PENDING, not PROGRESS. current_
+    called record_progress yet) — total_steps==0 must map to PENDING, not PROGRESS. current_
     step/total_steps default to 0 at the DB/INSERT level (see JobRun's mapped_column
     defaults) — set explicitly here since this row is never actually persisted."""
     run = JobRun(

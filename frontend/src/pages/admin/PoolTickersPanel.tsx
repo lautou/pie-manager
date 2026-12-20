@@ -1,31 +1,40 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert } from '@patternfly/react-core';
 import type { Pool, Product } from '../../types';
 import { ui } from '../../theme/uiColors';
 import { availablePoolProducts } from './admin.utils';
 
 /**
  * The edited pool's products, removable, and a search to add products not yet in it. Each add
- * or remove is saved at once, independently of the pool form's Save button. `onAdd` resolves
- * true when the product was added, which clears the search.
+ * or remove is saved at once, independently of the pool form's Save button. `onAdd`/`onRemove`
+ * resolve to an error message, shown here, or null on success (an add then clears the search).
+ * The panel remounts with each pool popup, so an error never outlives the popup it came from.
  */
 export default function PoolTickersPanel({ pool, poolProducts, products, onAdd, onRemove }: {
   pool: Pool;
   poolProducts: { ticker: string }[];
   products: Product[];
-  onAdd: (ticker: string) => Promise<boolean>;
-  onRemove: (ticker: string) => void;
+  onAdd: (ticker: string) => Promise<string | null>;
+  onRemove: (ticker: string) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const available = availablePoolProducts(products, poolProducts, search);
-  const add = async (ticker: string) => { if (await onAdd(ticker)) setSearch(''); };
+  const add = async (ticker: string) => {
+    const failure = await onAdd(ticker);
+    setError(failure);
+    if (!failure) setSearch('');
+  };
+  const remove = async (ticker: string) => setError(await onRemove(ticker));
 
   return (
     <div className="adm-tickers-panel">
       <strong className="adm-strong">{t('admin.poolAssetsTitle', { name: pool.name })}</strong>
       <p className="adm-hint">{t('pools.productsSavedImmediately')}</p>
+      {error && <Alert variant="danger" isInline title={error} className="adm-alert-below" />}
 
       {/* Current tickers */}
       {poolProducts.length === 0
@@ -34,7 +43,7 @@ export default function PoolTickersPanel({ pool, poolProducts, products, onAdd, 
             {poolProducts.map(pp => (
               <span key={pp.ticker} className="adm-chip">
                 {pp.ticker}
-                <button onClick={() => onRemove(pp.ticker)}
+                <button onClick={() => remove(pp.ticker)}
                   className="adm-chip-remove">×</button>
               </span>
             ))}

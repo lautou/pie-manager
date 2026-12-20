@@ -19,6 +19,9 @@ logger = logging.getLogger(__name__)
 # rather than once per converted price.
 _missing_rate_warned: set[str] = set()
 
+# The forex rate tickers (GBPEUR=X...): each one's price is the EUR value of one unit.
+_FX_TICKERS = AssetPrice.ticker.like("%EUR=X")
+
 
 def r2(val: float) -> float:
     """Round to 2 decimal places using ROUND_HALF_UP (financial standard).
@@ -328,7 +331,7 @@ async def get_spot_rates_by_date(db: AsyncSession, dates: list[date]) -> dict[da
     values every day at that day's rates."""
     result = await db.execute(
         select(AssetPrice.ticker, AssetPrice.date, AssetPrice.price)
-        .where(AssetPrice.ticker.like("%EUR=X"))
+        .where(_FX_TICKERS)
         .order_by(AssetPrice.date)
     )
     return spot_rates_by_date(result.all(), dates)
@@ -377,4 +380,4 @@ async def get_latest_prices(
 async def get_spot_rates(db: AsyncSession, as_of: Optional[date] = None) -> dict[str, float]:
     """{ticker: rate} for every forex ticker (GBPEUR=X...) — the latest rate, or the latest at
     or before `as_of`. The single implementation of "latest FX rate" in this app."""
-    return {row.ticker: row.price for row in await _latest_rows(db, AssetPrice.ticker.like("%EUR=X"), as_of)}
+    return {row.ticker: row.price for row in await _latest_rows(db, _FX_TICKERS, as_of)}

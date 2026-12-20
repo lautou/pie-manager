@@ -10,8 +10,8 @@ import { parseTargetPct } from './admin.utils';
 export type PoolStrategy = 'Offensive' | 'Defensive';
 
 /**
- * State and actions of the inline pool form: open it blank (new pool, id 0) or filled from a
- * pool, validate, create or update, then refetch the pools list. Creating a pool keeps the form
+ * State and actions of the pool popup's form: open it blank (new pool, id 0) or filled from a
+ * pool, validate, create or update, then refetch the pools list. Creating a pool keeps the popup
  * open on the saved pool, so its products can be assigned right away; updating one closes it.
  */
 export function usePoolForm(portfolioId: string, refetchPools: () => unknown) {

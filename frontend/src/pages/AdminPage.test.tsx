@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for AdminPage: the assigned-accounts checkboxes and the pool manager (table, form,
+ * Tests for AdminPage: the assigned-accounts checkboxes and the pool manager (table, edit popup,
  * delete confirmation, tickers panel).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -20,7 +20,12 @@ vi.mock('react-router-dom', () => ({
 
 vi.mock('@patternfly/react-core', () => ({
   ...pfCoreStubs,
-  Modal: ({ children, isOpen }: any) => (isOpen ? <div data-testid="modal">{children}</div> : null),
+  Modal: ({ children, isOpen, onClose }: any) => (isOpen ? (
+    <div data-testid="modal">
+      {onClose && <button aria-label="Fermer" onClick={onClose}>✕</button>}
+      {children}
+    </div>
+  ) : null),
   ModalHeader: ({ title }: any) => <div data-testid="modal-title">{title}</div>,
   ModalBody: ({ children }: any) => <>{children}</>,
   ModalFooter: ({ children }: any) => <div data-testid="modal-actions">{children}</div>,
@@ -75,7 +80,9 @@ const setup = () => {
 const poolRow = (name: string) => screen.getByText(name).closest('tr')!;
 const poolRowNames = () =>
   Array.from(document.querySelectorAll('tbody tr td:first-child')).map(td => td.textContent);
-const poolForm = () => document.querySelector('.adm-pool-form') as HTMLElement;
+// The pool popup (the delete confirmation is another modal).
+const poolForm = () =>
+  (document.querySelector('.adm-pool-form-fields')?.closest('[data-testid="modal"]') ?? null) as HTMLElement;
 const tickersPanel = () => document.querySelector('.adm-tickers-panel') as HTMLElement | null;
 const errorText = (detail?: string) => (detail ? { response: { data: { detail } } } : new Error('network'));
 
@@ -156,8 +163,8 @@ describe('AdminPage — pools table', () => {
   });
 });
 
-describe('AdminPage — pool form', () => {
-  it('opens a blank "Nouveau pool" form with the default strategy, target and colour', async () => {
+describe('AdminPage — pool popup', () => {
+  it('opens a blank "Nouveau pool" popup with the default strategy, target and colour', async () => {
     const user = setup();
     const form = await openNewPoolForm(user);
     expect(within(form).getByText('Nouveau pool')).toBeInTheDocument();
@@ -175,7 +182,7 @@ describe('AdminPage — pool form', () => {
     expect(mockUsePoolProducts).toHaveBeenLastCalledWith(null);
   });
 
-  it('the edit button fills the form with the pool and its products, and saving sends updatePool', async () => {
+  it('the edit button opens the popup filled with the pool and its products, and saving sends updatePool', async () => {
     const user = setup();
     await user.click(within(poolRow('Asie')).getByRole('button', { name: '✏️' }));
     const form = poolForm();
@@ -242,14 +249,15 @@ describe('AdminPage — pool form', () => {
     vi.mocked(createPool).mockRejectedValueOnce(errorText(detail));
     const user = setup();
     await fillNewPool(user, 'DuplicatePool', '25');
-    expect(await within(poolForm()).findByText(expected)).toHaveClass('adm-error');
+    expect(await within(poolForm()).findByText(expected)).toBeInTheDocument();
     expect(refetchPools).not.toHaveBeenCalled();
   });
 
-  it('cancel closes the form without saving', async () => {
+  it.each(['Annuler', 'Fermer'])('"%s" closes the popup without saving', async (button) => {
     const user = setup();
     const form = await openNewPoolForm(user);
-    await user.click(within(form).getByRole('button', { name: 'Annuler' }));
+    await user.type(within(form).getByRole('textbox'), 'Unsaved');
+    await user.click(within(form).getByRole('button', { name: button }));
     expect(poolForm()).toBeNull();
     expect(createPool).not.toHaveBeenCalled();
   });
@@ -270,27 +278,6 @@ describe('AdminPage — pool deletion', () => {
     expect(deletePool).toHaveBeenCalledWith(1);
     expect(refetchPools).toHaveBeenCalled();
     expect(screen.queryByTestId('modal')).toBeNull();
-  });
-
-  it('deleting the edited pool also closes its form and products panel', async () => {
-    const user = setup();
-    await user.click(poolRow('Asie'));
-    expect(tickersPanel()).not.toBeNull();
-    const modal = await openDeleteModal(user);
-    await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
-    await waitFor(() => expect(tickersPanel()).toBeNull());
-    expect(poolForm()).toBeNull();
-  });
-
-  it('deleting another pool keeps the edited pool\'s products panel open', async () => {
-    mockUsePools.mockReturnValue({ data: [mockPool, orPool], refetch: refetchPools });
-    const user = setup();
-    await user.click(poolRow('Asie'));
-    const modal = await openDeleteModal(user, 'Or');
-    await user.click(within(modal).getByRole('button', { name: 'Supprimer' }));
-    expect(deletePool).toHaveBeenCalledWith(2);
-    await waitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
-    expect(tickersPanel()).not.toBeNull();
   });
 
   it('cancel closes the modal without deleting', async () => {
@@ -315,23 +302,33 @@ describe('AdminPage — pool deletion', () => {
 });
 
 describe('AdminPage — pool tickers panel', () => {
-  it('clicking a row opens the same edit form as the edit button, products included', async () => {
+  it('clicking a row opens the same edit popup as the edit button, products included', async () => {
     const user = setup();
     await user.click(poolRow('Asie'));
     expect(within(poolForm()).getByText('Modifier le pool — Asie')).toBeInTheDocument();
     expect(within(tickersPanel()!).getByText('Actifs du pool Asie')).toBeInTheDocument();
     expect(within(tickersPanel()!).getByText('Chaque ajout ou retrait de produit est enregistré immédiatement.')).toBeInTheDocument();
-    expect(poolRow('Asie')).toHaveClass('adm-pool-row-selected');
     expect(poolRow('Asie')).toHaveAttribute('title', 'Modifier le pool et ses produits');
     expect(mockUsePoolProducts).toHaveBeenLastCalledWith(1);
   });
 
-  it('cancelling the form closes the products panel too', async () => {
+  it('cancelling the popup closes the products panel too', async () => {
     const user = setup();
     await user.click(poolRow('Asie'));
     await user.click(within(poolForm()).getByRole('button', { name: 'Annuler' }));
     expect(tickersPanel()).toBeNull();
-    expect(poolRow('Asie')).not.toHaveClass('adm-pool-row-selected');
+    expect(poolForm()).toBeNull();
+  });
+
+  it('a products error stays in its popup: reopening the pool starts without it', async () => {
+    vi.mocked(addTickerToPool).mockRejectedValueOnce(errorText('Ticker already assigned'));
+    const user = setup();
+    await searchTicker(user, 'AAPL');
+    await user.click(screen.getByText('+ Ajouter'));
+    expect(await within(tickersPanel()!).findByText('Ticker already assigned')).toBeInTheDocument();
+    await user.click(within(poolForm()).getByRole('button', { name: 'Fermer' }));
+    await user.click(poolRow('Asie'));
+    expect(screen.queryByText('Ticker already assigned')).toBeNull();
   });
 
   it('editing another pool starts from an empty search', async () => {

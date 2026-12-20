@@ -2,6 +2,13 @@
 
 All notable changes to PIE Manager are documented in this file.
 
+## [1.12.1] - 2026-12-20
+
+### Fixed
+
+- Never show an empty reason when the ECB rate is unavailable (#360)
+- Let the backend stop on SIGTERM and fix the launcher's Go cache (#361)
+
 ## [1.12.0] - 2026-12-20
 
 ### Added

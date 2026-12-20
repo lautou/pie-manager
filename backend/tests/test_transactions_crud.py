@@ -438,3 +438,27 @@ async def test_list_transactions_skip_and_limit(client):
     r_paged = await client.get(f"/api/transactions/?portfolio_id={uid}&skip=2&limit=2")
     assert r_paged.status_code == 200
     assert len(r_paged.json()) == 2
+
+
+@pytest.mark.parametrize("new_date, recompute_from", [
+    ("2025-05-20", "2025-03-15"),  # moved later: the days from its old date are stale too
+    ("2025-01-10", "2025-01-10"),  # moved earlier: from its new date
+], ids=["later", "earlier"])
+async def test_update_recomputes_snapshots_from_the_earlier_of_both_dates(client, new_date, recompute_from):
+    from unittest.mock import AsyncMock, MagicMock
+    from app.core.pgq import get_pgq_queries
+    from app.main import app as fastapi_app
+
+    uid = await _create_portfolio(client, f"TX-Recompute-{new_date}")
+    aid = await _create_account(client, uid)
+    await _create_product(client, "CS.PA")
+    tx_id = (await client.post("/api/transactions/", json=_tx_payload(uid, aid))).json()["id"]
+
+    queries = MagicMock()
+    queries.enqueue = AsyncMock(return_value=[0])
+    fastapi_app.dependency_overrides[get_pgq_queries] = lambda: queries
+    r = await client.put(f"/api/transactions/{tx_id}", json={"date": new_date})
+    assert r.status_code == 200
+    queries.enqueue.assert_awaited_once_with(
+        "compute_daily_snapshots_all_users", payload=recompute_from.encode(),
+    )

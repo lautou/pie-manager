@@ -6,7 +6,6 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models import AccountCashBalance, AssetPrice, Broker, Pool, Portfolio, PortfolioAccount, Product, Transaction
@@ -17,7 +16,7 @@ from app.services.cash_service import (
     recorded_wallet, settlement_currency, wallet_amount, wallets_value_eur,
 )
 from app.services.dashboard_service import get_liquidity_eur
-from app.core.errors import error_detail
+from app.core.errors import ApiError, error_detail
 from tests.factories import add_broker_account, add_portfolio, ensure_product
 from tests.helpers import wallet_balance
 
@@ -75,7 +74,7 @@ def test_settlement_currency(currency, tx_currency, tx_type, ticker, operation, 
 
 
 def test_settlement_currency_rejects_a_currency_with_no_wallet_on_a_non_eur_broker():
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApiError) as exc:
         settlement_currency(_broker("USD", name="MS"), "GBP", "Actif", "VOD", "Achat")
     assert exc.value.status_code == 400
     assert exc.value.detail == error_detail("cash.no_wallet", "{broker} holds no {currency} cash: add {currency} to its currencies first", broker="MS", currency="GBP")
@@ -91,7 +90,7 @@ def test_check_forex_position_allowed():
     check_forex_position_allowed(_broker(cash_currencies=["JPY"]), "JPYEUR=X", "Frais")
     check_forex_position_allowed(_broker(cash_currencies=["JPY"]), "STKU", "Actif")
     check_forex_position_allowed(_broker(), "JPYEUR=X", "Actif")
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApiError) as exc:
         check_forex_position_allowed(_broker(cash_currencies=["JPY"]), "JPYEUR=X", "Actif")
     assert exc.value.status_code == 400
 
@@ -160,7 +159,7 @@ async def test_ensure_cash_products_creates_missing_ones_only(db_session):
 async def test_check_wallets_change_refuses_removing_a_wallet_holding_cash(db_session):
     pid, broker = await _account(db_session, id(db_session), cash_currencies=["USD"])
     await move_wallet(db_session, pid, broker.id, "USD", 3.0)
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApiError) as exc:
         await check_wallets_change(db_session, broker, ["EUR"])
     assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_not_empty", "USD")
 
@@ -172,7 +171,7 @@ async def test_check_wallets_change_refuses_removing_a_wallet_transactions_use(d
                                currency="USD", cash_currency="USD", quantity=0, unit_price=0, unit_price_eur=0,
                                total_amount=0, total_amount_eur=0))
     await db_session.flush()
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApiError) as exc:
         await check_wallets_change(db_session, broker, ["EUR"])
     assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_in_use", "USD")
 
@@ -192,7 +191,7 @@ async def test_check_wallets_change_refuses_a_wallet_in_a_forex_position_currenc
                                type="Actif", currency="JPY", quantity=1000, unit_price=1, unit_price_eur=0.006,
                                total_amount=1000, total_amount_eur=6))
     await db_session.flush()
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(ApiError) as exc:
         await check_wallets_change(db_session, broker, ["EUR", "JPY"])
     assert (exc.value.detail["code"], exc.value.detail["params"]["currency"]) == ("cash.wallet_forex_conflict", "JPY")
     await check_wallets_change(db_session, broker, ["EUR", "USD"])
@@ -237,6 +236,17 @@ async def test_forex_position_refused_where_the_currency_is_held_in_cash(client,
     await _products(db_session, ("JPYEUR=X", "EUR", "Cash"))
     r = await client.post("/api/transactions/", json=_body(pid, broker, "JPYEUR=X", 1000, 1, "JPY", 0.006))
     assert r.status_code == 400
+
+
+async def test_edit_into_a_forex_position_refused_where_the_currency_is_held_in_cash(client, db_session):
+    """Editing a row into a forex position runs the same check as creating one."""
+    pid, broker = await _account(db_session, id(db_session), cash_currencies=["JPY"])
+    await _products(db_session, ("LIQUIDITE.JPY", "JPY", "Cash"), ("JPYEUR=X", "EUR", "Cash"))
+    r = await client.post("/api/transactions/", json=_body(pid, broker, "LIQUIDITE.JPY", 1000, 1, "JPY", 0.006))
+    assert r.status_code == 201, r.text
+    r = await client.put(f"/api/transactions/{r.json()['id']}", json={"ticker": "JPYEUR=X"})
+    assert r.status_code == 400
+    assert r.json()["detail"]["code"] == "cash.forex_position_conflict"
 
 
 async def test_edit_keeps_the_recorded_wallet_and_moves_only_the_difference(client, db_session):

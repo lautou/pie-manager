@@ -16,9 +16,10 @@ removed. `recompute_snapshots_range` is the one task whose `job_runs` row is cre
 *caller* (app/api/routers/admin.py) before enqueueing, not by its own PgQueuer handler — see
 `get_by_id`/`to_task_status_dict` below and pgq_app.py's registration for why.
 
-Two API levels: `_start_run`/`_update_progress`/`_finish_run` take an explicit `db` session
-(directly testable against the real db_session fixture); `start_run`/`update_progress`/
-`finish_run`/`get_latest` are the standalone, own-session convenience wrappers callable from
+Two API levels: `_start_run`/`record_progress`/`_finish_run` take an explicit `db` session
+(directly testable against the real db_session fixture; `record_progress` is public, the
+snapshot recompute calls it on its own session); `start_run`/`finish_run`/`get_latest` are
+the standalone, own-session convenience wrappers callable from
 either a sync Celery task body (via `asyncio.run(...)`) or directly `await`ed from an async
 context (PgQueuer handlers, FastAPI routes) — both are safe since each opens its own fresh
 engine per call (see below).
@@ -31,7 +32,7 @@ binding issues"). A sync Celery task body can call multiple of these wrappers ac
 already-connected engine gets bound to whichever loop first touched it and silently
 misbehaves on a later, different one. Confirmed live: reusing the shared AsyncSessionLocal
 here made `start_run` intermittently fail (swallowed by `run_tracked`, surfacing only as a
-stray "fully NULL primary key identity" SAWarning from the following `_update_progress` call).
+stray "fully NULL primary key identity" SAWarning from the following progress update).
 """
 
 import asyncio
@@ -56,9 +57,12 @@ async def _start_run(
     return run.id
 
 
-async def _update_progress(
+async def record_progress(
     db: AsyncSession, run_id: int, current: int, total: int, label: str | None,
 ) -> None:
+    """Records a run's progress on the caller's session (and commits it): the snapshot
+    recompute reports each day on the session it computes with, rather than opening an
+    engine per day."""
     run = await db.get(JobRun, run_id)
     run.current_step = current
     run.total_steps = total
@@ -172,15 +176,6 @@ def to_sync_status_dict(run: JobRun | None) -> dict:
         "succeeded": run.succeeded_steps,
         "failed_tickers": run.failed_items,
     }
-
-
-async def update_progress(run_id: int, current: int, total: int, label: str | None) -> None:
-    Session, eng = _make_session()
-    try:
-        async with Session() as db:
-            await _update_progress(db, run_id, current, total, label)
-    finally:
-        await eng.dispose()
 
 
 async def finish_run(

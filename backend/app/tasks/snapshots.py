@@ -3,31 +3,78 @@ from datetime import date, timedelta
 
 from sqlalchemy import select, func
 
-from app.core.database import AsyncSessionLocal
 from app.tasks import job_runs
-from app.tasks.refresh_common import task_session
+from app.tasks.refresh_common import refresh_status, task_session
 from app.services.snapshot_service import backfill_snapshot_cash, compute_daily_snapshot, compute_monthly_snapshot
 from app.services.portfolio_service import get_all_portfolios
 
 FILL_FLOOR = date(2024, 1, 1)  # where filling starts for a portfolio with no snapshot yet
 
 
-async def _compute_daily_snapshots_all_users(target_date_str: str | None):
-    snap_date = date.fromisoformat(target_date_str) if target_date_str else date.today()
-    async with AsyncSessionLocal() as db:
-        portfolios = await get_all_portfolios(db)
-        for portfolio in portfolios:
-            await compute_daily_snapshot(db, portfolio_id=portfolio.id, snap_date=snap_date)
-        await db.commit()
+async def _compute_daily_snapshots_all_users(target_date_str: str | None) -> dict:
+    """Without a date (the evening schedule): today's snapshot of every portfolio. With one (a
+    transaction created, edited or deleted, an import, a demo portfolio: see
+    transaction_service.trigger_snapshot_recompute): every snapshot from that date to today,
+    since a transaction changes every later day's positions and cash, not just its own."""
+    async with task_session() as db:
+        if target_date_str is None:
+            days = [date.today()]
+        else:
+            days = await days_from(db, date.fromisoformat(target_date_str))
+        return await _compute_days(db, days)
 
 
 async def _compute_monthly_snapshots_all_users(target_date_str: str | None):
     snap_date = date.fromisoformat(target_date_str) if target_date_str else date.today()
-    async with AsyncSessionLocal() as db:
+    async with task_session() as db:
         portfolios = await get_all_portfolios(db)
         for portfolio in portfolios:
             await compute_monthly_snapshot(db, portfolio_id=portfolio.id, snap_date=snap_date)
         await db.commit()
+
+
+async def _compute_snapshot(db, portfolio_id: int, snap_date: date) -> bool:
+    """Computes and commits one (portfolio, date) snapshot on its own; a failure is rolled
+    back, so the session stays usable for the next one. Whether it succeeded."""
+    try:
+        await compute_daily_snapshot(db, portfolio_id=portfolio_id, snap_date=snap_date)
+        await db.commit()
+        return True
+    except Exception:
+        await db.rollback()
+        return False
+
+
+async def _portfolio_ids(db) -> list[int]:
+    """Read once, as plain ids: a rollback expires the loaded portfolios, and reading an
+    expired attribute would need a lazy load an async session can't do."""
+    return [p.id for p in await get_all_portfolios(db)]
+
+
+def _days_result(days: list[date], failed: list[str]) -> dict:
+    """The status dict of a run over `days` (see refresh_common.sync_result), a day failing
+    when any portfolio's snapshot on it failed."""
+    succeeded = len(days) - len(failed)
+    return {
+        "status": refresh_status(succeeded, failed),
+        "total_tickers": len(days),
+        "succeeded": succeeded,
+        "failed_tickers": failed,
+    }
+
+
+async def _compute_days(db, days: list[date], on_day=None) -> dict:
+    """Every portfolio's snapshot on each day, each committed or rolled back on its own.
+    `on_day(step, total, day)` is awaited before each day (progress reporting)."""
+    portfolio_ids = await _portfolio_ids(db)
+    failed = []
+    for step, snap_date in enumerate(days, start=1):
+        if on_day is not None:
+            await on_day(step, len(days), snap_date)
+        results = [await _compute_snapshot(db, pid, snap_date) for pid in portfolio_ids]
+        if not all(results):
+            failed.append(snap_date.isoformat())
+    return _days_result(days, failed)
 
 
 async def _run_fill_missing_snapshots() -> dict:
@@ -56,20 +103,20 @@ def _gap_start(last_date: date | None) -> date:
 
 
 async def _find_snapshot_gaps(db, yesterday: date) -> list[tuple]:
-    """(portfolio, trading days to fill) for every portfolio whose snapshots stop before
+    """(portfolio id, trading days to fill) for every portfolio whose snapshots stop before
     yesterday, all gaps found before any is filled."""
     from app.models.snapshot import DailySnapshot
 
     gaps = []
-    for portfolio in await get_all_portfolios(db):
+    for portfolio_id in await _portfolio_ids(db):
         last_result = await db.execute(
             select(func.max(DailySnapshot.date))
-            .where(DailySnapshot.portfolio_id == portfolio.id)
+            .where(DailySnapshot.portfolio_id == portfolio_id)
         )
         start = _gap_start(last_result.scalar_one_or_none())
         if start > yesterday:
             continue
-        gaps.append((portfolio, await _weekday_price_dates(db, start, yesterday)))
+        gaps.append((portfolio_id, await _weekday_price_dates(db, start, yesterday)))
     return gaps
 
 
@@ -93,14 +140,9 @@ async def _fill_gaps(db, gaps: list[tuple]) -> int:
     """Computes and commits each (portfolio, date) snapshot on its own, rolling back a failed
     one without stopping. Returns how many were computed."""
     computed = 0
-    for portfolio, trading_days in gaps:
+    for portfolio_id, trading_days in gaps:
         for snap_date in trading_days:
-            try:
-                await compute_daily_snapshot(db, portfolio_id=portfolio.id, snap_date=snap_date)
-                await db.commit()
-                computed += 1
-            except Exception:
-                await db.rollback()
+            computed += await _compute_snapshot(db, portfolio_id, snap_date)
     return computed
 
 
@@ -117,27 +159,26 @@ async def recompute_days(db, start: date, end: date) -> list[date]:
     return sorted(set(await _weekday_price_dates(db, start, end)) | {r[0] for r in snapshot_dates.all()})
 
 
+async def days_from(db, start: date) -> list[date]:
+    """The dates a transaction dated `start` changes: `start` itself (its own snapshot, even on
+    a day without prices, as before) and every recompute day from it to today."""
+    return sorted(set(await recompute_days(db, start, date.today())) | {start})
+
+
 async def _run_recompute_snapshots(start_date: str, end_date: str, run_id: int) -> dict:
     """Recompute daily snapshots for all users between start_date and end_date (inclusive).
 
     `run_id` is created by the caller (app/api/routers/admin.py's POST /recompute-snapshots,
     before enqueueing) so the client has a pollable task_id immediately, even before PgQueuer
-    picks the job up — this core only ever reports progress onto that already-existing row via
-    job_runs.update_progress, and never calls start_run/finish_run itself. The PgQueuer
-    entrypoint handler (app/tasks/pgq_app.py) owns the terminal finish_run call on success or
-    failure, mirroring how _run_tracked splits the same concerns for the other 5 tasks."""
+    picks the job up: this core only reports progress onto that already-existing row, on its
+    own session (job_runs.record_progress), and never calls start_run/finish_run itself. The
+    PgQueuer entrypoint handler (app/tasks/pgq_app.py) owns the terminal finish_run call,
+    with the status this returns: a failed (portfolio, date) is rolled back and reported
+    (partial, or failed when no day succeeded), never silently skipped."""
     async with task_session() as db:
-        trading_days = await recompute_days(db, date.fromisoformat(start_date), date.fromisoformat(end_date))
-        total = len(trading_days)
+        days = await recompute_days(db, date.fromisoformat(start_date), date.fromisoformat(end_date))
 
-        portfolios_list = await get_all_portfolios(db)
+        async def report(step: int, total: int, snap_date: date) -> None:
+            await job_runs.record_progress(db, run_id, step, total, snap_date.isoformat())
 
-        for i, snap_date in enumerate(trading_days):
-            await job_runs.update_progress(run_id, i + 1, total, snap_date.isoformat())
-            for portfolio in portfolios_list:
-                try:
-                    await compute_daily_snapshot(db, portfolio_id=portfolio.id, snap_date=snap_date)
-                except Exception:
-                    pass
-            await db.commit()
-    return {"total": total}
+        return await _compute_days(db, days, on_day=report)

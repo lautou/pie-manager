@@ -244,6 +244,14 @@ def _register_tracked_entrypoint(pgq: PgQueuer, name: str, core_name: str) -> No
         await _run_tracked(name, _decode_trigger(job.payload), core, pgq_job_id=job.id)
 
 
+def _failed_days_error(result: dict) -> str | None:
+    """The error a recompute run shows when no day could be computed (the admin page displays
+    a FAILURE's error); None otherwise."""
+    if result["status"] != "failed":
+        return None
+    return f"no snapshot could be computed ({len(result['failed_tickers'])} day(s) failed)"
+
+
 def _register_entrypoints(pgq: PgQueuer) -> None:
     for name, core in _SIMPLE_TRACKED_ENTRYPOINTS:
         _register_tracked_entrypoint(pgq, name, core)
@@ -251,7 +259,8 @@ def _register_entrypoints(pgq: PgQueuer) -> None:
     @pgq.entrypoint("compute_daily_snapshots_all_users", concurrency_limit=1)
     async def _compute_daily_snapshots_entrypoint(job: Job) -> None:
         """On-demand payload is a plain ISO date string (or absent → today) — matches
-        _trigger_snapshot_recompute's own encoding in app/api/routers/transactions.py. The
+        trigger_snapshot_recompute's own encoding in app/services/transaction_service.py: every
+        snapshot from that date to today is recomputed. The
         schedule handler (issue #67) now enqueues here too, using the b"schedule" sentinel
         (never a valid ISO date string) to signal "trigger=schedule, no date" without
         colliding with the on-demand shape."""
@@ -262,8 +271,7 @@ def _register_entrypoints(pgq: PgQueuer) -> None:
             target_date_str = job.payload.decode() if job.payload else None
 
         async def _core() -> dict:
-            await _compute_daily_snapshots_all_users(target_date_str)
-            return {"status": "success"}
+            return await _compute_daily_snapshots_all_users(target_date_str)
         await _run_tracked(
             "compute_daily_snapshots_all_users", trigger, _core, pgq_job_id=job.id,
         )
@@ -294,7 +302,9 @@ def _register_entrypoints(pgq: PgQueuer) -> None:
             logger.exception("pgq task failed: recompute_snapshots_range")
             return
         await job_runs.finish_run(
-            run_id, status="success", total_steps=result["total"], succeeded_steps=result["total"],
+            run_id, status=result["status"], total_steps=result["total_tickers"],
+            succeeded_steps=result["succeeded"], failed_items=result["failed_tickers"],
+            error=_failed_days_error(result),
         )
     # No schedule for recompute_snapshots_range — admin-triggered only, never in Celery's
     # beat_schedule either.

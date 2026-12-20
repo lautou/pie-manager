@@ -146,8 +146,16 @@ overlapping runs of the same task, implemented: see `pgq_app.py`'s module docstr
   weekday holding a price plus every date that already has a snapshot (`recompute_days`): a
   transaction dated on a holiday or a weekend creates a snapshot on a date with no price, which
   a price-days-only recompute used to skip, leaving it stale
-- A transaction change (`trigger_snapshot_recompute`) recomputes only its own date, so later
-  snapshots stay stale until a range recompute
+- A transaction change (`trigger_snapshot_recompute`: create, edit, delete, bulk import, demo
+  portfolio) recomputes every snapshot from its date to today (`days_from`: the date itself plus
+  `recompute_days` up to today), since it changes every later day's positions and cash. An edit
+  passes the earlier of its old and new dates
+- Each (portfolio, date) snapshot is committed or rolled back on its own (`_compute_snapshot`),
+  in the daily job, the gap filling and the admin range recompute alike. A failed one never
+  poisons the session for the next: the run ends `partial` (or `failed` when no day could be
+  computed, with an error the admin page shows) and lists the failed days, never a silent
+  success. The range recompute reports its progress on its own session
+  (`job_runs.record_progress`), not through an engine per day
 
 ## Yahoo Finance price sync
 

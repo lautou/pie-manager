@@ -115,7 +115,9 @@ async def propagate_balance_eur_delta(
     *, synchronize_session: bool | str | None = None,
 ) -> None:
     """Adds `delta` to balance_eur of every transaction on this account strictly after
-    (after_date, after_id) — i.e. date > after_date, or same date with a higher id. Callers
+    (after_date, after_id) — i.e. date > after_date, or same date with a higher id — never the
+    row after_id itself: a row whose date just moved later sits after its own old position,
+    and its own balance is recomputed by the caller. Callers
     already guard on `delta != 0`/`contributes_to_ledger` before calling, so this issues the
     UPDATE unconditionally. `synchronize_session` is threaded through explicitly rather than
     defaulted — update_transaction_core's date-move path relies on `False` there (it flushes
@@ -134,6 +136,7 @@ async def propagate_balance_eur_delta(
             Transaction.account_id == account_id,
             Transaction.portfolio_id == portfolio_id,
             Transaction.balance_eur.isnot(None),
+            Transaction.id != after_id,
             (Transaction.date > after_date) |
             ((Transaction.date == after_date) & (Transaction.id > after_id)),
         )
@@ -213,16 +216,19 @@ async def remove_row(db: AsyncSession, row: Transaction) -> None:
     await db.delete(row)
 
 
-async def enter_running_balances(db: AsyncSession, tx: Transaction) -> None:
+async def enter_running_balances(db: AsyncSession, tx: Transaction, parent: Optional[Transaction] = None) -> None:
     """Gives a newly added row its running balances and shifts the later rows' by its amount.
 
     balance_eur continues the account's chain (set unless given); balance_currency mirrors it
-    on an EUR row and continues the currency's own chain on a non-EUR row. A free share
-    Attribution never gets one: it moved no cash, even though total_amount_eur may carry a
-    recorded fair-value cost basis for WACOP (see contributes_to_ledger); it displays "—".
+    on an EUR row and continues the currency's own chain on a non-EUR row (`parent`, the row a
+    linked fee belongs to, decides whether that fee feeds the chain: see
+    tracks_currency_balance). A free share Attribution never gets one: it moved no cash, even
+    though total_amount_eur may carry a recorded fair-value cost basis for WACOP (see
+    contributes_to_ledger); it displays "—".
 
     The shift covers a row entered after the fact (a missing fee, a backfilled trade): every
-    later balance must move by the same amount.
+    later balance must move by the same amount, even when the row itself has nothing to build
+    its own balance on (legacy rows before it), like an edit or a deletion.
     """
     if not contributes_to_ledger(tx.operation):
         return
@@ -233,7 +239,7 @@ async def enter_running_balances(db: AsyncSession, tx: Transaction) -> None:
             if tx.currency == "EUR" and tx.balance_currency is None:
                 tx.balance_currency = tx.balance_eur
             # total_amount = quantity × unit_price in the row's own currency
-            elif tx.balance_currency is None and tracks_currency_balance(tx):
+            elif tx.balance_currency is None and tracks_currency_balance(tx, parent):
                 prev_curr_balance = await prev_balance_currency(
                     db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id,
                 )
@@ -242,8 +248,18 @@ async def enter_running_balances(db: AsyncSession, tx: Transaction) -> None:
 
     if tx.total_amount_eur != 0:
         await propagate_balance_eur_delta(db, tx.account_id, tx.portfolio_id, tx.date, tx.id, tx.total_amount_eur)
-    if (tx.currency != "EUR" and tx.balance_currency is not None and tx.total_amount != 0
-            and tracks_currency_balance(tx)):
+    if tx.total_amount != 0 and in_currency_chain(tx, parent):
         await propagate_balance_currency_delta(
             db, tx.account_id, tx.portfolio_id, tx.currency, tx.date, tx.id, tx.total_amount,
         )
+
+
+async def insert_row(db: AsyncSession, row: Transaction, parent: Optional[Transaction] = None) -> None:
+    """Adds a new row (a trade, one of its fractional executions or a linked fee of `parent`),
+    flushed to get its id, then gives it its running balances (shifting every later row's)
+    and moves its wallet (deposit, buy, sell, fee, dividend), see cash_service. The exact
+    counterpart of remove_row."""
+    db.add(row)
+    await db.flush()
+    await enter_running_balances(db, row, parent)
+    await apply_transaction_cash(db, row)

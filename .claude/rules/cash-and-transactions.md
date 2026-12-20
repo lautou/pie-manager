@@ -43,6 +43,8 @@ sum LIQUIDITE.* transactions. All logic is in `app/services/cash_service.py`:
   otherwise the EUR wallet by `total_amount_eur` on a EUR broker; otherwise a 400.
 - The row records it in `transactions.cash_currency`; edit and delete reverse that recorded
   wallet. An edit re-decides it only when currency/ticker/type/operation really changed.
+  Creating a forex-position row, or editing one into it (that re-decision), is refused where
+  the account holds that currency in cash (`check_forex_position_allowed`).
 - Totals (`cash_balance_eur` in the accounts summary, dashboard liquidity, rebalancing) value
   every wallet at today's `<CUR>EUR=X` rate. The price sync creates and fetches that rate for
   every currency in use (`get_active_tickers`); `price_service.to_eur` logs a missing rate once.
@@ -225,10 +227,17 @@ When earlier rows exist but none carries a balance (legacy history), the row sta
 rather than restarting from zero. Attributions are never part of a chain, and the
 `balance_currency` chain only counts rows whose money moved in that currency.
 
-**Every new row goes through `transaction_balances.enter_running_balances`**, a trade and each of its fractional
-executions alike: it sets the row's balances and shifts every later row's by its amount. The
-extra executions once skipped the shift, so a backfilled multi-execution order moved later
-balances by its first execution only.
+**Every new row goes through `transaction_balances.insert_row`** (`enter_running_balances`, then
+its wallet), a trade, each of its fractional executions and each linked fee alike: it sets the
+row's balances and shifts every later row's by its amount, even when the row itself has nothing
+to build its own balance on. The extra executions once skipped the shift, so a backfilled
+multi-execution order moved later balances by its first execution only; a backdated non-EUR row
+with no balance of its own once left its currency chain unshifted.
+
+**A shift never touches the row it starts from** (`propagate_balance_eur_delta` and
+`propagate_balance_currency_delta` both exclude `after_id`): a row whose date moved later sits
+after its own old position, and the undo of that position once lowered its stored balance, which
+only autoflush happened to overwrite.
 
 **Edits and deletes keep both chains in line** (issue #213): `transaction_update_steps.sync_currency_chain` moves a
 non-EUR row's amount through its currency chain on edit, the counterpart of the `balance_eur`

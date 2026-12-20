@@ -12,9 +12,11 @@ from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi import HTTPException
 from openpyxl import Workbook
 from sqlalchemy import select
 
+from app.core.errors import ApiError
 from app.core.pgq import get_pgq_queries
 from app.main import app as fastapi_app
 from app.models import Broker, PortfolioAccount, Product, Transaction
@@ -211,25 +213,31 @@ async def test_commit_corrupt_non_xlsx_file_returns_400_not_500(client, db_sessi
     assert r.json()["detail"]["code"] == "import.unreadable_file"
 
 
-async def test_commit_rolls_back_on_http_exception_from_create_transaction_core(client, db_session):
-    """create_transaction_core can itself raise HTTPException (its own broker/portfolio_account
+_SIMULATED_REFUSAL = ApiError(400, "transaction.broker_not_in_portfolio", "Broker does not belong to the specified portfolio")
+
+
+@pytest.mark.parametrize("error", [
+    HTTPException(status_code=400, detail=_SIMULATED_REFUSAL.detail),
+    _SIMULATED_REFUSAL,
+], ids=["http_exception", "api_error"])
+async def test_commit_rolls_back_and_keeps_a_coded_refusal_from_create_transaction_core(client, db_session, error):
+    """create_transaction_core can itself refuse a row (its own broker/portfolio_account
     check) even after our own pre-validation passed — an inherent, if rare, race between
     /validate-time and /commit-time DB state. Must roll back exactly like the generic
-    exception path, not leak a stray HTTPException with uncommitted partial state."""
+    exception path and answer with the refusal's own status and code, whether it comes as an
+    HTTPException or a service's ApiError, never a generic 500 "import.failed"."""
     suffix = id(db_session)
     portfolio, broker, product = await _seed_basic(db_session, suffix)
     content = _make_xlsx([_row(portfolio, broker, product)])
     files, data = _upload(content, [2])
 
-    from fastapi import HTTPException as FastAPIHTTPException
-
     async def failing_create(body, db):
-        raise FastAPIHTTPException(status_code=400, detail="simulated broker check failure")
+        raise error
 
     with patch("app.services.transaction_service.create_transaction_core", side_effect=failing_create):
         r = await client.post("/api/transactions/import/commit", files=files, data=data)
     assert r.status_code == 400
-    assert "simulated broker check failure" in r.json()["detail"]
+    assert r.json()["detail"]["code"] == "transaction.broker_not_in_portfolio"
 
     count = (await db_session.execute(
         select(Transaction).where(Transaction.portfolio_id == portfolio.id)

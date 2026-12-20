@@ -9,14 +9,10 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import api_error
+from app.core.errors import ApiError
 from app.models import Transaction, Broker, Product
-from app.services.cash_service import apply_transaction_cash, settlement_currency
-from app.services.price_service import r2
-from app.services.transaction_balances import (
-    no_neg_zero, prev_balance_currency, prev_balance_eur, propagate_balance_currency_delta,
-    propagate_balance_eur_delta, remove_row, tracks_currency_balance,
-)
+from app.services.cash_service import settlement_currency
+from app.services.transaction_balances import insert_row, remove_row
 from app.services.transaction_schemas import FeeLine
 
 
@@ -39,13 +35,13 @@ async def resolve_fee_lines(
     lines = []
     for fee in fees:
         if fee.amount < 0:
-            raise api_error(400, "fee.amount_not_positive", "Fee amount must be positive ({ticker})", ticker=fee.ticker)
+            raise ApiError(400, "fee.amount_not_positive", "Fee amount must be positive ({ticker})", ticker=fee.ticker)
         if fee.amount > 0:
             lines.append(fee)
     if not lines:
         return []
     if tx_type != "Actif" or operation == "Attribution":
-        raise api_error(400, "fee.not_allowed", "Linked fees are only allowed on an Actif transaction other than an Attribution")
+        raise ApiError(400, "fee.not_allowed", "Linked fees are only allowed on an Actif transaction other than an Attribution")
     tickers = {f.ticker for f in lines}
     existing = set((await db.execute(select(Product.ticker).where(Product.ticker.in_(tickers)))).scalars().all())
     for ticker in sorted(tickers & _STANDARD_FEE_PRODUCTS.keys() - existing):
@@ -59,9 +55,9 @@ async def resolve_fee_lines(
     for fee in lines:
         currency = currency_by_ticker.get(fee.ticker)
         if currency is None:
-            raise api_error(400, "fee.unknown_product", "Unknown fee product: {ticker}", ticker=fee.ticker)
+            raise ApiError(400, "fee.unknown_product", "Unknown fee product: {ticker}", ticker=fee.ticker)
         if currency not in ("EUR", tx_currency):
-            raise api_error(
+            raise ApiError(
                 400, "fee.wrong_currency",
                 "Fee {ticker} is in {currency}: a linked fee must be in EUR or in the transaction's currency ({tx_currency})",
                 ticker=fee.ticker, currency=currency, tx_currency=tx_currency,
@@ -73,8 +69,8 @@ async def resolve_fee_lines(
 async def create_fee_transaction(
     db: AsyncSession, tx: Transaction, fee_ticker: str, fee_amount: float, fee_currency: str,
 ) -> Transaction:
-    """Create and balance-stamp a linked Frais transaction for `tx`, then apply its cash
-    impact. The amount is in the fee's own currency (EUR or tx's currency); its EUR
+    """Create a linked Frais transaction for `tx`, entered like any new row (insert_row: its
+    running balances, the shift of every later row's, then its cash impact). The amount is in the fee's own currency (EUR or tx's currency); its EUR
     equivalent uses tx's own exchange rate, never another rate, so "fee deducted before
     conversion" and "fee converted on its own" give the same EUR result (issue #173)."""
     rate = 1.0 if fee_currency == "EUR" else tx.exchange_rate
@@ -96,30 +92,7 @@ async def create_fee_transaction(
         linked_transaction_id=tx.id,
         cash_currency=settlement_currency(broker, fee_currency, "Frais", fee_ticker, None),
     )
-    db.add(fee_tx)
-    await db.flush()
-    prev_fee_balance = await prev_balance_eur(db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.date, fee_tx.id)
-    if prev_fee_balance is not None:
-        fee_tx.balance_eur = no_neg_zero(r2(prev_fee_balance - fee_eur))
-        if fee_currency == "EUR":
-            fee_tx.balance_currency = fee_tx.balance_eur
-        elif tracks_currency_balance(fee_tx, tx):
-            prev_curr = await prev_balance_currency(
-                db, fee_tx.account_id, fee_tx.portfolio_id, fee_currency, fee_tx.date, fee_tx.id,
-            )
-            if prev_curr is not None:
-                fee_tx.balance_currency = no_neg_zero(r2(prev_curr - fee_amount))
-    await apply_transaction_cash(db, fee_tx)
-    # Retroactive update: a fee entered for a backfilled past transaction must shift the
-    # running balance_eur/balance_currency of every already-existing later transaction too —
-    # same as the main transaction's own propagation in the caller. Without this, a fee
-    # recorded for a date earlier than transactions already in the ledger silently never
-    # reaches their displayed "Contrevaleur solde EUR".
-    await propagate_balance_eur_delta(db, fee_tx.account_id, fee_tx.portfolio_id, fee_tx.date, fee_tx.id, -fee_eur)
-    if fee_currency != "EUR" and tracks_currency_balance(fee_tx, tx):
-        await propagate_balance_currency_delta(
-            db, fee_tx.account_id, fee_tx.portfolio_id, fee_currency, fee_tx.date, fee_tx.id, -fee_amount,
-        )
+    await insert_row(db, fee_tx, parent=tx)
     return fee_tx
 
 

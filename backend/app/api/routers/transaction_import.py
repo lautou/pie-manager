@@ -16,7 +16,7 @@ from pgqueuer import Queries
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import api_error
+from app.core.errors import ApiError, api_error
 from app.core.pgq import get_pgq_queries
 from app.services.transaction_service import trigger_snapshot_recompute
 from app.core.database import get_db
@@ -138,8 +138,8 @@ async def download_import_template(filename: str, db: AsyncSession = Depends(get
 
 
 async def _read_and_parse_upload(file: UploadFile) -> list[dict]:
-    """Shared by /validate and /commit — reads the upload and parses it, normalizing any
-    parse failure (bad file type, missing sheet) is a coded 400 (an ApiError)."""
+    """Shared by /validate and /commit: reads the upload and parses it. Any parse failure
+    (bad file type, missing sheet) is a coded 400 (an ApiError)."""
     file_bytes = await file.read()
     return parse_uploaded_workbook(file_bytes)
 
@@ -169,7 +169,7 @@ async def commit_import_file(
     raw_rows = await _read_and_parse_upload(file)
     try:
         result = await commit_import(db, raw_rows, include_row_numbers)
-    except HTTPException:
+    except (HTTPException, ApiError):
         await db.rollback()
         raise
     except Exception as exc:

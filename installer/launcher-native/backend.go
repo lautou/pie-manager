@@ -78,8 +78,8 @@ const migrationTimeout = 10 * time.Minute
 
 // runMigrations applies pending Alembic migrations - run on EVERY launch, not just first run,
 // so an app update carrying new migrations gets them applied automatically the next time the
-// user opens the app (mirrors compose-prod.yaml's own "alembic upgrade head && uvicorn" startup
-// sequence, which runs unconditionally on every container start). alembic.ini's
+// user opens the app (mirrors the backend image's CMD in backend/Containerfile, "alembic upgrade
+// head && exec uvicorn", which runs unconditionally on every container start). alembic.ini's
 // script_location ("alembic", a relative path) requires the working directory to be
 // backendAppDir, where both alembic.ini and the alembic/ scripts folder are staged alongside
 // the app package. onLine, when set, gets each line Alembic prints.

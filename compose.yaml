@@ -45,7 +45,8 @@ services:
     # volume stays schema-less (every endpoint 500s, pgq-worker exits on missing tables).
     # restart covers postgres not accepting connections yet on the very first start.
     restart: unless-stopped
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    # The image's CMD plus --reload; `exec` keeps uvicorn PID 1 so a stop is immediate.
+    command: sh -c "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
 
   pgq-worker:
     image: pie-manager-dev-backend:latest

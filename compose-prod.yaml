@@ -37,8 +37,7 @@ services:
       INSTALLER_VERSION: ${INSTALLER_VERSION:-UNKNOWN}
     depends_on:
       - postgres
-    command: >
-      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    # No command: the image's own CMD (backend/Containerfile) migrates, then runs uvicorn.
 
   pgq-worker:
     restart: unless-stopped

@@ -671,7 +671,7 @@
     "assignedAccounts": "🔗 Assigned accounts",
     "assignedAccountsDesc": "Select the accounts to associate with this portfolio. Accounts are defined globally in General Configuration.",
     "poolManagement": "⚖️ Pool management",
-    "poolManagementDesc": "Create, edit or delete pools. Click ✏️ (or the pool's row) to edit its settings and assign or remove assets.",
+    "poolManagementDesc": "Create, edit or delete pools. Click ✏️ to edit its settings and assign or remove assets.",
     "poolAssetsTitle": "Assets in pool {{name}}",
     "noAvailableAssets": "No assets available for \"{{search}}\"."
   },

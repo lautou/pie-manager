@@ -6,8 +6,9 @@ import { DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
 import { poolSortValue, type PoolSortCol } from './admin.utils';
 
 /**
- * Sortable pools table with each pool's product count (an empty pool is flagged). Clicking a row
- * does the same as its ✏️ button: it opens the pool's edit popup, products included.
+ * Sortable pools table with each pool's product count (an empty pool is flagged). Only a row's ✏️
+ * button opens the pool's edit popup (products included): a click elsewhere on the row does
+ * nothing, so selecting or reading a row never opens it by accident.
  */
 export default function PoolsTable({ pools, onEdit, onDelete }: {
   pools: PoolListItem[];
@@ -32,7 +33,7 @@ export default function PoolsTable({ pools, onEdit, onDelete }: {
       </thead>
       <tbody>
         {sortedPools.map((p) => (
-          <tr key={p.id} onClick={() => onEdit(p)} title={t('pools.editHint')} className="adm-pool-row">
+          <tr key={p.id} className="adm-pool-row">
             <td className="adm-td adm-td-name">
               <span className="adm-dot adm-dot-pool" style={{ backgroundColor: p.color ?? DEFAULT_SERIES_COLOR }} />
               {p.name}
@@ -47,8 +48,8 @@ export default function PoolsTable({ pools, onEdit, onDelete }: {
                 : p.product_count}
             </td>
             <td className="adm-td">{p.is_active ? '✅' : '⏸️'}</td>
-            <td className="adm-td adm-td-actions" onClick={e => e.stopPropagation()}>
-              <button className="adm-btn-sm adm-btn-edit" onClick={() => onEdit(p)} title={t('pools.editPool')}>✏️</button>
+            <td className="adm-td adm-td-actions">
+              <button className="adm-btn-sm adm-btn-edit" onClick={() => onEdit(p)} title={t('pools.editHint')}>✏️</button>
               <button className="adm-btn-sm adm-btn-delete" onClick={() => onDelete(p)}>🗑</button>
             </td>
           </tr>

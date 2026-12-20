@@ -671,7 +671,7 @@
     "assignedAccounts": "🔗 Comptes assignés",
     "assignedAccountsDesc": "Sélectionnez les comptes à associer à ce portefeuille. Les comptes sont définis globalement dans Configuration générale.",
     "poolManagement": "⚖️ Gestion des pools",
-    "poolManagementDesc": "Créez, modifiez ou supprimez des pools. Cliquez sur ✏️ (ou sur la ligne du pool) pour modifier ses paramètres et lui assigner ou retirer des actifs.",
+    "poolManagementDesc": "Créez, modifiez ou supprimez des pools. Cliquez sur ✏️ pour modifier ses paramètres et lui assigner ou retirer des actifs.",
     "poolAssetsTitle": "Actifs du pool {{name}}",
     "noAvailableAssets": "Aucun actif disponible pour \"{{search}}\"."
   },

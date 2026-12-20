@@ -46,7 +46,6 @@
   border-bottom: 1px solid var(--pf-t--global--border--color--default);
 }
 .adm-pool-row {
-  cursor: pointer;
   background: transparent;
   border-bottom: 1px solid var(--pf-t--global--border--color--subtle);
 }

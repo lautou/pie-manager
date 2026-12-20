@@ -3,6 +3,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import fr from './locales/fr.json';
 import en from './locales/en.json';
+import es from './locales/es.json';
 import { isAppLanguage, localeFor, persistLanguage, storedLanguage } from './language';
 
 const initialLanguage = storedLanguage();
@@ -11,6 +12,7 @@ i18n.use(initReactI18next).init({
   resources: {
     fr: { translation: fr },
     en: { translation: en },
+    es: { translation: es },
   },
   lng: initialLanguage,
   fallbackLng: 'en',
@@ -25,7 +27,7 @@ i18n.on('languageChanged', (language) => {
   if (isAppLanguage(language)) persistLanguage(language);
 });
 
-/** Locale of the current UI language ('fr-FR' or 'en-GB'), for Intl and toLocale* calls. */
+/** Locale of the current UI language ('fr-FR', 'en-GB' or 'es-ES'), for Intl and toLocale* calls. */
 export const appLocale = (): string => localeFor(i18n.language);
 
 export default i18n;

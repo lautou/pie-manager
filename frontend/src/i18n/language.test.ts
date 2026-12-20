@@ -51,6 +51,7 @@ describe('localeFor / isAppLanguage', () => {
   it('maps each language to its formatting locale, French by default', () => {
     expect(localeFor('fr')).toBe('fr-FR');
     expect(localeFor('en')).toBe('en-GB');
+    expect(localeFor('es')).toBe('es-ES');
     expect(localeFor('de')).toBe('fr-FR');
     expect(localeFor(undefined)).toBe('fr-FR');
   });
@@ -68,12 +69,15 @@ describe('i18n instance', () => {
     expect(appLocale()).toBe('fr-FR');
   });
 
-  it('remembers a language change and formats in its locale', async () => {
-    await i18n.changeLanguage('en');
-    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
-    expect(document.documentElement.lang).toBe('en');
-    expect(appLocale()).toBe('en-GB');
-    expect(i18n.t('app.language')).toBe('Language');
+  it.each([
+    ['en', 'en-GB', 'Language'],
+    ['es', 'es-ES', 'Idioma'],
+  ])('remembers a change to %s and formats in its locale', async (language, locale, label) => {
+    await i18n.changeLanguage(language);
+    expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe(language);
+    expect(document.documentElement.lang).toBe(language);
+    expect(appLocale()).toBe(locale);
+    expect(i18n.t('app.language')).toBe(label);
   });
 
   it('does not remember an unsupported language', async () => {

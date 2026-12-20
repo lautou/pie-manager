@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * The French and English locale files must stay in step, and every key the code asks for
- * must exist: a missing key renders as its raw dotted name on screen.
+ * The locale files (French, English, Spanish) must stay in step, and every key the code asks
+ * for must exist: a missing key renders as its raw dotted name on screen.
  */
 import { describe, it, expect } from 'vitest';
 import fr from './locales/fr.json';
 import en from './locales/en.json';
+import es from './locales/es.json';
 
 type Tree = { [key: string]: string | Tree };
 
@@ -16,25 +17,25 @@ const flatten = (tree: Tree, prefix = ''): Record<string, string> =>
   }, {});
 
 const frKeys = flatten(fr as Tree);
-const enKeys = flatten(en as Tree);
+// Every other locale is checked against the French one, the reference.
+const OTHER_LOCALES = { en: flatten(en as Tree), es: flatten(es as Tree) };
+const ALL_LOCALES = { fr: frKeys, ...OTHER_LOCALES };
 
 const placeholders = (text: string) => [...text.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).sort();
 
 describe('locale files', () => {
-  it('have the same keys in French and English', () => {
-    expect(Object.keys(enKeys).sort()).toEqual(Object.keys(frKeys).sort());
+  it.each(Object.entries(OTHER_LOCALES))('have the same keys in French and %s', (_lang, keys) => {
+    expect(Object.keys(keys).sort()).toEqual(Object.keys(frKeys).sort());
   });
 
-  it('have no empty value', () => {
-    const empty = [...Object.entries(frKeys), ...Object.entries(enKeys)]
-      .filter(([, value]) => value.trim() === '')
-      .map(([key]) => key);
+  it.each(Object.entries(ALL_LOCALES))('have no empty value in %s', (_lang, keys) => {
+    const empty = Object.entries(keys).filter(([, value]) => value.trim() === '').map(([key]) => key);
     expect(empty).toEqual([]);
   });
 
-  it('use the same {{placeholders}} in both languages', () => {
+  it.each(Object.entries(OTHER_LOCALES))('use the French {{placeholders}} in %s', (_lang, keys) => {
     const mismatched = Object.keys(frKeys)
-      .filter((key) => JSON.stringify(placeholders(frKeys[key])) !== JSON.stringify(placeholders(enKeys[key])));
+      .filter((key) => JSON.stringify(placeholders(frKeys[key])) !== JSON.stringify(placeholders(keys[key] ?? '')));
     expect(mismatched).toEqual([]);
   });
 });

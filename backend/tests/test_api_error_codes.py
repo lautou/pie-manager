@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Every error code raised in app/ must be translated in both frontend locale files, with
+"""Every error code raised in app/ must be translated in every frontend locale file, with
 only the placeholders the backend actually sends (a missing key would show the English
 fallback, an unknown placeholder would render as raw `{{name}}` text)."""
 import ast
@@ -14,6 +14,8 @@ from app.core.errors import ApiError, api_error, api_error_handler, error_detail
 
 APP_DIR = Path(__file__).resolve().parents[1] / "app"
 LOCALES_DIR = Path(__file__).resolve().parents[2] / "frontend" / "src" / "i18n" / "locales"
+# Every locale file the frontend ships, so a new language is checked without editing this test.
+LANGS = sorted(path.stem for path in LOCALES_DIR.glob("*.json"))
 CODE_RE = re.compile(r"^[a-z]+\.[a-z_]+$")
 # Callables taking an error code.
 CODED_CALLS = {"api_error", "ApiError", "error_detail", "PydanticCustomError"}
@@ -61,7 +63,11 @@ def test_the_scan_finds_the_codes():
     assert {"broker.not_found", "broker.invalid_currency", "indicators.unknown_region"} <= codes
 
 
-@pytest.mark.parametrize("lang", ["fr", "en"])
+def test_the_locale_files_are_found():
+    assert {"fr", "en", "es"} <= set(LANGS)
+
+
+@pytest.mark.parametrize("lang", LANGS)
 def test_every_code_is_translated_with_known_placeholders(lang):
     translations = _locale(lang)
     problems = []

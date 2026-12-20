@@ -3,7 +3,7 @@ import { ToggleGroup, ToggleGroupItem } from '@patternfly/react-core';
 import { useTranslation } from 'react-i18next';
 import { SUPPORTED_LANGUAGES } from '../i18n/language';
 
-/** FR/EN selector shown in every masthead. i18n/index.ts remembers the choice. */
+/** FR/EN/ES selector shown in every masthead. i18n/index.ts remembers the choice. */
 export default function LanguageSwitcher() {
   const { t, i18n } = useTranslation();
   return (

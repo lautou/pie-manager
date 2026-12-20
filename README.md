@@ -23,7 +23,7 @@ PIE Manager permet de suivre plusieurs portefeuilles d'investissement depuis une
 - **Synchronisation Yahoo Finance** — mise à jour des cours toutes les 15 minutes
 - **Snapshots journaliers** — historique de valorisation (jours ouvrés)
 - **Sauvegarde et restauration** — depuis l'interface d'administration
-- **Interface en français ou en anglais** — sélecteur FR/EN dans le bandeau, choix mémorisé ; nombres et dates au format de la langue choisie
+- **Interface en français, en anglais ou en espagnol** — sélecteur FR/EN/ES dans le bandeau, choix mémorisé ; nombres et dates au format de la langue choisie
 
 ---
 

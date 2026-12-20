@@ -9,9 +9,8 @@ import {
   type RebalMode, type SeverityLevel,
 } from './rebalancing.utils';
 import type { RebalancingPoolResult } from '../../types';
+import { SEVERITY_BAR_COLOR, SEVERITY_TEXT_COLOR } from './severityColors';
 
-const SEVERITY_BAR_COLOR: Record<SeverityLevel, string> = { ok: ui.status.success, warning: ui.status.warning, danger: ui.status.danger };
-const SEVERITY_TEXT_COLOR: Record<SeverityLevel, string> = { ok: ui.text.success, warning: ui.text.warning, danger: ui.text.danger };
 
 interface AllocationBarRowProps {
   label: string;
@@ -28,7 +27,8 @@ function AllocationBarRow({ label, variant, pct, targetPct, level, gap, gapLabel
   return (
     <>
       <span className="pt-rb-bar-label">{label}</span>
-      {/* scale: 1.5 × targetPct; a pool without a target (Legacy) is full or empty, see barPosition */}
+      {/* scale: 1.5 × targetPct; a pool without a target (Legacy) is full or empty, see barPosition.
+          The colours and the marker are explained by SeverityLegend, above the cards. */}
       <div className="pt-rb-track">
         <div className={`pt-rb-fill pt-rb-fill--${variant}`} style={{
           background: SEVERITY_BAR_COLOR[level],

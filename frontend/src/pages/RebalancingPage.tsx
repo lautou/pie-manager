@@ -15,6 +15,7 @@ import { renderLoadingState, renderErrorState } from '../components/QueryStateGu
 import SimulatorControls from './rebalancing/SimulatorControls';
 import { SufficiencyBanner, HybridBanner } from './rebalancing/SimulationBanners';
 import PoolSimulationCard from './rebalancing/PoolSimulationCard';
+import SeverityLegend from './rebalancing/SeverityLegend';
 import {
   afterTotalFor, summarizeSimulation,
   type RebalMode,
@@ -117,7 +118,8 @@ export default function RebalancingPage() {
           <HybridBanner summary={summary} totalAfter={sim.total_after} okPct={toleranceOkPct} liquidityNote={liquidityNote} />
         )}
 
-        {/* Pool simulation grid */}
+        {/* Pool simulation grid, under the legend of its bars */}
+        <SeverityLegend okPct={toleranceOkPct} warningPct={toleranceWarningPct} />
         <div className="pt-rb-grid">
           {summary.pools.map((p) => (
             <PoolSimulationCard key={p.id} pool={p} mode={rebalMode} afterTotal={afterTotal}

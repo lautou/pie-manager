@@ -619,6 +619,14 @@
     "onTargetLabel": "✅ On target (gap < {{ok}}% — no action required)",
     "warningLabel": "🟡 Minor imbalance (gap between {{ok}}% and {{warning}}% — worth watching)",
     "dangerLabel": "🔴 Significant imbalance (gap ≥ {{warning}}% — needs prompt correction)",
+    "legend": {
+      "title": "Bar legend",
+      "ok": "On target: gap < {{ok}}%",
+      "warning": "Minor imbalance: gap between {{ok}}% and {{warning}}%",
+      "danger": "Significant imbalance: gap ≥ {{warning}}%",
+      "target": "Pool target",
+      "thresholdsHint": "Thresholds can be changed in General Configuration."
+    },
     "after": "After",
     "fees": "Fees:",
     "net": "Net:",

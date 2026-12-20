@@ -3,7 +3,7 @@
  * Tests for PortfolioSelectPage
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 import { pfCoreStubs, pfIconStubs } from '../../tests/utils/patternfly-mocks';
@@ -44,6 +44,7 @@ const mockCreatePortfolio = vi.fn();
 const mockRenamePortfolio = vi.fn();
 const mockDeletePortfolio = vi.fn();
 const mockCreateDemoPortfolio = vi.fn();
+const mockUseGitHubUpdateStatus = vi.fn();
 
 vi.mock('../api/queries', () => ({
   usePortfolios: () => mockUsePortfolios(),
@@ -51,6 +52,7 @@ vi.mock('../api/queries', () => ({
   useRenamePortfolio: () => ({ mutateAsync: mockRenamePortfolio, isPending: false }),
   useDeletePortfolio: () => ({ mutateAsync: mockDeletePortfolio, isPending: false }),
   useCreateDemoPortfolio: () => ({ mutateAsync: mockCreateDemoPortfolio, isPending: false }),
+  useGitHubUpdateStatus: () => mockUseGitHubUpdateStatus(),
 }));
 
 // id 3 so a test catches a hardcoded or wrong id in a URL or an API call.
@@ -111,6 +113,45 @@ describe('PortfolioSelectPage', () => {
     mockRenamePortfolio.mockReset().mockResolvedValue({});
     mockDeletePortfolio.mockReset().mockResolvedValue({});
     mockCreateDemoPortfolio.mockReset();
+    mockUseGitHubUpdateStatus.mockReturnValue({ data: undefined });
+  });
+
+  describe('app-wide pages', () => {
+    const globalNav = () => screen.queryByRole('navigation', { name: 'Écrans communs à tous les portefeuilles' });
+
+    it.each([
+      ['Configuration générale', '/config'],
+      ['Indicateurs macro', '/indicators'],
+      ['Administration système', '/system'],
+    ])('the "%s" button opens %s, with or without a portfolio', async (label, path) => {
+      for (const portfolios of [[mockPortfolio], []]) {
+        const user = setup(portfolios);
+        // The shared CogIcon stub renders 'cog' before the label.
+        await user.click(within(globalNav()!).getByRole('button', { name: new RegExp(`${label}$`) }));
+        expect(mockNavigate).toHaveBeenLastCalledWith(path);
+        cleanup();
+      }
+    });
+
+    it('the buttons stay available when the portfolios fail to load, not while they load', () => {
+      mockUsePortfolios.mockReturnValue({ data: [], isLoading: false, isError: true });
+      const { unmount } = render(<PortfolioSelectPage />);
+      expect(globalNav()).not.toBeNull();
+      unmount();
+      mockUsePortfolios.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+      render(<PortfolioSelectPage />);
+      expect(globalNav()).toBeNull();
+    });
+
+    it.each([
+      ['update_available', true],
+      ['up_to_date', false],
+    ])('Administration système shows the update badge only when an update is available (%s)', (status, shown) => {
+      mockUseGitHubUpdateStatus.mockReturnValue({ data: { status } });
+      setup();
+      const button = within(globalNav()!).getByRole('button', { name: 'Administration système' });
+      expect(within(button).queryByTestId('update-badge') !== null).toBe(shown);
+    });
   });
 
   describe('loading states', () => {
@@ -163,7 +204,6 @@ describe('PortfolioSelectPage', () => {
       ['the portfolio name', 'Portfolio 1', '/portfolio/3/dashboard'],
       ['Ouvrir', 'Ouvrir', '/portfolio/3/dashboard'],
       ['Importer', 'Importer', '/portfolio/3/import'],
-      ['Administration système', '⚙️ Administration système', '/system'],
     ])('clicking %s navigates to its page', async (_label, text, path) => {
       const user = setup();
       await user.click(screen.getByText(text));

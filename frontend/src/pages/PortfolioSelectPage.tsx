@@ -23,6 +23,8 @@ import {
 } from '../api/queries';
 import { extractApiErrorMessage } from '../utils/errors';
 import ConfirmModal from '../components/ConfirmModal';
+import UpdateBadge from '../components/UpdateBadge';
+import { GLOBAL_PAGES } from '../app/globalPages';
 import { formatLocaleDate } from '../utils/format';
 import './portfolio.css';
 
@@ -49,27 +51,31 @@ export default function PortfolioSelectPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
   const [error, setError] = useState('');
 
-  const handleCreate = async () => {
-    if (!newName.trim()) return;
+  // Runs a modal's action; a failure keeps the modal open with the API's message.
+  const runOrShowError = async (action: () => Promise<void>) => {
     setError('');
     try {
+      await action();
+    } catch (e) {
+      setError(extractApiErrorMessage(e, t('error.saveFailed')));
+    }
+  };
+
+  const handleCreate = async () => {
+    if (!newName.trim()) return;
+    await runOrShowError(async () => {
       await createPortfolio.mutateAsync({ name: newName.trim() });
       setCreateOpen(false);
       setNewName('');
-    } catch (e) {
-      setError(extractApiErrorMessage(e, 'Erreur'));
-    }
+    });
   };
 
   const handleRename = async () => {
     if (!renameTarget || !renameTarget.name.trim()) return;
-    setError('');
-    try {
+    await runOrShowError(async () => {
       await renamePortfolio.mutateAsync({ id: renameTarget.id, name: renameTarget.name });
       setRenameTarget(null);
-    } catch (e) {
-      setError(extractApiErrorMessage(e, 'Erreur'));
-    }
+    });
   };
 
   const handleDelete = async () => {
@@ -79,16 +85,11 @@ export default function PortfolioSelectPage() {
     setDeleteConfirmName('');
   };
 
-  const handleGenerateDemo = async () => {
-    setError('');
-    try {
-      const demo = await createDemoPortfolio.mutateAsync();
-      setDemoOpen(false);
-      navigate(`/portfolio/${demo.id}/dashboard`);
-    } catch (e) {
-      setError(extractApiErrorMessage(e, 'Erreur'));
-    }
-  };
+  const handleGenerateDemo = () => runOrShowError(async () => {
+    const demo = await createDemoPortfolio.mutateAsync();
+    setDemoOpen(false);
+    navigate(`/portfolio/${demo.id}/dashboard`);
+  });
 
   return (
     <PageSection hasBodyWrapper={false} variant={PageSectionVariants.default}>
@@ -121,11 +122,6 @@ export default function PortfolioSelectPage() {
           <div className="pt-mt-1">
             <Button variant="secondary" icon={<MagicIcon />} onClick={() => { setDemoOpen(true); setError(''); }}>
               {t('portfolioSelect.generateDemo')}
-            </Button>
-          </div>
-          <div className="pt-mt-1">
-            <Button variant="link" component="a" href="/system">
-              {t('portfolioSelect.systemAdminLink')}
             </Button>
           </div>
         </EmptyState>
@@ -184,12 +180,19 @@ export default function PortfolioSelectPage() {
               {t('portfolioSelect.generateDemo')}
             </Button>
           </div>
-          <div className="pt-text-center">
-            <Button variant="tertiary" onClick={() => navigate('/system')} className="pt-mt-1">
-              ⚙️ {t('nav.systemAdmin')}
-            </Button>
-          </div>
         </>
+      )}
+
+      {/* The app-wide pages, which need no portfolio (their back button returns here) */}
+      {!isLoading && (
+        <nav className="pt-select-global" aria-label={t('portfolioSelect.globalPages')}>
+          {GLOBAL_PAGES.map(({ path, labelKey, icon: Icon, updateBadge }) => (
+            <Button key={path} variant="tertiary" icon={<Icon />} onClick={() => navigate(path)}>
+              {t(labelKey)}
+              {updateBadge && <UpdateBadge />}
+            </Button>
+          ))}
+        </nav>
       )}
 
       {/* Create modal */}

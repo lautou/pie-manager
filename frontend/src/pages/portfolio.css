@@ -572,6 +572,17 @@ div.pt-select-card {
   justify-content: center;
 }
 
+/* The app-wide pages (Configuration générale, Indicateurs macro, Administration système) */
+.pt-select-global {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--pf-t--global--border--color--subtle);
+}
+
 .pt-delete-confirm {
   margin-top: 1.25rem;
 }

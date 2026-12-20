@@ -752,7 +752,6 @@
     }
   },
   "portfolioSelect": {
-    "systemAdminLink": "System Administration (restore a backup)",
     "createdOn": "Created on {{date}}",
     "title": "Portfolio Selection",
     "select": "Select",
@@ -775,7 +774,8 @@
     "deleteWarning": "This cannot be <strong>undone</strong>. All transactions, snapshots and data of the portfolio <strong>{{name}}</strong> will be permanently deleted.",
     "deleteTypeName": "Type <strong>{{name}}</strong> to confirm:",
     "confirmNameAria": "Confirm the portfolio name",
-    "pasteDisabled": "Pasting is disabled in this field."
+    "pasteDisabled": "Pasting is disabled in this field.",
+    "globalPages": "Pages shared by every portfolio"
   },
   "syncBadge": {
     "syncing": "Syncing…",

@@ -92,7 +92,7 @@ Le format de sauvegarde est `.dump` — format binaire compressé de `pg_dump`. 
 C'est la méthode recommandée. Elle ne nécessite pas d'accès au terminal.
 
 1. Ouvrir PIE Manager
-2. Naviguer vers **Administration système** (menu de navigation)
+2. Cliquer sur **Administration système** (bouton en bas de l'écran d'accueil, ou menu de navigation d'un portefeuille)
 3. Cliquer sur **Télécharger une sauvegarde**
 4. Le fichier `pie-backup-YYYY-MM-DD.dump` est téléchargé dans `~/Downloads/`
 
@@ -209,7 +209,7 @@ podman machine start
 > **Attention** : la restauration remplace intégralement la base de données actuelle. Faites une sauvegarde avant de restaurer.
 
 1. Ouvrir PIE Manager
-2. Naviguer vers **Administration système**
+2. Cliquer sur **Administration système** (bouton en bas de l'écran d'accueil, ou menu de navigation d'un portefeuille)
 3. Dans la section **Restaurer une sauvegarde**, cliquer sur **Choisir un fichier**
 4. Sélectionner le fichier `.dump`
 5. Cliquer sur **Restaurer**

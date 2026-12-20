@@ -43,7 +43,7 @@ import GlobalConfigPage from './GlobalConfigPage';
 
 /** The broker row's cells, by column position in the broker table. */
 const COL = { dot: 1, name: 2, currency: 3, schedule: 5, saleRate: 6, cump: 7, allowed: 8, fx: 9 } as const;
-const brokerRow = () => screen.getByTitle('Modifier nom/couleur/portfolios').closest('tr')!;
+const brokerRow = () => screen.getByTitle('Modifier le broker et ses paramètres de trading').closest('tr')!;
 const cell = (col: keyof typeof COL) => brokerRow().querySelector(`td:nth-child(${COL[col]})`) as HTMLElement;
 const renderBroker = (overrides: Record<string, unknown> = {}) => {
   mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, ...overrides }]));

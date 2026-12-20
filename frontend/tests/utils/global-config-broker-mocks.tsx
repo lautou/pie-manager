@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Setup shared by the GlobalConfigPage CommissionManager test files (broker table, trading
- * settings popup, allowed tickers, broker CRUD). `vi.mock` is hoisted per file, so each file keeps its
+ * Setup shared by the GlobalConfigPage CommissionManager test files (broker table, the broker
+ * popup's General, trading settings and Produits tabs, broker deletion). `vi.mock` is hoisted per file, so each file keeps its
  * own `vi.mock(...)` lines and hands them these factories:
  *
  *   vi.mock('react-router-dom', () => globalConfigRouterMock);
@@ -57,6 +57,7 @@ export const MOCK_BROKER: any = {
   name: 'Degiro',
   currency: 'EUR',
   color: '#ff0000',
+  is_cto: false,
   portfolio_ids: [1],
   commission_schedule: [{ up_to: 1000, type: 'flat', value: 2 }, { up_to: null, type: 'percent', value: 0.001 }],
   commission_sale_rate: 0.005,

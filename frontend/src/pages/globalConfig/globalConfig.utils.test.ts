@@ -2,8 +2,11 @@
 import { describe, it, expect } from 'vitest';
 import type { TFunction } from 'i18next';
 import {
-  formatScheduleSummary, fractionToPctField, optionalNumber, tiersFromSchedule, tiersToSchedule,
+  brokerEditorForm, formatScheduleSummary, fractionToPctField, optionalNumber, parseCurrencyList,
+  tiersFromSchedule, tiersToSchedule, toggled,
 } from './globalConfig.utils';
+import { DEFAULT_ENTITY_COLOR } from '../../theme/chartPalette';
+import type { Broker } from '../../types';
 
 const t = ((key: string, opts?: Record<string, unknown>) => `${key}:${JSON.stringify(opts ?? {})}`) as unknown as TFunction;
 
@@ -61,5 +64,44 @@ describe('tiersFromSchedule / tiersToSchedule', () => {
 describe('optionalNumber', () => {
   it.each([['', null], ['  ', null], ['2.5', 2.5]])('"%s" reads %s', (field, expected) => {
     expect(optionalNumber(field)).toBe(expected);
+  });
+});
+
+describe('parseCurrencyList', () => {
+  it('splits on spaces, commas and semicolons, in uppercase, dropping blanks', () => {
+    expect(parseCurrencyList(' usd, gbp;CHF  ')).toEqual(['USD', 'GBP', 'CHF']);
+    expect(parseCurrencyList('')).toEqual([]);
+  });
+});
+
+describe('toggled', () => {
+  it('adds a missing item and removes a present one', () => {
+    expect(toggled([1, 2], 3)).toEqual([1, 2, 3]);
+    expect(toggled([1, 2], 1)).toEqual([2]);
+  });
+});
+
+describe('brokerEditorForm', () => {
+  it('a new broker: blank, in EUR, default colour, every portfolio, backend default settings', () => {
+    expect(brokerEditorForm(null, [1, 2])).toEqual({
+      name: '', currency: 'EUR', cash_currencies: '', color: DEFAULT_ENTITY_COLOR, is_cto: false,
+      portfolio_ids: [1, 2], default_fee_tickers: [],
+      tiers: [], saleRatePct: '', includeFeesInCump: true, allowedTickers: [],
+      fxMonthlyFree: '', fxAboveRatePct: '', fxWeekendRatePct: '',
+    });
+  });
+
+  it('an existing broker: its own fields, its missing ones falling back to the defaults', () => {
+    const broker = {
+      id: 3, name: 'Alpha', currency: null, cash_currencies: ['USD', 'GBP'], color: null, is_cto: true,
+      portfolio_ids: [2], default_fee_tickers: null, commission_schedule: null, commission_sale_rate: 0.004,
+      include_fees_in_cump: false, allowed_tickers: ['XYZ'], monthly_free_eur: 500, above_monthly_rate: 0.01,
+      weekend_rate: null,
+    } as unknown as Broker;
+    expect(brokerEditorForm(broker, [1, 2])).toMatchObject({
+      name: 'Alpha', currency: 'EUR', cash_currencies: 'USD, GBP', color: DEFAULT_ENTITY_COLOR, is_cto: true,
+      portfolio_ids: [2], default_fee_tickers: [], saleRatePct: '0.40', includeFeesInCump: false,
+      allowedTickers: ['XYZ'], fxMonthlyFree: '500',
+    });
   });
 });

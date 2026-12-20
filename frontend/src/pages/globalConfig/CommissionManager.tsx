@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Brokers table: broker CRUD, and a summary of each broker's trading settings (commission,
- *  allowed products, FX) edited in their own popup. */
+/** Brokers table: each broker with a summary of its trading settings (commission, allowed
+ *  products, FX), created and edited in one popup, deleted behind a confirmation. */
 import { useTranslation } from 'react-i18next';
 import { Alert, Button } from '@patternfly/react-core';
 import { useAllBrokers, usePortfolios, useProducts } from '../../api/queries';
 import { useColumnSort, byValue } from '../../hooks/useColumnSort';
 import ConfirmModal from '../../components/ConfirmModal';
 import type { Broker } from '../../types';
-import { useBrokerCrud } from '../../hooks/useBrokerCrud';
-import { useTradingSettingsEditor } from '../../hooks/useTradingSettingsEditor';
+import { useBrokerEditor } from '../../hooks/useBrokerEditor';
+import { useBrokerDelete } from '../../hooks/useBrokerDelete';
 import BrokerModal from './BrokerModal';
-import TradingSettingsModal from './TradingSettingsModal';
 import { formatScheduleSummary } from './globalConfig.utils';
 import { DEFAULT_SERIES_COLOR } from '../../theme/chartPalette';
 import './globalConfig.css';
@@ -25,31 +24,19 @@ export default function CommissionManager() {
     // Only the name column is sortable, and Broker.name is always a string.
     useColumnSort<Broker, 'name'>(accounts, byValue(), 'name');
 
-  const brokerCrud = useBrokerCrud(portfolios);
-  const {
-    brokerEditingId, brokerDeleteTarget, setBrokerDeleteTarget, isDeletingBroker,
-    deleteBrokerError, openNewBroker, openEditBroker, handleDeleteBroker, handleConfirmDeleteBroker,
-  } = brokerCrud;
-  const feeProducts = allProducts.filter(p => p.category === 'Frais');
-  const tradingSettings = useTradingSettingsEditor(allProducts);
+  const editor = useBrokerEditor(allProducts, portfolios);
+  const deletion = useBrokerDelete();
 
   return (
     <div>
-      {/* Broker modal (new / edit) */}
-      <BrokerModal
-        crud={brokerCrud}
-        editingName={accounts.find(a => a.id === brokerEditingId)?.name ?? ''}
-        feeProducts={feeProducts}
-        portfolios={portfolios}
-      />
-      <TradingSettingsModal editor={tradingSettings} allProducts={allProducts} />
+      <BrokerModal editor={editor} allProducts={allProducts} portfolios={portfolios} />
 
-      {deleteBrokerError && <Alert variant="danger" title={deleteBrokerError} isInline className="gc-alert-below" />}
+      {deletion.error && <Alert variant="danger" title={deletion.error} isInline className="gc-alert-below" />}
 
       {/* Top bar */}
       <div className="gc-toolbar">
         <div className="gc-spacer" />
-        <Button variant="primary" size="sm" onClick={openNewBroker}>+ {t('brokers.newBroker')}</Button>
+        <Button variant="primary" size="sm" onClick={() => editor.open(null)}>+ {t('brokers.newBroker')}</Button>
       </div>
 
       <table className="gc-table">
@@ -102,9 +89,8 @@ export default function CommissionManager() {
               </td>
               <td className="gc-broker-td">
                 <div className="gc-broker-actions">
-                  <button onClick={() => openEditBroker(acc)} className="gc-broker-btn" title={t('brokers.editHelp')}>✏️</button>
-                  <button onClick={() => handleDeleteBroker(acc)} className="gc-broker-btn gc-broker-btn-delete" title={t('brokers.deleteHelp')}>🗑</button>
-                  <Button variant="tertiary" size="sm" onClick={() => tradingSettings.open(acc)}>{t('brokers.tradingSettings.button')}</Button>
+                  <button onClick={() => editor.open(acc)} className="gc-broker-btn" title={t('brokers.editHelp')}>✏️</button>
+                  <button onClick={() => deletion.ask(acc)} className="gc-broker-btn gc-broker-btn-delete" title={t('brokers.deleteHelp')}>🗑</button>
                 </div>
               </td>
             </tr>
@@ -113,12 +99,12 @@ export default function CommissionManager() {
       </table>
 
       <ConfirmModal
-        isOpen={!!brokerDeleteTarget}
+        isOpen={!!deletion.target}
         title={t('common.confirmDeleteTitle')}
-        message={brokerDeleteTarget ? t('brokers.deleteConfirm', { name: brokerDeleteTarget.name }) : ''}
-        isLoading={isDeletingBroker}
-        onConfirm={handleConfirmDeleteBroker}
-        onCancel={() => setBrokerDeleteTarget(null)}
+        message={deletion.target ? t('brokers.deleteConfirm', { name: deletion.target.name }) : ''}
+        isLoading={deletion.deleting}
+        onConfirm={deletion.confirm}
+        onCancel={deletion.cancel}
       />
     </div>
   );

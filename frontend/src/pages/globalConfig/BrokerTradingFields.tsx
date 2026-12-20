@@ -1,28 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Popup of a broker's trading settings: commission (tiers, sale rate, fees in the average
- *  cost), allowed products and FX commission, one tab each, saved together. */
-import { useState } from 'react';
+/** The broker popup's trading settings fields: the Commission tab (buy tiers, sale rate, fees
+ *  in the average cost) and the FX tab. The Products tab is AllowedTickersEditor. */
 import { useTranslation } from 'react-i18next';
-import {
-  Alert, Button, Modal, ModalBody, ModalFooter, ModalHeader, ModalVariant, Tab, Tabs, TabTitleText,
-} from '@patternfly/react-core';
-import type { Broker, Product } from '../../types';
-import type { TradingSettingsEditor } from '../../hooks/useTradingSettingsEditor';
-import type { TierRow, TradingSettingsForm } from './globalConfig.utils';
-import AllowedTickersEditor from './AllowedTickersEditor';
+import type { BrokerFormProps, TierRow, TradingSettingsForm } from './globalConfig.utils';
 import './globalConfig.css';
-
-type TabKey = 'commission' | 'tickers' | 'fx';
-
-interface FormProps {
-  form: TradingSettingsForm;
-  update: (changes: Partial<TradingSettingsForm>) => void;
-}
 
 /** Selects a number input's text on focus, so typing replaces it. */
 const selectOnFocus = (e: React.FocusEvent<HTMLInputElement>) => e.target.select();
 
-function TierGridEditor({ form, update }: FormProps) {
+export function TierGridEditor({ form, update }: BrokerFormProps) {
   const { t } = useTranslation();
   const { tiers } = form;
   const setTier = (i: number, changes: Partial<TierRow>) =>
@@ -70,7 +56,7 @@ function TierGridEditor({ form, update }: FormProps) {
 }
 
 /** The sale rate and the fees-in-average-cost flag, below the buy tiers. */
-function SaleAndCostFields({ form, update }: FormProps) {
+export function SaleAndCostFields({ form, update }: BrokerFormProps) {
   const { t } = useTranslation();
   return (
     <div className="gc-settings-fields">
@@ -90,7 +76,7 @@ function SaleAndCostFields({ form, update }: FormProps) {
   );
 }
 
-function FxCommissionEditor({ form, update }: FormProps) {
+export function FxCommissionEditor({ form, update }: BrokerFormProps) {
   const { t } = useTranslation();
   const fields: [string, keyof TradingSettingsForm, number, string][] = [
     ['brokers.fx.monthlyFree', 'fxMonthlyFree', 1, '1000'],
@@ -109,55 +95,5 @@ function FxCommissionEditor({ form, update }: FormProps) {
         ))}
       </div>
     </div>
-  );
-}
-
-/** The popup's content for the open broker. Mounted with each popup, so it always starts on
- *  the Commission tab. */
-function TradingSettingsContent({ editor, allProducts }: {
-  editor: TradingSettingsEditor & { broker: Broker; form: TradingSettingsForm };
-  allProducts: Product[];
-}) {
-  const { t } = useTranslation();
-  const [tab, setTab] = useState<TabKey>('commission');
-  const { broker, form, update, error, saving, close, save } = editor;
-  const formProps = { form, update };
-  return <>
-    <ModalHeader title={t('brokers.tradingSettings.title', { name: broker.name })} />
-    <ModalBody>
-      {error && <Alert variant="danger" title={error} isInline className="gc-alert-below" />}
-      <Tabs activeKey={tab} onSelect={(_e, key) => setTab(key as TabKey)}>
-        <Tab eventKey="commission" title={<TabTitleText>{t('brokers.commission.tab')}</TabTitleText>}>
-          <div className="gc-settings-tab">
-            <TierGridEditor {...formProps} />
-            <SaleAndCostFields {...formProps} />
-          </div>
-        </Tab>
-        <Tab eventKey="tickers" title={<TabTitleText>{t('brokers.commission.productsTab')}</TabTitleText>}>
-          <div className="gc-settings-tab"><AllowedTickersEditor editor={editor} allProducts={allProducts} /></div>
-        </Tab>
-        <Tab eventKey="fx" title={<TabTitleText>{t('brokers.fx.title')}</TabTitleText>}>
-          <div className="gc-settings-tab"><FxCommissionEditor {...formProps} /></div>
-        </Tab>
-      </Tabs>
-    </ModalBody>
-    <ModalFooter>
-      <Button variant="primary" isLoading={saving} isDisabled={saving} onClick={save}>{t('common.save')}</Button>
-      <Button variant="link" isDisabled={saving} onClick={close}>{t('common.cancel')}</Button>
-    </ModalFooter>
-  </>;
-}
-
-/** Open while `editor.broker` is set; closing it (✕ or Cancel) drops whatever wasn't saved. */
-export default function TradingSettingsModal({ editor, allProducts }: {
-  editor: TradingSettingsEditor;
-  allProducts: Product[];
-}) {
-  const { broker, form } = editor;
-  // open() sets the broker and its form together.
-  return (
-    <Modal variant={ModalVariant.medium} isOpen={broker !== null} onClose={editor.close}>
-      {broker && <TradingSettingsContent editor={{ ...editor, broker, form: form! }} allProducts={allProducts} />}
-    </Modal>
   );
 }

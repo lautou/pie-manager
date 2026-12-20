@@ -219,11 +219,12 @@
   background: var(--pf-t--global--background--color--secondary--default);
 }
 
-/* ── Broker trading settings popup (TradingSettingsModal) ── */
+/* ── Broker popup tabs (BrokerModal) ── */
 .gc-settings-tab { padding-top: 0.75rem; }
 .gc-settings-fields { display: flex; flex-direction: column; gap: 6px; margin-top: 0.75rem; font-size: 0.85rem; }
 .gc-settings-field { display: flex; flex-direction: column; gap: 2px; }
 .gc-settings-tab .gc-fx-input { max-width: 14rem; }
+.gc-tab-changed { color: var(--pf-t--global--text--color--status--warning--default); font-weight: bold; }
 .gc-tier-grid { margin-bottom: 6px; }
 .gc-tier-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-bottom: 4px; }
 .gc-tier-th {

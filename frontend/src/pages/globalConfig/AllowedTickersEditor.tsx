@@ -2,11 +2,11 @@
 /** Two-list allow-list widget for a broker's tradable products (left: available, right: allowed). */
 import { useTranslation } from 'react-i18next';
 import type { Product } from '../../types';
-import type { TradingSettingsEditor } from '../../hooks/useTradingSettingsEditor';
+import type { BrokerEditor } from '../../hooks/useBrokerEditor';
 import './globalConfig.css';
 
 interface Props {
-  editor: TradingSettingsEditor;
+  editor: BrokerEditor;
   allProducts: Product[];
 }
 

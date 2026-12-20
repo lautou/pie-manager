@@ -303,7 +303,6 @@
   "brokers": {
     "title": "Brokers",
     "newBroker": "New broker",
-    "editBroker": "Edit broker",
     "deleteConfirm": "Delete broker \"{{name}}\"?",
     "fields": {
       "name": "Name",
@@ -375,13 +374,14 @@
       "noneMeansAll": "None: all allowed",
       "removeAll": "Remove all"
     },
-    "editHelp": "Edit name/colour/portfolios",
+    "editHelp": "Edit the broker and its trading settings",
+    "editTitle": "Edit broker — {{name}}",
+    "generalTab": "General",
+    "unsavedChanges": "Unsaved changes",
     "deleteHelp": "Delete the broker",
     "sectionDescription": "Manage brokers and their settings: name, colour, linked portfolios, commission grids, allowed products and currency exchange (FX) fees.",
     "deleteError": "Could not delete",
     "tradingSettings": {
-      "button": "Trading settings",
-      "title": "Trading settings — {{name}}",
       "saleRate": "Sell commission (%)",
       "saleRateHelp": "Empty or 0: the buy schedule applies to sales too."
     }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /**
- * Tests for GlobalConfigPage — the broker trading settings popup: opening and closing it, the
- * Commission tab (tier grid, sale rate, fees in the average cost), the Change FX tab, and saving
- * only what changed. The Produits tab lives in GlobalConfigPage.allowedTickers.test.tsx.
+ * Tests for GlobalConfigPage — the broker popup's trading settings: its Commission tab (tier
+ * grid, sale rate, fees in the average cost), its Change FX tab, and saving only what changed.
+ * The General tab and creating a broker live in GlobalConfigPage.brokerCrud.test.tsx, the
+ * Produits tab in GlobalConfigPage.allowedTickers.test.tsx.
  * Shared setup: tests/utils/global-config-broker-mocks.tsx.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -44,7 +45,8 @@ type User = ReturnType<typeof userEvent.setup>;
 
 const popup = () =>
   (document.querySelector('[data-testid="tabs"]')?.closest('[data-testid="modal"]') ?? null) as HTMLElement | null;
-const tab = (name: string) => within(popup()!).getByRole('button', { name });
+// A tab holding an unsaved change carries a trailing dot.
+const tab = (name: string) => within(popup()!).getByRole('button', { name: new RegExp(`^${name}`) });
 const tierRows = () => Array.from(popup()!.querySelectorAll('tbody .gc-tier-row')) as HTMLElement[];
 const tierInputs = (row: HTMLElement) => row.querySelectorAll('input, select') as NodeListOf<HTMLInputElement>;
 const tierValues = () => tierRows().map(row => Array.from(tierInputs(row)).map(el => el.value));
@@ -53,11 +55,16 @@ const cumpCheckbox = () => within(popup()!).getByRole('checkbox') as HTMLInputEl
 const fxInputs = () =>
   within(popup()!.querySelector('.gc-fx-editor') as HTMLElement).getAllByRole('spinbutton') as HTMLInputElement[];
 
+/** Opens the broker's popup with its ✏️ button, then its Commission tab. */
+const openOnCommission = async (user: User) => {
+  await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
+  await user.click(tab('Commission'));
+};
 const openPopup = async (overrides: Record<string, unknown> = {}) => {
   mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, ...overrides }]));
   const user = userEvent.setup({ delay: null });
   render(<GlobalConfigPage />);
-  await user.click(screen.getByRole('button', { name: 'Paramètres de trading' }));
+  await openOnCommission(user);
   return user;
 };
 const save = (user: User) => user.click(within(popup()!).getByRole('button', { name: 'Enregistrer' }));
@@ -75,10 +82,10 @@ beforeEach(() => {
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-describe('GlobalConfigPage — trading settings popup: opening, closing, saving', () => {
-  it('the row\'s button opens the popup on its Commission tab, titled with the broker', async () => {
+describe('GlobalConfigPage — broker popup trading settings: tabs, closing, saving', () => {
+  it('the popup\'s Commission tab shows the broker\'s tiers', async () => {
     await openPopup();
-    expect(within(popup()!).getByText('Paramètres de trading — Degiro')).toBeInTheDocument();
+    expect(within(popup()!).getByText('Modifier le broker — Degiro')).toBeInTheDocument();
     expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'commission');
     expect(tierValues()).toEqual(MOCK_SCHEDULE_ROWS);
   }, 10000);
@@ -107,7 +114,7 @@ describe('GlobalConfigPage — trading settings popup: opening, closing, saving'
     ]);
   }, 10000);
 
-  it.each(['Annuler', 'Close modal'])('"%s" closes the popup without saving, and it reopens on Commission with the broker\'s values', async (button) => {
+  it.each(['Annuler', 'Close modal'])('"%s" closes the popup without saving, and it reopens on General with the broker\'s values', async (button) => {
     const putSpy = vi.spyOn(apiClient, 'put');
     const user = await openPopup();
     await user.click(cumpCheckbox());
@@ -115,8 +122,9 @@ describe('GlobalConfigPage — trading settings popup: opening, closing, saving'
     await user.click(within(popup()!).getByRole('button', { name: button }));
     expect(popup()).toBeNull();
     expect(putSpy).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Paramètres de trading' }));
-    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'commission');
+    await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'general');
+    await user.click(tab('Commission'));
     expect(cumpCheckbox().checked).toBe(true);
   }, 10000);
 
@@ -145,7 +153,7 @@ describe('GlobalConfigPage — trading settings popup: opening, closing, saving'
   }, 10000);
 });
 
-describe('GlobalConfigPage — trading settings popup: Commission tab', () => {
+describe('GlobalConfigPage — broker popup: Commission tab', () => {
   it('shows one row per tier, with its unit', async () => {
     await openPopup();
     expect(within(popup()!).getByText("Jusqu'à (€)")).toBeInTheDocument();
@@ -239,7 +247,7 @@ describe('GlobalConfigPage — trading settings popup: Commission tab', () => {
   }, 10000);
 });
 
-describe('GlobalConfigPage — trading settings popup: Change FX tab', () => {
+describe('GlobalConfigPage — broker popup: Change FX tab', () => {
   it('is filled from the broker, rates in %', async () => {
     const user = await openPopup();
     await user.click(tab('Change FX'));
@@ -270,5 +278,79 @@ describe('GlobalConfigPage — trading settings popup: Change FX tab', () => {
     for (const input of fxInputs()) await user.clear(input);
     await save(user);
     expect(putSpy).toHaveBeenCalledWith('/api/brokers/1/fx-commission', { monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null });
+  }, 10000);
+});
+
+describe('GlobalConfigPage — broker popup: one popup for a new broker and its settings', () => {
+  const openNew = async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
+    await user.type(within(popup()!).getByLabelText(/^Nom/), 'Fresh');
+    return user;
+  };
+
+  it('a new broker opens on its General tab with the settings the backend gives a new broker', async () => {
+    const user = await openNew();
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'general');
+    await user.click(tab('Commission'));
+    expect(tierRows()).toHaveLength(0);
+    expect(saleRateInput()).toHaveDisplayValue('');
+    expect(cumpCheckbox().checked).toBe(true);
+    await user.click(tab('Change FX'));
+    expect(fxInputs().map(el => el.value)).toEqual(['', '', '']);
+  }, 10000);
+
+  it('creates the broker, then sends the settings typed in its other tabs to the new id', async () => {
+    const { createBrokerAPI } = await import('../api/queries');
+    const putSpy = mockPut();
+    const user = await openNew();
+    await user.click(tab('Commission'));
+    await user.type(saleRateInput(), '0.3');
+    await save(user);
+    await waitFor(() => expect(popup()).toBeNull());
+    expect(createBrokerAPI).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fresh' }));
+    // createBrokerAPI's mock resolves with id 99.
+    expect(putSpy.mock.calls).toEqual([['/api/brokers/99/sale-rate', { commission_sale_rate: 0.003 }]]);
+  }, 10000);
+
+  it('a setting refused after the creation shows on its tab, and saving again only retries it', async () => {
+    const { createBrokerAPI } = await import('../api/queries');
+    const putSpy = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError('Bad rate')).mockResolvedValue({ data: {} } as any);
+    const user = await openNew();
+    await user.click(tab('Change FX'));
+    await typeInto(user, fxInputs()[1], '2');
+    await user.click(tab('Général'));
+    await save(user);
+    expect(await within(popup()!).findByRole('alert')).toHaveTextContent('Bad rate');
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'fx');
+    // The broker exists now: the popup edits it.
+    expect(within(popup()!).getByText('Modifier le broker — Fresh')).toBeInTheDocument();
+    await save(user);
+    await waitFor(() => expect(popup()).toBeNull());
+    expect(createBrokerAPI).toHaveBeenCalledTimes(1);
+    expect(putSpy).toHaveBeenCalledTimes(2);
+    expect(putSpy).toHaveBeenLastCalledWith('/api/brokers/99/fx-commission', { monthly_free_eur: null, above_monthly_rate: 0.02, weekend_rate: null });
+  }, 10000);
+
+  it('an empty name sends the popup back to its General tab with the error', async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<GlobalConfigPage />);
+    await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
+    await user.click(tab('Commission'));
+    await save(user);
+    expect(within(popup()!).getByRole('alert')).toHaveTextContent('Le nom est requis');
+    expect(screen.getByTestId('tabs')).toHaveAttribute('data-active-key', 'general');
+  }, 10000);
+
+  it('marks the tabs holding an unsaved change with a dot', async () => {
+    const user = await openPopup();
+    const dotted = () => Array.from(popup()!.querySelectorAll('.gc-tab-changed')).map(el => el.closest('[data-testid^="tab-"]')!.getAttribute('data-testid'));
+    expect(dotted()).toEqual([]);
+    await user.click(cumpCheckbox());
+    expect(dotted()).toEqual(['tab-commission']);
+    expect(popup()!.querySelector('.gc-tab-changed')).toHaveAttribute('title', 'Modifications non enregistrées');
+    await user.click(cumpCheckbox());
+    expect(dotted()).toEqual([]);
   }, 10000);
 });

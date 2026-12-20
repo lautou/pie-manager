@@ -2,6 +2,7 @@
 import type { TFunction } from 'i18next';
 import type { Broker, CommissionTier } from '../../types';
 import { computeCommission } from '../../utils/commission';
+import { DEFAULT_ENTITY_COLOR } from '../../theme/chartPalette';
 
 /** One-line summary of a broker's buy commission schedule, shown in the brokers table. */
 export function formatScheduleSummary(schedule: CommissionTier[] | null, t: TFunction): string {
@@ -35,7 +36,7 @@ export function fractionToPctField(rate: number | null, zeroIsEmpty = false): st
   return rate == null || (zeroIsEmpty && rate === 0) ? '' : (rate * 100).toFixed(2);
 }
 
-/** The broker trading settings popup's fields, as typed (see useTradingSettingsEditor). */
+/** The broker popup's trading settings fields, as typed (see hooks/useBrokerEditor.ts). */
 export interface TradingSettingsForm {
   tiers: TierRow[];
   /** Sale commission in %; empty or 0 means the buy schedule applies to sales too. */
@@ -48,7 +49,18 @@ export interface TradingSettingsForm {
   fxWeekendRatePct: string;
 }
 
-export function tradingSettingsForm(broker: Broker): TradingSettingsForm {
+/** The broker fields the trading settings come from. */
+type TradingSettings = Pick<Broker,
+  'commission_schedule' | 'commission_sale_rate' | 'include_fees_in_cump' | 'allowed_tickers'
+  | 'monthly_free_eur' | 'above_monthly_rate' | 'weekend_rate'>;
+
+/** A new broker's trading settings, as the backend creates it (backend/app/models/broker.py). */
+const NEW_BROKER_TRADING_SETTINGS: TradingSettings = {
+  commission_schedule: null, commission_sale_rate: 0, include_fees_in_cump: true, allowed_tickers: null,
+  monthly_free_eur: null, above_monthly_rate: 0, weekend_rate: null,
+};
+
+export function tradingSettingsForm(broker: TradingSettings): TradingSettingsForm {
   return {
     tiers: tiersFromSchedule(broker.commission_schedule),
     saleRatePct: fractionToPctField(broker.commission_sale_rate, true),
@@ -63,3 +75,48 @@ export function tradingSettingsForm(broker: Broker): TradingSettingsForm {
 /** A blank field reads as null; anything else as the number typed (NaN when invalid, which
  *  the API refuses with an error shown in the popup). */
 export const optionalNumber = (field: string): number | null => (field.trim() === '' ? null : parseFloat(field));
+
+// "usd, gbp;CHF" → ['USD', 'GBP', 'CHF']: the backend validates each code and dedupes.
+export const parseCurrencyList = (text: string): string[] =>
+  text.split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter(Boolean);
+
+/** The broker popup's General tab, as typed. */
+export interface BrokerGeneralForm {
+  name: string;
+  currency: string;
+  /** Other currencies held in cash, typed as a list of codes ("USD, GBP"), issue #186. */
+  cash_currencies: string;
+  color: string;
+  is_cto: boolean;
+  portfolio_ids: number[];
+  /** Fee products offered as empty fee lines on a new trade for this broker (issue #173). */
+  default_fee_tickers: string[];
+}
+
+/** Every field of the broker popup: its General tab and its trading settings tabs. */
+export type BrokerEditorForm = BrokerGeneralForm & TradingSettingsForm;
+
+/** The popup's fields for `broker`, or for a new one (attached to `allPortfolioIds`). */
+export function brokerEditorForm(broker: Broker | null, allPortfolioIds: number[]): BrokerEditorForm {
+  const general: BrokerGeneralForm = broker
+    ? {
+        name: broker.name, currency: broker.currency ?? 'EUR',
+        cash_currencies: (broker.cash_currencies ?? []).join(', '), color: broker.color ?? DEFAULT_ENTITY_COLOR,
+        is_cto: broker.is_cto, portfolio_ids: broker.portfolio_ids, default_fee_tickers: broker.default_fee_tickers ?? [],
+      }
+    : {
+        name: '', currency: 'EUR', cash_currencies: '', color: DEFAULT_ENTITY_COLOR, is_cto: false,
+        portfolio_ids: allPortfolioIds, default_fee_tickers: [],
+      };
+  return { ...general, ...tradingSettingsForm(broker ?? NEW_BROKER_TRADING_SETTINGS) };
+}
+
+/** Props of a broker popup tab's fields. */
+export interface BrokerFormProps {
+  form: BrokerEditorForm;
+  update: (changes: Partial<BrokerEditorForm>) => void;
+}
+
+/** `list` with `item` added, or removed when already there. */
+export const toggled = <T,>(list: T[], item: T): T[] =>
+  list.includes(item) ? list.filter(x => x !== item) : [...list, item];

@@ -54,10 +54,10 @@ const openNewBroker = async (user: User) => {
   return screen.getByTestId('modal');
 };
 const openEditBroker = async (user: User) => {
-  await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
+  await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
   return screen.getByTestId('modal');
 };
-const nameInput = (modal: HTMLElement) => within(modal).getAllByRole('textbox')[0];
+const nameInput = (modal: HTMLElement) => within(modal).getByLabelText(/^Nom/) as HTMLInputElement;
 const saveModal = async (user: User) => {
   const actions = within(screen.getByTestId('modal')).getByTestId('modal-actions');
   await user.click(within(actions).getByRole('button', { name: 'Enregistrer' }));
@@ -79,24 +79,46 @@ describe('GlobalConfigPage — CommissionManager broker CRUD', () => {
   it('the ✏️ button opens the edit modal pre-filled with the broker', async () => {
     const user = setup();
     const modal = await openEditBroker(user);
-    expect(within(modal).getByTestId('modal-title')).toHaveTextContent('Modifier — Degiro');
+    expect(within(modal).getByTestId('modal-title')).toHaveTextContent('Modifier le broker — Degiro');
     expect(nameInput(modal)).toHaveValue('Degiro');
     expect(modal.querySelector('#broker-currency')).toHaveValue('EUR');
     expect(within(modal).getByText('#ff0000')).toHaveClass('gc-color-value');
     expect(within(modal).getByLabelText('Portfolio 1')).toBeChecked();
   }, 10000);
 
-  it('saving the edit modal sends the broker, its portfolios and its default fees, then closes', async () => {
+  it('saving the edit modal unchanged sends nothing and closes it', async () => {
     const { updateBrokerAPI, updateBrokerPortfoliosAPI, updateBrokerDefaultFeesAPI } = await import('../api/queries');
     const user = setup();
     await openEditBroker(user);
     await saveModal(user);
     await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
-    expect(updateBrokerAPI).toHaveBeenCalledWith(1, expect.objectContaining({
-      name: 'Degiro', currency: 'EUR', cash_currencies: [], color: '#ff0000',
-    }));
-    expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(1, [1]);
-    expect(updateBrokerDefaultFeesAPI).toHaveBeenCalledWith(1, []);
+    expect(updateBrokerAPI).not.toHaveBeenCalled();
+    expect(updateBrokerPortfoliosAPI).not.toHaveBeenCalled();
+    expect(updateBrokerDefaultFeesAPI).not.toHaveBeenCalled();
+  }, 10000);
+
+  it('renaming a broker sends the broker alone, trimmed, then closes the modal', async () => {
+    const { updateBrokerAPI, updateBrokerPortfoliosAPI } = await import('../api/queries');
+    const user = setup();
+    const modal = await openEditBroker(user);
+    await user.clear(nameInput(modal));
+    await user.type(nameInput(modal), ' Degiro NL ');
+    await saveModal(user);
+    await rtlWaitFor(() => expect(screen.queryByTestId('modal')).toBeNull());
+    expect(updateBrokerAPI).toHaveBeenCalledWith(1, {
+      name: 'Degiro NL', currency: 'EUR', cash_currencies: [], color: '#ff0000', is_cto: false,
+    });
+    expect(updateBrokerPortfoliosAPI).not.toHaveBeenCalled();
+  }, 10000);
+
+  it('unticking a portfolio sends the broker\'s portfolios alone', async () => {
+    const { updateBrokerAPI, updateBrokerPortfoliosAPI } = await import('../api/queries');
+    const user = setup();
+    const modal = await openEditBroker(user);
+    await user.click(within(modal).getByLabelText('Portfolio 1'));
+    await saveModal(user);
+    await rtlWaitFor(() => expect(updateBrokerPortfoliosAPI).toHaveBeenCalledWith(1, []));
+    expect(updateBrokerAPI).not.toHaveBeenCalled();
   }, 10000);
 
   it('saving with an empty name shows "Le nom est requis" and saves nothing', async () => {
@@ -246,7 +268,7 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
     mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, is_cto: true }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
+    await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
 
     const checkbox = within(screen.getByTestId('modal')).getByLabelText('Compte-titres ordinaire (CTO)') as HTMLInputElement;
     expect(checkbox.checked).toBe(true);
@@ -268,7 +290,7 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
     const modal = screen.getByTestId('modal');
     const checkbox = within(modal).getByLabelText('Compte-titres ordinaire (CTO)') as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
-    await user.type(within(modal).getAllByRole('textbox')[0], 'New CTO');
+    await user.type(nameInput(modal), 'New CTO');
     await user.click(checkbox);
     await saveModal(user);
 
@@ -283,7 +305,7 @@ describe('GlobalConfigPage — broker CTO flag (#172)', () => {
     render(<GlobalConfigPage />);
     await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
     const modal = screen.getByTestId('modal');
-    await user.type(within(modal).getAllByRole('textbox')[0], 'MS');
+    await user.type(nameInput(modal), 'MS');
     const currency = modal.querySelector('#broker-currency') as HTMLInputElement;
     await user.clear(currency);
     await user.type(currency, 'usd');
@@ -313,7 +335,7 @@ describe('GlobalConfigPage — broker default fees (#173)', () => {
     mockUseAllAccounts.mockReturnValue(queryResult([{ ...MOCK_BROKER, default_fee_tickers: ['FRAIS.COURTAGE.USD'] }]));
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
+    await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
 
     const modal = within(screen.getByTestId('modal'));
     expect(modal.queryByText('AAPL')).not.toBeInTheDocument();
@@ -331,7 +353,7 @@ describe('GlobalConfigPage — broker default fees (#173)', () => {
   it('a broker with no saved default fees starts with nothing checked', async () => {
     const user = userEvent.setup({ delay: null });
     render(<GlobalConfigPage />);
-    await user.click(screen.getByTitle('Modifier nom/couleur/portfolios'));
+    await user.click(screen.getByTitle('Modifier le broker et ses paramètres de trading'));
     const box = within(screen.getByTestId('modal')).getByRole('checkbox', { name: /FRAIS\.BOURSE\.USD/ }) as HTMLInputElement;
     expect(box.checked).toBe(false);
   }, 10000);
@@ -342,14 +364,14 @@ describe('GlobalConfigPage — broker default fees (#173)', () => {
     render(<GlobalConfigPage />);
 
     await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
-    await user.type(within(screen.getByTestId('modal')).getAllByRole('textbox')[0], 'Plain');
+    await user.type(nameInput(screen.getByTestId('modal')), 'Plain');
     await saveModal(user);
     await rtlWaitFor(() => expect(createBrokerAPI).toHaveBeenCalledTimes(1));
     expect(updateBrokerDefaultFeesAPI).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: '+ Nouveau broker' }));
     const modal = within(screen.getByTestId('modal'));
-    await user.type(modal.getAllByRole('textbox')[0], 'Morgan');
+    await user.type(modal.getByLabelText(/^Nom/), 'Morgan');
     await user.click(modal.getByRole('checkbox', { name: /FRAIS\.BOURSE\.USD/ }));
     await saveModal(user);
     // createBrokerAPI's mock resolves with id 99.

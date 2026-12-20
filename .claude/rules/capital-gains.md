@@ -4,6 +4,8 @@ paths:
   - "backend/app/api/routers/pv.py"
   - "backend/app/api/routers/fiscal.py"
   - "backend/app/services/fiscal_service.py"
+  - "frontend/src/pages/TaxPage*.tsx"
+  - "frontend/src/pages/tax/**"
 ---
 
 ## Capital Gains (Plus-values) — critical business rules
@@ -37,6 +39,14 @@ replays the CUMP over the portfolio's `is_cto` accounts as one scope (`frozenset
 `pv_service.AccountScope`), never over the whole portfolio: a PEA buy of the same ticker used
 to blend into the CTO's CUMP. Loss-harvesting candidates stay per account (a sale executes on
 one broker).
+
+### Carry-forward entries: the current year stays open — user decision
+
+The Tax page lets the user declare a carry-forward loss for any year, the current one included
+(`buildAvailableYears`). A current-year entry stands for losses realised outside PIE Manager
+(another broker, a past account), which `net_realized_pv` doesn't contain, so the simulation's
+`totalRemaining + pvNetCurrentYear` counts nothing twice. Keep that year selectable (decided
+2026-12-20, after a review flagged it as double counting).
 
 ### `force_include_fees` — the tax page always includes both fee types, pv.py never does
 

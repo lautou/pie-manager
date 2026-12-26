@@ -4,7 +4,7 @@ sqlalchemy[asyncio]==2.1.10
 asyncpg==0.32.0
 alembic==1.20.1
 pgqueuer==2.3.1
-croniter==8.0.0
+croniter==8.0.1
 pydantic==2.14.4
 pydantic-settings==2.16.4
 python-dotenv==1.2.4
